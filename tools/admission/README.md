@@ -80,9 +80,10 @@ exact policy and requirements-register bytes and refuses missing, extra, duplica
 or malformed policy declarations. Every route and blocker citation resolves to an
 active entry in the bound register. `bootstrap-release` and `tcb-release` members
 retain missing release-proof evidence. `checker-admitted` members report
-unassigned tiers and missing derivations when applicable, and have separate
-blockers for the TAL checker, the exact source-correspondence theorem and the
-CIC consumer. `unresolved` members retain an explicit proof-boundary blocker.
+unassigned tiers and missing derivations when applicable. Separate blockers name
+the installed capability-image mapping, the TAL checker, the exact
+source-correspondence theorem and the CIC consumer. `unresolved` members retain
+an explicit proof-boundary blocker.
 The refusal keeps all runtime members and binds every tier and derivation
 declaration. Authenticated current-generation state and successor publication
 remain open for the generation as a whole.

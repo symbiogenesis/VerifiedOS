@@ -27,7 +27,8 @@ PROJECTIONS = "out/production"
 BUILD = "products/build.json"
 IMAGE = "products/image.elf"
 GRAPH = "products/graph.json"
-CHECKER_BLOCKERS = {
+INSTALL_BLOCKERS = {
+    "InstalledArtifactMappingUnavailable": ("M7.1a/M7.1d", ["R-13-003"]),
     "TalCheckerUnavailable": ("R-18-018(b)/M7.1c", ["R-06-008", "R-06-009", "R-18-018"]),
     "SourceCorrespondenceUnavailable": ("M1.4/Q2c", ["R-05-026", "R-13-028"]),
     "CicCheckerUnavailable": ("M7.1c", ["R-06-008", "R-06-010"]),
@@ -126,13 +127,13 @@ def _bound_refusal() -> None:
                    "independent reviewed route expectations and their cited grounds survive")
             ensure("DerivationAbsent" not in blockers, "present derivation metadata stays bound")
             if route == "checker-admitted":
-                for rule, (owner, requirements) in CHECKER_BLOCKERS.items():
+                for rule, (owner, requirements) in INSTALL_BLOCKERS.items():
                     ensure(rule in blockers and blockers[rule]["owner"] == owner
                            and blockers[rule]["requirements"] == requirements,
-                           "each missing checker prerequisite names its owner and register basis")
+                           "each missing installation prerequisite names its owner and register basis")
             else:
                 expected_rule = "ProofRouteUnresolved" if route == "unresolved" else "ReleaseEvidenceUnavailable"
-                ensure(expected_rule in blockers and not CHECKER_BLOCKERS.keys() & blockers.keys(),
+                ensure(expected_rule in blockers and not INSTALL_BLOCKERS.keys() & blockers.keys(),
                        "release and unresolved members retain their own obligations")
         ensure(result["image"] == composition.reference(root, IMAGE)
                and result["graph"] == composition.reference(root, GRAPH), "actual image and graph bytes bind")
@@ -229,7 +230,7 @@ def _policy_replay() -> None:
 
 def _proof_route_requirements() -> None:
     relative = production.REGISTER
-    for change in ("unknown", "retired", "fenced", "storage-blocker"):
+    for change in ("unknown", "retired", "fenced", "storage-blocker", "installed-mapping"):
         with _fixture() as (root, raw):
             destination = "products/admission.json"
             result = _record(root)
@@ -237,7 +238,9 @@ def _proof_route_requirements() -> None:
             previous = (root / destination).read_bytes()
             register = root / relative
             original = register.read_text(encoding="utf-8")
-            requirement_id = "R-06-005" if change == "storage-blocker" else "R-05-091"
+            requirement_id = {
+                "storage-blocker": "R-06-005", "installed-mapping": "R-13-003",
+            }.get(change, "R-05-091")
             requirement = next(line for line in original.splitlines() if line.startswith(f"**{requirement_id}** "))
             if change == "retired":
                 replacement = f"~~{requirement}~~"
@@ -262,7 +265,7 @@ def _proof_route_requirements() -> None:
 def _missing_and_forged_evidence() -> None:
     with _fixture(evidence=False) as (root, _raw):
         result = _record(root)
-        install_blockers = {"TierUnassigned", "DerivationAbsent", *CHECKER_BLOCKERS}
+        install_blockers = {"TierUnassigned", "DerivationAbsent", *INSTALL_BLOCKERS}
         for member in cast("list[dict[str, Any]]", result["members"]):
             rules = {blocker["rule"] for blocker in member["blockers"]}
             if member["proof_route"] == "checker-admitted":
@@ -287,10 +290,10 @@ def _missing_and_forged_evidence() -> None:
         _refused(lambda: _record(root), "stale projection")
 
 
-def _checker_obligation_replay() -> None:
+def _install_obligation_replay() -> None:
     with _fixture() as (root, _raw):
         result = _record(root)
-        for rule in CHECKER_BLOCKERS:
+        for rule in INSTALL_BLOCKERS:
             forged = json.loads(composer.canonical_bytes(result))
             copy = next(member for member in forged["members"] if member["member"] == "copy-service")
             copy["blockers"] = [item for item in copy["blockers"] if item["rule"] != rule]
@@ -652,7 +655,7 @@ def cases() -> list[Case]:
             Case("proof-route changes rebind and forged classifications cannot replay", _policy_replay),
             Case("proof-route citations require active entries in the bound register", _proof_route_requirements),
             Case("missing tiers and derivations remain per-member generation refusals", _missing_and_forged_evidence),
-            Case("checker and authenticated-state obligations cannot be removed from replay", _checker_obligation_replay),
+            Case("installation and authenticated-state obligations cannot be removed from replay", _install_obligation_replay),
             Case("both storage volumes retain separate missing installed-role obligations", _storage_role_obligations),
             Case("production status rejects fixtures and retains executable proof obligations", _roster_status),
             Case("image graph artifact derivation and projection substitutions refuse", _stale_joins),

@@ -161,6 +161,9 @@ def make_record(root: Path, source: str, projections: str, build_record: str,
                 blockers.append({"rule": "DerivationAbsent", "owner": owner.owner,
                                  "detail": "the member has no declared checked derivation source"})
             blockers.extend([
+                {"rule": "InstalledArtifactMappingUnavailable", "owner": "M7.1a/M7.1d",
+                 "requirements": ["R-13-003"],
+                 "detail": "the installed capability image needs a checked mapping from its complete objects, entries and wiring to the final image"},
                 {"rule": "TalCheckerUnavailable", "owner": "R-18-018(b)/M7.1c",
                  "requirements": ["R-06-008", "R-06-009", "R-18-018"],
                  "detail": "the concrete installed bytes need an independently decoded and checked TAL derivation"},
