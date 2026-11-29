@@ -7,6 +7,7 @@ from pathlib import Path
 
 from vos import (
     composer,
+    composition_copy,
     composition_mmode,
     composition_staged,
     corpus,
@@ -121,6 +122,9 @@ def main(argv: list[str] | None = None) -> int:
     mmode.add_argument("source")
     mmode.add_argument("--products", required=True)
     mmode.add_argument("--output", required=True)
+    copy = commands.add_parser("export-staged-copy", suggest_on_error=True,
+                               help="reassemble a retained copy-service development product")
+    copy.add_argument("archive", type=Path, help="native retained Q25bb archive directory")
     select = commands.add_parser("check-staged-boot-product", suggest_on_error=True, help="replay a retained product selection against actual bytes")
     select.add_argument("source")
     select.add_argument("--products", required=True)
@@ -177,6 +181,9 @@ def main(argv: list[str] | None = None) -> int:
             print(json.dumps({"output": args.output, "member": record["member"],
                               "payload": record["payload"], "installed_mapping": record["installed_mapping"],
                               "production_admission": False, "final_target_acceptance": False}, indent=2))
+            return 0
+        if args.command == "export-staged-copy":
+            print(composer.canonical_bytes(composition_copy.export(root, args.archive)).decode(), end="")
             return 0
         if args.command == "check-staged-boot-product":
             result = composition_staged.select_boot_product(

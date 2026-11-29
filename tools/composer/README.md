@@ -336,6 +336,26 @@ permissions, stale sources/catalog, publication-time helper drift and hardlinks.
 Neither export nor fixture mutation checks supplies target or production-admission
 acceptance.
 
+### Retained copy-service development bytes
+
+`python tools/run.py composer export-staged-copy ARCHIVE` reads the native Q25bb
+archive directory containing `prepared/`, `standalone-1/` and `standalone-2/`.
+It binds the prepared outputs, compiler stream, generated adapters and both
+retained ELF replicas to the
+[standalone assembly evidence](../../docs/implementation/retained-evidence/holdfast-q25bb-standalone-assembly-20261125/manifest.json),
+SHA256 `566158ee04d4b70fbd5a54928357a98d1f0945c16da5ffa1f3ba94b5b294d34b`.
+The [retained runtime receipt](../../docs/implementation/retained-evidence/holdfast-q25bb-standalone-runtime-20261125/report.json)
+records the native location of the replicas.
+
+The command assembles the complete compiler stream and adapters at the recorded
+comparison base with the caller and harness omitted. It requires the complete
+resulting RX bytes and named copy-service symbols to match the retained member
+extents, confirms the absence of an initializer in this standalone population,
+and rechecks the inputs before returning canonical JSON on standard output.
+The export includes the code bytes, relative member extents and public ABI
+offsets. A qualified producer, installed activation and capability wiring, final
+image, correspondence and production admission remain open.
+
 ### Placement and build bindings
 
 Image entries may be unresolved; a declared entry follows the boot contract's
