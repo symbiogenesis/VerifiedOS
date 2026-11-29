@@ -21,7 +21,7 @@
       "tool": "Node.js",
       "subject": "the reviewed release",
       "reviewed": [
-        "26.13.0"
+        "26.13.1"
       ],
       "owners": [
         {
@@ -1317,36 +1317,6 @@
       ]
     },
     {
-      "id": "markdown_link_check_91",
-      "tool": "markdown-link-check",
-      "subject": "the reviewed release",
-      "reviewed": [
-        "3.15.0"
-      ],
-      "owners": [
-        {
-          "kind": "pre-commit",
-          "path": "model/.pre-commit-config.yaml",
-          "key": "https://github.com/tcort/markdown-link-check"
-        }
-      ]
-    },
-    {
-      "id": "markdown_link_check_92",
-      "tool": "markdown-link-check",
-      "subject": "the reviewed commit",
-      "reviewed": [
-        "275c27c5035a5b4a656fe0e21a4c1403c118c767"
-      ],
-      "owners": [
-        {
-          "kind": "pre-commit-rev",
-          "path": "model/.pre-commit-config.yaml",
-          "key": "https://github.com/tcort/markdown-link-check"
-        }
-      ]
-    },
-    {
       "id": "the_model_hooks_pypi_dependencies_95",
       "tool": "The model hooks' PyPI dependencies",
       "subject": "setuptools's pinned release",
@@ -1751,36 +1721,6 @@
       ]
     },
     {
-      "id": "std_114",
-      "tool": "std++",
-      "subject": "the proof snapshot's release",
-      "reviewed": [
-        "1.13.0"
-      ],
-      "owners": [
-        {
-          "kind": "opam",
-          "path": "tools/opam/rocq.lock",
-          "key": "rocq-stdpp"
-        }
-      ]
-    },
-    {
-      "id": "std_115",
-      "tool": "std++",
-      "subject": "the tag read",
-      "reviewed": [
-        "1.13.0"
-      ],
-      "owners": [
-        {
-          "kind": "opam",
-          "path": "tools/opam/rocq.lock",
-          "key": "rocq-stdpp"
-        }
-      ]
-    },
-    {
       "id": "sail_compiler_and_its_c_runtime_116",
       "tool": "Sail compiler and its C runtime",
       "subject": "the Sail snapshot's release",
@@ -2019,6 +1959,21 @@
           "key": "VERSION"
         }
       ]
+    },
+    {
+      "id": "shellcheck",
+      "tool": "ShellCheck",
+      "subject": "the reviewed release",
+      "reviewed": [
+        "0.11.0"
+      ],
+      "owners": [
+        {
+          "kind": "assign",
+          "path": "tools/ci/shellcheck.py",
+          "key": "SHELLCHECK_VERSION"
+        }
+      ]
     }
   ],
   "template": [
@@ -2114,8 +2069,8 @@
       "id": "CHERI-QEMU fork",
       "tool": "CHERI-QEMU fork",
       "license": "`GPL-2.0`, with file-specific terms below",
-      "standing": "Unpublished fast emulator for a struck milestone. Nothing here runs, embeds, links, or distributes it.",
-      "disposition": "its edition is the upstream/qemu gitlink, which K-81 holds"
+      "standing": "Historical source for the struck [M2 experiment](PLAN.md#m2--fast-emulator-struck).",
+      "disposition": "the historical source revision is recorded under emulator references"
     },
     {
       "id": "Verilator",
@@ -2130,7 +2085,7 @@
       "id": "Node.js",
       "tool": "Node.js",
       "license": "`MIT`, with dependency notices in the upstream `LICENSE`",
-      "standing": "Runs the host-side Wasm oracle. [The runtime helper](tools/wasm-oracle/node.sh) pins its release, verifies the official archive hash, and installs it under a versioned project prefix. The `LICENSE` was read at the pinned release's `v${node_js_1_0}` tag, blob `fc7b8c7d2111e12c10dca5b54e8ded99f6bf1d56`, and is read again when the pin moves. The [2026-11-03 runtime controls](docs/implementation/retained-evidence/node-runtime-20261103/report.json) bind the official archive and bounded Wasm checks; the full component comparison remains pending.",
+      "standing": "Runs the host-side Wasm oracle. [The runtime helper](tools/wasm-oracle/node.sh) pins its release, verifies the official archive hash, and installs it under a versioned project prefix. The upstream `LICENSE` at `v${node_js_1_0}`, blob `fc7b8c7d2111e12c10dca5b54e8ded99f6bf1d56`, SHA-256 `8e603aa87c70d36e497004f0dec63111511cb61b7d65ace12e10ea791599286c`, is byte-identical to the preceding 26.13.0 reading. The full component comparison remains pending.",
       "reviews": [
         "node_js_1"
       ]
@@ -2139,7 +2094,7 @@
       "id": "prek",
       "tool": "prek",
       "license": "`MIT`",
-      "standing": "Runs the model's hooks, which Host CI's model-hooks job runs over `model/`, all but markdown-link-check. [tools/pyproject.toml](tools/pyproject.toml)'s `model` group pins the Rust runner and [tools/uv.lock](tools/uv.lock) records its wheel hashes, with no Python runtime dependencies. The reviewed `v${prek_2_0}` tag at commit `516f5bdce9eab921021edb1c22305ad569605d50` carries [LICENSE](https://github.com/j178/prek/blob/516f5bdce9eab921021edb1c22305ad569605d50/LICENSE), blob `345dbe469e04ab68abbd523d427d4caabd80b6ad` and SHA-256 `08215c44c901c7edf78c3a2b1e02558b0646a3ffa8161be0c112acfd3fb0c100`, read on 2026-11-09 and crediting j178, copyright 2024; the wheel's metadata states `License-Expression: MIT` and carries the same file beside `licenses/LICENSE.identify.txt`, blob `0ecc5db911dadf39c600843c4646aa2b5c3a0ed7`, copyright 2017 Chris Kuehl and Anthony Sottile, and `licenses/LICENSE.pre-commit.txt`, blob `4a071fc533d4fd07dbe81e1e8f0f0998b17220be`, crediting the pre-commit dev team, Anthony Sottile and Ken Struys, copyright 2014. Its bundled CycloneDX SBOM states each statically linked Rust crate's terms, every one permissive or offering a permissive election. No runner source or executable is redistributed here.",
+      "standing": "Runs the model's hooks, which Host CI's model-hooks job runs over `model/`. [tools/pyproject.toml](tools/pyproject.toml)'s `model` group pins the Rust runner and [tools/uv.lock](tools/uv.lock) records its wheel hashes, with no Python runtime dependencies. The reviewed `v${prek_2_0}` tag at commit `516f5bdce9eab921021edb1c22305ad569605d50` carries [LICENSE](https://github.com/j178/prek/blob/516f5bdce9eab921021edb1c22305ad569605d50/LICENSE), blob `345dbe469e04ab68abbd523d427d4caabd80b6ad` and SHA-256 `08215c44c901c7edf78c3a2b1e02558b0646a3ffa8161be0c112acfd3fb0c100`, read on 2026-11-09 and crediting j178, copyright 2024; the wheel's metadata states `License-Expression: MIT` and carries the same file beside `licenses/LICENSE.identify.txt`, blob `0ecc5db911dadf39c600843c4646aa2b5c3a0ed7`, copyright 2017 Chris Kuehl and Anthony Sottile, and `licenses/LICENSE.pre-commit.txt`, blob `4a071fc533d4fd07dbe81e1e8f0f0998b17220be`, crediting the pre-commit dev team, Anthony Sottile and Ken Struys, copyright 2014. Its bundled CycloneDX SBOM states each statically linked Rust crate's terms, every one permissive or offering a permissive election. No runner source or executable is redistributed here.",
       "reviews": [
         "prek_2"
       ]
@@ -2173,7 +2128,7 @@
       "id": "opam",
       "tool": "opam",
       "license": "`LGPL-2.1-only` with the upstream linking exception",
-      "standing": "[The client's owner](tools/vos/opam_client.py) fixes the reviewed release and each architecture's SHA-256. [Guest bootstrap](tools/ci/README.md) downloads that client checksum-verified and imports the project switch snapshots, and `run.py provision` holds a developer's client to it; `run.py provision --install-opam` installs the same checksum-verified client ahead of the distribution's where no client is on `PATH`, under the conditions `run.py provision` states. The reviewed ${opam_5_0} revision `75dcc63610a5b20551437683742a7c90836b7b5b` states its terms in [LICENSE](https://github.com/ocaml/opam/blob/75dcc63610a5b20551437683742a7c90836b7b5b/LICENSE). On 2026-10-19 the release's `.sig` for each reviewed Linux asset verified as a good signature by the opam dev team's key, primary fingerprint `92C5 26AE 50DF 3947 0EB2 911B ED4C F1CA 67CB AA92`, read from `https://opam.ocaml.org/opam-dev-pubkey.pgp` at SHA-256 `d6f2efcb9d76fb490db8dd955f5f87d18907cf1b5c286c6c47cb1c1363bf5cb7`; bootstrap itself checks only the reviewed hash. The client and installed switches stay in the build environment; this repository distributes neither.",
+      "standing": "[The client's owner](tools/vos/opam_client.py) fixes the reviewed release and each architecture's SHA-256. [Guest bootstrap](tools/ci/README.md) downloads that client checksum-verified and imports the project switch snapshots, and `run.py provision` holds a developer's client to it; `run.py provision --install-opam` installs the same checksum-verified client ahead of the distribution's where no client is on `PATH`, under the conditions `run.py provision` states. The reviewed ${opam_5_0} revision `75dcc63610a5b20551437683742a7c90836b7b5b` states its terms in [LICENSE](https://github.com/ocaml/opam/blob/75dcc63610a5b20551437683742a7c90836b7b5b/LICENSE). On 2026-10-19 the release's `.sig` for each reviewed Linux asset verified as a good signature by the opam dev team's key, primary fingerprint `92C5 26AE 50DF 3947 0EB2 911B ED4C F1CA 67CB AA92`, read from `https://opam.ocaml.org/opam-dev-pubkey.pgp` at SHA-256 `d6f2efcb9d76fb490db8dd955f5f87d18907cf1b5c286c6c47cb1c1363bf5cb7`; bootstrap itself checks only the reviewed hash. The client and installed switches stay in the build environment; this repository distributes neither. Guest bootstrap validates the archive and materialized metadata of the exact [repository revisions](tools/opam/README.md#rocq-dependency-refresh). The default repository's own COPYING applies CC0-1.0 and the Rocq release repository's released/LICENSE states MIT, copyright Inria 2014. Individual package sources and patches keep their own notices.",
       "reviews": [
         "opam_5"
       ]
@@ -2400,7 +2355,7 @@
       "id": "jsonschema, with `attrs`, `referencing`, `rpds-py` and `jsonschema-specifications`",
       "tool": "jsonschema, with `attrs`, `referencing`, `rpds-py` and `jsonschema-specifications`",
       "license": "`MIT`",
-      "standing": "The tools' one runtime dependency and its closure, validating JSON documents against their schemas; [tools/uv.lock](tools/uv.lock) fixes the releases. The locked releases carry these license instruments: jsonschema `v${jsonschema_with_attrs_referencing_r_66_0}` `COPYING`, blob `af9cfbdb134f42e5205ecbad597421d778826481`, copyright 2013 Julian Berman; attrs `${jsonschema_with_attrs_referencing_r_67_0}` `LICENSE`, blob `2bd6453d255e19b973f19b128596a8b6dd65b2c3`, copyright 2015 Hynek Schlawack and the attrs contributors; referencing `v${jsonschema_with_attrs_referencing_r_68_0}` and jsonschema-specifications `v${jsonschema_with_attrs_referencing_r_69_0}` `COPYING`, both blob `a9f853e43069b8e3f8a156a4af2b1198a004230d`, copyright 2022 Julian Berman; rpds-py `v${jsonschema_with_attrs_referencing_r_70_0}` `LICENSE`, blob `9a3970a75793bcf642507d42ffafaf2986e84075`, copyright 2023 Julian Berman. No package source is redistributed here.",
+      "standing": "The shared strict JSON Schema validator and its dependency closure, including the directly declared referencing package for offline references; [tools/uv.lock](tools/uv.lock) fixes the releases. The locked releases carry these license instruments: jsonschema `v${jsonschema_with_attrs_referencing_r_66_0}` `COPYING`, blob `af9cfbdb134f42e5205ecbad597421d778826481`, copyright 2013 Julian Berman; attrs `${jsonschema_with_attrs_referencing_r_67_0}` `LICENSE`, blob `2bd6453d255e19b973f19b128596a8b6dd65b2c3`, copyright 2015 Hynek Schlawack and the attrs contributors; referencing `v${jsonschema_with_attrs_referencing_r_68_0}` and jsonschema-specifications `v${jsonschema_with_attrs_referencing_r_69_0}` `COPYING`, both blob `a9f853e43069b8e3f8a156a4af2b1198a004230d`, copyright 2022 Julian Berman; rpds-py `v${jsonschema_with_attrs_referencing_r_70_0}` `LICENSE`, blob `9a3970a75793bcf642507d42ffafaf2986e84075`, copyright 2023 Julian Berman. No package source is redistributed here.",
       "reviews": [
         "jsonschema_with_attrs_referencing_r_66",
         "jsonschema_with_attrs_referencing_r_67",
@@ -2413,7 +2368,7 @@
       "id": "jsonschema-rs",
       "tool": "jsonschema-rs",
       "license": "`MIT`",
-      "standing": "Direct host runtime dependency in [tools/pyproject.toml](tools/pyproject.toml), whose prebuilt `cp310-abi3` wheels [tools/uv.lock](tools/uv.lock) fixes by hash for compiled JSON Schema Draft 2020-12 validation during native Sail census replay. The reviewed `python-v${jsonschema_rs_71_0}` release commit `377bc9ae74d8c5b76f41c1df1ce284bf34ad333b` carries [LICENSE](https://github.com/Stranger6667/jsonschema/blob/377bc9ae74d8c5b76f41c1df1ce284bf34ad333b/LICENSE), blob `20c070f6401feda6f47be1b158f4f5a4a9d14062` and SHA-256 `117829c3ca21efb132d81a44b55363d395ab8eea18526873bc828da4c0e5f038`, granting MIT, copyright 2020-2026 Dmitry Dygalo; the wheel metadata states `License :: OSI Approved :: MIT License` and its bundled CycloneDX SBOM `jsonschema-py.cyclonedx.json` states each statically linked Rust crate's terms, every one permissive or offering a permissive election. No jsonschema-rs source or compiled wheel is redistributed here.",
+      "standing": "Direct host runtime dependency in [tools/pyproject.toml](tools/pyproject.toml), whose prebuilt `cp310-abi3` wheels [tools/uv.lock](tools/uv.lock) fixes by hash for compiled JSON Schema Draft 2020-12 validation on the host and in native Sail census replay. The reviewed `python-v${jsonschema_rs_71_0}` release commit `377bc9ae74d8c5b76f41c1df1ce284bf34ad333b` carries [LICENSE](https://github.com/Stranger6667/jsonschema/blob/377bc9ae74d8c5b76f41c1df1ce284bf34ad333b/LICENSE), blob `20c070f6401feda6f47be1b158f4f5a4a9d14062` and SHA-256 `117829c3ca21efb132d81a44b55363d395ab8eea18526873bc828da4c0e5f038`, granting MIT, copyright 2020-2026 Dmitry Dygalo; the wheel metadata states `License :: OSI Approved :: MIT License` and its bundled CycloneDX SBOM `jsonschema-py.cyclonedx.json` states each statically linked Rust crate's terms, every one permissive or offering a permissive election. No jsonschema-rs source or compiled wheel is redistributed here.",
       "reviews": [
         "jsonschema_rs_71"
       ]
@@ -2466,16 +2421,6 @@
       "reviews": [
         "typos_89",
         "typos_90"
-      ]
-    },
-    {
-      "id": "markdown-link-check",
-      "tool": "markdown-link-check",
-      "license": "`ISC`",
-      "standing": "The model's link check, reading [model/.markdown-link-check.config](model/.markdown-link-check.config). The reviewed `v${markdown_link_check_91_0}` revision `${markdown_link_check_92_0}` of `tcort/markdown-link-check` has `LICENSE.md`, blob `cc427a30dbef0cdd9b93bf2d0b4435cb9e91d133`, copyright 2016-2024 Thomas Cort. Its npm dependencies come from version ranges nothing here locks, and Host CI skips the hook. No hook source is redistributed here.",
-      "reviews": [
-        "markdown_link_check_91",
-        "markdown_link_check_92"
       ]
     },
     {
@@ -2541,16 +2486,6 @@
       ]
     },
     {
-      "id": "std++",
-      "tool": "std++",
-      "license": "`BSD-3-Clause`",
-      "standing": "A root of [the proof snapshot](tools/opam/rocq.lock) at ${std_114_0}. Its `LICENSE` at the `stdpp-${std_115_0}` tag, SHA-256 `bc4fe79f9b7f78bc6e4e61e1f7c430b1e413b82de4aacb9355ade5e43bad2a69`, is the reading the Sail Rocq support library paragraph above records. No source or compiled object is distributed here.",
-      "reviews": [
-        "std_114",
-        "std_115"
-      ]
-    },
-    {
       "id": "Sail compiler and its C runtime",
       "tool": "Sail compiler and its C runtime",
       "license": "`BSD-2-Clause`; `lib/cJSON.c` and `lib/cJSON.h` are `MIT`",
@@ -2585,6 +2520,15 @@
       "standing": "Pinned offline local-link and fragment validation at `${lychee_0}`. The release commit `2bba271688c1abb1503097a064e6c3bc1d1b6a9b` carries [LICENSE-MIT](https://github.com/lycheeverse/lychee/blob/2bba271688c1abb1503097a064e6c3bc1d1b6a9b/LICENSE-MIT), SHA-256 `7175e5dd1db3111bbab4e5bafcab2544780452bb6ca8f347b0187446498630d1`, and [LICENSE-APACHE](https://github.com/lycheeverse/lychee/blob/2bba271688c1abb1503097a064e6c3bc1d1b6a9b/LICENSE-APACHE), SHA-256 `992df51ac0d6b07c1d7cb310dbeb60ed72b03a6a937779b273f82bdb6a757f6f`, read on 2026-10-29. The adapter verifies archive and executable hashes in the managed tool environment. No source or executable is conveyed here.",
       "reviews": [
         "lychee"
+      ]
+    },
+    {
+      "id": "ShellCheck",
+      "tool": "ShellCheck",
+      "license": "GNU General Public License version 3",
+      "standing": "Standalone Host CI analyzer for shell entry points and actionlint's workflow script checks. The official `v${shellcheck_0}` release at commit `aac0823e6b58f8a499e856e93738082691cbf212` carries [LICENSE](https://github.com/koalaman/shellcheck/blob/aac0823e6b58f8a499e856e93738082691cbf212/LICENSE), SHA-256 `3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986`, and its Cabal metadata declares `GPL-3`. The pinned archive and executable are verified by [the CI installer](tools/ci/shellcheck.py); the executable is used on hosted runners.",
+      "reviews": [
+        "shellcheck"
       ]
     }
   ],

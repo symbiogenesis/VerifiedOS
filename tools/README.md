@@ -102,17 +102,21 @@ validation and its test checks the workflow's names.
 <a id="workflow-analysis"></a>**Ubuntu's unpartitioned job checks workflows and
 local actions** regardless of gate verdict and fails on any finding. The locked,
 separate `workflows` environment runs `zizmor` offline, including action SHA pins.
-`actionlint` checks syntax, expressions and contexts without `shellcheck` or
-`pyflakes`. Its configuration supplies newer hosted runner labels. CI caches
-only its release archive by pinned SHA-256, verifies it before each extraction
-and saves it only after successful `main` pushes.
-[Workflows environment](pyproject.toml) · [Actionlint runner](ci/actionlint.sh) · [Runner labels](../.github/actionlint.yml)
+`actionlint` checks workflow syntax, expressions and contexts. It runs pinned
+ShellCheck on workflow shell blocks, and the same executable checks indexed
+authored shell scripts. Both installers check their pinned archives before
+use, and the ShellCheck installer also checks its executable.
+[Workflows environment](pyproject.toml) · [Actionlint runner](ci/actionlint.sh) · [ShellCheck installer](ci/shellcheck.py)
 
 To reproduce in WSL, point `UV_CACHE_DIR`, `UV_PROJECT_ENVIRONMENT` and
 `ACTIONLINT_ROOT` under the checkout's `lane_root` from `run.py worktree list --json`.
-From the checkout run
-`uv run --project tools --locked --exact --only-group workflows --no-python-downloads zizmor --offline .github`
-and `sh tools/ci/actionlint.sh -shellcheck= -pyflakes=` from the checkout.
+
+```console
+uv run --project tools --locked --exact --only-group workflows --no-python-downloads zizmor --offline .github
+shellcheck_bin="$(python3 tools/ci/shellcheck.py --root "$ACTIONLINT_ROOT" --executable)"
+sh tools/ci/actionlint.sh -shellcheck="$shellcheck_bin --severity=warning" -pyflakes=
+python3 tools/ci/shellcheck.py --root "$ACTIONLINT_ROOT" --tracked
+```
 
 Host CI keys uv downloads by manifest and lockfile under its own suffix. Only
 unpartitioned jobs save caches on `main` pushes. Other jobs restore them.
@@ -139,6 +143,8 @@ operations with independent handler fixtures and compare help with usage output.
 | `test` | host | Runs the tools' own behavioral tests, one module per subject under [tests/](tests/). |
 | `worktree` | host | Lists registered checkouts, creates a fresh branch at an explicit base under the primary checkout's `.worktrees/`, and verifies assigned worktrees, including host-provisioned locations. `--json` produces handoff data, including each lane's name and `lane_root`, the guest directory its outputs land in. |
 | `retain` | host | Publishes explicitly mapped files into a new contained retained bundle and prints its hash-bound citation. See [retained evidence](../docs/implementation/retained-evidence/README.md) for the command and controls. It neither stages files nor edits the owning note. |
+| `release` | host | Generates and checks a CycloneDX SBOM and release manifest bound to the staged payload and proof artifacts. See [release assembly](#release-assembly-and-dependency-advisories). |
+| `dependency-audit` | host | Produces an exact-lock dependency inventory and can query OSV for advisory IDs. See [advisory coverage](#release-assembly-and-dependency-advisories). |
 | `fanout` | host | Records explicit worker handoffs, merges their commits into local `main`, repairs derived facts, records recommended CI scope and retires integrated batch-owned lanes. Never pushes, contacts remote Git or CI, or waits for hosted validation; the user owns publication and CI. See the [completion contract and usage](fanout.md). |
 | `instrument-ci` | host | `dispatch` records its intent with a nonce before sending one request to [the instrument switch route](ci/README.md#instrument-switch-route). The hosted plan validates the supplied inputs; `--resume NONCE` recovers an interrupted dispatch by that nonce without posting again. `read --run ID` follows each artifact's redirect without credentials, extracts it under `out/instrument-ci/<run id>/`, holds its members to the staging allowlist and its inputs to the run, re-joins the run's verdict and says whether the run is closing evidence for a `--closing` commit. `dispatch --revision-from HEAD` resolves and journals a canonical local commit SHA; raw `--revision` remains available for hosted refusal qualification. `fanout` never runs it. |
 | `proof-search` | host | Retrieves current local proof examples and named Ltac definitions by query words, body tokens or authored requirement references, with bounded excerpts, source locations and SHA-256 identities. `--json` follows the tracked [JSON Schema](proof-search.schema.json). Results are advisory; the [portable workflow](../docs/assurance/proof-assistance.md) defines bounded tactic reuse, repair and the unchanged fresh proof gate. |
@@ -752,6 +758,52 @@ and [the common verdicts](vos/seeded.py).
 
 `seed`'s three subcommands reflect their compilation cost: `seed coq` runs the prover on a Gallina file, `seed sail` compiles a small subset of Sail files for an oracle spec, and `seed properties` re-emits and recompiles the full C simulator. **`run.py seed properties` temporarily mutates `model/` in place**, verifying byte-for-byte restoration after each mutant and rebuilding the lane's build tree before exiting. **Nothing else may read or write the checkout while `seed properties` runs**, or concurrent `git add`, `check.py`, or `selftest` invocations will observe a mutated `model/` tree.
 
+## JSON Schema validation
+
+[The shared validator](vos/schema.py) uses `jsonschema-rs` for successful checks
+of eligible plain JSON against Draft 2020-12 schemas. It uses the existing
+Python validator for strict integer and floating-point semantics outside that
+domain and for complete error paths. Both paths resolve references offline.
+The focused controls include integral floats, decimal multiples, large integers
+and regex behavior. Full native census timing stays with its hosted contract.
+[Schema controls](tests/test_schema.py) · [Hosted performance checks](performance.md)
+
+## Release assembly and dependency advisories
+
+For [R-13-029](../docs/requirements-register.md#13-packaging--supply-chain),
+the release producer supplies an inventory outside the staging directory. The
+inventory has `schema: 1`, `name`, `version`, `files` and `components`. Its
+`files` mapping names each shipped path and gives its `sha256`, `kind` (`payload`
+or `proof`), and incorporated `components`. Its `components` mapping keys each
+incorporated component by ID and records `name`, `version`, `source` and
+`depends_on` using IDs from that same mapping. Populate these fields from the
+actual build and proof receipts. Source inputs that contributed shipped bytes
+belong in this graph, including statically linked libraries and generated code.
+
+```console
+python tools/run.py release emit --stage out/release --inventory out/release-inputs.json
+python tools/run.py release check --stage out/release --inventory out/release-inputs.json
+```
+
+Publish the checked stage with `release-manifest.json` and `release.cdx.json`
+alongside its payload and proof artifacts. The check recomputes both documents,
+refuses extra or missing files, verifies content hashes and requires proof
+artifacts. Actual proof acceptance remains with the proof gate.
+
+The [dependency advisory workflow](../.github/workflows/dependency-advisories.yml)
+queries OSV from `main` weekly and on user dispatch. Its JSON report binds
+results to the lock or selected commit that supplied each identity. It covers
+the locked Python, Cargo and opam populations, tracked upstream gitlinks,
+identified source archives, and the selected build packages installed on that
+Ubuntu runner. Coverage gaps name absent packages and source populations that
+need separate advisory review. A failed or incomplete OSV response fails the
+report. Reported advisory IDs still need review against actual consumers.
+
+`python tools/run.py dependency-audit --out out/dependency-inventory.json`
+lists the local identities without network traffic. `--query` sends those
+identities to OSV. `--runner-packages` also includes the supported Ubuntu
+package population.
+
 ## Model build inputs
 
 The upstream-derived model keeps CMake and Ninja. The supported CMake floor lives
@@ -768,8 +820,13 @@ python tools/run.py model dependencies --offline
 
 `model dependencies` acquires missing pinned inputs and materializes them on the
 guest's native filesystem without configuring or compiling the model. `--fast`
-selects the iterate tree. Ordinary configure-based model commands perform the
-same preparation automatically. `--offline` on `build`, `emit`, `rocq`, `simulator`
+selects the iterate tree. Emulator builds and focused simulator targets prepare
+the native dependency archive and test populations automatically. The
+`model emit` and `model rocq` commands configure a sibling `-source` tree for
+source generation with Sail and its installed libraries and plugins.
+They can run offline without preparing emulator archives or the test corpus.
+`model emit --emulator-graph` prepares the regular build graph for subsequent native
+targets. `--offline` on `build`, `emit`, `rocq`, `simulator`
 or `dependencies`, or `VOS_MODEL_OFFLINE=1`, requires inputs already available;
 `VOS_MODEL_OFFLINE=0` permits acquisition and any other value refuses.
 Build profiles and fresh focused outputs share the lane's authenticated archive
@@ -795,6 +852,9 @@ The Python configure recipe also binds the native plugin enumeration order into
 that identity and rechecks installed generator inputs when consuming receipts.
 Standalone CMake checks the sorted file population; accepted model evidence uses
 the Python recipe's stronger loader binding.
+Local evidence commands require the managed Z3 pin. Each reusable SMT memo
+has a sibling identity file binding its bytes to the solver executable.
+Legacy, changed or mismatched memos are discarded before evidence execution.
 Completion stamps are published only after successful generation. The canonical
 Rocq command additionally forces a new emission for its run-specific receipt.
 
@@ -1071,7 +1131,7 @@ The optional `workflows` group pins zizmor, which Host CI syncs alone into an
 environment of its own; [workflow analysis](#workflow-analysis) gives the command.
 PyPI publishes no Windows ARM64 wheel for it, so run it on Linux.
 
-<a id="model-hooks"></a>**Host CI runs the curated model's pre-commit hooks with `prek`, except the external link check.** Because `prek` runs from the repository root, [model/.pre-commit-config.yaml](../model/.pre-commit-config.yaml) scopes all hooks to `files: "^model/"`, excludes `model/dependencies/`, and passes `model/.typos.toml` and `model/.markdown-link-check.config`. Each remote hook repository is pinned to a full commit SHA with a `# frozen:` tag comment and a matching development-tools entry in [THIRD-PARTY.md](../THIRD-PARTY.md) checked by K-118 (`git ls-remote` verifies tag-to-commit correspondence during review). `prek` executes all six hooks in `pre-commit/pre-commit-hooks` (`trailing-whitespace`, `end-of-file-fixer`, `check-yaml`, `check-added-large-files`, `check-executables-have-shebangs`, `check-shebang-scripts-are-executable`) and `forbid-tabs` (`repo: builtin`, `id: deny-pattern`) in-process on its built-in Rust fast path without creating a Python hook environment. The `model-hooks` job in [Host CI](../.github/workflows/host-gates.yml) runs `--all-files --show-diff-on-failure` with `SKIP=markdown-link-check` (avoiding network fetches for external URLs) and pins hook dependencies as described [below](#model-hook-dependencies). To run the hooks locally from the checkout root, set `SKIP=markdown-link-check`, `PREK_HOME`, `PREK_UV_SOURCE=none`, `UV_PYTHON_DOWNLOADS=never`, and the `uv` constraint variables (using absolute paths), then run `uv run --project tools --locked --group model prek run --config model/.pre-commit-config.yaml --all-files` (or use `python tools/run.py prepare model --path <path>` for selected files). Because fixing hooks (`trailing-whitespace`, `end-of-file-fixer`, `clang-format`, `prettier`) modify files in place, inspect `git diff -- model` afterward. Never run `prek install` or `pre-commit install` (despite upstream's [model/CONTRIBUTING.md](../model/CONTRIBUTING.md)): it installs a shared Git hook across all worktrees that binds one OS's runner, fails commits when fixing hooks rewrite staged files, and fetches external links on every staged Markdown file.
+<a id="model-hooks"></a>**Host CI runs the curated model's pre-commit hooks with `prek`.** Because `prek` runs from the repository root, [model/.pre-commit-config.yaml](../model/.pre-commit-config.yaml) scopes all hooks to `files: "^model/"`, excludes `model/dependencies/`, and passes `model/.typos.toml`. Each remote hook repository is pinned to a full commit SHA with a `# frozen:` tag comment and a matching development-tools entry in [THIRD-PARTY.md](../THIRD-PARTY.md) checked by K-118 (`git ls-remote` verifies tag-to-commit correspondence during review). `prek` executes all six hooks in `pre-commit/pre-commit-hooks` (`trailing-whitespace`, `end-of-file-fixer`, `check-yaml`, `check-added-large-files`, `check-executables-have-shebangs`, `check-shebang-scripts-are-executable`) and `forbid-tabs` (`repo: builtin`, `id: deny-pattern`) in-process on its built-in Rust fast path without creating a Python hook environment. The `model-hooks` job in [Host CI](../.github/workflows/host-gates.yml) runs `--all-files --show-diff-on-failure` and pins hook dependencies as described [below](#model-hook-dependencies). To run the hooks locally from the checkout root, set `PREK_HOME`, `PREK_UV_SOURCE=none`, `UV_PYTHON_DOWNLOADS=never`, and the `uv` constraint variables (using absolute paths), then run `uv run --project tools --locked --group model prek run --config model/.pre-commit-config.yaml --all-files` (or use `python tools/run.py prepare model --path <path>` for selected files). Because fixing hooks (`trailing-whitespace`, `end-of-file-fixer`, `clang-format`, `prettier`) modify files in place, inspect `git diff -- model` afterward. Never run `prek install` or `pre-commit install` (despite upstream's [model/CONTRIBUTING.md](../model/CONTRIBUTING.md)): it installs a shared Git hook across all worktrees that binds one OS's runner, and fails commits when fixing hooks rewrite staged files.
 
 <a id="model-hook-dependencies"></a>**Model hook Python dependencies are pinned via `uv` constraint files.** With `PREK_UV_SOURCE=none`, `prek` installs each Python hook with the locked `uv` on `PATH` inside an isolated environment:
 

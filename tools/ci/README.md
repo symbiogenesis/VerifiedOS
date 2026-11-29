@@ -172,30 +172,21 @@ and probes it, prepending its private binary directory to `PATH` before Sail sta
 even for `--version`. Each tool is probed immediately after installation, so a failed
 Sail probe stops before building Rocq or Verilator. A repeatable `--toolchain` option
 selects `sail` (with its solver), `rocq` or `rtl`. The default installs all three in
-that order. Bootstrap creates its opam root by the owner's root-creation route where
-none stands, and finishes one in the shape the route's leading steps leave by running
-the route's remaining steps, never `opam init` over it. That shape includes a root
-whose `repository add` was stopped during its fetch, which leaves the repository
-configured but unfetched; the same step run again fetches it. It keeps a root that stands
-complete, in the reviewed client's format with exactly the owner's repositories at
-their URLs and every metadata stamp read, without running the route over it, because
-the reviewed client's `repository add`
-fetches a repository the root already carries again and removes it where that fetch
-fails. It refuses any other standing root, naming each gap it reads there, and leaves
-it as it is. `bootstrap.json`
-records the selection, whether the root was created, finished or kept, each opam
-repository's URL and metadata stamp, and the root's format. Bootstrap fails when the
-root is not configured with exactly the owner's repositories, a stamp cannot be read,
-or the format is not the reviewed client's. Bootstrap failures print the last
-40 log lines in the Actions console as well as retaining the complete log.
+that order. Sail and Rocq use separate private opam roots. Bootstrap prepares
+their pinned repository metadata first, and creates or resumes each root using
+those local repositories. A reusable root must have the reviewed format, the
+expected repositories and complete verified package definitions.
+`bootstrap.json` records the status and repository stamps of each root.
+Bootstrap failures print the last 40 log lines in the Actions console and
+retain the complete log.
 Bootstrap and the Verilator installer share verified-download and atomic-publication
 helpers in [vos/receipts.py](../vos/receipts.py); the reporter and JSON writers use
 the same publication helper. Cached bytes are checked again before use, and corrupt
 or interrupted downloads never become the cached archive. These helpers need only
 the standard library, including when reporting a failed bootstrap.
-Package repositories provide the archive
-checksums for the snapshot imports; distribution package versions follow the runner
-image. This records a package resolution, not a bit-for-bit toolchain image.
+The frozen package definitions provide source archive integrity hashes.
+Distribution package versions follow the runner image. The receipt records
+the exact metadata selection and observed tooling.
 
 Complete guest suites, proof gates and all benchmarks run only on GitHub Actions,
 including during a hosted-service outage. For focused local debugging, use the
@@ -242,48 +233,35 @@ export an environment. Each lane's
 run attempt, retains its logs and receipts for 14 days. A canceled run may
 end before it uploads diagnostics.
 
-uv downloads, opam's source download cache and verified Verilator source archives
-are restored between runs; model evidence is always rebuilt. The source
-cache includes bootstrap's ownership marker so the restored private root can resume.
-The model and proofs lanes each have their own source cache, and the rtl lane restores
-the model lane's without saving it. Its key includes the lane that saves it, runner OS
-and architecture, Sail and Rocq snapshots, bootstrap,
-[the opam client's owner](../vos/opam_client.py), the Verilator installer and shared
-download helper.
-A prefix fallback reuses the lane's older source downloads, with the installers' checksum
-verification still required. Cache eviction simply means a cold installation. Only the
-model lane saves the uv cache; every lane restores it. Its `guest-gates` key suffix keeps
-Host CI's smaller download set, saved under Host CI's own suffix, from claiming the key
-when both workflows run on one runner image. Each lane's commands stay
-sequential within its runner's memory budget.
+uv downloads, opam source downloads and verified Verilator source archives
+are restored between runs. Source download caches have lane-scoped
+`guest-downloads-v2` keys. A prefix fallback can supply older archives, whose
+hashes the installers verify again before use. The model lane saves the shared
+Guest uv cache under a suffix distinct from Host CI's smaller download set.
+Each lane runs its commands sequentially within its runner's memory budget.
 
-Ordinary weekly and manual runs can restore the installed toolchain cache, which
-holds the opam root excluding downloads and logs, the Verilator prefix and the
-ownership marker. The RTL lane restores the model lane's cache. After a restore,
-bootstrap keeps the opam root and records its repository stamps, imports the
-locks, installs the solver, reuses a Verilator prefix with a matching receipt and
-probes every tool.
+The model and RTL lanes share Sail and Z3. Model and proof runs share Rocq,
+which native model controls also use. The RTL lane alone adds Verilator.
+Bootstrap puts Sail in `<root>/opam`, Rocq in `<root>/opam-rocq`, and Verilator
+under `<root>/build/toolchains`. A model run exposes the Sail opam root and
+explicit Rocq executable paths. The proof lane exposes the Rocq root.
 
-The exact key includes the owning lane, runner OS and architecture, recipe
-identity and runner image component. The model lane uses the image version and
-the proofs lane uses the image release (`ImageOS`). Given a lane's `--toolchain`
-options, `bootstrap_guest.py --print-recipe-identity` hashes the selected system
-packages, opam client and root-creation inputs, switch recipes and snapshot bytes,
-and the Verilator release, archive URL and digest when included. The model and
-RTL lanes select Sail, Rocq and Verilator, so both `sail.lock` and `rocq.lock`
-enter their shared key. The proofs lane selects Rocq and binds `rocq.lock`.
-Bump the `guest-toolchains-v1` version when an installation procedure changes
-outside these recipe inputs. [Bootstrap recipe](bootstrap_guest.py),
-[opam inputs](../vos/opam_client.py), and [switch recipes](../vos/env.py).
+Each installed cache uses an exact `guest-toolchains-v2` key with the
+toolchain name, runner OS and architecture, runner image component, and a
+recipe identity. Sail and Verilator bind the complete image version; the
+Rocq cache binds the release's `ImageOS` and the proof gate retains its
+loaded-library identity checks. Bootstrap hashes the selected system package
+names, relevant lock, installation recipe, and reviewed opam or Verilator
+source identities. The model, proofs and RTL lanes save their Sail, Rocq and
+Verilator keys, respectively, after their installation probes pass.
 
-Rocq and its checker load only the C library, whose ABI a release keeps and whose bytes the proof gate
-binds. A rebuilt switch reproduces those executables but not every installed library
-file, so sharing one switch across a release's images is what lets proof evidence
-cross them. Only exact keys restore. A main-branch run of the model or proofs lane that
-missed the key saves that lane's toolchains after its probes pass; a cold run checks
-the key without restoring it. The reporter records
-`cold` or `restored` in `results.json` and the job summary. Only a cold run is
-evidence that the toolchains install.
+The [opam metadata owner](../vos/opam_client.py) pins archive bytes and the
+projected package trees. Bootstrap verifies prepared and restored metadata
+before installation, uses only the default repository for Sail, and gives
+Rocq both the default and Rocq repositories. `bootstrap.json` records each
+opam root and repository stamps. Cold runs bypass installed caches. The
+reporter distinguishes cold, restored and partial installations.
+[Bootstrap recipe](bootstrap_guest.py) · [Switches](../opam/README.md)
 
 The proof lane also restores the native proof receipt, staged `.v` sources and
 compiled `.vo` objects from a successful proof gate. Its cache is separate from
@@ -329,12 +307,12 @@ build's, `model/sail_smt_cache_properties`, under a key prefix of its own and
 otherwise as stated below; where none is restored, the build seeds it from the
 build's memo. Each Sail run seeds itself from its copy exactly as a
 [new local lane](../vos/cli/model.py) seeds itself from the primary tree's, with
-one writer per memo. The memo keys obligations, not the solver that answered
-them, so its key binds the runner image, architecture, and the Sail version, Z3
-version and Sail snapshot recorded in `bootstrap.json`; a fallback within that
-identity supplies an older model's memo, which costs misses and never supplies
-another solver's verdict. Only main's model lane saves each memo, after a passing
-evidence sweep, under a key that also hashes the model's Sail sources; the rtl lane,
+one writer per memo. The memo keys obligations. The `v2` caches carry both the
+memo and its identity file, which hashes the memo and the solver executable.
+The restore keys bind runner image, architecture, Sail, Z3 and the Sail
+snapshot. A fallback within that identity can supply an older model's memo,
+and the consumer rechecks the sidecar before using it. Only main's model lane saves
+each memo, after a passing evidence sweep, under a key that also hashes the model's Sail sources; the rtl lane,
 whose bundle rewrites its own copy in a tree it does not build, never saves one. The
 monthly and manual cold modes look the keys up without restoring them, so their Sail
 runs discharge every obligation with the installed solver. In the model and rtl lanes
@@ -343,14 +321,11 @@ the reporter records the memo as `restored` where either memo was restored and a
 verdicts were not discharged again in that run.
 
 The [boot signature target campaign](../../firmware/crypto/README.md#hosted-target-campaign)
-restores the model lane's installed toolchains and Sail memo under these same keys and
-path lists and saves neither. It computes the recipe identity for the model lane's
-selection, `--toolchain sail --toolchain rtl --toolchain rocq`, though it bootstraps Sail alone,
-because the cache it restores holds that lane's installation. A change to either key,
-path list or the model lane's selection here must change that workflow's restore with
-it, or its runners install and emit cold;
-[the guest report tests](../tests/test_guest_report.py) hold the two workflows' keys,
-fallbacks, paths and identity computations equal.
+restores the Sail installation and paired Sail memo under these same keys and
+path lists. Its recipe identity selects `--toolchain sail`. A cache miss takes
+the same verified installation and emission route with fresh inputs.
+[The guest report tests](../tests/test_guest_report.py) keep the workflows'
+keys, fallbacks, paths and identity computations in agreement.
 
 The model lane also restores ccache's directory, the `CCACHE_DIR` bootstrap exports,
 less its scratch `tmp`, before its evidence sweep, so a compile an earlier main run

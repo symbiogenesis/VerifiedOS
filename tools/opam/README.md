@@ -174,9 +174,12 @@ and rocq-released revision
 Rocq, Stdlib, stdpp, ExtLib, CertiRocq and the released lowering packages remain
 at the versions above. The qualified snapshots retain their 2026-10-19 evidence.
 The [package enumeration](../../docs/implementation/evidence/rocq-dependency-refresh-20261127.json)
-records every installed lock entry against those metadata revisions. It is a
-source review, with availability and consumer constraints still applicable, and
-supplies no new resolver, build or kernel verdict. The QuickChick candidate moves
+records the reviewed lock entries against those metadata revisions. The
+[Guest bootstrap](../ci/bootstrap_guest.py) consumes the exact reviewed files
+from digest-pinned archives and rechecks them on cache reuse. Local and
+experimental import recipes use their own repository setup. Availability,
+consumer constraints, and native build and kernel qualification still apply.
+The QuickChick candidate moves
 to the latest `master` commit and unblocked dune/elpi closure below; Q45 retains
 qualification and production-lock adoption.
 
