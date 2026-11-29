@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any, Protocol, cast, override
 from unittest.mock import Mock, patch
 
+import jsonschema_rs
 from jsonschema import Draft202012Validator
 
 from tests.harness import Case
@@ -822,6 +823,22 @@ class SailSupportCensusTests(unittest.TestCase):
                                                "_recursive_validate": lambda *_: self.fail("the checked schema must compile")}):
             validate(value)
 
+    def test_default_schema_compiles_with_external_retrieval_disabled(self) -> None:
+        schema = {"$defs": {"word": {"type": "string"}}, "$ref": "#/$defs/word"}
+        native = jsonschema_rs.validator_for
+        with (patch.object(Path, "read_text", return_value=json.dumps(schema)),
+              patch.object(jsonschema_rs, "validator_for", wraps=native) as compile_rust):
+            runpy.run_path(str(_DIRECTORY / "census.py"))
+        compile_rust.assert_called_once_with(schema, validate_formats=False, offline=True)
+        # Check the actual constructor options without permitting network retrieval.
+        with self.assertRaisesRegex(jsonschema_rs.ValidationError, "Retrieval is disabled"):
+            native({"$ref": "https://example.invalid/remote"}, **compile_rust.call_args_list[0].kwargs)
+
+    def test_default_schema_loader_refuses_duplicate_keys(self) -> None:
+        with (patch.object(Path, "read_text", return_value='{"type": "object", "type": "array"}'),
+              self.assertRaisesRegex(ValueError, "^duplicate JSON key: type$")):
+            runpy.run_path(str(_DIRECTORY / "census.py"))
+
     def test_compiled_schema_defers_malformed_unused_children_to_original_reader(self) -> None:
         validate = _ADAPTER["_validate"]
         original = _ADAPTER["_recursive_validate"]
@@ -1362,6 +1379,8 @@ def cases() -> list[Case]:
             Case("schema-discriminators-preserve-full-branch-constraints-and-draft-verdicts", checks.test_schema_discriminator_rejection_preserves_all_branch_constraints_and_draft_verdicts),
             Case("control-replay-retains-three-roots-and-adapter-refusal-boundary", checks.test_control_replay_uses_three_complete_roots_and_distinguishes_adapter_evidence),
             Case("compiled-schema-keeps-diagnostics-and-independent-invocations", checks.test_compiled_schema_keeps_failure_locations_and_reads_edits_between_calls),
+            Case("default-schema-compiles-with-external-retrieval-disabled", checks.test_default_schema_compiles_with_external_retrieval_disabled),
+            Case("default-schema-loader-refuses-duplicate-keys", checks.test_default_schema_loader_refuses_duplicate_keys),
             Case("compiled-schema-preserves-malformed-unused-subtree-behavior", checks.test_compiled_schema_defers_malformed_unused_children_to_original_reader),
             Case("linear-population-joins-keep-refusals-and-lazy-search-types", checks.test_linear_population_joins_keep_refusals_and_search_type_fallback_lazy),
             Case("direct-native-comparison-keeps-complete-resolver-effects", checks.test_direct_native_comparison_matches_normalization_and_complete_resolver_effects),

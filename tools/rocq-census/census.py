@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """Replay the native support census without changing the common inventory guard.
 
-When the locked tools environment is active, validate_schema uses compiled
-jsonschema_rs Draft 2020-12 validation for the checked-in schema; cold stdlib-only
-invocations use the pre-compiled schema shape directly. Its schema reader supports
+The locked tools environment uses a compiled jsonschema_rs Draft 2020-12
+validator with external retrieval disabled. Cold stdlib-only invocations use
+the pre-compiled schema shape directly. Its schema reader supports
 exactly the vocabulary used by the checked-in schema, and refuses an unfamiliar
 keyword rather than ignoring it. Native provenance is input evidence; acceptance
 additionally needs the runner's unchanged-input, native-control, exact-assumption
@@ -23,6 +23,7 @@ except ImportError:
     jsonschema_rs = None
 
 from vos import proofaudit
+from vos.jsonutil import unique_object
 
 SCHEMA = Path(__file__).with_name("census-schema.json")
 _KEYWORDS = {"$schema", "$id", "$defs", "$ref", "title", "description", "type",
@@ -441,12 +442,12 @@ def _recursive_validate(value: object, schema: dict[str, Any], document: dict[st
         _require("maximum" not in schema or value <= schema["maximum"], f"{site}: invalid native index")
 
 
-_DEFAULT_SCHEMA: dict[str, Any] = json.loads(SCHEMA.read_text(encoding="utf-8"))
+_DEFAULT_SCHEMA: dict[str, Any] = json.loads(SCHEMA.read_text(encoding="utf-8"), object_pairs_hook=unique_object)
 _schema_vocabulary(_DEFAULT_SCHEMA)
 _DEFAULT_SHAPE = _compile_schema(_DEFAULT_SCHEMA, _DEFAULT_SCHEMA)
 _DEFAULT_VISIT = _visit
 _DEFAULT_RS_VALIDATOR: Any = (
-    jsonschema_rs.validator_for(_DEFAULT_SCHEMA, validate_formats=False)
+    jsonschema_rs.validator_for(_DEFAULT_SCHEMA, validate_formats=False, offline=True)
     if jsonschema_rs is not None
     else None
 )
