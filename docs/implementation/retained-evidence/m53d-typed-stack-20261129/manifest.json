@@ -1,0 +1,24 @@
+{
+  "files": {
+    "stack.json": {
+      "bytes": 22826,
+      "encoding": "identity",
+      "path": "stack.json",
+      "sha256": "479fffef55bc02916267c7366b6a11ae4f2a076a18bb3f31ace1428a4b2dc9ac"
+    },
+    "stack.py.txt": {
+      "bytes": 10390,
+      "encoding": "identity",
+      "path": "stack.py.txt",
+      "sha256": "40be19bf22ba12f0d5cd5dc325df3b5f2ee000c2dbb685cd4caa8a6195969244"
+    },
+    "typed.s.gz": {
+      "bytes": 386347,
+      "encoding": "gzip",
+      "path": "typed.s.gz",
+      "sha256": "428fd51fbff6dec32963d08737cfc992410053eeaf3a1e374b762b2f9514eed7",
+      "stored_bytes": 54284,
+      "stored_sha256": "f043b3d002f994b7f8a23a079cee8b8179b19fcfd1f961518bbebcb85a264bc1"
+    }
+  }
+}

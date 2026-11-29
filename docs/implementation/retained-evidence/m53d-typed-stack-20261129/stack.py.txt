@@ -1,0 +1,232 @@
+"""Replay static stack displacement for the retained typed tree and entry codec."""
+import functools
+import gzip
+import hashlib
+import json
+import re
+import sys
+from collections import deque
+from pathlib import Path
+
+SYMBOL = r"[A-Za-z_][A-Za-z_0-9]*"
+SECTION = rf"(?m)^\.text\n\.globl ({SYMBOL})\n\1:\n"
+LABEL = r"\.L[0-9]+"
+BRANCH = re.compile(rf"(?:beq|bne|bgeu|bltu) x[0-9]+, x[0-9]+, ({LABEL})")
+ORDINARY = set("""
+    add addi addiw addw and andi cgetaddr cgettag cincoffset cincoffsetimm
+    cmove divu lbu lc ld li lui lw mul mulhu mv or remu sb sc sd sll slli
+    slliw slt sltiu sltu srl srli srliw sub subw sw xor xori
+""".split())
+STACK_REGISTERS = {"c2", "csp", "x2", "sp"}
+
+
+def parse_function(name, body):
+    """Explore both sides of local branches from the checked prologue."""
+    lines = [" ".join(line.split()) for line in body.splitlines() if line.strip()]
+    if len(lines) < 7 or lines[0] != "cmove c30, c2":
+        raise ValueError(f"missing frame entry in {name}")
+    immediate = re.fullmatch(r"cincoffsetimm c2, c2, -([0-9]+)", lines[1])
+    large = re.fullmatch(r"li x31, -([0-9]+)", lines[1])
+    if immediate is not None:
+        displacement, link_at = int(immediate[1]), 2
+    elif large is not None and lines[2] == "cincoffset c2, c2, x31":
+        displacement, link_at = int(large[1]), 3
+    else:
+        raise ValueError(f"unrecognized frame adjustment in {name}")
+    backlink = re.fullmatch(r"sc c30, ([0-9]+)\(c2\)", lines[link_at])
+    if backlink is None:
+        raise ValueError(f"missing frame backlink in {name}")
+    saved_stack = int(backlink[1])
+    saved_return = saved_stack + 8
+    if (displacement == 0 or displacement % 16 or saved_stack % 8
+            or saved_return + 8 > displacement
+            or lines[link_at + 1] != f"sc c1, {saved_return}(c2)"):
+        raise ValueError(f"unrecognized frame layout in {name}")
+
+    code = lines[link_at + 2:]
+    labels = {}
+    for index, line in enumerate(code):
+        if re.fullmatch(f"{LABEL}:", line):
+            if line[:-1] in labels:
+                raise ValueError(f"duplicate label in {name}: {line}")
+            labels[line[:-1]] = index
+
+    pending = deque([0])
+    visited = set()
+    calls = set()
+    tails = set()
+    returns = 0
+    while pending:
+        index = pending.popleft()
+        if index in visited:
+            continue
+        visited.add(index)
+        if index >= len(code):
+            raise ValueError(f"fallthrough from {name}")
+        line = code[index]
+        if code[index:index + 2] == [f"lc c1, {saved_return}(c2)", f"lc c2, {saved_stack}(c2)"]:
+            terminal = code[index + 2] if index + 2 < len(code) else ""
+            if terminal == "cjalr cnull, cra, 0":
+                returns += 1
+            elif tail := re.fullmatch(rf"cjal cnull, ({SYMBOL})", terminal):
+                tails.add(tail[1])
+            else:
+                raise ValueError(f"unrecognized restored transfer in {name}: {terminal}")
+            continue
+        if branch := BRANCH.fullmatch(line):
+            if branch[1] not in labels:
+                raise ValueError(f"unknown local branch in {name}: {line}")
+            pending.append(labels[branch[1]])
+        elif jump := re.fullmatch(rf"j ({LABEL})", line):
+            if jump[1] not in labels:
+                raise ValueError(f"unknown local branch in {name}: {line}")
+            pending.append(labels[jump[1]])
+            continue
+        elif match := re.fullmatch(rf"cjal cra, ({SYMBOL})", line):
+            calls.add(match[1])
+        elif not re.fullmatch(f"{LABEL}:", line):
+            opcode, _, arguments = line.partition(" ")
+            if opcode not in ORDINARY or arguments.partition(",")[0] in STACK_REGISTERS:
+                raise ValueError(f"unsupported instruction in {name}: {line}")
+        pending.append(index + 1)
+    if not returns and not tails:
+        raise ValueError(f"no reachable return or tail call in {name}")
+    return displacement, calls, tails
+
+
+def analyze(text):
+    pieces = re.split(SECTION, text)
+    if len(pieces) < 3 or not re.fullmatch(r"# [^\n]+\n\n", pieces[0]):
+        raise ValueError("unknown assembly preamble or missing function declarations")
+    functions = {}
+    for name, body in zip(pieces[1::2], pieces[2::2], strict=True):
+        if name in functions:
+            raise ValueError(f"duplicate function {name}")
+        functions[name] = parse_function(name, body)
+
+    active = set()
+
+    # An ordinary call keeps its frame live. A restored tail transfer reuses it.
+    @functools.cache
+    def bound(name):
+        if name in active:
+            raise ValueError(f"recursive call path at {name}")
+        if name not in functions:
+            raise ValueError(f"unresolved callee {name}")
+        active.add(name)
+        frame, calls, tails = functions[name]
+        candidates = [(frame, (name,))]
+        for child in calls:
+            amount, path = bound(child)
+            candidates.append((frame + amount, (name, "call", *path)))
+        for child in tails:
+            amount, path = bound(child)
+            candidates.append((amount, (name, "tail", *path)))
+        active.remove(name)
+        return max(candidates)
+
+    return {
+        name: {
+            "frame_bytes": frame,
+            "calls": sorted(calls),
+            "tail_calls": sorted(tails),
+            "peak_bytes": bound(name)[0],
+            "peak_path": list(bound(name)[1]),
+        }
+        for name, (frame, calls, tails) in sorted(functions.items())
+    }
+
+
+def control(text, before, after, reason):
+    if before not in text:
+        raise ValueError("missing control site")
+    try:
+        analyze(text.replace(before, after, 1))
+    except ValueError as error:
+        if reason in str(error):
+            return str(error)
+        raise
+    raise ValueError("changed stream was accepted")
+
+
+def fixture_function(name, frame, body, terminal="cjalr cnull, cra, 0"):
+    return (f".text\n.globl {name}\n{name}:\ncmove c30, c2\n"
+            f"cincoffsetimm c2, c2, -{frame}\nsc c30, 0(c2)\nsc c1, 8(c2)\n"
+            f"{body}lc c1, 8(c2)\nlc c2, 0(c2)\n{terminal}\n\n")
+
+
+def controls():
+    fixture = (
+        "# retained-domain control fixture\n\n"
+        + fixture_function("entry", 32, "j .L1\ncjal cra, unreachable\n.L1:\ncjal cra, bridge\n")
+        + fixture_function("bridge", 16, "", "cjal cnull, helper")
+        + fixture_function("helper", 64, "")
+    )
+    rows = analyze(fixture)
+    if (rows["entry"]["peak_bytes"], rows["entry"]["peak_path"]) != (
+        96, ["entry", "call", "bridge", "tail", "helper"]
+    ):
+        raise ValueError("call/tail stack displacement differs from the fixture")
+    return {
+        "ordinary_call_retains_frame_tail_call_reuses_it": rows["entry"],
+        "unresolved_call": control(fixture, "cjal cra, bridge", "cjal cra, missing", "unresolved callee missing"),
+        "recursive_call": control(fixture, "cjal cra, bridge", "cjal cra, entry", "recursive call path"),
+        "active_frame_tail": control(fixture, "cjal cra, bridge", "cjal cnull, bridge", "unsupported instruction"),
+        "indirect_call": control(fixture, "cjal cra, bridge", "cjalr cra, c10, 0", "unsupported instruction"),
+        "indirect_tail": control(fixture, "cjal cnull, helper", "cjalr cnull, c10, 0", "unrecognized restored transfer"),
+        "stack_rebase": control(fixture, "cjal cra, bridge", "cmove c2, c10", "unsupported instruction"),
+        "unknown_local_branch": control(fixture, "j .L1", "j .L2", "unknown local branch"),
+        "conditional_call": control(fixture, "j .L1\ncjal cra, unreachable",
+                                    "beq x10, x0, .L1\ncjal cra, unreachable",
+                                    "unresolved callee unreachable"),
+        "restoration_bypass": control(fixture, "cjal cra, bridge\nlc c1, 8(c2)\n",
+                                      "j .L3\nlc c1, 8(c2)\n.L3:\n", "unsupported instruction"),
+    }
+
+
+def sha256(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def main(args):
+    compressed, lowering_path, roster_path = map(Path, args)
+    assembly = gzip.decompress(compressed.read_bytes())
+    lowering_bytes = lowering_path.read_bytes()
+    lowering = json.loads(lowering_bytes)["candidate"]
+    if sha256(assembly) != lowering["assembly_sha256"] or lowering["assembler"] != "passed":
+        raise ValueError("assembly does not match the retained successful lowering")
+    functions = analyze(assembly.decode("utf-8"))
+    entries = lowering["public_entries"]
+    if len(set(entries)) != len(entries) or set(entries) != {name for name in functions if name.startswith("vos_")}:
+        raise ValueError("public entries do not match the retained lowering")
+    for name, frame in lowering["direct_frame_bytes"].items():
+        if functions[name]["frame_bytes"] != frame:
+            raise ValueError(f"direct frame differs for {name}")
+    roster = roster_path.read_bytes()
+    storage, = [member for member in json.loads(roster)["members"] if member["id"] == "storage"]
+    wiring = {key: storage[key] for key in ("producer", "entry", "placement", "imports")}
+    if wiring != {"producer": None, "entry": None, "placement": None, "imports": {}}:
+        raise ValueError("storage composition has changed since this preflight")
+    report = {
+        "source_revision": lowering["revision"],
+        "lowering_report_sha256": sha256(lowering_bytes),
+        "assembly_sha256": sha256(assembly),
+        "roster_sha256": sha256(roster),
+        "storage_member": wiring,
+        "function_count": len(functions),
+        "direct_call_edges": sum(len(row["calls"]) for row in functions.values()),
+        "direct_tail_edges": sum(len(row["tail_calls"]) for row in functions.values()),
+        "entry_peak_bytes": {name: functions[name]["peak_bytes"] for name in entries},
+        "functions": functions,
+        "controls": controls(),
+        "scope": "Worst reachable direct call path for static csp displacement in the "
+                 "development typed tree and entry codec. Branch predicates are "
+                 "unconstrained and the emitted frame backlink convention is assumed. "
+                 "Excludes installed callers, publication/device/crypto paths, switchers, "
+                 "interrupts and stack capability placement.",
+    }
+    print(json.dumps(report, indent=2))
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])
