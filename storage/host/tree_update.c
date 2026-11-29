@@ -31,8 +31,54 @@ static int number(const char *text, uint64_t *out)
     return 1;
 }
 
+static int compact_alias_controls(void)
+{
+    uint8_t source_bytes[64] = {0};
+    uint8_t destination_bytes[64] = {0};
+    uint64_t source_generations[1] = {0};
+    uint64_t destination_generations[1] = {0};
+    const struct vos_tree_arena source = {
+        .geometry = {.fan = 2u, .block_bytes = sizeof source_bytes, .arena_nodes = 1u},
+        .bytes = source_bytes, .length = sizeof source_bytes,
+        .generations = source_generations, .generation_count = 1u, .used = 1u,
+    };
+    struct vos_tree_arena destination = source;
+    destination.used = 0u;
+    const struct vos_tree_limits limits = {.visit_limit = 1u};
+    const struct vos_node leaf = {.kind = VOS_NODE_LEAF};
+    struct vos_tree_update_result result = {
+        .root = UINT64_MAX, .used = UINT64_MAX, .height = UINT32_MAX,
+    };
+    if (!vos_node_encode(&source.geometry, &leaf, source_bytes, sizeof source_bytes)) {
+        return 1;
+    }
+    destination.generations = destination_generations;
+    if (vos_tree_compact_into(&source, &destination, &limits, 0u, 1u, NULL, &result)) {
+        return 2;
+    }
+    destination.bytes = destination_bytes;
+    destination.generations = source_generations;
+    if (vos_tree_compact_into(&source, &destination, &limits, 0u, 1u, NULL, &result)) {
+        return 3;
+    }
+    if (result.root != UINT64_MAX || result.used != UINT64_MAX || result.height != UINT32_MAX ||
+        source_generations[0] != 0u || destination_generations[0] != 0u) {
+        return 4;
+    }
+    destination.generations = destination_generations;
+    if (!vos_tree_compact_into(&source, &destination, &limits, 0u, 1u, NULL, &result) ||
+        result.root != 0u || result.used != 1u || result.height != 0u ||
+        source_generations[0] != 0u || destination_generations[0] != 1u) {
+        return 5;
+    }
+    return 0;
+}
+
 int main(int argc, char **argv)
 {
+    if (argc == 2 && strcmp(argv[1], "--compact-alias-controls") == 0) {
+        return compact_alias_controls();
+    }
     struct vos_tree_arena arena;
     struct vos_tree_limits limits;
     struct vos_tree_update_result result = {

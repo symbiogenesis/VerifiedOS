@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "vos_tree_update.h"
 
+#ifdef VOS_STORAGE_TARGET
+extern unsigned long cgetaddr(const void *pointer);
+#endif
+
 struct grown {
     uint64_t left;
     uint64_t right;
@@ -432,7 +436,7 @@ static int insert_batch_node(struct update *update, uint64_t id, uint32_t height
             }
             ++total;
         } else {
-            struct batch_nodes child = {0};
+            struct batch_nodes child;
             if (!insert_batch_node(update, node.values[i], height - 1u,
                                    entries + at, end - at, &child) ||
                 total + child.count > VOS_BATCH_MAX_ITEMS) {
@@ -464,7 +468,11 @@ static int insert_batch_internal(const struct vos_tree_arena *arena,
                                  struct vos_tree_update_result *output)
 {
     struct update update = {0};
-    struct batch_nodes current = {0};
+    /* Publication fills the active ID and separator prefixes of each level. */
+    struct batch_nodes first_level;
+    struct batch_nodes second_level;
+    struct batch_nodes *current = &first_level;
+    struct batch_nodes *next_level = &second_level;
     struct vos_tree_limits candidate_limits;
     struct vos_tree_image candidate;
     struct vos_tree_update_result accepted;
@@ -494,21 +502,22 @@ static int insert_batch_internal(const struct vos_tree_arena *arena,
         return 0;
     }
     update.generation = generation;
-    if (!insert_batch_node(&update, root, limits->height, entries, entry_count, &current)) {
+    if (!insert_batch_node(&update, root, limits->height, entries, entry_count, current)) {
         return 0;
     }
     accepted.height = limits->height;
-    while (current.count > 1u) {
-        struct batch_nodes next_level = {0};
+    while (current->count > 1u) {
         if (accepted.height >= limits->depth_limit ||
-            !publish_batch(&update, VOS_NODE_BRANCH, current.count,
-                           current.separators, current.ids, &next_level)) {
+            !publish_batch(&update, VOS_NODE_BRANCH, current->count,
+                           current->separators, current->ids, next_level)) {
             return 0;
         }
+        struct batch_nodes *previous_level = current;
         current = next_level;
+        next_level = previous_level;
         ++accepted.height;
     }
-    accepted.root = current.ids[0];
+    accepted.root = current->ids[0];
     accepted.used = update.next;
     candidate = update.input;
     candidate.geometry.arena_nodes = accepted.used;
@@ -940,6 +949,16 @@ int vos_tree_compact(const struct vos_tree_arena *arena,
     return compact_internal(arena, arena, limits, root, generation, NULL, output);
 }
 
+static int same_backing_base(const void *left, const void *right)
+{
+#ifdef VOS_STORAGE_TARGET
+    /* The installed arena arrays have live bases in the fixed placement. */
+    return cgetaddr(left) == cgetaddr(right);
+#else
+    return left == right;
+#endif
+}
+
 int vos_tree_compact_into(const struct vos_tree_arena *source,
                           const struct vos_tree_arena *destination,
                           const struct vos_tree_limits *limits,
@@ -947,8 +966,11 @@ int vos_tree_compact_into(const struct vos_tree_arena *source,
                           const struct vos_tree_reuse *reuse,
                           struct vos_tree_update_result *output)
 {
-    if (source == NULL || destination == NULL || source->bytes == destination->bytes ||
-        source->generations == destination->generations) {
+    if (source == NULL || destination == NULL ||
+        source->bytes == NULL || destination->bytes == NULL ||
+        source->generations == NULL || destination->generations == NULL ||
+        same_backing_base(source->bytes, destination->bytes) ||
+        same_backing_base(source->generations, destination->generations)) {
         return 0;
     }
     return compact_internal(source, destination, limits, root, generation, reuse, output);
@@ -995,7 +1017,7 @@ int vos_tree_can_reclaim_node(uint64_t node_generation,
 struct node_set {
     uint32_t visits;
     uint32_t count;
-    uint64_t ids[VOS_TREE_MAX_VISITS];
+    uint64_t *ids;
 };
 
 static int collect_reachable(const struct vos_tree_image *image,
@@ -1048,8 +1070,10 @@ int vos_tree_classify_reclaim(const struct vos_tree_arena *arena,
 {
     struct update update = {0};
     struct vos_tree_update_result dummy = {0};
-    struct node_set old_set = {0};
-    struct node_set new_set = {0};
+    uint64_t old_ids[VOS_TREE_MAX_VISITS];
+    uint64_t new_ids[VOS_TREE_MAX_VISITS];
+    struct node_set old_set = {.ids = old_ids};
+    struct node_set new_set = {.ids = new_ids};
     uint64_t checked = 0u;
     if (output == NULL || new_limits == NULL ||
         !valid_arena_header(arena, old_limits, &dummy, &update)) {

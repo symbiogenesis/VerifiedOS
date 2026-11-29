@@ -1,0 +1,112 @@
+"""Run from a native WSL lane with the retained development compiler and simulator."""
+import hashlib
+import json
+import subprocess
+import sys
+from dataclasses import asdict
+from pathlib import Path
+
+
+def digest(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+work = Path.cwd()
+root, compiler, simulator = map(Path, sys.argv[1:4])
+revision = sys.argv[4]
+sys.path.insert(0, str(root / "tools"))
+from vos.compiler_diff import assemble, run_image
+
+profile = root / "model/config/verifiedos.json"
+composition = Path("composition.json")
+composition.write_text('{"target_hart":0}\n', encoding="utf-8")
+profile_opts = ["-fverifiedos-profile", str(profile), "-fverifiedos-composition", str(composition)]
+typed = [str(compiler / "ccomp"), "-conf", str(compiler / "compcert.ini"), "-fverifiedos-typed"]
+includes = ["-I" + str(root / "storage/include"), "-I" + str(root / "storage/src")]
+bindings = [
+    profile, composition, compiler / "ccomp", compiler / "compcert.ini", simulator,
+    *(root / "storage/src" / name for name in ("node_image.c", "tree_image.c", "tree_update.c")),
+    *(root / "storage/include" / name for name in
+      ("vos_node_image.h", "vos_tree_image.h", "vos_tree_update.h")),
+    root / "tools/vos/compiler_diff.py",
+]
+inputs = {str(path.relative_to(root) if path.is_relative_to(root) else path): digest(path)
+          for path in bindings}
+
+
+def compile_unit(name, text, macros=(), profile_flags=()):
+    source = Path(name + ".c")
+    preprocessed = Path(name + ".i")
+    assembly = Path(name + ".s")
+    source.write_text(text, encoding="utf-8")
+    subprocess.run(typed + includes + list(macros) + ["-E", str(source), "-o", str(preprocessed)],
+                   check=True, timeout=30)
+    result = subprocess.run(typed + list(profile_flags) + ["-S", str(preprocessed), "-o", str(assembly)],
+                            capture_output=True, text=True, check=False, timeout=240)
+    record = {
+        "source_sha256": digest(source),
+        "preprocessed_sha256": digest(preprocessed),
+        "compile_exit": result.returncode,
+        "diagnostic": result.stderr.strip(),
+    }
+    if result.returncode == 0:
+        record["assembly_sha256"] = digest(assembly)
+    return record, assembly
+
+
+implementation = (root / "storage/src/tree_update.c").read_text(encoding="utf-8")
+helper = implementation[implementation.index("static int same_backing_base("):
+                        implementation.index("int vos_tree_compact_into(")]
+prototype = implementation[implementation.index("#ifdef VOS_STORAGE_TARGET"):
+                           implementation.index("struct grown {")]
+probe = prototype + helper + """
+int main(void)
+{
+    unsigned char first[2] = {1u, 2u};
+    unsigned char second[2] = {3u, 4u};
+    if (!same_backing_base(first, first)) {
+        return 1;
+    }
+    if (same_backing_base(first, second)) {
+        return 2;
+    }
+    if (same_backing_base(first, first + 1)) {
+        return 3;
+    }
+    return 0;
+}
+"""
+macros = ["-DVOS_STORAGE_TARGET"]
+proof, stream = compile_unit("backing_probe", probe, macros, profile_opts)
+assert proof["compile_exit"] == 0, proof
+print("profile-bound alias helper compiled", flush=True)
+elf = Path("backing_probe.elf")
+refusals, size = assemble(stream.read_text(encoding="utf-8"), "backing_probe", elf)
+assert not refusals, refusals
+result = asdict(run_image([str(simulator)], profile, elf, work, inst_limit=10000))
+result["emitted"] = result["emitted"].hex()
+assert result["code"] == 0, result
+proof.update(elf_sha256=digest(elf), image_bytes=size, execution=result)
+print("alias helper ran on Sail", flush=True)
+unbound, _ = compile_unit("backing_probe_unbound", probe, macros)
+assert unbound["compile_exit"] != 0 and "primitive lacks consumed profile/composition" in unbound["diagnostic"], unbound
+unit = "".join(f'#include "{name}"\n' for name in ("node_image.c", "tree_image.c", "tree_update.c"))
+ordinary, _ = compile_unit("numeric_ordinary", unit)
+assert ordinary["compile_exit"] != 0 and "typed source pointer operation" in ordinary["diagnostic"], ordinary
+print("ordinary branch and missing-profile refusals reproduced", flush=True)
+target, _ = compile_unit("numeric_target", unit, macros, profile_opts)
+assert target["compile_exit"] != 0 and "recursive call path has no admitted finite stack bound" in target["diagnostic"], target
+assert all(inputs[str(path.relative_to(root) if path.is_relative_to(root) else path)] == digest(path)
+           for path in bindings)
+report = {
+    "revision": revision,
+    "qualified_producer": False,
+    "input_sha256": inputs,
+    "target_options": [*macros, "-fverifiedos-typed", *profile_opts],
+    "alias_helper": proof,
+    "unbound_alias_helper": unbound,
+    "numeric_ordinary": ordinary,
+    "numeric_target": target,
+}
+Path("report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+print("target profile advanced to the finite-stack refusal")
