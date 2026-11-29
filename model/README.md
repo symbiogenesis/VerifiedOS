@@ -47,7 +47,7 @@ unprivileged volume of the RISC-V specification is available
 
 From the repository root, run `python tools/run.py model build` on Windows or
 `python3 tools/run.py model build` on Linux. The runner builds this curated tree
-from source using the locked Sail switch. [Tool guide](../tools/README.md) ·
+from source using the locked Sail switch and Z3 solver. [Tool guide](../tools/README.md) ·
 [Locked Sail switch](../tools/opam/README.md)
 
 For a standalone build from `model/`, install a Sail release that meets the
@@ -58,6 +58,11 @@ development. For a binary package with the full notice bundle and dynamic-librar
 checks, use the [hosted model snapshot](../tools/ci/README.md#hosted-model-snapshots).
 [Minimum Sail version](cmake/sail_required_version.txt) ·
 [Standalone build script](build_simulator.sh)
+
+`run.py model emit` and `run.py model rocq` configure a source-only CMake
+graph in the native lane's sibling build directory ending in `-source`.
+`run.py model emit --emulator-graph` prepares the ordinary build graph for
+focused native targets.
 
 ### Executing test binaries
 

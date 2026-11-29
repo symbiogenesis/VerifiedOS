@@ -4,10 +4,18 @@ cmake_policy(VERSION 3.26...3.31)
 # This sets -mmacosx-version-min. It must be done before project() (see the CMake docs).
 set (CMAKE_OSX_DEPLOYMENT_TARGET 10.15)
 
+option(VOS_MODEL_GENERATOR_ONLY "Configure Sail source generators without native dependencies" OFF)
+if(VOS_MODEL_GENERATOR_ONLY)
+    set(model_languages NONE)
+else()
+    set(model_languages C CXX)
+endif()
+
 include(cmake/project_version.cmake)
 project(sail-riscv
   VERSION ${sail_riscv_release_version}
   HOMEPAGE_URL "https://github.com/riscv/sail-riscv"
+  LANGUAGES ${model_languages}
 )
 
 set(CMAKE_CXX_STANDARD 17)
@@ -17,6 +25,35 @@ include(cmake/sail_required_version.cmake)
 option(VOS_MODEL_OFFLINE "Require prepared dependencies without downloading" OFF)
 if(VOS_MODEL_OFFLINE)
     set(FETCHCONTENT_FULLY_DISCONNECTED ON)
+endif()
+
+find_program(SAIL_BIN "sail")
+if (NOT SAIL_BIN)
+    message(FATAL_ERROR "Sail not found. See README.md for installation instructions.")
+endif()
+message(STATUS "Found sail: ${SAIL_BIN}")
+
+# Set sail_dir to Sail's library directory for use in build rules
+execute_process(
+    COMMAND ${SAIL_BIN} --dir
+    OUTPUT_VARIABLE sail_dir
+    OUTPUT_STRIP_TRAILING_WHITESPACE
+    COMMAND_ERROR_IS_FATAL ANY
+)
+message(STATUS "Sail library directory: ${sail_dir}")
+
+include(cmake/sail_toolchain.cmake)
+sail_add_toolchain_identity()
+
+option(COVERAGE "Compile with Sail coverage collection enabled.")
+
+if(VOS_MODEL_GENERATOR_ONLY)
+    # The source-only graph has no target architecture for GNUInstallDirs.
+    set(CMAKE_INSTALL_DATADIR "share" CACHE PATH "Read-only architecture-independent data")
+    add_subdirectory("config")
+    add_subdirectory("model")
+    add_subdirectory("handwritten_support")
+    return()
 endif()
 
 # Make users explicitly pick a build type so they don't get
@@ -184,26 +221,6 @@ else()
         message(FATAL_ERROR "Install shared GMP or explicitly select a static development build with -DSTATIC=ON")
     endif()
 endif()
-
-find_program(SAIL_BIN "sail")
-if (NOT SAIL_BIN)
-    message(FATAL_ERROR "Sail not found. See README.md for installation instructions.")
-endif()
-message(STATUS "Found sail: ${SAIL_BIN}")
-
-# Set sail_dir to Sail's library directory for use in build rules
-execute_process(
-    COMMAND ${SAIL_BIN} --dir
-    OUTPUT_VARIABLE sail_dir
-    OUTPUT_STRIP_TRAILING_WHITESPACE
-    COMMAND_ERROR_IS_FATAL ANY
-)
-message(STATUS "Sail library directory: ${sail_dir}")
-
-include(cmake/sail_toolchain.cmake)
-sail_add_toolchain_identity()
-
-option(COVERAGE "Compile with Sail coverage collection enabled.")
 
 include(GNUInstallDirs)
 

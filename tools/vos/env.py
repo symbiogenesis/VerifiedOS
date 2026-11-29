@@ -140,6 +140,11 @@ class Environment:
         return _env_path("VOS_BUILD_DIR", self.lane_root / MODEL_TREE)
 
     @property
+    def source_build_dir(self) -> Path:
+        """Keep generated source beside the emulator graph in this lane."""
+        return self.build_dir.with_name(f"{self.build_dir.name}-source")
+
+    @property
     def fast_build_dir(self) -> Path:
         return self.lane_root / f"{MODEL_TREE}-fast"
 

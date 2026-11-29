@@ -210,16 +210,23 @@ ORACLE_CSTD = "-std=gnu17"
 
 
 def configure_command(e: env.Environment, build_dir: Path,
-                      extra: list[str] | None = None) -> list[str]:
+                      extra: list[str] | None = None, *, source_only: bool = False) -> list[str]:
     """Build the CMake configure argv for `build_dir`.
 
-    Explicitly passes `TEST_DOWNLOAD_VERSION` and `SAIL_BIN` so CMake does not retain
-    cached paths from an earlier release or opam switch.
+    The native graph binds `TEST_DOWNLOAD_VERSION`. Both profiles bind the
+    selected Sail executable so CMake cannot retain an earlier switch.
     """
-    test_version = model_corpus.test_corpus_version(e.model)
     sail = shutil.which("sail")
-    return [
+    common = [
         "cmake", "-S", str(e.model), "-B", str(build_dir), "-GNinja",
+        f"-DVOS_MODEL_GENERATOR_ONLY={'ON' if source_only else 'OFF'}",
+    ]
+    selected_sail = [f"-DSAIL_BIN={sail}"] if sail is not None else []
+    if source_only:
+        return [*common, "-DVOS_MODEL_OFFLINE=ON", *(extra or []), *selected_sail]
+    test_version = model_corpus.test_corpus_version(e.model)
+    return [
+        *common,
         "-DCMAKE_BUILD_TYPE=RelWithDebInfo",
         "-DDOWNLOAD_GMP=FALSE",
         "-DENABLE_RISCV_TESTS=TRUE",
@@ -227,14 +234,14 @@ def configure_command(e: env.Environment, build_dir: Path,
         "-DCMAKE_FIND_USE_SYSTEM_PACKAGE_REGISTRY=FALSE",
         *e.compilers, *e.ccache, *(extra or []),
         f"-DTEST_DOWNLOAD_VERSION={test_version}",
-        *([f"-DSAIL_BIN={sail}"] if bool(sail) else []),
+        *selected_sail,
     ]
 
 
-def _prepared_options(e: env.Environment, build_dir: Path) -> list[str]:
+def _prepared_options(e: env.Environment, build_dir: Path, *, source_only: bool = False) -> list[str]:
     """Keep ordered loader selection in the graph as well as in the receipt."""
-    options = model_dependencies.prepare(e.model, build_dir, offline=e.model_offline,
-                                         cache_root=e.lane_root / "model-dependencies")
+    options = [] if source_only else model_dependencies.prepare(
+        e.model, build_dir, offline=e.model_offline, cache_root=e.lane_root / "model-dependencies")
     identity = json.dumps({"generator": _generator_identity(), "memo_binding": 1},
                           sort_keys=True, separators=(",", ":"))
     digest = hashlib.sha256(identity.encode("utf-8")).hexdigest()
@@ -242,10 +249,12 @@ def _prepared_options(e: env.Environment, build_dir: Path) -> list[str]:
 
 
 def _configure(e: env.Environment, build_dir: Path,
-               extra: list[str] | None = None, out: IO[str] | None = None) -> int:
+               extra: list[str] | None = None, out: IO[str] | None = None,
+               *, source_only: bool = False) -> int:
     try:
-        prepared = _prepared_options(e, build_dir)
-        argv = configure_command(e, build_dir, [*(extra or []), *prepared])
+        prepared = _prepared_options(e, build_dir, source_only=source_only)
+        argv = configure_command(e, build_dir, [*(extra or []), *prepared],
+                                 source_only=source_only)
     except (OSError, ValueError, RuntimeError) as err:
         print(f"model preparation refused: {err}", file=out or sys.stderr)
         return 1
@@ -414,11 +423,12 @@ def _bundle_verdict(written: Path, held: bytes | None, *, check: bool,
 def cmd_emit(e: env.Environment, args: argparse.Namespace) -> int:
     """Run C++ emission to regenerate the config schema, then validate the frozen profile."""
     _require("sail", SAIL_HOW)
-    build_dir = e.build_dir
+    source_only = not getattr(args, "emulator_graph", False)
+    build_dir = e.source_build_dir if source_only else e.build_dir
     lock = env.build_lock(build_dir)
     try:
-        solver = _seed_tree(e, build_dir)
-        if _configure(e, build_dir):
+        solver = _seed_tree(e, build_dir, with_tests=not source_only)
+        if _configure(e, build_dir, source_only=source_only):
             return 1
         if env.stage("emit", ["cmake", "--build", str(build_dir), "-j", str(e.jobs),
                               "--target", EMIT_TARGET]):
@@ -447,10 +457,11 @@ def _utc() -> str:
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 
 
-def _settled(e: env.Environment, code: int, listed: list[str], before: rocqterm.Inputs,
+def _settled(e: env.Environment, build_dir: Path, code: int,
+             listed: list[str], before: rocqterm.Inputs,
              sail: str, z3: str, tools: rocqterm.Toolchain) -> None:
     """Verify that Rocq emission exited zero, wrote all outputs, and had stable inputs/tools."""
-    out = rocqterm.output_dir(e.build_dir)
+    out = rocqterm.output_dir(build_dir)
     if code:
         raise rocqterm.TermError(f"{rocqterm.TARGET} exited {code}")
     missing = [name for name in rocqterm.OUTPUTS if not (out / name).is_file()]
@@ -472,7 +483,7 @@ def cmd_rocq(e: env.Environment, args: argparse.Namespace) -> int:
         print("the term's identity names this checkout's model; unset VOS_MODEL",
               file=sys.stderr)
         return 1
-    build_dir = e.build_dir
+    build_dir = e.source_build_dir
     out = rocqterm.output_dir(build_dir)
     lock = env.build_lock(build_dir)
     try:
@@ -483,8 +494,8 @@ def cmd_rocq(e: env.Environment, args: argparse.Namespace) -> int:
             print(f"no frozen profile at {e.profile}; the Rocq target emits at it and at "
                   "nothing else", file=sys.stderr)
             return 1
-        solver = _seed_tree(e, build_dir)
-        if _configure(e, build_dir):
+        solver = _seed_tree(e, build_dir, with_tests=False)
+        if _configure(e, build_dir, source_only=True):
             return 1
         sail = shutil.which("sail") or "sail"
         z3 = str(env.pinned_z3())
@@ -503,7 +514,7 @@ def cmd_rocq(e: env.Environment, args: argparse.Namespace) -> int:
                                   "--target", rocqterm.TARGET])
         elapsed, finished = time.perf_counter() - clock, _utc()
         try:
-            _settled(e, code, listed, before, sail, z3, tools)
+            _settled(e, build_dir, code, listed, before, sail, z3, tools)
             _seal_memos(solver, build_dir / BUILD_MEMO)
             payload = rocqterm.receipt(
                 command=rocqterm.placeheld(argv, build_dir, e.root), tools=tools,
@@ -855,7 +866,7 @@ def _solver_identity() -> str:
 def _seed_tree(e: env.Environment, target: Path, *, with_tests: bool = True) -> str:
     """Seed this tree with matching memo copies and optional verified test suites."""
     solver = _solver_identity()
-    donors = [d for d in (e.build_dir, e.primary_build_dir)
+    donors = [d for d in (e.build_dir, e.source_build_dir, e.primary_build_dir)
               if d != target and d.is_dir()]
     _seed_smt_cache(donors, target, solver, with_properties=with_tests)
     if with_tests:
@@ -2018,13 +2029,17 @@ def main(argv: list[str] | None = None) -> int:
     bundle.set_defaults(run=cmd_bundle)
 
     emit = sub.add_parser("emit", suggest_on_error=True, help="emit C++, then validate the profile config")
-    emit.add_argument("--offline", action="store_true", help="require already verified dependency inputs")
+    emit.add_argument("--emulator-graph", action="store_true",
+                      help="prepare the native emulator graph for subsequent focused CMake builds")
+    emit.add_argument("--offline", action="store_true",
+                      help="require verified local dependencies with --emulator-graph")
     emit.set_defaults(run=cmd_emit)
 
     rocq = sub.add_parser("rocq", suggest_on_error=True, help="emit the canonical Rocq term through the model's own "
                                 "target and write its generation-identity receipt"
                    )
-    rocq.add_argument("--offline", action="store_true", help="require already verified dependency inputs")
+    rocq.add_argument("--offline", action="store_true",
+                      help="source-only Rocq emission uses local inputs by default")
     rocq.set_defaults(run=cmd_rocq)
 
     dependencies = sub.add_parser("dependencies", suggest_on_error=True,

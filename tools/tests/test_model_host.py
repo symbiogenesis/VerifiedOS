@@ -2019,11 +2019,12 @@ from vos import env
 from vos.cli import model
 
 stages = []
-env.stage = lambda name, argv, report_to=None, **kw: stages.append(name) or 0
-model.model_dependencies.prepare = lambda *args, **kw: []
+prepared = []
+env.stage = lambda name, argv, report_to=None, **kw: stages.append([name, argv]) or 0
+model.model_dependencies.prepare = lambda *args, **kw: prepared.append(str(args[1])) or []
 model._generator_identity = lambda: {}
 env.build_lock = lambda build_dir: None
-model._seed_tree = lambda e, build_dir: None
+model._seed_tree = lambda *args, **kw: "stub-solver"
 model._require = lambda binary, how: None
 model.shutil.which = lambda name: "/opt/sail/bin/sail" if name == "sail" else None
 model.config.validate = lambda schema, profile: (0, [])
@@ -2032,30 +2033,42 @@ e = env.Environment(root=root, model=root / "model", build_root=root / "build",
                     log_root=root / "log", lane="probe", cpus=1,
                     mem_available_mb=1024, jobs=1, test_jobs=1)
 e.build_dir.mkdir(parents=True, exist_ok=True)
-(e.build_dir / "build.ninja").write_text("", encoding="utf-8")
-code = model.cmd_emit(e, argparse.Namespace())
-print(json.dumps({"code": code, "stages": stages}))
+(e.build_dir / "build.ninja").write_text("Native graph", encoding="utf-8")
+code = model.cmd_emit(e, argparse.Namespace(emulator_graph=sys.argv[2] == "native"))
+print(json.dumps({"code": code, "stages": stages, "prepared": prepared,
+                  "native": str(e.build_dir), "source": str(e.source_build_dir),
+                  "native_graph": (e.build_dir / "build.ninja").read_text(encoding="utf-8")}))
 """
 
 
 def _emit_configures_an_existing_tree() -> None:
-    """`emit` configures as `build` does, so an existing tree is rebound too."""
+    """Source emission isolates the native graph, which can still be prepared explicitly."""
     with tempfile.TemporaryDirectory(prefix="vos-test-") as td:
         root = Path(td).resolve()
-        declaration = root / "model/test/CMakeLists.txt"
-        declaration.parent.mkdir(parents=True, exist_ok=True)
-        declaration.write_text('set(TEST_DOWNLOAD_VERSION "2031-02-03" CACHE STRING "tests")\n',
-                               encoding="utf-8")
         environment = {**os.environ, "PYTHONPATH": str(TOOLS)}
         environment.pop("VOS_GIT_DIR", None)
-        done = subprocess.run([sys.executable, "-c", _EMIT_PROBE, str(root)],
-                              capture_output=True, encoding="utf-8", errors="replace",
-                              check=False, timeout=120, env=environment)
-        ensure(done.returncode == 0,
-               f"the emit probe must answer, got {done.returncode} and {done.stderr[-400:]!r}")
-        answered = json.loads(done.stdout.strip().splitlines()[-1])
-        ensure(answered == {"code": 0, "stages": ["configure", "emit"]},
-               f"emit over an existing tree must configure before it emits, got {answered}")
+        for mode in ("source", "native"):
+            if mode == "native":
+                declaration = root / "model/test/CMakeLists.txt"
+                declaration.parent.mkdir(parents=True, exist_ok=True)
+                declaration.write_text('set(TEST_DOWNLOAD_VERSION "2031-02-03" CACHE STRING "tests")\n',
+                                       encoding="utf-8")
+            done = subprocess.run([sys.executable, "-c", _EMIT_PROBE, str(root), mode],
+                                  capture_output=True, encoding="utf-8", errors="replace",
+                                  check=False, timeout=120, env=environment)
+            ensure(done.returncode == 0,
+                   f"the emit probe must answer, got {done.returncode} and {done.stderr[-400:]!r}")
+            answered = json.loads(done.stdout.strip().splitlines()[-1])
+            configured, emitted = answered["stages"]
+            tree = answered[mode]
+            flag = "-DVOS_MODEL_GENERATOR_ONLY=" + ("ON" if mode == "source" else "OFF")
+            ensure(answered["code"] == 0 and configured[0] == "configure" and emitted[0] == "emit",
+                   f"{mode} emit must configure before it emits, got {answered}")
+            ensure(tree in configured[1] and tree in emitted[1] and flag in configured[1],
+                   f"{mode} emit must configure and build its own graph, got {answered}")
+            ensure(answered["prepared"] == ([] if mode == "source" else [tree])
+                   and answered["native_graph"] == "Native graph",
+                   f"{mode} emit used the wrong native inputs or rewrote the native graph")
 
 
 _PROPERTY_SOURCE = (

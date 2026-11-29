@@ -99,7 +99,7 @@ def lane(*, profile: bool = True) -> Generator[Lane]:
                 '{"base": {}}\n', encoding="utf-8", newline="")
         e = env.Environment(root, root / "model", root / "build", root / "logs", "",
                             4, 4096, 2, 2)
-        yield Lane(root, e, e.build_dir)
+        yield Lane(root, e, e.source_build_dir)
 
 
 def run(at: Lane, listing: str, build: Callable[[list[str]], int]) -> tuple[int, str, list[list[str]]]:

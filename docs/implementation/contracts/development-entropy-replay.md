@@ -106,7 +106,8 @@ source services, production cryptography, actual machine capture and proof scope
 ## Focused execution
 
 The controller is [replay_runtime.py](../../../tools/vos/replay_runtime.py).
-From the assigned checkout, emit the model with `python tools/run.py model emit`.
+From the assigned checkout, emit the model and configure the native build graph
+with `python tools/run.py model emit --emulator-graph`.
 In its assigned native build lane, build only the `entropy_capture` and
 `entropy_observer` CMake targets. Run the unchanged observer, then the guest's
 `python3 tools/run.py test --only replay_runtime --slow --jobs 1` for actual
