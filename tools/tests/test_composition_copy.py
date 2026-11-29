@@ -224,7 +224,8 @@ def _raw_code_publication_refusals() -> None:
 
 
 def _composed_fixture(root: Path, base: int, code: bytes, offsets: dict[str, int],
-                      *, name: str = "copy-service") -> composition_copy.ComposedImage:
+                      *, name: str = "copy-service", entry: int | None = None,
+                      extra_region: str | None = None) -> composition_copy.ComposedImage:
     request, _ = fixture_request(root, name)
     manifest = request["manifest"]
     old_code = manifest["regions"][0]["object"]["sha256"]
@@ -234,6 +235,12 @@ def _composed_fixture(root: Path, base: int, code: bytes, offsets: dict[str, int
     request["objects"] = [item for item in request["objects"] if item["sha256"] != old_code]
     request["objects"].append({**reference, "path": code_path})
     manifest["regions"][0]["object"] = reference
+    manifest["entry"] = offsets["vos_copy_notify"] if entry is None else entry
+    if extra_region is None:
+        removed = manifest["regions"].pop()
+        request["objects"] = [item for item in request["objects"] if item["sha256"] != removed["object"]["sha256"]]
+    else:
+        manifest["regions"][1]["kind"] = extra_region
     manifest["exports"] = [{"name": key, "offset": value} for key, value in offsets.items()]
     (root / "member.json").write_bytes(package_artifacts.canonical(request))
     artifact = package_artifacts.read_request(root, "member.json")
@@ -258,17 +265,20 @@ def _composed_image_binding() -> None:
         code = NOP * 9
         offsets = {name: index * 4 for index, name in enumerate(copy_envelope.PUBLIC_ENTRIES, start=1)}
         with patch.object(composition_copy, "MANIFEST_SHA256", manifest_digest):
-            for base in (BASE + 0x10000, BASE + 0x20000):
-                composed = _composed_fixture(root, base, code, offsets)
+            for base, entry in ((BASE + 0x10000, "vos_copy_notify"), (BASE + 0x20000, "vos_copy_take")):
+                composed = _composed_fixture(root, base, code, offsets, entry=offsets[entry])
                 elf = (root / composed.path).read_bytes()
                 report = composition_copy.export(root, archive, check_placements=(base,), composed_image=composed)
                 binding = report["composed_image"]
                 ensure(isinstance(binding, dict) and binding["image"]["sha256"] == sha256(elf).hexdigest()
                        and binding["copy_service"]["code_base"] == base
+                       and binding["copy_service"]["code_bytes"] == len(code)
                        and binding["copy_service"]["code_sha256"] == sha256(code).hexdigest()
+                       and binding["copy_service"]["declared_entry"] == {
+                           "name": entry, "address": base + offsets[entry]}
                        and binding["copy_service"]["public_abi_addresses"] == {
                            key: base + offset for key, offset in offsets.items()},
-                       "complete code bytes and public ABI bind to the checked composed ELF")
+                       "complete loaded bytes, public ABI and the declared entry bind to the checked composed ELF")
                 ensure(report["installed_entry"] is None and report["qualified_producer"] is False
                        and report["production_admission"] is False and (root / composed.path).read_bytes() == elf,
                        "read-only checking preserves the candidate and unresolved acceptance flags")
@@ -293,6 +303,15 @@ def _composed_image_refusals() -> None:
                 candidate = _composed_fixture(root, base, changed_code, changed_offsets, name=name)
                 _refused(lambda candidate=candidate: composition_copy.export(
                     root, archive, check_placements=(base,), composed_image=candidate), diagnostic)
+            for region in ("initializer", "rodata"):
+                extended = _composed_fixture(root, base, code, offsets, extra_region=region)
+                _refused(lambda extended=extended: composition_copy.export(
+                    root, archive, check_placements=(base,), composed_image=extended),
+                    "load population must be the single retained RX region")
+            internal_entry = _composed_fixture(root, base, code, offsets, entry=0)
+            _refused(lambda: composition_copy.export(root, archive, check_placements=(base,),
+                                                     composed_image=internal_entry),
+                     "entry must be a retained public ABI entry")
             candidate = _composed_fixture(root, base, code, offsets)
             elf_path = root / candidate.path
             changed_elf = bytearray(elf_path.read_bytes())
@@ -314,4 +333,5 @@ def cases() -> list[Case]:
             Case("publish-and-replay-development-code-object", _raw_code_handoff),
             Case("refuse-code-publication-drift-and-alias", _raw_code_publication_refusals),
             Case("bind-complete-copy-code-and-abi-to-two-composed-images", _composed_image_binding),
-            Case("refuse-composed-copy-code-exports-permissions-and-member-substitution", _composed_image_refusals)]
+            Case("refuse-composed-copy-load-entry-exports-permissions-and-member-substitution",
+                 _composed_image_refusals)]
