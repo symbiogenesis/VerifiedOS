@@ -426,6 +426,81 @@ def _adapter_input_drift_refuses() -> None:
                "unchanged retry reuses the authenticated local proof")
 
 
+def _checker_input_drift_refuses() -> None:
+    with tempfile.TemporaryDirectory(prefix="vos-package-checker-drift-") as directory:
+        root = Path(directory)
+        packages = (_artifact(root, "alpha"), _artifact(root, "beta"))
+        contexts = tuple(_context(artifact) for artifact in packages)
+        requests = _requests(packages, contexts)
+        actual = _image(root, requests)
+        context_map = dict(zip((artifact.identity for artifact in packages), contexts, strict=True))
+        first_tal, second_tal = (request.tal for request in requests)
+        checks = _Checks(context_map)
+
+        def package(artifact: artifacts.Artifact, context: admission.ProofContext) -> bool:
+            approved = checks.package(artifact, context)
+            object.__setattr__(requests[0], "tal", b"changed after package checking")
+            return approved
+
+        callbacks = replace(checks.checkers(), package=package)
+        try:
+            _refused(lambda: admission.prepare_generation(requests, actual, b"package drift", callbacks),
+                     "inputs changed before TAL/layout checking")
+            ensure(checks.packages == [packages[0].identity] and not checks.layouts,
+                   "TAL checking must not see the changed request")
+        finally:
+            object.__setattr__(requests[0], "tal", first_tal)
+
+        checks = _Checks(context_map)
+
+        def layout(request: admission.Request, image_bytes: bytes, generation: bytes) -> bool:
+            approved = checks.layout(request, image_bytes, generation)
+            object.__setattr__(requests[1], "tal", b"changed during a previous layout check")
+            return approved
+
+        callbacks = replace(checks.checkers(), layout=layout)
+        try:
+            _refused(lambda: admission.prepare_generation(requests, actual, b"layout drift", callbacks),
+                     "inputs changed before package checks")
+            ensure(checks.packages == [packages[0].identity] and checks.layouts == [requests[0].placement.base],
+                   "the next package and layout checkers must not see the changed request")
+        finally:
+            object.__setattr__(requests[1], "tal", second_tal)
+
+        checks = _Checks(context_map)
+
+        def final_layout(request: admission.Request, image_bytes: bytes, generation: bytes) -> bool:
+            approved = checks.layout(request, image_bytes, generation)
+            if request is requests[1]:
+                object.__setattr__(requests[0], "tal", b"changed after its own layout check")
+            return approved
+
+        callbacks = replace(checks.checkers(), layout=final_layout)
+        try:
+            _refused(lambda: admission.prepare_generation(requests, actual, b"final layout drift", callbacks),
+                     "inputs changed before linkage checking")
+            ensure(len(checks.layouts) == 2 and not checks.linkages,
+                   "linkage checking must not see a changed member binding")
+        finally:
+            object.__setattr__(requests[0], "tal", first_tal)
+
+        checks = _Checks(context_map)
+
+        def linkage(selection: tuple[admission.Request, ...], image_bytes: bytes, generation: bytes) -> bool:
+            approved = checks.linkage(selection, image_bytes, generation)
+            object.__setattr__(requests[0], "tal", b"changed after linkage checking")
+            return approved
+
+        callbacks = replace(checks.checkers(), linkage=linkage)
+        try:
+            _refused(lambda: admission.prepare_generation(requests, actual, b"linkage drift", callbacks),
+                     "inputs changed before generation checking")
+            ensure(checks.linkages == [b"linkage drift"] and not checks.generations,
+                   "generation checking must not see the changed member binding")
+        finally:
+            object.__setattr__(requests[0], "tal", first_tal)
+
+
 def cases() -> list[Case]:
     return [Case("persistent prior admission reuses only unchanged package proofs", _reuse_across_reboot_and_change),
             Case("every artifact and proof object change invalidates reuse", _artifact_changes_invalidate),
@@ -433,4 +508,5 @@ def cases() -> list[Case]:
             Case("unanchored corrupt and fabricated checked states refuse", _unanchored_and_forged_state_refuses),
             Case("fresh checks refusals and interruption cannot publish state", _fresh_failures_do_not_publish),
             Case("physical image and live input drift refuse", _image_and_input_drift_refuses),
-            Case("trusted adapters cannot change TAL bindings before or after checking", _adapter_input_drift_refuses)]
+            Case("trusted adapters cannot change TAL bindings before or after checking", _adapter_input_drift_refuses),
+            Case("checker input drift refuses before the next affected checker", _checker_input_drift_refuses)]
