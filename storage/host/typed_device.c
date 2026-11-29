@@ -57,6 +57,7 @@ struct capture {
     uint32_t reads;
     uint32_t flushes;
     uint32_t fail_write_ack;
+    uint32_t fail_read_ack_at;
     uint32_t fail_flush;
     struct vos_storage_typed_pio pio;
     struct vos_storage_typed_key key;
@@ -249,6 +250,10 @@ static int store_register(void *context, size_t word, uint64_t value)
             capture->fail_write_ack = 0u;
             return 0;
         }
+        if (bus->command == COMMAND_READ && capture->fail_read_ack_at == capture->reads) {
+            capture->fail_read_ack_at = 0u;
+            return 0;
+        }
         const uint32_t index = bus->index;
         *bus = (struct device_fixture){.index = index};
         return 1;
@@ -331,6 +336,44 @@ static int format_and_open(const struct vos_storage_typed_device_profile *active
     return 1;
 }
 
+static int live_read_controls(struct capture *capture, const struct vos_storage_typed_key *empty_key)
+{
+    const uint32_t index = capture->index;
+    struct vos_storage_typed_pio *pio = &capture->pio;
+    struct vos_storage_typed_store *store = &stores[index];
+    const uint64_t domain = profile.stores[index].domain_id;
+    uint8_t output[sizeof(payload)];
+    size_t length = 999u;
+    const uint32_t reads = capture->reads;
+    const uint32_t writes = capture->changed_blocks;
+    uint8_t untouched[sizeof(output)];
+    memset(untouched, 0xa5, sizeof(untouched));
+    memcpy(output, untouched, sizeof(output));
+    REQUIRE(!vos_storage_typed_read_pio(
+        pio, store, profile.stores[1u - index].domain_id, &capture->key,
+        output, sizeof(output), &length));
+    REQUIRE(!vos_storage_typed_read_pio(
+        pio, store, domain, &capture->key, output, sizeof(output) - 1u, &length));
+    REQUIRE(length == 999u && memcmp(output, untouched, sizeof(output)) == 0);
+    REQUIRE(vos_storage_typed_read_pio(pio, store, domain, empty_key, NULL, 0u, &length));
+    REQUIRE(length == 0u && capture->reads == reads);
+    REQUIRE(vos_storage_typed_read_pio(
+        pio, store, domain, &capture->key, output, sizeof(output), &length));
+    REQUIRE(length == sizeof(payload) && memcmp(output, payload, sizeof(payload)) == 0);
+    REQUIRE(capture->reads == reads + 1u);
+
+    /* Change only the device bytes after open to exercise the live read. */
+    const size_t offset = layouts[index].extents.first_block * BLOCK;
+    capture->durable[offset] ^= 0x81u;
+    REQUIRE(!vos_storage_typed_read_pio(
+        pio, store, domain, &capture->key, output, sizeof(output), &length));
+    capture->durable[offset] ^= 0x81u;
+    REQUIRE(length == sizeof(payload) && memcmp(output, payload, sizeof(payload)) == 0);
+    REQUIRE(capture->reads == reads + 2u && capture->changed_blocks == writes &&
+            store->open && !device.requires_reset);
+    return 1;
+}
+
 static int exercise(uint32_t index, uint32_t crypto_slot, uint32_t mode)
 {
     REQUIRE(format_and_open(&profile, index, crypto_slot, mode));
@@ -384,6 +427,7 @@ static int exercise(uint32_t index, uint32_t crypto_slot, uint32_t mode)
         REQUIRE(store->committed_generation == 2u && medium->journal_reusable == 1u);
     }
     REQUIRE(observe_prefix(capture));
+    REQUIRE(live_read_controls(capture, &tx.entries[1].key));
     const uint8_t *checkpoint = capture->durable + 2u * BLOCK;
     const uint8_t *redo = capture->durable + 20u * BLOCK;
     REQUIRE(memcmp(checkpoint, "VOSTCHK1", 8u) == 0 && checkpoint[32] == 2u);
@@ -541,10 +585,21 @@ static int placed_extent_controls(void)
     REQUIRE(reset_and_bind(0u) && reopen_pio(capture));
     REQUIRE(memcmp(first, capture->durable + block * BLOCK, sizeof(first)) == 0);
     uint8_t result[sizeof(next)];
-    size_t length = 0u;
-    REQUIRE(vos_storage_typed_read_device_extent(
-        &placed, 0u, store, &tx.key, capture->durable, sizeof(capture->durable),
-        result, sizeof(result), &length));
+    memset(result, 0xa5, sizeof(result));
+    uint8_t untouched[sizeof(result)];
+    memcpy(untouched, result, sizeof(result));
+    size_t length = 999u;
+    const uint32_t reads = capture->reads;
+    capture->fail_read_ack_at = reads + 2u;
+    REQUIRE(!vos_storage_typed_read_pio(
+        &capture->pio, store, part->domain_id, &tx.key, result, sizeof(result), &length));
+    REQUIRE(capture->reads == reads + 2u && !store->open && device.requires_reset);
+    REQUIRE(length == 999u && memcmp(result, untouched, sizeof(result)) == 0);
+    REQUIRE(reset_and_bind(0u) && reopen_pio(capture));
+    const uint32_t recovered_reads = capture->reads;
+    REQUIRE(vos_storage_typed_read_pio(
+        &capture->pio, store, part->domain_id, &tx.key, result, sizeof(result), &length));
+    REQUIRE(capture->reads == recovered_reads + 2u);
     REQUIRE(length == sizeof(next) && memcmp(result, next, length) == 0);
 
     const unsigned writes = capture->changed_blocks;
@@ -571,7 +626,8 @@ static int placed_extent_controls(void)
     REQUIRE(reopen_pio(capture) && capture->pio.protected_extent_bytes == part->extent_bytes);
     REQUIRE(!vos_storage_typed_reserve_pio(&capture->pio, store, part->domain_id, &tx, &input, 1u));
     REQUIRE(capture->changed_blocks == reserved_writes);
-    printf("placed extents: %u changed-block prefixes, partial last block and overwrite refusal\n", writes);
+    printf("placed extents: %u changed-block prefixes, partial last block, overwrite refusal"
+           " and failed second-block read acknowledgment\n", writes);
     return 1;
 }
 
@@ -590,7 +646,7 @@ int main(void)
         return 1;
     }
     printf("typed PIO: %u system and %u user changed-block prefixes, %u Fresh seal boundary,"
-           " lost write ACK and failed FLUSH recovered\n",
+           " lost write ACK and failed FLUSH recovered, live reads authenticated in both volumes\n",
            captures[0].changed_blocks, captures[1].changed_blocks, captures[1].seal_boundaries);
     return placed_extent_controls() ? 0 : 1;
 }

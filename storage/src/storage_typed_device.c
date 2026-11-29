@@ -337,7 +337,7 @@ int vos_storage_typed_read_device_extent(
     uint8_t *plaintext_out, size_t plaintext_capacity, size_t *length_out)
 {
     struct vos_storage_typed_device_layout layout;
-    if (bytes == NULL || store == NULL || key == NULL ||
+    if (bytes == NULL || key == NULL || length_out == NULL ||
         !typed_device_select(profile, store_index, length, &layout)) {
         return 0;
     }
@@ -352,7 +352,7 @@ int vos_storage_typed_read_device_extent(
     if (offset >= part->extent_bytes || extent.byte_length > part->extent_bytes - offset) {
         return 0;
     }
-    return vos_storage_typed_read_extent(
-        store, part->domain_id, key, bytes + layout.extents.first_block * profile->block_bytes + offset,
+    return vos_storage_wire_open_typed_extent(
+        store, &extent, bytes + layout.extents.first_block * profile->block_bytes + offset,
         (size_t)extent.byte_length, plaintext_out, plaintext_capacity, length_out);
 }

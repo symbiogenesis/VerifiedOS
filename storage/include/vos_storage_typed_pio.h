@@ -39,6 +39,15 @@ int vos_storage_typed_open_pio(
     struct vos_storage_typed_store *store, struct vos_crypto_core *crypto,
     uint32_t crypto_slot);
 
+/* Read only the authenticated extent's blocks through the open binding.
+ * Keep the outputs disjoint from each other, the store and the adapter's
+ * buffers. Refusal preserves both outputs. A failure requiring reset closes
+ * the store. */
+int vos_storage_typed_read_pio(
+    struct vos_storage_typed_pio *pio, struct vos_storage_typed_store *store,
+    uint64_t caller_domain, const struct vos_storage_typed_key *key,
+    uint8_t *plaintext_out, size_t plaintext_capacity, size_t *length_out);
+
 /* Insert or batch-insert payloads in specification order. Extent descriptors
  * in spec are ignored. Inputs must be disjoint from the store and work buffers.
  * Check the placement before reserving the generation, and seal only after the

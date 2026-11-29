@@ -2939,17 +2939,23 @@ int vos_storage_typed_read_extent(const struct vos_storage_typed_store *store,
                                     size_t plaintext_capacity,
                                     size_t *length_out)
 {
-    struct vos_storage_extent ext = {0};
-    if (store == NULL || !store->open || store->medium == NULL ||
-        store->crypto == NULL || key == NULL || length_out == NULL ||
-        caller_domain != store->domain_id ||
-        vos_storage_typed_lookup(store, caller_domain, key, &ext) != VOS_TREE_FOUND) {
-        return 0;
-    }
-    if (ext.byte_length > VOS_STORAGE_TYPED_MAX_EXTENT_BYTES ||
-        ciphertext_length != (size_t)ext.byte_length ||
+    struct vos_storage_extent extent = {0};
+    return key != NULL && length_out != NULL &&
+           vos_storage_typed_lookup(store, caller_domain, key, &extent) == VOS_TREE_FOUND &&
+           vos_storage_wire_open_typed_extent(
+               store, &extent, ciphertext, ciphertext_length,
+               plaintext_out, plaintext_capacity, length_out);
+}
+
+int vos_storage_wire_open_typed_extent(
+    const struct vos_storage_typed_store *store, const struct vos_storage_extent *extent,
+    const uint8_t *ciphertext, size_t ciphertext_length,
+    uint8_t *plaintext_out, size_t plaintext_capacity, size_t *length_out)
+{
+    if (extent->byte_length > VOS_STORAGE_TYPED_MAX_EXTENT_BYTES ||
+        ciphertext_length != (size_t)extent->byte_length ||
         plaintext_capacity < ciphertext_length ||
-        ext.domain_epoch != (uint32_t)store->key_epoch ||
+        extent->domain_epoch != (uint32_t)store->key_epoch ||
         (ciphertext_length != 0u && (ciphertext == NULL || plaintext_out == NULL))) {
         return 0;
     }
@@ -2958,16 +2964,16 @@ int vos_storage_typed_read_extent(const struct vos_storage_typed_store *store,
     uint8_t plain_buf[VOS_STORAGE_TYPED_MAX_EXTENT_BYTES];
     uint8_t actual_digest[VOS_CRYPTO_DIGEST_BYTES];
     if (!derive_extent_nonce_and_aad(store->domain_id, store->key_epoch,
-                                     ext.block_address, ext.node_id,
-                                     ext.generation, ext.kind, nonce, aad)) {
+                                     extent->block_address, extent->node_id,
+                                     extent->generation, extent->kind, nonce, aad)) {
         return 0;
     }
     if (!vos_crypto_core_open(store->crypto, store->crypto_slot, nonce,
                               aad, sizeof(aad), ciphertext, ciphertext_length,
-                              ext.tag, plain_buf) ||
+                              extent->tag, plain_buf) ||
         !vos_crypto_core_keyed_digest(store->crypto, store->crypto_slot,
                                       plain_buf, ciphertext_length, actual_digest) ||
-        !equal_bytes_ct(actual_digest, ext.content_digest, VOS_CRYPTO_DIGEST_BYTES)) {
+        !equal_bytes_ct(actual_digest, extent->content_digest, VOS_CRYPTO_DIGEST_BYTES)) {
         zero_bytes(plain_buf, sizeof(plain_buf));
         return 0;
     }

@@ -376,6 +376,15 @@ payloads consume no blocks. An insert reaches device publication only through
 this reservation. The adapter refuses attempted changes to bytes in the
 protected prefix before issuing any device write.
 
+[The PIO read entry](src/storage_typed_pio.c#vos_storage_typed_read_pio) looks
+up the key in the open store's authenticated index, checks the extent against
+that store's exclusive region and reads its exact block range. It uses the
+existing encoding buffer as ciphertext scratch, preserving the persistence
+snapshot. An empty extent needs no device reads. Both empty and nonempty
+extents pass AEAD and keyed-digest verification before the caller receives a
+length or any bytes. A transport failure requiring reset closes the store
+for rebinding and reopen.
+
 On reopen, the protected prefix covers every nonempty extent named in the
 recovered checkpoint's authenticated leaves, including leaves retained for
 snapshots. It also covers every programmed block with nonzero extent bytes.
@@ -394,5 +403,10 @@ payload through all writes of a second insertion, including a partially filled
 last block. Exhaustion and an overwrite attempt issue no writes, and bypassing
 placement refuses before publishing redo. An extent region zeroed after
 acknowledgment still has its full allocation protected by the recovered leaves.
+Live controls in both volumes check authenticated nonempty and empty reads,
+cross-domain and short-buffer refusals before device reads, and ciphertext
+corruption after open. The multi-block control loses the second read
+acknowledgment, keeps the caller's output intact and reads successfully after
+reset and reopen.
 Installed device authority, qualified purecap execution and refinement remain
 open.

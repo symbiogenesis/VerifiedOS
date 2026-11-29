@@ -247,8 +247,8 @@ def _compile_and_run_c_harness() -> None:
             ),
             (
                 "publish",
-                "typed: skip content_digest check in vos_storage_typed_read_extent",
-                "!equal_bytes_ct(actual_digest, ext.content_digest, VOS_CRYPTO_DIGEST_BYTES)) {",
+                "typed: skip content_digest check in vos_storage_wire_open_typed_extent",
+                "!equal_bytes_ct(actual_digest, extent->content_digest, VOS_CRYPTO_DIGEST_BYTES)) {",
                 "0) {\n        (void)actual_digest;",
             ),
             # Shared macro mutants above (`DEFINE_STORAGE_REOPEN_FN` and
