@@ -64,7 +64,7 @@ def _caller_schema_policy() -> None:
 def _lazy_import() -> None:
     done = subprocess.run(
         [sys.executable, "-c", "import sys; import vos.schema; "
-         "raise SystemExit(any(n.partition('.')[0] in {'jsonschema', 'referencing'} "
+         "raise SystemExit(any(n.partition('.')[0] in {'jsonschema', 'jsonschema_rs', 'referencing'} "
          "for n in sys.modules))"], capture_output=True, text=True, check=False,
         env={**os.environ, "PYTHONPATH": str(Path(__file__).resolve().parents[1])})
     ensure(done.returncode == 0, f"schema helper eagerly loads jsonschema: {done.stderr}")

@@ -767,7 +767,7 @@ semantics outside the native domain, and complete error paths. Both resolve
 references offline.
 The focused controls include integral floats, decimal multiples, large integers
 and regex behavior. Full native census timing stays with its hosted contract.
-[Compatibility findings and reproductions](jsonschema-rs.md) ·
+[Compatibility and Rust-only migration](jsonschema-rs.md) ·
 [Schema controls](tests/test_schema.py) · [Hosted performance checks](performance.md)
 
 ## Release assembly and dependency advisories

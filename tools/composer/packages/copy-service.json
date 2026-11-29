@@ -12,11 +12,11 @@
     },
     {
       "path": "tools/pyproject.toml",
-      "sha256": "ca23c3db47711e656bbc6b580910c0cde5951df903166c21df5004062b5e7af6"
+      "sha256": "4a3b750824f37ef1c1412fa301758f1fb4ec6d820305678f105a81866802db66"
     },
     {
       "path": "tools/uv.lock",
-      "sha256": "e631731eb57722fa4c97bf92fd6ebf9dd7febf1c3280fd326c23819832d42a15"
+      "sha256": "c8a203f9cefa2d8fe0d12a6c5bf7eb591efc0aaf62c3a520c3d5267799a960fb"
     },
     {
       "path": "copy-service/include/vos_copy_atomic.h",
@@ -284,7 +284,7 @@
     },
     {
       "path": "tools/vos/schema.py",
-      "sha256": "1467ff7a5339bbeeac9be9ba4df9f80108cdaa61d1f85c0eca80fa26367da6e8"
+      "sha256": "ed4a325020f896648ea596633c45893386c0731382cbea24c5079f5cd7fada08"
     },
     {
       "path": "tools/vos/socmap.py",
