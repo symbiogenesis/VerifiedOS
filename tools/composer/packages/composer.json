@@ -140,7 +140,7 @@
     },
     {
       "path": "tools/vos/copy_envelope.py",
-      "sha256": "614e2aa32037850976c897158d51180dcabecfc6b635d965a52a343ea035e504"
+      "sha256": "21fab9345f27350505b07cd3410215e86b2546373f829f005e8049eacb17e9d5"
     },
     {
       "path": "tools/vos/copy_package_sources.py",

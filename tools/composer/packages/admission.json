@@ -56,7 +56,7 @@
     },
     {
       "path": "tools/vos/package_admission.py",
-      "sha256": "9f923e6666bd46a83b8cdb0fe9a98382b9a48e85342bb74d6421385c11816b74"
+      "sha256": "58c19c4ef0ce6932ccfae6a8444fff4fb8e110ae32f6568e59fa0ccf5abfe3bd"
     },
     {
       "path": "tools/composer/fixed-package.schema.json",
@@ -76,7 +76,7 @@
     },
     {
       "path": "tools/vos/admission_production.py",
-      "sha256": "fe8dcdb3be83a1390c287151c7b83be698c597145327861f05c177f80d199b8f"
+      "sha256": "ccb830bb6a1afa3b86704e0f05f929436bf1fd2f8fc2ef8956005be2342b84fc"
     },
     {
       "path": "tools/vos/asm.py",
@@ -192,7 +192,7 @@
       "id": "admission-boundary",
       "source": {
         "path": "tools/admission/README.md",
-        "sha256": "e735450b36d104ef296420f37a819b7babd1b99e440fe23e62522ebdcb7ae7ca"
+        "sha256": "77007a344ca8c2afdfa378543074df57d22cec80689490fafbda9c46e35be523"
       }
     },
     {
