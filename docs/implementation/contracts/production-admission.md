@@ -219,9 +219,12 @@ M7.1a/d owning the standalone installed-object and image join. Its
 [source inventory](../../../tools/composer/packages/copy-service.json) identifies
 the existing core and target adapters, and its
 [executable boundary](../../../copy-service/README.md#executable-boundary)
-retains the caller-owned ring and authority obligations. This is a request for
-that member's missing producer handoff, not selection of an available admitted
-package or a smallest-member claim. The
+retains the caller-owned ring and authority obligations. The
+[retained development exporter](../../../tools/composer/README.md#retained-copy-service-development-bytes)
+reassembles the complete standalone compiler stream and both runtime adapters
+without the caller or comparison harness. A qualified producer, installed
+activation and exact target authority wiring remain prerequisites for selecting
+the first accepted case. The
 [scalar join](../../../tools/vos/scalar_join.py#source) embeds the compiled copy
 stream, atomic/notification adapters and partition entry in a shared kernel and
 supervisor image. The
@@ -230,12 +233,10 @@ comparison implementation. A symbol-delimited slice of that harness, the source
 inventory alone or a successful component replay does not establish a standalone
 member's complete installed executable population.
 
-Before selecting it as the first case, M7.1e supplies the complete emitted
-member under a declared standalone build recipe, with an explicit disposition of
-comparison-only code and all required runtime adapters. Lawful producer-side dead
-elimination remains permitted by the fixed-package construction contract; the
-export must cover that recipe's entire emitted population rather than select a
-reachable slice of the shared harness after the fact.
+The qualified standalone recipe must cover its entire emitted population, with
+an explicit disposition of comparison-only code and all required runtime
+adapters. The fixed-package construction contract permits justified
+producer-side dead elimination.
 M7.1a/d connect that product's entire code/rodata and initializer extents, entry
 set, immutable tables and initial capability wiring to the final installed image,
 with its source closure and actual producer identity. The same artifact must
@@ -249,7 +250,7 @@ The available consumers have the following concrete boundaries:
 | Required input | Source reading and disposition | Next owner |
 | --- | --- | --- |
 | Executable TAL profile, decoder, rule table and metatheory | [The language status](../../languages/typed-assembly-language.md#15-status) leaves the type system, checker and soundness proof unbuilt. [The certificate carrier](../../../proofs/AdmissionPath.v#Cert) contains versions, an artifact binding and judgment/move/facet/site metadata; [the host decision](../../../tools/vos/admission.py#decide) checks that metadata. [The assembler](../../../tools/vos/dialect.py#encode) encodes selected mnemonic rows; [the excluded-mnemonic matcher](../../../tools/vos/decode.py#encoder_rows) does not decode installed bytes. None supplies TAL-045's independent decoder or the rule-table judgment. | R-18-018(b) owns construction and its estimate before M7.1c consumes it. |
-| Concrete member certificate and source correspondence | The inventory and shared-harness product above contain no canonical TAL derivation or theorem connecting the complete installed member to its exact source closure. [The artifact-admission foundation](../../assurance/unassigned-proof-map.md#5-the-closing-proofs) leaves the post-CompCert instrument and per-image records with their named owners; U-26's proposed record shape is not a producer. | M7.1e supplies the member derivation; M1.4/Q2c's artifact-admission owner supplies the correspondence instrument and record; M7.1a/d supply the actual installed mapping. |
+| Concrete member certificate and source correspondence | The retained standalone product supplies development bytes. The canonical TAL derivation and theorem connecting the installed member to its exact source closure remain missing. [The artifact-admission foundation](../../assurance/unassigned-proof-map.md#5-the-closing-proofs) assigns the post-CompCert instrument and per-image records to their named owners. | M7.1e supplies the member derivation; M1.4/Q2c's artifact-admission owner supplies the correspondence instrument and record; M7.1a/d supply the actual installed mapping. |
 | Actual CIC consumer for package and fresh linkage terms | [The reuse coordinator](../../../tools/vos/package_admission.py#Checkers) receives package, layout, linkage, generation and current-context checks as caller callbacks. [The CIC corpus reader](../../../tools/vos/cic_corpus.py#Constant) records queried declaration metadata and is no proof-term consumer. [The CIC qualification](../../assurance/cic-checker-qualification.md) retains the actual checker, serialized-term connection, assumptions and bounded-refinement requirements. A normal repository proof-gate receipt does not check the required artifact-local proposition on this install path. | M7.1c selects and binds the actual composition-time consumer; M6.2b retains its deferred checker-foundation and native implementation duties. |
 | Authenticated current-state reuse | [CurrentGeneration](../../../tools/vos/package_admission.py#CurrentGeneration) is a protocol for an externally supplied protected root. [Restoration](../../../tools/vos/package_admission.py#restore) verifies saved bytes against that supplied root; it does not obtain the root from an admitted generation or commit a successor transaction. The callbacks and root exercised in the host tests are fixtures. | M7.1c/M6.10 supply the trusted current-generation and authenticated transaction adapters. |
 
@@ -275,7 +276,12 @@ The closed routes are `bootstrap-release`, `tcb-release`, `checker-admitted` and
 source/binary correspondence, functional-refinement and measured-boot evidence;
 they do not acquire install-path certificate or admission-tier obligations.
 Checker-admitted members retain the tier, derivation and actual TAL/CIC consumer
-obligations. An unresolved member carries an explicit missing-route blocker and
+obligations. Their refusal names the missing TAL checker, source-correspondence
+theorem and CIC consumer separately, with the owners from the
+[prerequisite handoff](#first-case-eligibility-and-consumer-disposition) and
+citations in the bound register. Authenticated current-generation state and
+successor publication remain open at the generation boundary.
+An unresolved member carries an explicit missing-route blocker and
 cannot disappear from the generation's obligations. Existing request tier and
 derivation fields remain bound declarations in the record, including when they
 do not apply to the selected route; their presence changes no route or verdict.

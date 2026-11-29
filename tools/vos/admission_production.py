@@ -160,8 +160,17 @@ def make_record(root: Path, source: str, projections: str, build_record: str,
             if member["derivation"]["source"] is None:
                 blockers.append({"rule": "DerivationAbsent", "owner": owner.owner,
                                  "detail": "the member has no declared checked derivation source"})
-            blockers.append({"rule": "DerivationCheckerUnavailable", "owner": "M7.1c",
-                             "detail": "no production checker validates proof terms, tier evidence or artifact binding"})
+            blockers.extend([
+                {"rule": "TalCheckerUnavailable", "owner": "R-18-018(b)/M7.1c",
+                 "requirements": ["R-06-008", "R-06-009", "R-18-018"],
+                 "detail": "the concrete installed bytes need an independently decoded and checked TAL derivation"},
+                {"rule": "SourceCorrespondenceUnavailable", "owner": "M1.4/Q2c",
+                 "requirements": ["R-05-026", "R-13-028"],
+                 "detail": "the installed artifact needs a theorem binding its exact content-addressed source closure"},
+                {"rule": "CicCheckerUnavailable", "owner": "M7.1c",
+                 "requirements": ["R-06-008", "R-06-010"],
+                 "detail": "the composition-time proof consumer must check artifact-local terms and fresh installed linkage"},
+            ])
         elif route["route"] in {"bootstrap-release", "tcb-release"}:
             blockers.append({"rule": "ReleaseEvidenceUnavailable", "owner": owner.owner,
                              "detail": "release-time source/binary correspondence, functional-refinement and measured-boot evidence is unchecked"})
@@ -217,7 +226,8 @@ def make_record(root: Path, source: str, projections: str, build_record: str,
             "open": ["bootstrap and TCB release-proof evidence",
                      "unresolved installed-member release/admission boundaries",
                      "checker-admitted members' checked derivations and tier evidence",
-                     "production derivation checker and admission refinement",
+                     "production TAL and CIC consumers and admission refinement",
+                     "authenticated current-generation state and successor publication",
                      "accepted executable roster"]}
 
 

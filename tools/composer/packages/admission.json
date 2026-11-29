@@ -76,7 +76,7 @@
     },
     {
       "path": "tools/vos/admission_production.py",
-      "sha256": "2239d86922d0b15bed0680046b748282ee0516e48a9fd4c5c23ee6235b5389af"
+      "sha256": "d227abe9a1402e3eb5e53a02c8880f4c60b8485a3e75daccb11eab2919be3bf3"
     },
     {
       "path": "tools/vos/asm.py",
@@ -192,7 +192,7 @@
       "id": "admission-boundary",
       "source": {
         "path": "tools/admission/README.md",
-        "sha256": "b30f5995bb301381cd1f22c63ffbd934e3506f9691c9e0a2313f9c0e2ff260f0"
+        "sha256": "e735450b36d104ef296420f37a819b7babd1b99e440fe23e62522ebdcb7ae7ca"
       }
     },
     {

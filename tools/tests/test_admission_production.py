@@ -27,6 +27,11 @@ PROJECTIONS = "out/production"
 BUILD = "products/build.json"
 IMAGE = "products/image.elf"
 GRAPH = "products/graph.json"
+CHECKER_BLOCKERS = {
+    "TalCheckerUnavailable": ("R-18-018(b)/M7.1c", ["R-06-008", "R-06-009", "R-18-018"]),
+    "SourceCorrespondenceUnavailable": ("M1.4/Q2c", ["R-05-026", "R-13-028"]),
+    "CicCheckerUnavailable": ("M7.1c", ["R-06-008", "R-06-010"]),
+}
 
 
 def _record(root: Path) -> dict[str, object]:
@@ -115,16 +120,20 @@ def _bound_refusal() -> None:
             ensure(member["tier"] == declaration["admission_tier"]
                    and member["derivation"] == declaration["derivation"],
                    "declared tier and source identity survive the join")
-            rules = {blocker["rule"] for blocker in member["blockers"]}
+            blockers = {blocker["rule"]: blocker for blocker in member["blockers"]}
             route = routes[member["member"]]
             ensure(member["proof_route"] == route and member["route_basis"],
                    "independent reviewed route expectations and their cited grounds survive")
-            expected_rule = ("DerivationCheckerUnavailable" if route == "checker-admitted" else
-                             "ProofRouteUnresolved" if route == "unresolved" else "ReleaseEvidenceUnavailable")
-            ensure(expected_rule in rules and "DerivationAbsent" not in rules,
-                   "present metadata supplies no passing release, route or admission evidence")
-            ensure(("DerivationCheckerUnavailable" in rules) == (route == "checker-admitted"),
-                   "TCB/bootstrap members acquire no install-path admission obligation")
+            ensure("DerivationAbsent" not in blockers, "present derivation metadata stays bound")
+            if route == "checker-admitted":
+                for rule, (owner, requirements) in CHECKER_BLOCKERS.items():
+                    ensure(rule in blockers and blockers[rule]["owner"] == owner
+                           and blockers[rule]["requirements"] == requirements,
+                           "each missing checker prerequisite names its owner and register basis")
+            else:
+                expected_rule = "ProofRouteUnresolved" if route == "unresolved" else "ReleaseEvidenceUnavailable"
+                ensure(expected_rule in blockers and not CHECKER_BLOCKERS.keys() & blockers.keys(),
+                       "release and unresolved members retain their own obligations")
         ensure(result["image"] == composition.reference(root, IMAGE)
                and result["graph"] == composition.reference(root, GRAPH), "actual image and graph bytes bind")
         inputs = {ref["path"]: ref["sha256"] for ref in cast("list[dict[str, str]]", result["inputs"])}
@@ -253,13 +262,14 @@ def _proof_route_requirements() -> None:
 def _missing_and_forged_evidence() -> None:
     with _fixture(evidence=False) as (root, _raw):
         result = _record(root)
+        install_blockers = {"TierUnassigned", "DerivationAbsent", *CHECKER_BLOCKERS}
         for member in cast("list[dict[str, Any]]", result["members"]):
             rules = {blocker["rule"] for blocker in member["blockers"]}
             if member["proof_route"] == "checker-admitted":
-                ensure({"TierUnassigned", "DerivationAbsent", "DerivationCheckerUnavailable"} <= rules,
+                ensure(install_blockers <= rules,
                        "checker-admitted members report absent admission evidence")
             else:
-                ensure(not {"TierUnassigned", "DerivationAbsent", "DerivationCheckerUnavailable"} & rules,
+                ensure(not install_blockers & rules,
                        "release and unresolved routes do not infer admission obligations from the census")
                 ensure(bool({"ReleaseEvidenceUnavailable", "ProofRouteUnresolved"} & rules),
                        "release and unresolved routes retain missing-evidence blockers")
@@ -275,6 +285,21 @@ def _missing_and_forged_evidence() -> None:
         value["payload"]["members"][0]["certificate"] = {"accepted": True, "steps": []}
         request.write_bytes(composer.canonical_bytes(value))
         _refused(lambda: _record(root), "stale projection")
+
+
+def _checker_obligation_replay() -> None:
+    with _fixture() as (root, _raw):
+        result = _record(root)
+        for rule in CHECKER_BLOCKERS:
+            forged = json.loads(composer.canonical_bytes(result))
+            copy = next(member for member in forged["members"] if member["member"] == "copy-service")
+            copy["blockers"] = [item for item in copy["blockers"] if item["rule"] != rule]
+            _refused(lambda forged=forged: production.validate_record(root, forged), "differs")
+        current_state = "authenticated current-generation state and successor publication"
+        expected = cast("list[str]", result["open"])
+        ensure(current_state in expected, "refusal keeps the generation-state join visible")
+        forged = dict(result, open=[item for item in expected if item != current_state])
+        _refused(lambda: production.validate_record(root, forged), "differs")
 
 
 def _storage_role_obligations() -> None:
@@ -576,6 +601,7 @@ def cases() -> list[Case]:
             Case("proof-route changes rebind and forged classifications cannot replay", _policy_replay),
             Case("proof-route citations require active entries in the bound register", _proof_route_requirements),
             Case("missing tiers and derivations remain per-member generation refusals", _missing_and_forged_evidence),
+            Case("checker and authenticated-state obligations cannot be removed from replay", _checker_obligation_replay),
             Case("both storage volumes retain separate missing installed-role obligations", _storage_role_obligations),
             Case("production status rejects fixtures and retains executable proof obligations", _roster_status),
             Case("image graph artifact derivation and projection substitutions refuse", _stale_joins),

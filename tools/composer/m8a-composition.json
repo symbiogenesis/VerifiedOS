@@ -1066,7 +1066,7 @@
         },
         {
           "path": "tools/vos/admission_production.py",
-          "sha256": "2239d86922d0b15bed0680046b748282ee0516e48a9fd4c5c23ee6235b5389af"
+          "sha256": "d227abe9a1402e3eb5e53a02c8880f4c60b8485a3e75daccb11eab2919be3bf3"
         },
         {
           "path": "tools/vos/asm.py",
@@ -1179,7 +1179,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/admission.json",
-        "sha256": "3391e7364a5754ab381e35aab6af3e038167d2005d834771b0bfcaa4f04da96c"
+        "sha256": "41489cc3035667ec0dbce044aaf2586b02b39ee31325ce404fedfc019e4000cd"
       },
       "artifact_slot": "admission-artifact",
       "entry": null,

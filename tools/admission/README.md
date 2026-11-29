@@ -79,12 +79,13 @@ runtime member a `proof_route` and requirement citations. The record binds the
 exact policy and requirements-register bytes and refuses missing, extra, duplicate
 or malformed policy declarations. Every route and blocker citation resolves to an
 active entry in the bound register. `bootstrap-release` and `tcb-release` members
-retain missing release-proof evidence; their binaries acquire no install-path
-certificate or admission-tier obligation. `checker-admitted` members retain the
-unassigned-tier, missing-derivation and unavailable-checker blockers. `unresolved`
-members retain an explicit proof-boundary blocker. The complete runtime census
-remains present. Its tier and derivation declarations stay bound even when they
-do not apply to the selected route.
+retain missing release-proof evidence. `checker-admitted` members report
+unassigned tiers and missing derivations when applicable, and have separate
+blockers for the TAL checker, the exact source-correspondence theorem and the
+CIC consumer. `unresolved` members retain an explicit proof-boundary blocker.
+The refusal keeps all runtime members and binds every tier and derivation
+declaration. Authenticated current-generation state and successor publication
+remain open for the generation as a whole.
 
 The combined storage slot separately reports the missing installed filesystem,
 protected integrity reader and A/B transactor boundaries, with their producer
