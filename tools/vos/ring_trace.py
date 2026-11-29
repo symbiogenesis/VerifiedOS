@@ -2,12 +2,19 @@
 """Observe one initialized copy ring in a scalar notification trace."""
 
 import hashlib
+from collections import deque
 from collections.abc import Iterable
 from dataclasses import dataclass
 from itertools import pairwise
 
 from vos import copy_envelope, image, trace
 from vos.kernelrun import parse_record
+
+
+@dataclass(frozen=True)
+class CopySubmitSites:
+    argument_stores: tuple[int, int, int, int]
+    head_store: int
 
 
 @dataclass(frozen=True)
@@ -24,12 +31,23 @@ class CopyRingLayout:
     length_output: int
     request_output: int
     drain_checkpoint: int
+    submit_sites: CopySubmitSites | None = None
+
+
+@dataclass(frozen=True)
+class SubmittedRequest:
+    publication_order: int
+    generation: int
+    request: int
+    operation: int
+    payload_bytes: int
 
 
 @dataclass(frozen=True)
 class CompletedTake:
     request: int
     payload_bytes: int
+    submission: SubmittedRequest | None = None
 
 
 @dataclass(frozen=True)
@@ -73,6 +91,7 @@ class CopyRingObservation:
     trailing_takes: tuple[TakeObservation, ...]
     trailing_queue_high_water: int
     trailing_notification_orders: tuple[int, ...]
+    submissions: tuple[SubmittedRequest, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -107,8 +126,10 @@ def observe_bound_copy_ring(elf_bytes: bytes, raw_trace: bytes,
             or any(left.stop > right.start
                    for left, right in pairwise(sorted(routines, key=lambda scope: scope.start)))):
         raise ValueError("copy ring routines require disjoint aligned loaded code extents")
-    if any(pc % 4 or not loaded(pc, 4, rx)
-           for pc in (elf.entry, layout.take.stop, layout.drain_checkpoint)):
+    checkpoints = (elf.entry, layout.take.stop, layout.drain_checkpoint)
+    if layout.submit_sites is not None:
+        checkpoints += (layout.submit.stop,)
+    if any(pc % 4 or not loaded(pc, 4, rx) for pc in checkpoints):
         raise ValueError("copy ring entry and checkpoints require aligned loaded instructions")
 
     objects = ((layout.ring_base, 2), (layout.length_output, 8),
@@ -139,6 +160,8 @@ def observe_copy_ring(lines: Iterable[str], layout: CopyRingLayout, *, capacity:
     caller's length and request outputs must both be written by the snapshot
     before the adapter publishes a take. Each take's queue snapshot comes from
     the adapter's two index loads and is checked against the preceding stores.
+    An instrumented submit records its ABI argument stores and binds the
+    published arguments to the subsequent take in FIFO order.
     Takes, occupancy and sends after the final checkpoint remain visible
     through the terminal write.
     """
@@ -153,6 +176,12 @@ def _observe_copy_ring(lines: Iterable[str], layout: CopyRingLayout, *, capacity
     if (not layout.take.start < head_load < tail_load
             or head_load not in layout.take or tail_load not in layout.take):
         raise ValueError("copy take index loads require ordered sites within the adapter")
+    submit_stores = () if layout.submit_sites is None else layout.submit_sites.argument_stores
+    head_store = None if layout.submit_sites is None else layout.submit_sites.head_store
+    if head_store is not None and (
+            any(pc not in layout.submit for pc in (*submit_stores, head_store))
+            or any(left >= right for left, right in pairwise((layout.submit.start, *submit_stores, head_store)))):
+        raise ValueError("copy submit argument stores require ordered sites within the adapter")
     output_widths = {layout.length_output: 8, layout.request_output: 4}
     extents = sorted([(layout.ring_base, 2), (layout.send_address, 8), (layout.tohost, 8),
                       (layout.length_output, 8), (layout.request_output, 4)])
@@ -165,6 +194,11 @@ def _observe_copy_ring(lines: Iterable[str], layout: CopyRingLayout, *, capacity
     drains: list[DrainObservation] = []
     takes: list[TakeObservation] = []
     notification_orders: list[int] = []
+    submissions: list[SubmittedRequest] = []
+    pending: deque[SubmittedRequest] = deque()
+    submit_arguments: list[int] | None = None
+    submit_frame = 0
+    published_submit = False
     indices: list[int] = []
     outputs: dict[int, int] = {}
     order = pc = last_send_order = -1
@@ -186,6 +220,8 @@ def _observe_copy_ring(lines: Iterable[str], layout: CopyRingLayout, *, capacity
         digest.update(record.encode("utf-8"))
         kind, fields = parse_record(record)
         if kind == "I":
+            if pc == head_store and not published_submit:
+                raise ValueError("copy submit head store instruction lacks its ring write")
             next_order = int(text.split(maxsplit=2)[1])
             if next_order != order + 1:
                 raise ValueError("nonconsecutive scalar trace order")
@@ -200,11 +236,25 @@ def _observe_copy_ring(lines: Iterable[str], layout: CopyRingLayout, *, capacity
                 offset = pc - segment.address
                 if fields[1] != int.from_bytes(segment.data[offset:offset + 4], "little"):
                     raise ValueError("scalar trace instruction word differs from ELF text")
+            if head_store is not None and pc == layout.submit.start:
+                if submit_arguments is not None or take_entry is not None or initialized != 2:
+                    raise ValueError("copy submit enters outside an initialized, quiescent boundary")
+                submit_arguments = []
+                published_submit = False
+            if pc == head_store and (
+                    submit_arguments is None or len(submit_arguments) != len(submit_stores) or published_submit):
+                raise ValueError("copy submit publishes without one complete argument set")
+            if head_store is not None and pc == layout.submit.stop:
+                if submit_arguments is None or len(submit_arguments) != len(submit_stores):
+                    raise ValueError("copy submit returns without its argument stores")
+                submit_arguments = None
             if pc == layout.take.start:
                 if take_entry is not None:
                     raise ValueError("copy take reenters before its return")
                 if initialized != 2:
                     raise ValueError("copy take enters before ring initialization")
+                if submit_arguments is not None:
+                    raise ValueError("copy take enters during an active scalar submit")
                 take_entry = order
             if pc == layout.take.stop:
                 if take_entry is None or outputs:
@@ -215,7 +265,7 @@ def _observe_copy_ring(lines: Iterable[str], layout: CopyRingLayout, *, capacity
                 take_entry = completion = None
                 indices.clear()
             if pc == layout.drain_checkpoint:
-                if initialized != 2 or take_entry is not None:
+                if initialized != 2 or take_entry is not None or submit_arguments is not None:
                     raise ValueError("drain outside an initialized, quiescent take boundary")
                 drains.append(DrainObservation(order, high_water, tuple(takes), tuple(notification_orders)))
                 takes.clear()
@@ -236,6 +286,22 @@ def _observe_copy_ring(lines: Iterable[str], layout: CopyRingLayout, *, capacity
             continue
 
         address, width, tag, value = fields
+        if pc in submit_stores:
+            index = submit_stores.index(pc)
+            # These are the generation, request, operation and length spills in
+            # [the target submit adapter](../../copy-service/src/atomic_target.s).
+            frame_offset, expected_width = ((32, 4), (36, 4), (40, 4), (64, 8))[index]
+            if index == 0:
+                submit_frame = address - frame_offset
+            if (submit_arguments is None or len(submit_arguments) != index or tag
+                    or submit_frame < 0 or submit_frame % 8 or address != submit_frame + frame_offset
+                    or width != expected_width or address + width > 1 << 64
+                    or any(address < base + size and base < address + width for base, size in extents)):
+                raise ValueError("invalid copy submit argument store")
+            submit_arguments.append(value)
+            continue
+        if pc == head_store and fields != (layout.ring_base, 1, 0, (head + 1) % span):
+            raise ValueError("copy submit head store instruction has an invalid ring write")
         offset = address - layout.ring_base
         if offset < 2 and offset + width > 0:
             if offset not in (0, 1) or width != 1 or tag:
@@ -247,6 +313,16 @@ def _observe_copy_ring(lines: Iterable[str], layout: CopyRingLayout, *, capacity
             elif offset == 0 and pc in layout.submit and value == (head + 1) % span:
                 if take_entry is not None:
                     raise ValueError("copy submit publishes during an active scalar take")
+                if head_store is not None:
+                    if pc != head_store:
+                        raise ValueError("unexpected copy ring head publication site")
+                    if submit_arguments is None or published_submit:
+                        raise ValueError("copy submit publishes without one complete argument set")
+                    generation, request, operation, length = submit_arguments
+                    submission = SubmittedRequest(order, generation, request, operation, length)
+                    submissions.append(submission)
+                    pending.append(submission)
+                    published_submit = True
                 head = value
             elif offset == 1 and pc in layout.take and value == (tail + 1) % span:
                 if (take_entry is None or completion is not None
@@ -254,7 +330,12 @@ def _observe_copy_ring(lines: Iterable[str], layout: CopyRingLayout, *, capacity
                     raise ValueError("copy take publishes without one complete pair of outputs")
                 if len(indices) != 2 or indices[0] == indices[1]:
                     raise ValueError("copy take publishes without a nonempty ring snapshot")
-                completion = CompletedTake(outputs[layout.request_output], outputs[layout.length_output])
+                request, length = outputs[layout.request_output], outputs[layout.length_output]
+                submission = pending.popleft() if pending else None
+                if head_store is not None and (
+                        submission is None or (request, length) != (submission.request, submission.payload_bytes)):
+                    raise ValueError("copy take outputs differ from the oldest published request")
+                completion = CompletedTake(request, length, submission)
                 outputs.clear()
                 tail = value
             else:
@@ -281,7 +362,7 @@ def _observe_copy_ring(lines: Iterable[str], layout: CopyRingLayout, *, capacity
                 raise ValueError("invalid copy take output store")
             outputs[address] = value
 
-    if not terminal or not drains or take_entry is not None:
+    if not terminal or not drains or take_entry is not None or submit_arguments is not None:
         raise ValueError("scalar trace requires a completed drain and terminal write")
     return CopyRingObservation(tuple(drains), order, digest.hexdigest(), tuple(takes),
-                               high_water, tuple(notification_orders))
+                               high_water, tuple(notification_orders), tuple(submissions))
