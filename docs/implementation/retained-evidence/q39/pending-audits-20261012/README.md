@@ -1,17 +1,17 @@
 # Pending contained-compiler audits
 
-This bundle preserves Q39's current standard-mode and VM-mode pairs while their
-original whole-environment kernel checks continue. Each pair keeps its own source
+This bundle captures Q39's standard-mode and VM-mode pairs while their original
+whole-environment kernel checks were running. Each pair retains its source
 revision, producer, compilation receipt, pre-query seal and checker arguments.
+The [terminal bundle](../interrupted-audits-20261012/README.md) records their
+subsequent interruption.
 The standard pair is `ec5b8250bb9b895a3162375e8ac80cda2ccdcbee`; the VM pair is
 `6409d0ed65fd07de4fb37aa9c8f7a9d5c317cc9d`. Neither pair is selected as accepted.
 
 [The generated summary](summary.json) records the successful export, configure,
 clean, dependency, proof-compilation, extraction and compiler stages. Original
-receipts remain `passed: false`, with no completed kernel receipt. Full kernel
-qualification, exact whole-environment axiom classification and final input
-stability remain pending. This bundle closes no checklist item or firmware
-provenance blocker and supplies no hosted acceptance.
+receipts record `passed: false` at capture, with whole-environment kernel
+qualification, exact axiom classification and final input stability outstanding.
 
 [The manifest](manifest.json) binds both stored and decompressed payload bytes.
 [The capture record](capture.json) retains original paths, capture intervals,

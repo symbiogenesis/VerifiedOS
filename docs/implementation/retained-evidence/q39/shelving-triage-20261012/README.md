@@ -7,8 +7,8 @@ successful compilation stages, seals and diagnostic prefixes. Those prefixes
 supply no accepted resumable checker checkpoint.
 
 [The release triage](release-triage.json) records exact upstream revisions and
-comparison limits. Rocq 9.3.0 remains the latest released version at the capture;
-development changes supplied no identified fix for this checkpoint. CompCert 3.18
+comparison limits. Rocq 9.3.0 was the latest release at capture. The triage
+identified no fix in the development changes. CompCert 3.18
 is newer than the contained source's recorded 3.17 version, but its upstream
 parser grammar, validator-completeness source and Menhir generation file are
 unchanged from 3.17. The comparison does not equate the upstream sources with the
