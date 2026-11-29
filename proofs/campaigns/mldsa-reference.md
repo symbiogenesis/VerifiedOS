@@ -23,7 +23,8 @@ python3 proofs/campaigns/mldsa_vectors.py --work /root/build/lane-<assignment>/p
 python3 proofs/campaigns/mldsa_mutations.py --baseline /root/build/lane-<assignment>/proofs --work /root/build/lane-<assignment>/mutants
 ```
 
-The first command compiles source, extracts and links the executable, runs the corpus and authored refusal cases, and writes `receipt.json` plus native compilation/extraction logs. The mutation command requires the passing receipt for identical source, compiles each selected semantic mutant, and compares its execution with the official key/signature or positive-verification oracle. A compilation failure is stillborn, not a kill. A surviving compiled mutant remains a reported sensitivity gap. It does not claim exhaustive mutation coverage. The broader proof gate remains responsible for complete constant inventory, assumptions and kernel recheck in the integrated tree.
+The first command compiles source, extracts and links the executable, runs the corpus and authored refusal cases, and writes `receipt.json` plus native compilation/extraction logs. The mutation command requires the passing receipt for identical source, compiles each selected semantic mutant, and compares its execution with the official key/signature or positive-verification oracle. A compilation failure is stillborn, not a kill. A surviving compiled mutant remains a reported sensitivity gap. It does not claim exhaustive mutation coverage. The broader proof gate checks the integrated tree's constant inventory, assumptions and compiled modules.
+
 ## Independent executable oracle
 
 [mldsa_openssl.py](mldsa_openssl.py) compares the extracted reference with the private source-built OpenSSL 3.5.9 default provider. Install it with `python3 tools/ci/bootstrap_openssl.py --prefix /root/build/lane-<assignment>/openssl-3.5.9 --jobs 2` and set `VOS_OPENSSL_ROOT` to that prefix. [The shared owner](../../tools/vos/openssl.py) binds the source archive, successful build, executable and actually loaded libraries and refuses a different or stale identity. Its [own release license](https://github.com/openssl/openssl/blob/45e844fa2a14ec92d146bd8f5778ac130b6625fb/LICENSE.txt), read at the selected commit `45e844fa2a14ec92d146bd8f5778ac130b6625fb`, is Apache-2.0, SHA-256 `7d5450cb2d142651b8afa315b5f238efc805dad827d91ba367d8516bc9d49e7a`. New receipts identify this source build under [the refresh contract](../../docs/assurance/pq-reference-contract.md#executable-oracle-dependency-refresh), without distribution-package claims. No OpenSSL implementation, binary or generated test key is incorporated into the tracked tree.
@@ -35,6 +36,7 @@ The harness authors only public test inputs, DER key framing and calls to [OpenS
 ```text
 python3 proofs/campaigns/mldsa_openssl.py --baseline /root/build/lane-<assignment>/proofs --work /root/build/lane-<assignment>/openssl
 ```
+
 ## NIST vector notice
 
 Verbatim notice from the pinned ACVP source; its terms govern the supplied NIST data.
