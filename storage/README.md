@@ -278,4 +278,4 @@ Typed authentication and recovery still require a canonical device encoding
 that fits the model's 8192-byte medium. The typed in-memory structures and the
 existing numeric encoding have different bounds. Installed device authority,
 qualified purecap execution and the two-instance target campaign remain under
-[M5.3d-ii](../PLAN.md#m53d-ii).
+[M5.3d-ii in the dispatch view](../PLAN.md#dispatch-view).
