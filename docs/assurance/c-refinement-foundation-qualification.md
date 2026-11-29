@@ -1,13 +1,41 @@
 # Source-level C-refinement foundation qualification
 
-This is Q35e's record in [the implementation plan](../../PLAN.md#q-assessment-actions). It applies [U-20's pattern](unassigned-proof-map.md#7-the-next-slices) to four foundations for proving trusted C against its Gallina model: the three the specification names, VST's Iris line, RefinedC and the CN-to-Coq closure, and VST's non-Iris line, which Q35e's cell adds. Each was built at the locked prover in a private switch or its failure recorded; a client in each built foundation's own input form was checked; and the kernel checker's whole-environment context summary was read as [the proof gate](../../tools/README.md#current-evidence-and-generated-documentation) reads it. No register entry moves here. The review-gate acts [F-463 and F-464](findings-register.md) name consume this record.
+Q35e assessed four foundations for proving trusted C against its Gallina
+model. The trial used private switches at Rocq 9.2.0, the prover locked at the
+trial revision. It records build failures and checks a client for each
+successful build. The kernel context summaries use the proof gate's reading.
+F-463 and F-464 consume this evidence.
+[Plan](../../PLAN.md#q-assessment-actions), [proof gate](../../tools/README.md#current-evidence-and-generated-documentation),
+[findings register](findings-register.md)
 
-**Result.** No foundation passes the gate's kernel reading unchanged.
+**Result.** Each candidate needs additional work before admission.
 
-- **VST's non-Iris line, 2.17,** builds at the locked prover both through opam, which installs CompCert's non-commercial package, and from its release archive over the CompCert subset it bundles, whose compiled CompCert sources are all on CompCert's dual-licensed list. That route carries VST's libraries but not the producer of its clients' input: `clightgen` carries CompCert's terms, and the bundled-route check consumed the opam route's `clightgen` output (F-489). The client checks over both. The kernel checker then aborts with an anomaly on a module every Verifiable C client loads, so the gate obtains no summary and refuses (F-486). [Upstream fixed #22555 in #22556](https://github.com/rocq-prover/rocq/pull/22556) on 2026-10-08; as of 2026-10-10 no release carries the fix, so the locked 9.3.0 checker remains affected and VST requalification remains pending. With that module and its whole dependency closure admitted, and so loaded unchecked, the summary names 380 constants, 17 of them declared axioms or parameters and 363 fields of sealed modules. A fully checked VST closure still names 204 fields of an alias-sealed and a functor-sealed module as axioms, as the checker names every field of a module sealed that way, replacing a field only where a bodied constant of its canonical name is checked under the seal; the gate reads each such field through the compiler to the implementation its seal hides, and whether these 204 pass that reading is unmeasured (F-487).
-- **VST's Iris line, 3.2beta,** does not install beside the prover, and its release archive fails to build at the prover with the Iris release its package names (F-488).
-- **RefinedC** at `2e89846b` is refused by the solver at the prover because it pins Coq 9.1.0. With that one bound ignored and no source edited, it builds at the prover, its client checks, and the summary names exactly three constants: one declared axiom and two test parameters that `Print Assumptions` does not report for the client's theorems (F-490, F-492). Its semantics is Caesium rather than any Clight, and the gate's compile settings refuse its client's imports (F-491).
-- **CN-to-Coq** is refused by the solver at the prover: once `coq-struct-tact`, which no registered repository carries, is pinned from its upstream, `cn-coq`'s `coq = 8.20.1` bound conflicts with the prover. With that bound ignored the solver plans the closure at the prover; that build was not run. Its resource-inference relation accepts every solver-side constraint by a placeholder constructor, which decides its disposition whatever a build would show (F-493).
+- **VST non-Iris, 2.17.** The trial built the opam package using CompCert's
+  non-commercial package and built the release archive using its bundled
+  subset of CompCert. Both clients checked, using `clightgen` output from
+  the opam installation (F-489). Recursive kernel checking of the Floyd
+  closure aborted without a summary (F-486). Loading the failed module and
+  its closure unchecked yielded 380 assumption names, including 17 declared
+  axioms or parameters and 363 sealed fields. The separately checked
+  `SequentialClight` closure reported 204 fields sealed by alias or functor.
+  Those fields still need the compiler's implementation-side assumption
+  reading (F-487). The reproduction also aborts on the current proof lock's
+  Rocq 9.3.0. Q35h records the upstream fix and the remaining requalification.
+  [Resolver-roots anomaly](checker-resolver-anomaly.md), [proof lock](../../tools/opam/rocq.lock)
+- **VST Iris, 3.2beta.** The trial version failed to install. The release
+  archive also failed to build with the Iris version named by its package
+  (F-488).
+- **RefinedC at `2e89846b`.** Its Coq 9.1.0 pin conflicts with the trial
+  prover. Ignoring that bound let the trial build and check a client. The
+  recursive summary names one declared axiom and two test parameters.
+  `Print Assumptions` omits the test parameters for the client's theorems
+  (F-490, F-492). Its client imports trigger a gate refusal, and its
+  semantics require a bridge from Caesium (F-491, F-495).
+- **CN-to-Coq.** With `coq-struct-tact` pinned, the solver planned an
+  installation only after ignoring `cn-coq`'s Coq 8.20.1 constraint.
+  The trial stops at the solver plan. Its resource inference accepts solver
+  constraints through a placeholder constructor, which blocks qualification
+  (F-493).
 
 The record closes with a proposed R-05-164 amendment for RefinedC, which is the only foundation whose summary the gate can read, with priced repairs for VST's non-Iris line, and with an unpriced port for its Iris line, the VST/Iris that R-06-012, R-10-008 and R-18-026 name. Admitting either also needs the R-05-020 record and the C-semantics decision F-464 names: no foundation's semantics is the CHERI-C/CompCert anchor's one artifact, and no proved bridge from any of them to the contained compiler's Clight is established (F-495). [Q35j's private statement](c-semantics-bridge.md) specifies one stock-Clight route and its frontend premise; the proof, actual producer correspondence and admission remain open.
 

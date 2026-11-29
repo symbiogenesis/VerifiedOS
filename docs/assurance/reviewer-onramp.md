@@ -6,10 +6,10 @@
 
 The gate audits **the register**, entry by entry (R-05-150, R-05-152). Review records cite requirement IDs.
 
-- [spec.md](../spec.md) supplies rationale and worked arguments. Use it to understand an obligation; decide the obligation against its register entry.
-- Derived views such as the [coverage matrix](coverage-matrix.md), [crown jewels](crown-jewels.md) and [absence contract](../hardware/absence-contract.md) add no obligations. A disagreement belongs to the requirement from which the view derives (R-15-001a).
-- Executable Sail semantics alone establish neither a property of those semantics nor hardware refinement. The [crown-jewel status](crown-jewels.md) records whether a specification is authored, partial or absent; it does not certify that its theorem is proved. Use the [project plan](../../PLAN.md) and linked [completion evidence](../implementation/completion-log.md) to establish what was implemented or checked, at which revision and with which remaining limits.
-- Complete extraction is a claim to review: look for normative obligations omitted from the register, not only defects in existing entries (R-05-151).
+- Read the rationale and worked arguments for context, then evaluate the obligation against its register entry. [Specification](../spec.md)
+- Compare derived views with the governing register entries. Correct a view that misstates a requirement. If the requirement itself is wrong, amend it through the review gate. [Coverage matrix](coverage-matrix.md), [crown jewels](crown-jewels.md), [absence contract](../hardware/absence-contract.md)
+- Use the crown-jewel inventory for specification status and theorem premises. Use the completion records for implementation and validation results, the tested revision and the scope of the evidence. [Crown-jewel inventory](crown-jewels.md), [completion log](../implementation/completion-log.md)
+- Check existing entries and look for normative obligations omitted from the register (R-05-151).
 
 ## 2. How to read one entry
 
@@ -17,7 +17,7 @@ Start with the register's [entry format and reading rules](../requirements-regis
 
 1. Does each acceptance criterion decide the obligation? All criteria must hold. `IS` entries classify or define; review their correctness rather than asking whether they are implemented.
 2. Does the entry contain the facts needed for that decision? Opening the prose for an explanation is normal; needing an unstated fact from it is a finding. A clause that contributes nothing should be deleted or made testable, regardless of the entry's length.
-3. Does the obligation need a `· Fail-closed:` or `· RoT-fresh:` declaration? These lines confer membership in the fail-closed seam register and freshness enumeration. The checker catches disagreement between declarations and collected sets, and lexically over-approximates refusal language across requirement bodies (`K-20`, which surfaced the detector, entropy, display, and budget seams) as a regenerated review agenda; the reviewer must still detect missing declarations on both sides.
+3. Does the obligation need a `· Fail-closed:` or `· RoT-fresh:` declaration? These markers determine membership in the fail-closed seam register and freshness enumeration. The checker compares markers with their collected sets. K-20 flags wording that may indicate an undeclared refusal seam. Review whether either marker is missing.
 4. Does the named crown-jewel specification match the obligation? The trace's prose bookmark derives from the requirement ID. The checker resolves that reference; deciding whether the linked text supports the entry remains a reading task.
 
 ## 3. Conventions that can look like errors
@@ -48,8 +48,8 @@ Use the [check schedule](../../tools/README.md#check-scheduling-during-fan-out) 
 
 The [findings register](findings-register.md) indexes project findings against their plan owners. State a review finding against a requirement ID, identifying the defect:
 
-1. **The obligation is wrong:** state the correction.
-2. **The criterion does not decide the obligation:** state what it incorrectly admits or refuses.
-3. **An obligation is uncaptured:** identify the normative prose with no register entry; this is an extraction defect (R-05-153).
+1. State the correction to a wrong obligation.
+2. Give an example the criterion incorrectly admits or refuses.
+3. Identify any normative prose with no entry and record it as an extraction defect under R-05-153.
 
 A prose or derived-view defect must be connected to the affected obligation. An artifact recorded as unbuilt in the [crown-jewel status](crown-jewels.md) is not by itself a new specification defect; explain what is wrong with its stated obligation or acceptance criterion.

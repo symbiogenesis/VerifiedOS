@@ -1,18 +1,19 @@
 # The Coverage Matrix
 
-*Normative as a **view**. This document is the artifact **R-17-001b** mandates and **R-17-001a** quantifies over: the enumerated boundaries of the system, the properties each must hold, and one row per pair of them recording the construction that carries it, its discharge mode, the requirements it rests on, and its standing, the last computed from [the crown-jewel inventory](crown-jewels.md) rather than written. It is **derived from** [requirements-register.md](../requirements-register.md), which remains the audited artifact per R-05-152.*
-
-> **Precedence.** Where this document and the register disagree, **the register wins and this document is defective.** Every row cites the requirements that govern it. This document adds no obligation of its own.
+This normative view implements R-17-001a and R-17-001b. It records the
+construction, discharge mode, supporting requirements and specification
+standing for each boundary-property pair. The
+[requirements register](../requirements-register.md) governs the obligations
+under R-05-152. Correct disagreements in this view.
 
 ## Why this document exists
 
-R-17-001a claims coverage top down rather than by enumerated attack archetype: every boundary against every property, discharged by a requirement or booked as a residual. That claim is only decidable against an artifact holding the two enumerations, because a pair nobody wrote down is a pair nobody can find missing. This document is that artifact, and the enumerations live here rather than in the prose that quantifies over them, for the same reason crown-jewel membership does under R-17-016: a set restated in two places is a set free to stop being the set.
-
-The enumerations below define the boundaries and properties, and the matrix carries every pair.
-
-The point of the shape is what it makes mechanical. `tools/check.py` decides that both enumerations are stated once, that every pair appears exactly once, that no cell rests on nothing, and that a cell reporting its remainder as booked in [§17](../requirements-register.md#17-residual-risks) cites [§17](../requirements-register.md#17-residual-risks); it also computes each cell's standing from the inventory and writes it under `--fix`, so that a cell whose construction is claimed and whose specifications do not exist says so in a column nobody maintains. An uncovered boundary is therefore a failing check rather than a critique somebody had to write, which is the whole difference between a coverage argument and a long list.
-
-**Derived does not mean generated.** Every obligation a cell rests on is the register's and this document adds none, which is what *derived* means here and is why the register wins where the two disagree. What the register does not carry is the pairing: an entry states its obligation and traces the crown jewel it constrains, and no entry declares a boundary or a property, so which pairs a requirement lands on is decided here and nowhere else. A cell's construction then says what several entries carry *together* and where the join stops, which is a statement no single entry makes, and a discharge mode naming more than one construction is the visible form of it. That is also what bounds the cost of the shape: a requirement added to the register adds no cell, and only a new boundary or a new property adds any, on the terms [the last section](#4-how-to-read-a-cell-and-how-to-change-one) sets out. One column is generated outright and is the exception that proves the rule: a cell's standing is the inventory's status of the crown-jewel specifications its cited requirements constrain, so it is decided by the register's traces and the inventory's rows and by nothing written here.
+The matrix makes coverage checkable against the boundary and property sets
+defined below. Authors explain how the cited requirements jointly cover each
+pair and record any remaining exposure. The checker requires exactly one row
+per pair, supporting requirement citations and a residual-risk citation for
+residual cells. Only a new boundary or property expands the matrix.
+[Maintenance procedure](#4-how-to-read-a-cell-and-how-to-change-one)
 
 ## 1. The boundaries
 
@@ -140,12 +141,17 @@ Each row records the construction in this design's own mechanisms, its discharge
 
 ## 4. How to read a cell, and how to change one
 
-A cell says how this design carries one property at one boundary, and points at the register for the obligation itself. It is not a summary of everything the requirements say; it is the shortest statement that makes the pair decidable.
+Describe how the cited requirements cover one property at one boundary.
+A **residual** cell cites the risk, scope and owner in the register. A
+**detected** cell describes how detection limits the consequence. A
+**transferred** cell names the party responsible for meeting the obligation.
+[Residual risks](../requirements-register.md#17-residual-risks)
 
-A **residual** cell is not an empty cell. It records that the remainder is booked in [§17](../requirements-register.md#17-residual-risks) with an owner and a scope, which is the honest discharge for a pair no construction closes. What the matrix forbids is the third case, a pair with neither.
-
-A **detected** cell and a **transferred** cell are the two ways a pair is carried without being closed here, and both are read wrong if read as the first four modes. Detected says the fault reaches the boundary and cannot cross it silently, so what the cell bounds is the consequence and not the fault. Transferred says the obligation crosses to the party the cell names, so what the cell states is where it went; a transferred cell whose text names no party is defective on its face.
-
-A cell's **standing** is not a mode and is not written by hand. Every requirement a cell cites traces to the crown-jewel specifications it constrains, [the inventory](crown-jewels.md) gives each of those a status, and the standing is that status lifted over every row the cell reaches, a theorem target reaching the rows its own premises name: `authored` where every specification the cell rests on exists in this repository, `not authored` where none does, and `partial` between. It answers one question the mode cannot, whether the specifications the pair would be discharged against exist yet, and no other: an `authored` standing says the statements a proof would be made against exist, and whether they have been proved against is the proof gate's to report. `tools/check.py` computes every standing from the register and the inventory and rewrites the column under `--fix`, so a hand-written standing is a finding at the next run rather than a claim that outlives the row it was copied from.
+The checker follows requirement traces and theorem premises to the relevant
+specification rows. It reports `authored` if every row is authored, `not authored`
+if every row is unauthored, and `partial` otherwise. This standing describes the
+specifications used by a cell. Proof acceptance requires the evidence named by
+the governing requirements. Run `python tools/run.py check --fix` to regenerate the
+standing column. [Crown-jewel inventory](crown-jewels.md)
 
 To change a cell, change the register first. Adding a boundary or a property adds a row to one of the two enumerations above and thereby a whole line or column of cells, every one of which must be filled before the checker passes: that is the intended cost, and it is what keeps the enumerations honest rather than convenient.

@@ -316,7 +316,7 @@ An attributed or inserted facet holds only while every instruction stream with a
 
 ### 5.6 The profile schema
 
-A profile is data, not prose. The narrative descriptions of [§6](#6-the-profile-matrix) are generated from it.
+This schema defines the profile data. [Section 6](#6-the-profile-matrix) describes the proposed instantiations. A realized profile supplies the data for its machine-readable route table and any generated description.
 
 ```
 profile        ::= id version semantics decode cited routes rules limits leakage cost ledger

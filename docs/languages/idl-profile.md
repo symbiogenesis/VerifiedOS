@@ -16,10 +16,10 @@
 > **Review status.**
 > The mapping in [§4](#4-the-wire-format-mapping) is ready for review. Its recorded status remains in row 3 of [the crown-jewel inventory](../assurance/crown-jewels.md); changing that status requires the R-05-150 review gate.
 >
-> **What is built against this profile, and what is not.**
-> One interface declaration exists, [the ring reference](../../interfaces/ring-reference.json), and one generator compiles it to the [§4.3.6](#436-the-generated-interface-artifact) interface artifact, [RingContract.v](../../proofs/RingContract.v). Marshalling code, verified parsers, systems-language bindings, and an admission checker remain to be built. Sections 4 and 6 specify their obligations.
+> **Implementation status.**
+> The ring declaration generates the Gallina interface artifact and the C configuration used by the bounded copy service. The general marshalling generator, verified parsers, systems-language bindings and admission checker remain open under sections 4 and 6. [Ring declaration](../../interfaces/ring-reference.json), [Gallina artifact](../../proofs/RingContract.v), [copy service](../../copy-service/README.md)
 
-The [web application host](../implementation/userspace-porting.md#web-applications-one-engine-and-a-capability-scoped-host) is another consumer of this profile under R-14-008i. Its WASI-inspired API vocabulary and generated web/native bindings use the same declarations, narrowing and ring lifecycles as server interfaces. This adds no constructor, Canonical ABI or Component Model runtime; [Q29](../../PLAN.md#web-application-qualification) owns the bounded bridge pilot and qualification, while this document continues to own the profile.
+The [web application host](../implementation/userspace-porting.md#web-applications-one-engine-and-a-capability-scoped-host) is another consumer of this profile under R-14-008i. Its proposed WASI-inspired API and generated web and native bindings use the same declaration, narrowing and ring lifecycle rules as server interfaces. This adds no constructor, Canonical ABI or Component Model runtime; [Q29](../../PLAN.md#web-application-qualification) owns the bounded bridge pilot and qualification, while this document continues to own the profile.
 
 ---
 
