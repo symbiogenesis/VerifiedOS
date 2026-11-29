@@ -440,10 +440,22 @@ The extracted target helper's equal-base, disjoint-base and distinct-offset
 cases pass on Sail. The compiler refuses the helper if its profile and
 composition bindings are absent. Reclamation keeps visit counters separate
 from its bounded ID arrays, and batch insertion alternates two level workspaces.
-The current codec, reader and updater unit reaches the Mach refusal for a
-recursive call path without an admitted finite stack bound.
+The prior numeric unit reached the Mach refusal for a recursive call path
+without an admitted finite stack bound.
 [Numeric updater lowering preflight](../docs/implementation/retained-evidence/m53d-numeric-updater-lowering-20261129/manifest.json),
 SHA256 `ceec6373f872171bf247d2f277728df8f632db4d1b6f6cff8c95c21301be10d4`.
+
+The [bounded updater](tree-update.md) uses explicit depth frames for insertion,
+deletion, batch insertion, compaction and reachability. The matched development
+preflight reproduces the prior recursion refusal, then emits and assembles
+50,652 bytes of numeric text with all 15 public tree entries. Direct frames of
+27,136 bytes for the batch walk and 65,792 bytes for reclamation still need a
+composition stack budget that includes their callees. Native updater and
+authenticated publication controls pass, including maximum-depth and
+maximum-batch updates. The preflight supplies an assembly inventory for the
+numeric unit. Installed layout and execution remain open.
+[Bounded numeric updater lowering](../docs/implementation/retained-evidence/m53d-numeric-finite-lowering-20261129/manifest.json),
+SHA256 `73dbda6d35a90884bc9acb2e1d368af0d0e77ce84f02bfa26f8e6cbc1a43574c`.
 
 The storage-wide preflight at `e03f4a58` reproduced the kernel control's assembly
 digest and located the remaining source boundaries. These include aggregate

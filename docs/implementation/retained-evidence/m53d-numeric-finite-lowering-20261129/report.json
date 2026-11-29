@@ -1,0 +1,69 @@
+{
+  "qualified_producer": false,
+  "compiler_location": "/root/build/lane-hf-q25ba-85b9462-20261127/ccomp-readonly/compiler",
+  "compiler_sha256": {
+    "ccomp": "3dae6ac7bd5a074053130fdcaaab84c42030bdc24be9fff6a4b244db272252f8",
+    "compcert.ini": "e0efcb8f02d749b406ed243e21408307f2189af136ae562a48b0d2044581550f"
+  },
+  "matched_input_sha256": {
+    "model/config/verifiedos.json": "7ff6f9dec6fbe0c164d52eea4862cc2cd29fd5d73fe59f498ca6011a1b6f88c2",
+    "storage/src/node_image.c": "e8c19eb3c069bd332c593e7548714e937a5a9f944a9e4cf5bd5efb8088105b70",
+    "storage/src/tree_image.c": "7494dcdfb771d6d33a8627d44d359d6d780cd6109bea146be5fab8b52609c97e",
+    "storage/include/vos_node_image.h": "0c9bd066a3e2f42eec2b38b4b6f59c535a795b2216bc4102410ae7ec24270359",
+    "storage/include/vos_tree_image.h": "19a78534dc3d9d40cf9f26cee7c67d580014543909b1979bbcb3ab4327319c06",
+    "storage/include/vos_tree_update.h": "2075969ec56e2d72864f4bafad8a1b97dfe30ec61426554f8149a84977a5dc0b",
+    "tools/vos/asm.py": "89aa4fd77963291609a6756bc872c97f26aca61a4815fa0727a54b756da7de0b",
+    "tools/vos/compiler_diff.py": "6721079d2d47e5dbdb93e8ac40947b1da7259d65c8b9c7bc1eb9d9daaed0cfca"
+  },
+  "composition_sha256": "b8ef9ecb39a5488332f20e9e1932e77ec66247b372c950995e4e99515c9c6111",
+  "scope": "Uninstalled numeric translation unit. Direct frames exclude callees. No target execution.",
+  "prior": {
+    "revision": "ebbf863f89ebab9ac467936ef4a0643e4c184954",
+    "updater_sha256": "fb4629d3ae8b9590bb5899e22465644df408bb55c13d1c8aa6517d982b1914b1",
+    "unit_sha256": "ba0c879baeef7d21590781ae8b32ac8571287dd33fdf1ac2955d599f98456eb9",
+    "preprocessed_sha256": "ecb9d3d37a0919de6f5ded5ed4cb3f387d5fa93e7db648322d26b9a1abc0e9e7",
+    "exit": 2,
+    "diagnostic": "prior.i: error: typed scalar refusal [Mach]: recursive call path has no admitted finite stack bound\n1 error detected."
+  },
+  "bounded": {
+    "revision": "31bfc95f7293b88e049758a45e625b4978171160",
+    "updater_sha256": "8c662a630bd5727508a0f5c12e41b38fe25a7d405ad5256faf8beb057a9211f3",
+    "unit_sha256": "fbc2c72c469fa1cda4c44ab1edf8354f519344944349e0cc43ec50394e1dce32",
+    "preprocessed_sha256": "d572a6894887ef7e69af06372e25bb42191579a7f44462ca7aabd88577e3b0ee",
+    "exit": 0,
+    "diagnostic": "",
+    "assembly_sha256": "ef1b0a32c6b91dc029415572fac90d4cb6fbef23b37161f4699f6a631602ab46",
+    "assembler": "passed",
+    "public_tree_entries": [
+      "vos_tree_can_reclaim_node",
+      "vos_tree_classify_reclaim",
+      "vos_tree_compact",
+      "vos_tree_compact_into",
+      "vos_tree_delete",
+      "vos_tree_delete_path",
+      "vos_tree_delete_reuse",
+      "vos_tree_insert",
+      "vos_tree_insert_batch",
+      "vos_tree_insert_batch_path",
+      "vos_tree_insert_batch_reuse",
+      "vos_tree_insert_path",
+      "vos_tree_insert_reuse",
+      "vos_tree_lookup",
+      "vos_tree_lookup_path"
+    ],
+    "sections": {
+      ".text": {
+        "bytes": 50652,
+        "sha256": "2da92d44c4ec287acac2d18d848064e6b7fcfd0ad05c22e22455be4628cbfccb"
+      },
+      ".data": {
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    "direct_frame_bytes": {
+      "insert_batch_node": 27136,
+      "vos_tree_classify_reclaim": 65792
+    }
+  }
+}
