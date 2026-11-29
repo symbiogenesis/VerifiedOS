@@ -174,10 +174,11 @@ def retirement_acknowledgments(
             raise ValueError("ambiguous scalar retirement bitmap publication")
         published_order, published_word = writes[0] if writes else (None, None)
         readback_order, readback_word = readbacks[0] if readbacks else (None, None)
-        if writes or readbacks:
-            if (published_order is None or readback_order is None or len(readbacks) != 1
-                    or published_order >= readback_order or published_word != readback_word):
-                raise ValueError("scalar retirement bitmap readback does not match publication")
+        if (writes or readbacks) and (
+            published_order is None or readback_order is None or len(readbacks) != 1
+            or published_order >= readback_order or published_word != readback_word
+        ):
+            raise ValueError("scalar retirement bitmap readback does not match publication")
         if status == layout["STATUS_OK"] and (
             not writes or not members or reported_epoch != request_epoch + 1
             or ack.words[layout["ACK_PHASE"]] != layout["PHASE_RETIRED"]

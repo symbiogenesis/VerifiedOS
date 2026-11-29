@@ -77,7 +77,7 @@ def _accepts_two_translated_phases() -> None:
 def _refused(capture: parser.Capture, reason: str, sites: parser.SiteMap = _SITES) -> None:
     try:
         parser.replay(capture, sites)
-    except parser.Refused as error:
+    except parser.ReplayError as error:
         ensure(reason in str(error), f"expected {reason!r}, got {error}")
     else:
         raise AssertionError(f"unexpected completed observation for {reason!r}")
