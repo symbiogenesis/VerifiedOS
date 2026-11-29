@@ -394,9 +394,12 @@ a volume label, combined artifact or derivation metadata cannot discharge any
 of these populations, entries, roots or authority/wiring obligations. These
 blockers record missing producer inputs and do not construct a subsystem.
 
-Publication writes a distinct sibling temporary, replays the bound refusal and
-rechecks all original input digests and output aliases. It compares the pending
-bytes with the canonical refusal immediately before replacing the destination.
+Construction and publication re-resolve each bound checkout path and recheck
+its digest. A changed target that serves different bytes under a declared path
+invalidates the refusal. Publication writes a distinct sibling temporary,
+replays the bound refusal and checks the output against the re-resolved inputs.
+It compares the pending bytes with the canonical refusal immediately before
+replacing the destination.
 Short writes, same-length substitutions, failed replacement and detected input
 drift preserve the prior record and clean the pending file. Focused controls
 inject each failure, retain deterministic publication, and reject replay of
