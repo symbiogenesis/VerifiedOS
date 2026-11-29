@@ -99,9 +99,9 @@ a successful entry. Rehashing the objects remains mandatory even on a match.
 
 The trusted checker/policy adapter supplies the current expected context for each
 artifact. An untrusted request cannot select an older context to reuse a stale
-verdict. The coordinator checks this agreement before and after all consumers run,
-then rechecks the exact request bindings after the final trusted context and
-prior-root reads.
+verdict. The coordinator checks context agreement before and after invoking the
+proof consumers. It rechecks the exact request bindings after the initial context
+reads and again after the final context and prior-root reads.
 
 New successful package verdicts remain private candidates until fresh TAL,
 wiring, handler-graph, placement/initialization, scheduling and global resource
