@@ -2445,7 +2445,7 @@ Each entry states one atomic obligation with an acceptance criterion a reviewer 
 
 ### 10.3 Authenticated encryption at rest
 
-**R-10-022** MUST: Confidentiality and integrity of data at rest are one pass: per-extent AEAD with a per-extent nonce, the Poly1305/GHASH tag serving as the stored checksum, keyed per confidentiality domain, with keys resident only in the crypto core.
+**R-10-022** MUST: Confidentiality and integrity of data at rest are one pass: per-extent AEAD with a per-extent nonce, the AEAD tag serving as the stored integrity checksum, keyed per confidentiality domain, with keys resident only in the crypto core.
 · Accept: the filesystem compartment handles ciphertext extents and tags and invokes seal/open, never raw key material, so the constant-time obligation lands on the crypto core rather than the filesystem.
 · Trace: CJ-CRYPTO-SPEC, CJ-CT-SOUND
 
@@ -2457,8 +2457,8 @@ Each entry states one atomic obligation with an acceptance criterion a reviewer 
 · Accept: the two properties are never conflated in the interface to the crypto core.
 · Trace: CJ-CRYPTO-SPEC
 
-**R-10-024** MUST: The cipher is frozen to AES-GCM via `Zvkned`/`Zvkg`, one cipher and not a menu; ChaCha20/Poly1305 is the frozen-out alternative, `Zvbb`/`Zvbc` remaining in the profile for Keccak and PQ rather than for a second filesystem cipher.
-· Accept: carrying both would double the constant-time crown jewel and the filesystem-cipher Sail surface for no security gain.
+**R-10-024** MUST: AES-GCM is the only admitted filesystem cipher. Secret-key operations execute on the masked crypto datapath required by R-05-004a and R-05-070.
+· Accept: the filesystem exposes one AEAD suite, and its secret-key seal/open calls reach the masked datapath. The admitted vector instructions `Zvkned` and `Zvkg` may handle non-secret operands only under R-15-055. `Zvbb` and `Zvbc` remain available for Keccak and post-quantum cryptography.
 · Trace: CJ-LEAK, CJ-CRYPTO-SPEC
 
 **R-10-025** IS: The verifiable-encryption claim is a composition: the [§5](#5-languages--verification) three-layer crypto proof joined with the L3 data-noninterference theorem, *(the AE scheme is IND-CCA/INT-CTXT) ⋈ (the filesystem leaks nothing across domains)*, at the primitive's functional spec, itself a crown-jewel spec.
