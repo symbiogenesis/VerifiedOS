@@ -56,7 +56,7 @@
     },
     {
       "path": "tools/vos/package_admission.py",
-      "sha256": "58c19c4ef0ce6932ccfae6a8444fff4fb8e110ae32f6568e59fa0ccf5abfe3bd"
+      "sha256": "b43e9ab5ab9cdc5bb4401564c927e4ba6ae460c61ccc9c71aead612d00b79429"
     },
     {
       "path": "tools/composer/fixed-package.schema.json",
@@ -88,7 +88,7 @@
     },
     {
       "path": "tools/vos/boot.py",
-      "sha256": "08774e6c948c9a4ba9fb29f40f8fa578787a70ee5713f8bc73204280125c6246"
+      "sha256": "c42ebe201f883f6367295c7b31d6b6fa7481344311c6148cd25528fb0ac67920"
     },
     {
       "path": "tools/vos/cli/__init__.py",
@@ -199,7 +199,7 @@
       "id": "composition-projections",
       "source": {
         "path": "docs/implementation/contracts/boot-roster.md",
-        "sha256": "b565af018ebc49ea2cadad675cd4eb59b1c94da114dd3dac1dc76336eaea47ec"
+        "sha256": "05883af517ee39fc9ad150b118b3ddc889ea8ed2db0648fe456f872c624c7de2"
       }
     }
   ],

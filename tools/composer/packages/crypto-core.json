@@ -36,14 +36,14 @@
       "id": "storage-crypto-boundary",
       "source": {
         "path": "storage/README.md",
-        "sha256": "03217886ab0d407cc34618c026b28bd1229e95d497c3708b116c8dea6eed0ddc"
+        "sha256": "2ddf9a1367173dc2f923405eee93336a043a8f690c8345bebfd54c5e39f1e2b7"
       }
     },
     {
       "id": "storage-compartment",
       "source": {
         "path": "docs/implementation/contracts/boot-roster.md",
-        "sha256": "b565af018ebc49ea2cadad675cd4eb59b1c94da114dd3dac1dc76336eaea47ec"
+        "sha256": "05883af517ee39fc9ad150b118b3ddc889ea8ed2db0648fe456f872c624c7de2"
       }
     },
     {
