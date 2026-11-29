@@ -304,6 +304,10 @@ def _native_campaign() -> None:
         _population(binary)
         _refusals(binary)
         _batch_delete_and_compact(binary)
+        aliases = subprocess.run([binary, "--compact-alias-controls"],
+                                 timeout=10, check=False)
+        ensure(aliases.returncode == 0,
+               f"separate-arena compaction alias control {aliases.returncode} failed")
 
 
 def _compiled_controls() -> None:

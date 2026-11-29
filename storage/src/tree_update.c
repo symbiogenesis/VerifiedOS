@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "vos_tree_update.h"
 
+#ifdef VOS_STORAGE_TARGET
+extern unsigned long cgetaddr(const void *pointer);
+#endif
+
 struct grown {
     uint64_t left;
     uint64_t right;
@@ -940,6 +944,16 @@ int vos_tree_compact(const struct vos_tree_arena *arena,
     return compact_internal(arena, arena, limits, root, generation, NULL, output);
 }
 
+static int same_backing_base(const void *left, const void *right)
+{
+#ifdef VOS_STORAGE_TARGET
+    /* The installed arena arrays have live bases in the fixed placement. */
+    return cgetaddr(left) == cgetaddr(right);
+#else
+    return left == right;
+#endif
+}
+
 int vos_tree_compact_into(const struct vos_tree_arena *source,
                           const struct vos_tree_arena *destination,
                           const struct vos_tree_limits *limits,
@@ -947,8 +961,11 @@ int vos_tree_compact_into(const struct vos_tree_arena *source,
                           const struct vos_tree_reuse *reuse,
                           struct vos_tree_update_result *output)
 {
-    if (source == NULL || destination == NULL || source->bytes == destination->bytes ||
-        source->generations == destination->generations) {
+    if (source == NULL || destination == NULL ||
+        source->bytes == NULL || destination->bytes == NULL ||
+        source->generations == NULL || destination->generations == NULL ||
+        same_backing_base(source->bytes, destination->bytes) ||
+        same_backing_base(source->generations, destination->generations)) {
         return 0;
     }
     return compact_internal(source, destination, limits, root, generation, reuse, output);
@@ -995,7 +1012,7 @@ int vos_tree_can_reclaim_node(uint64_t node_generation,
 struct node_set {
     uint32_t visits;
     uint32_t count;
-    uint64_t ids[VOS_TREE_MAX_VISITS];
+    uint64_t *ids;
 };
 
 static int collect_reachable(const struct vos_tree_image *image,
@@ -1048,8 +1065,10 @@ int vos_tree_classify_reclaim(const struct vos_tree_arena *arena,
 {
     struct update update = {0};
     struct vos_tree_update_result dummy = {0};
-    struct node_set old_set = {0};
-    struct node_set new_set = {0};
+    uint64_t old_ids[VOS_TREE_MAX_VISITS];
+    uint64_t new_ids[VOS_TREE_MAX_VISITS];
+    struct node_set old_set = {.ids = old_ids};
+    struct node_set new_set = {.ids = new_ids};
     uint64_t checked = 0u;
     if (output == NULL || new_limits == NULL ||
         !valid_arena_header(arena, old_limits, &dummy, &update)) {
