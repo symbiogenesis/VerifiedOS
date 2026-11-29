@@ -3,13 +3,14 @@
 
 import tempfile
 from collections.abc import Callable
+from dataclasses import replace
 from hashlib import sha256
 from pathlib import Path
 from typing import Any
 from unittest.mock import patch
 
 from tests.harness import Case, ensure
-from vos import composer, composition_copy, copy_envelope, image
+from vos import composer, composition_copy, copy_envelope, image, package_artifacts
 from vos.copy_package_sources import ADAPTERS
 
 BASE = 0x80000000
@@ -82,6 +83,30 @@ def _contiguous_population() -> None:
     _refused(lambda: composition_copy._assemble(stream, harness, ranges), "must be contiguous")
 
 
+def _translated_placements() -> None:
+    stream, harness, ranges = _fixture()
+    bases = [BASE + 0x10000, BASE + 0x20000]
+    original = composition_copy._assemble(stream, harness, ranges)
+    placed = composition_copy._assemble(stream, harness, ranges, bases)
+    ensure(placed == {**original, "checked_code_bases": bases},
+           "translated placements preserve every byte and the public member offsets")
+    for invalid in ((-4,), (BASE + 1,), (BASE + 4,), (bases[0], bases[0]),
+                    (package_artifacts.ADDRESS_LIMIT - 4,)):
+        _refused(lambda invalid=invalid: composition_copy._assemble(stream, harness, ranges, invalid),
+                 "distinct translated 32-bit instruction boundaries")
+
+
+def _address_sensitive_emission() -> None:
+    stream, harness, ranges = _fixture()
+    absolute = (BASE + 4).to_bytes(4, "little")
+    changed = replace(harness, text=harness.text[:4] + absolute + harness.text[8:])
+    ranges["compiled C"]["sha256"] = sha256(absolute).hexdigest()
+    stream = stream.replace("vos_copy_internal: nop", "vos_copy_internal: .word vos_copy_internal")
+    composition_copy._assemble(stream, changed, ranges)
+    _refused(lambda: composition_copy._assemble(stream, changed, ranges, (BASE + 0x10000,)),
+             "changes RX bytes, sections or symbol offsets")
+
+
 def _archive(root: Path) -> tuple[Path, Path, str]:
     stream, harness, ranges = _fixture()
     archive = root / "native"
@@ -138,6 +163,10 @@ def _raw_code_handoff() -> None:
             }}, "transport reference adds only path, length and digest to the unqualified export")
             ensure(composition_copy.export(root, archive, check_code_object=relative) == report,
                    "read-only replay binds the same object identity")
+            bases = [BASE + 0x10000, BASE + 0x20000]
+            ensure(composition_copy.export(root, archive, check_code_object=relative,
+                                           check_placements=bases) == {**report, "checked_code_bases": bases},
+                   "translated checks bind the same raw transport object")
             changed = bytes([expected[0] ^ 1]) + expected[1:]
             output.write_bytes(changed)
             _refused(lambda: composition_copy.export(root, archive, check_code_object=relative),
@@ -189,5 +218,7 @@ def cases() -> list[Case]:
     return [Case("complete-development-member-without-caller", _complete_population),
             Case("changed-omitted-data-and-symbol-refusals", _refuses_stream_changes),
             Case("noncontiguous-retained-population-refusal", _contiguous_population),
+            Case("translated-placements-preserve-retained-bytes", _translated_placements),
+            Case("translated-placement-refuses-address-sensitive-bytes", _address_sensitive_emission),
             Case("publish-and-replay-development-code-object", _raw_code_handoff),
             Case("refuse-code-publication-drift-and-alias", _raw_code_publication_refusals)]
