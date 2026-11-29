@@ -497,7 +497,10 @@ class PreparedObservation:
 
     def classify(self, capture: Capture) -> Observation:
         """Classify only if the recorded input readings match independent measurements."""
-        after = self.recheck()
+        return self.classify_verified(capture, self.recheck())
+
+    def classify_verified(self, capture: Capture, after: DigestLedger) -> Observation:
+        """Classify after the caller has taken the independent post-capture reading."""
         if capture.expected != self.before or capture.before != self.before or capture.after != after:
             raise ReplayError("Q39 capture does not bind the recorded input readings")
         checker = self.checker.path.resolve(strict=True)

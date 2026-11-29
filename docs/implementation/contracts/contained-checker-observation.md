@@ -635,6 +635,16 @@ root before asking for the historical blobs. Focused controls refuse a missing
 private source, mismatched checkout, non-native lane, missing controller,
 and changed source bytes. The recovered private Git checkout is available at
 the [recorded migration path](../../../tools/wsl-migration.md#current-host-status).
-The live controller still owes the command and console capture, stopped process
-and frames, and cleanup. The observation stays open until the actual stopped
-capture can replay.
+The [live controller](../../../tools/vos/q39_parser_capture.py#observe) separates
+the MI, inferior console and debugger error streams. It binds the process before
+and at the stop, retains the through-stop console extent and uses the qualified
+SIGTERM cleanup. The [focused controller controls](../../../tools/tests/test_q39_parser_capture.py#cases)
+cover split and duplicate notices and the combined output cap.
+
+In the dedicated checkout in `VerifiedOS-Restored`, use
+`python3 tools/run.py compiler-build observe-parser --source <private-checkout> --revision <public-commit> --owner <worker> --lane-root <native-lane>`
+to check the committed inputs and planned invocation without launching a checker.
+After independent controller review, `--capture` selects the single allowance.
+The controller records under a fresh `parser-observation` directory in the
+assigned lane. The observation stays open until the actual stopped capture can
+replay.
