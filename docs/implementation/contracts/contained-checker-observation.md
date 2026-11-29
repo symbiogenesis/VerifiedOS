@@ -584,7 +584,18 @@ final comparison at 0x3da8d8. The exact ELF's AArch64 call instruction size
 places the corresponding return addresses four bytes later. The debug lines
 resolve the body-inference call to the inlined typeops.ml wrapper and the
 comparison call to the declaration check in mod_checking.ml.
-The live controller must regenerate and retain the static map and raw evidence
-against the bound ELF, freeze and independently rehash the complete ledger,
-and supply the measured command, console, process and cleanup records.
-The live observation remains open.
+
+The [static map reader](../../../tools/vos/q39_parser_static.py#derive_static_map)
+reproduces these sites in restored WSL using the bound checker, installed
+sources, `objdump` and `addr2line`. It derives the file-backed executable
+segments from the ELF, checks the decoded branch instructions against their
+bytes and target symbols, and checks the debug site for each call against the
+installed source. The returned raw disassembly, symbol table and line evidence
+belong with the linked return addresses. The
+[static map controls](../../../tools/tests/test_q39_parser_static.py#cases)
+check the address translation and refuse inconsistent instructions, symbol
+extents, source lines and input drift.
+
+The live controller still needs to retain the static evidence for its own
+capture, freeze and independently rehash the complete ledger, and supply the
+measured command, console, process and cleanup records.
