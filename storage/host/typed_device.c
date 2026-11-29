@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "vos_crypto_core.h"
-#include "vos_storage_publish.h"
+#include "vos_storage_typed_pio.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -53,9 +53,16 @@ struct capture {
     uint32_t expect_seal;
     uint32_t seal_boundaries;
     uint32_t changed_blocks;
+    uint32_t last_flushed_writes;
+    uint32_t reads;
+    uint32_t flushes;
+    uint32_t fail_write_ack;
+    uint32_t fail_flush;
+    struct vos_storage_typed_pio pio;
     struct vos_storage_typed_key key;
     uint8_t extents[BLOCK];
     uint8_t durable[VOLUME];
+    uint8_t snapshot[VOLUME];
     uint8_t encoded[VOLUME];
     uint8_t committed_redo[VOLUME];
 };
@@ -110,6 +117,7 @@ static int observe_prefix(struct capture *capture)
     capture->last_reopened = generation;
     if (crypto.rot_epoch_counter != capture->last_seal) {
         REQUIRE(generation == capture->newest);
+        REQUIRE(capture->last_flushed_writes == capture->changed_blocks);
         capture->last_seal = crypto.rot_epoch_counter;
         ++capture->seal_boundaries;
     }
@@ -130,37 +138,160 @@ static int observe_prefix(struct capture *capture)
     return 1;
 }
 
-static int write_span(struct capture *capture, struct vos_storage_typed_device_span span)
+/* The device fixture independently implements the finite register boundary. */
+enum {
+    REG_VERSION = 0u,
+    REG_BLOCK_BYTES = 1u,
+    REG_BLOCK_COUNT = 2u,
+    REG_STATUS = 3u,
+    REG_RESULT = 4u,
+    REG_BLOCK = 5u,
+    REG_COMMAND = 6u,
+    REG_ACK = 7u,
+    REG_DATA = 32u,
+    STATUS_IDLE = 0u,
+    STATUS_DONE = 2u,
+    STATUS_ERROR = 3u,
+    COMMAND_READ = 1u,
+    COMMAND_WRITE = 2u,
+    COMMAND_FLUSH = 3u,
+    RESULT_IO = 4u
+};
+
+struct device_fixture {
+    uint32_t index;
+    uint64_t status;
+    uint64_t command;
+    uint64_t result;
+    uint64_t block;
+    uint32_t selected;
+    size_t staged_bytes;
+    uint8_t staging[BLOCK];
+};
+
+static struct device_fixture fixture;
+static struct vos_storage_pio_device device;
+
+static int load_register(void *context, size_t word, uint64_t *value)
 {
-    for (size_t block = span.first_block; block < span.first_block + span.block_count; ++block) {
-        const size_t offset = block * BLOCK;
-        if (memcmp(capture->durable + offset, capture->encoded + offset, BLOCK) != 0) {
-            memcpy(capture->durable + offset, capture->encoded + offset, BLOCK);
-            ++capture->changed_blocks;
-            REQUIRE(observe_prefix(capture));
+    const struct device_fixture *bus = context;
+    switch (word) {
+    case REG_VERSION:
+        *value = 1u;
+        return 1;
+    case REG_BLOCK_BYTES:
+        *value = BLOCK;
+        return 1;
+    case REG_BLOCK_COUNT:
+        *value = 64u;
+        return 1;
+    case REG_STATUS:
+        *value = bus->status;
+        return 1;
+    case REG_RESULT:
+        *value = bus->result;
+        return 1;
+    default:
+        if (bus->status != STATUS_DONE || bus->command != COMMAND_READ ||
+            word < REG_DATA || word >= REG_DATA + BLOCK / 8u) {
+            return 0;
         }
+        const size_t at = (word - REG_DATA) * 8u;
+        *value = 0u;
+        for (size_t i = 0u; i < 8u; ++i) {
+            *value |= (uint64_t)bus->staging[at + i] << (8u * i);
+        }
+        return 1;
     }
+}
+
+static int issue_fixture_command(struct device_fixture *bus, uint64_t command)
+{
+    struct capture *capture = &captures[bus->index];
+    const uint64_t first = profile.stores[bus->index].first_block;
+    bus->command = command;
+    bus->result = 0u;
+    bus->status = STATUS_DONE;
+    if (command == COMMAND_FLUSH) {
+        ++capture->flushes;
+        REQUIRE(observe_prefix(capture));
+        if (capture->fail_flush) {
+            capture->fail_flush = 0u;
+            bus->status = STATUS_ERROR;
+            bus->result = RESULT_IO;
+        } else {
+            capture->last_flushed_writes = capture->changed_blocks;
+        }
+        return 1;
+    }
+    REQUIRE(bus->selected);
+    const size_t offset = (size_t)(bus->block - first) * BLOCK;
+    if (command == COMMAND_READ) {
+        memcpy(bus->staging, capture->durable + offset, BLOCK);
+        ++capture->reads;
+        return 1;
+    }
+    REQUIRE(command == COMMAND_WRITE && bus->staged_bytes == BLOCK);
+    REQUIRE(memcmp(capture->durable + offset, bus->staging, BLOCK) != 0);
+    memcpy(capture->durable + offset, bus->staging, BLOCK);
+    ++capture->changed_blocks;
+    return observe_prefix(capture);
+}
+
+static int store_register(void *context, size_t word, uint64_t value)
+{
+    struct device_fixture *bus = context;
+    struct capture *capture = &captures[bus->index];
+    if (word == REG_ACK) {
+        REQUIRE(value == 1u && (bus->status == STATUS_DONE || bus->status == STATUS_ERROR));
+        if (bus->command == COMMAND_WRITE && capture->fail_write_ack) {
+            capture->fail_write_ack = 0u;
+            return 0;
+        }
+        const uint32_t index = bus->index;
+        *bus = (struct device_fixture){.index = index};
+        return 1;
+    }
+    REQUIRE(bus->status == STATUS_IDLE);
+    if (word == REG_BLOCK) {
+        const struct vos_storage_typed_device_store_profile *part = &profile.stores[bus->index];
+        REQUIRE(value >= part->first_block && value - part->first_block < part->block_count);
+        bus->block = value;
+        bus->staged_bytes = 0u;
+        bus->selected = 1u;
+        return 1;
+    }
+    if (word == REG_COMMAND) {
+        return issue_fixture_command(bus, value);
+    }
+    REQUIRE(bus->selected && bus->staged_bytes < BLOCK && word == REG_DATA + bus->staged_bytes / 8u);
+    for (size_t i = 0u; i < 8u; ++i) {
+        bus->staging[bus->staged_bytes + i] = (uint8_t)(value >> (8u * i));
+    }
+    bus->staged_bytes += 8u;
     return 1;
 }
 
-static int persist(void *context, const struct vos_storage_typed_medium *medium)
+static int reset_and_bind(uint32_t index)
 {
-    struct capture *capture = context;
-    const struct vos_storage_typed_device_layout *layout = &layouts[capture->index];
-    REQUIRE(vos_storage_typed_encode_device_store(
-        &profile, capture->index, medium, capture->extents, sizeof(capture->extents),
-        capture->encoded, sizeof(capture->encoded)));
-    REQUIRE(observe_prefix(capture));
-    REQUIRE(write_span(capture, layout->nonce) && write_span(capture, layout->extents));
-    REQUIRE(write_span(capture, layout->redo));
-    if (!medium->journal_reusable) {
-        REQUIRE(write_span(capture, layout->journal_state));
-    }
-    REQUIRE(write_span(capture, layout->checkpoint) && write_span(capture, layout->arena));
-    if (medium->journal_reusable) {
-        REQUIRE(write_span(capture, layout->journal_state));
-    }
-    REQUIRE(write_span(capture, layout->fallback));
+    fixture = (struct device_fixture){.index = index};
+    const struct vos_storage_pio_bus bus = {
+        .context = &fixture, .load = load_register, .store = store_register,
+    };
+    return vos_storage_pio_bind(&device, &bus, BLOCK, 64u, 2u) == VOS_STORAGE_PIO_OK;
+}
+
+static int reopen_pio(struct capture *capture)
+{
+    const unsigned reads = capture->reads;
+    uint8_t original[BLOCK];
+    const size_t extent_offset = layouts[capture->index].extents.first_block * BLOCK;
+    memcpy(original, capture->durable + extent_offset, sizeof(original));
+    REQUIRE(vos_storage_typed_open_pio(
+        &capture->pio, &media[capture->index], &stores[capture->index], &crypto,
+        capture->crypto_slot));
+    REQUIRE(capture->reads == reads + profile.stores[capture->index].block_count);
+    REQUIRE(memcmp(capture->extents, original, sizeof(original)) == 0);
     return 1;
 }
 
@@ -182,7 +313,18 @@ static int exercise(uint32_t index, uint32_t crypto_slot, uint32_t mode)
     REQUIRE(vos_storage_typed_encode_device_store(
         &profile, index, medium, capture->extents, sizeof(capture->extents),
         capture->durable, sizeof(capture->durable)));
-    REQUIRE(vos_storage_typed_attach_persistence(store, persist, capture));
+    capture->pio = (struct vos_storage_typed_pio){
+        .device = &device, .profile = &profile, .store_index = index,
+        .snapshot = capture->snapshot, .encoding = capture->encoded,
+        .volume_bytes = sizeof(capture->snapshot), .extent_backing = capture->extents,
+        .extent_length = sizeof(capture->extents)
+    };
+    REQUIRE(reset_and_bind(index));
+    struct vos_storage_typed_pio invalid = capture->pio;
+    invalid.volume_bytes -= BLOCK;
+    REQUIRE(!vos_storage_typed_open_pio(&invalid, medium, store, &crypto, crypto_slot));
+    REQUIRE(!store->open && capture->reads == 0u && capture->changed_blocks == 0u);
+    REQUIRE(reopen_pio(capture));
     static struct vos_storage_typed_tx_spec tx;
     memset(&tx, 0, sizeof(tx));
     tx.op_kind = VOS_STORAGE_OP_INSERT_BATCH;
@@ -206,9 +348,16 @@ static int exercise(uint32_t index, uint32_t crypto_slot, uint32_t mode)
     capture->newest = 2u;
     uint64_t ack = 0u;
     REQUIRE(vos_storage_typed_reserve(store, domain, &tx) &&
-            vos_storage_typed_stage(store, domain) &&
-            vos_storage_typed_publish(store, domain, VOS_STORAGE_CUT_NONE, &ack) && ack == 2u);
-    capture->acknowledged = ack;
+            vos_storage_typed_stage(store, domain));
+    if (mode == VOS_STORAGE_COMMIT_FRESH) {
+        REQUIRE(vos_storage_typed_publish(store, domain, VOS_STORAGE_CUT_NONE, &ack) && ack == 2u);
+        capture->acknowledged = ack;
+    } else {
+        REQUIRE(!vos_storage_typed_publish(store, domain, VOS_STORAGE_CUT_BEFORE_ACK, &ack));
+        REQUIRE(ack == 0u && capture->durable[BLOCK + 12u] == 0u);
+        REQUIRE(reset_and_bind(index) && reopen_pio(capture));
+        REQUIRE(store->committed_generation == 2u && medium->journal_reusable == 1u);
+    }
     REQUIRE(observe_prefix(capture));
     const uint8_t *checkpoint = capture->durable + 2u * BLOCK;
     const uint8_t *redo = capture->durable + 20u * BLOCK;
@@ -235,6 +384,36 @@ static int exercise(uint32_t index, uint32_t crypto_slot, uint32_t mode)
         REQUIRE(vos_storage_typed_stage(store, domain));
         REQUIRE(vos_storage_typed_publish(store, domain, VOS_STORAGE_CUT_NONE, &ack) && ack == 3u);
         capture->acknowledged = ack;
+        capture->newest = ack + 1u;
+        REQUIRE(vos_storage_typed_reserve(store, domain, &tx));
+        REQUIRE(vos_storage_typed_stage(store, domain));
+        uint64_t refused_ack = 999u;
+        REQUIRE(!vos_storage_typed_publish(
+            store, domain, VOS_STORAGE_CUT_BEFORE_CHECKPOINT, &refused_ack));
+        REQUIRE(refused_ack == 999u && capture->durable[BLOCK + 12u] == 0u);
+        REQUIRE(reset_and_bind(index) && reopen_pio(capture));
+        REQUIRE(store->committed_generation == ack && medium->journal_count == 0u &&
+                medium->journal_reusable == 1u);
+        REQUIRE(vos_storage_typed_reserve(store, domain, &tx));
+        REQUIRE(capture->durable[BLOCK + 12u] == 1u);
+        REQUIRE(reset_and_bind(index) && reopen_pio(capture));
+        REQUIRE(store->committed_generation == ack &&
+                medium->nonce_record.reserved_generation == ack + 2u);
+        const unsigned writes = capture->changed_blocks;
+        const unsigned flushes = capture->flushes;
+        capture->fail_write_ack = 1u;
+        REQUIRE(!vos_storage_typed_retain_snapshot(store, domain, ack));
+        REQUIRE(!store->open && device.requires_reset &&
+                capture->changed_blocks == writes + 1u && capture->flushes == flushes);
+        uint8_t unused[BLOCK];
+        REQUIRE(vos_storage_pio_read(&device, part->first_block, unused, sizeof(unused)) ==
+                VOS_STORAGE_PIO_RESET_REQUIRED);
+        REQUIRE(reset_and_bind(index) && reopen_pio(capture));
+        REQUIRE(store->committed_generation == ack && medium->checkpoint.snapshot_count == 0u);
+        capture->fail_flush = 1u;
+        REQUIRE(!vos_storage_typed_retain_snapshot(store, domain, ack));
+        REQUIRE(!store->open && !device.requires_reset && capture->flushes == flushes + 1u);
+        REQUIRE(reopen_pio(capture));
         REQUIRE(vos_storage_typed_retain_snapshot(store, domain, ack));
         REQUIRE(observe_prefix(capture) && reopened_medium.checkpoint.snapshot_count == 1u &&
                 reopened_medium.checkpoint.snapshots[0] == ack);
@@ -305,7 +484,8 @@ int main(void)
         !refusal_controls()) {
         return 1;
     }
-    printf("typed device: %u system and %u user changed-block prefixes, %u Fresh seal boundary\n",
+    printf("typed PIO: %u system and %u user changed-block prefixes, %u Fresh seal boundary,"
+           " lost write ACK and failed FLUSH recovered\n",
            captures[0].changed_blocks, captures[1].changed_blocks, captures[1].seal_boundaries);
     return 0;
 }
