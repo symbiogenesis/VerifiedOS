@@ -15,10 +15,11 @@ from vos import cli, env, lifecycle_target, supervisor
 from vos.corpus import find_root
 
 
-def cmd_check(_args: argparse.Namespace) -> int:
-    work = env.load().lane_root / "supervisor"
+def cmd_check(args: argparse.Namespace) -> int:
+    generated = args.generated_manifest
+    work = env.load().lane_root / ("supervisor-manifest-check" if generated else "supervisor")
     with env.hold_lock(work, "a supervisor reference comparison"):
-        code, output = supervisor.check(find_root(), work)
+        code, output = supervisor.check(find_root(), work, generated_manifest=generated)
     print("\n".join(output))
     return code
 
@@ -36,6 +37,9 @@ def cmd_target(args: argparse.Namespace) -> int:
 
 
 def flags(name: str, parser: argparse.ArgumentParser) -> None:
+    if name == "check":
+        parser.add_argument("--generated-manifest", action="store_true",
+                            help="compare the linked generated policy with the Gallina reference")
     if name == "target":
         parser.add_argument("--ccomp", type=Path, required=True)
         parser.add_argument("--compiler-config", type=Path, required=True)

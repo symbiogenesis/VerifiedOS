@@ -36,8 +36,8 @@ The thresholds, schedule and whole-roster restart victim in that object are
 bring-up choices, with no measured time unit or availability claim. Its restart
 membership must be accepted as ownership-closed by the composition owner. Its
 source is concrete; its authenticity, resource judgment and target binding remain
-the composition join. These values are separate from the Gallina demo used by the
-differential harness.
+the composition join. The differential harness exercises both this generated
+policy and the separate Gallina demo.
 
 `python tools/run.py test --only test_supervisor_manifest` checks independently
 expected service membership and authority, projection substitutions and missing
@@ -283,6 +283,15 @@ Python supplies inputs and syntax, never reference verdicts. Fixed consumer cont
 cover stale epochs, retired and invented authority, start and restart requests,
 unchanged outputs on refusal, malformed manifests and boundary capacities; their
 verdict is reported separately from Gallina agreement.
+
+`python tools/run.py supervisor check --generated-manifest` compares the exact
+linked generated C policy with a machine translated from the checked JSON
+projection. The same Gallina definitions decide admitted bring-up orders,
+detector and declared-counter boundaries, action and backoff selection, and every
+grant pair with and without its retirement. The report binds both projections,
+answers and comparison source. The finite comparison refuses policy naturals
+above its declared domain. The exact target image and authenticated manifest
+handoff remain separate acceptance inputs.
 
 The same harness also generates effect executions across every supported roster
 size, every nonempty suffix of a dependency chain, declared backoff boundaries,

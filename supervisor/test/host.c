@@ -104,13 +104,16 @@ int main(int argc, char **argv)
     uint32_t order[VOS_SUPERVISOR_UNITS + 1];
     struct vos_supervisor_declared state;
     struct vos_supervisor_decision result;
-    struct vos_supervisor_epoch epoch = {0, {0, 0, 0, 0, 8}};
     struct vos_supervisor_plan plan;
     if (argc == 2 && strcmp(argv[1], "controls") == 0) {
         int status = controls();
         return status ? status : vos_supervisor_effect_controls();
     }
-    if (argc != 1)
+    const int generated = argc == 2 && strcmp(argv[1], "generated") == 0;
+    if (argc != 1 && !generated)
+        return 2;
+    const struct vos_supervisor_manifest *m = generated ? &vos_m8a_supervisor_manifest : &demo;
+    if (!vos_supervisor_manifest_ok(m))
         return 2;
     while (scanf("%u", &family) == 1) {
         if (family == 0) {
@@ -122,7 +125,7 @@ int main(int argc, char **argv)
                     return 2;
                 order[i] = unit;
             }
-            printf("%d\n", vos_supervisor_order_ok(&demo, order, n));
+            printf("%d\n", vos_supervisor_order_ok(m, order, n));
         } else if (family == 1) {
             unsigned int attempts, interventions, dwell, boots;
             if (scanf("%u %u %u %u %u %u", &detector, &signal,
@@ -132,16 +135,32 @@ int main(int argc, char **argv)
             state.interventions = interventions;
             state.dwell = dwell;
             state.boots = boots;
-            if (!vos_supervisor_decide(&demo, &state, detector, signal, &result))
+            if (!vos_supervisor_decide(m, &state, detector, signal, &result))
                 return 2;
             printf("%u %u %u %u %u\n", (unsigned int)result.detected,
                    (unsigned int)result.admitted, (unsigned int)result.action,
                    (unsigned int)result.delay, (unsigned int)result.boot_admitted);
         } else if (family == 2) {
-            if (scanf("%u %u", &u, &v) != 2 || u >= demo.units || v >= demo.units ||
-                !vos_supervisor_plan(&demo, &epoch, 0, 1, 0, &plan))
+            if (scanf("%u %u", &u, &v) != 2 || u >= m->units || v >= m->units)
                 return 2;
-            printf("%u\n", (unsigned int)((plan.starts[u].grants >> v) & 1U));
+            struct vos_supervisor_epoch epoch = {0};
+            if (generated) {
+                unsigned int retired;
+                if (scanf("%u", &retired) != 1 || retired > 1)
+                    return 2;
+                epoch.retired[u] = retired << v;
+            } else {
+                epoch.retired[4] = 8;
+            }
+            if (!vos_supervisor_plan(m, &epoch, 0, 0, 0, &plan))
+                return 2;
+            for (i = 0; i < plan.count; ++i) {
+                if (plan.starts[i].unit == u)
+                    break;
+            }
+            if (i == plan.count)
+                return 2;
+            printf("%u\n", (unsigned int)((plan.starts[i].grants >> v) & 1U));
         } else {
             return 2;
         }
