@@ -112,6 +112,20 @@ def _refusals() -> None:
         raise AssertionError(f"{name}: invalid observation accepted")
 
 
+def _trailing_take() -> None:
+    head = LAYOUT.ring_base
+    records = _trace([*_reset(), (0x20, _store(head, 1)), *_take(1, 0, 7, 5),
+                      (LAYOUT.drain_checkpoint, ""),
+                      (0x20, _store(head, 2)), *_take(2, 1, 8, 6),
+                      (0x84, _store(LAYOUT.tohost, 1, 8))])
+    result = observe_copy_ring(records, LAYOUT, capacity=2, span=4)
+    ensure(result.drains == (DrainObservation(10, 1, (TakeObservation(3, 9, 1, 0, CompletedTake(7, 5)),), 0),),
+           "a take after the checkpoint contributed to the drain")
+    ensure(result.trailing_takes == (TakeObservation(12, 18, 2, 1, CompletedTake(8, 6)),),
+           "the last drain should leave the trailing take visible")
+    ensure(result.terminal_order == 19, "terminal order did not cover the trailing take")
+
+
 def _bound_inputs() -> None:
     layout = replace(LAYOUT, send_address=0x5000)
     sections, symbols, entry = asm.Assembler(".text\n" + "nop\n" * 30 + ".data\n.space 0x3010\n",
@@ -224,6 +238,7 @@ def _retained_notification() -> None:
     take = TakeObservation(6645, 7141, 1, 0, CompletedTake(7, 1))
     ensure(result.drains == (DrainObservation(7141, 1, (take,), 2),),
            "take entry, snapshot, epilogue, drain, or paired sends disagree with the harness")
+    ensure(not result.trailing_takes, "unexpected take after the retained drain")
     ensure(result.terminal_order == terminal_order,
            "expected terminal HTIF write was not observed")
 
@@ -306,8 +321,8 @@ def _take_snapshot_refusals() -> None:
         ([submit, head_read], wrong_snapshot),
         ([submit, entry, head_read, length, tail_read, request, publish, returned],
          "invalid copy take output store"),
-        ([*_take_reads(0, 0), submit, length, request, publish, returned],
-         "publishes without a nonempty ring snapshot"),
+        ([*_take_reads(0, 0), submit, length, request, publish, returned], "publishes during an active scalar take"),
+        (_take(0, 0, 7, 5), "publishes without a nonempty ring snapshot"),
     ]
     for effects, refusal in controls:
         try:
@@ -321,6 +336,7 @@ def _take_snapshot_refusals() -> None:
 def cases() -> list[Case]:
     return [Case("publication, wrap and interval accounting", _intervals),
             Case("incomplete and invalid ring traces are refused", _refusals),
+            Case("an uncheckpointed take remains visible after the last drain", _trailing_take),
             Case("malformed effects and partial device writes are refused", _malformed_effects),
             Case("successful takes require a pair of scoped request and length stores", _take_output_refusals),
             Case("take snapshots require ordered and exact adapter index reads", _take_snapshot_refusals),

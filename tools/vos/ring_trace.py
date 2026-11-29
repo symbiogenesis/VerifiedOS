@@ -66,6 +66,7 @@ class CopyRingObservation:
     drains: tuple[DrainObservation, ...]
     terminal_order: int
     normalized_trace_sha256: str
+    trailing_takes: tuple[TakeObservation, ...]
 
 
 @dataclass(frozen=True)
@@ -127,6 +128,7 @@ def observe_copy_ring(lines: Iterable[str], layout: CopyRingLayout, *, capacity:
     caller's length and request outputs must both be written by the snapshot
     before the adapter publishes a take. Each take's queue snapshot comes from
     the adapter's two index loads and is checked against the preceding stores.
+    Takes after the final checkpoint remain in the trailing observation.
     """
     return _observe_copy_ring(lines, layout, capacity=capacity, span=span, elf=None)
 
@@ -225,8 +227,10 @@ def _observe_copy_ring(lines: Iterable[str], layout: CopyRingLayout, *, capacity
                     raise ValueError("copy ring initialization does not publish zero indices in order")
                 initialized += 1
             elif offset == 0 and pc in layout.submit and value == (head + 1) % span:
+                if take_entry is not None:
+                    raise ValueError("copy submit publishes during an active scalar take")
                 head = value
-            elif offset == 1 and pc in layout.take and value == (tail + 1) % span and head != tail:
+            elif offset == 1 and pc in layout.take and value == (tail + 1) % span:
                 if (take_entry is None or completion is not None
                         or outputs.keys() != output_widths.keys()):
                     raise ValueError("copy take publishes without one complete pair of outputs")
@@ -257,4 +261,4 @@ def _observe_copy_ring(lines: Iterable[str], layout: CopyRingLayout, *, capacity
 
     if not terminal or not drains or take_entry is not None:
         raise ValueError("scalar trace requires a completed drain and terminal write")
-    return CopyRingObservation(tuple(drains), order, digest.hexdigest())
+    return CopyRingObservation(tuple(drains), order, digest.hexdigest(), tuple(takes))
