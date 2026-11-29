@@ -766,6 +766,7 @@ Python validator for strict integer and floating-point semantics outside that
 domain and for complete error paths. Both paths resolve references offline.
 The focused controls include integral floats, decimal multiples, large integers
 and regex behavior. Full native census timing stays with its hosted contract.
+[Compatibility findings and reproductions](jsonschema-rs.md) ·
 [Schema controls](tests/test_schema.py) · [Hosted performance checks](performance.md)
 
 ## Release assembly and dependency advisories
