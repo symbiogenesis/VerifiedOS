@@ -108,11 +108,11 @@
     },
     {
       "path": "storage/src/storage_typed_pio.c",
-      "sha256": "00c7e854aa12b162f64846be88d85ce256ace00f1841bb9463eaf046969887fe"
+      "sha256": "6a2fd6361345e63d9c99a0e2a065f5cc2ea7323cf8388069fed8584f558e22b7"
     },
     {
       "path": "storage/include/vos_storage_typed_pio.h",
-      "sha256": "9fcc91d8457ad2c15488bf7f9a591690919d25d1c1def57908ba80630f7d1c00"
+      "sha256": "22ef7e0d9a7b363131809a01fecc6e7b64a5145795e393f9358df3154802ae2b"
     }
   ],
   "interfaces": [
@@ -120,7 +120,7 @@
       "id": "storage-boundary",
       "source": {
         "path": "storage/README.md",
-        "sha256": "ab42b3a857a1a22eba784b730e93ce68f8653d1e70e7f34183df2ef118a556ac"
+        "sha256": "6d22a073c71506ee62e73a350f848c4d505a47c16da684512caa737b1fae2d43"
       }
     },
     {

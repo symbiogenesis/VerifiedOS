@@ -359,7 +359,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/crypto-core.json",
-        "sha256": "8bd7d4854c64da91626dd8617a874458d6d78d3e7f3889a4136b3e0ec22afa35"
+        "sha256": "aea0816fa04ab492ce9719eb85bfb144641165735b488582ce94e755556ff0d6"
       },
       "artifact_slot": "crypto-core-artifact",
       "entry": null,
@@ -391,7 +391,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/storage.json",
-        "sha256": "194a53e63c6bdc6b55651218e407a5b16981d7551e5d85c60fa47f0a58d6a7e0"
+        "sha256": "e3a09454cef47dec1b6656d9c5a0186b56fe02b6f50e340e92d0b861e76bdd67"
       },
       "artifact_slot": "storage-artifact",
       "entry": null,
@@ -770,7 +770,7 @@
         },
         {
           "path": "tools/vos/cli/composer.py",
-          "sha256": "7db1052c6b2742b3561aa613c66865a6b593eabc806b39f246ebe37b88f482ec"
+          "sha256": "b7a3cf1897a08c293c75c53b1d2f4987cf400f41dbbb5ebd1eed797f49387ecf"
         },
         {
           "path": "tools/composer/fixed-package.schema.json",
@@ -850,7 +850,7 @@
         },
         {
           "path": "tools/vos/composition_copy.py",
-          "sha256": "e75b15ceaf96526fee791e869b92863f0d71a71cbbb3a57ef776d265bfbe2c8e"
+          "sha256": "eac1fba01eb0e21d292ba92f3b9ca44a315798289e782bf17e52f1b1f34d0ac2"
         },
         {
           "path": "tools/vos/composition_mmode.py",
@@ -898,7 +898,7 @@
         },
         {
           "path": "tools/vos/fixed_composition.py",
-          "sha256": "f2f57dadad0b48ebcdf9d2a54cdfe2227af3a7dd1b2d610bc62b6a6d14efb78d"
+          "sha256": "6fbe165f5c481c994072b1b806a5fbc6dd8c79cfbfe60e65cfe9dcc8308feff0"
         },
         {
           "path": "tools/vos/image.py",
@@ -975,7 +975,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/composer.json",
-        "sha256": "00e51d28eadeeea8c0d756e2def750d4f0c36188f9a0657bef97a8f5c07a69cc"
+        "sha256": "faf75cb6a35416f66486dfb8475953d03d0927f4de544f3a3de24fd056225dc4"
       },
       "artifact_slot": "composer-artifact",
       "entry": null,
