@@ -689,6 +689,11 @@ def cmd_bmc(args: argparse.Namespace) -> int:
 # MSB first.
 HARNESS_DIR = "tools/rvfi-harness"
 HARNESS_SOURCES = (f"{HARNESS_DIR}/vos_rvfi_frame.sv", f"{HARNESS_DIR}/vos_rvfi_frame_tb.sv")
+HARNESS_V2_SOURCES = (
+    f"{HARNESS_DIR}/vos_rvfi_frame_v2_pkg.sv",
+    f"{HARNESS_DIR}/vos_rvfi_frame_v2.sv",
+    f"{HARNESS_DIR}/vos_rvfi_frame_v2_tb.sv",
+)
 ASSERTION_BENCH = f"{HARNESS_DIR}/vos_assertion_policy_tb.sv"
 ASSERTION_LOCK = "+verilator+assert+lock"
 STIMULUS: tuple[tuple[str, int], ...] = (
@@ -893,12 +898,134 @@ def _writer_controls(verilator: str, root: Path, work: Path, drives: list[Drive]
     return survived + stillborn + unseeded
 
 
-def cmd_framesim(args: argparse.Namespace) -> int:
-    """Build the SystemVerilog frame writer under Verilator and verify its decoded output.
+# Independent expected effects for the typed SystemVerilog fixture.
+_FRAME_V2_REFERENCE = [
+    "I 0 0000000080000000 00010293",
+    "X 4 0 0000000000000000",
+    "X 5 1 C8000000FFFF0400",
+    "R 080001000 8 1 C8000000FFFF0400",
+    "W 080002000 1 0 7F",
+    "R 080003000 2 0 CAFE",
+    "W 080004000 64 0 AB" + "00" * 62 + "1A",
+    "R F123456789ABCDEF 4 0 01234567",
+    "I 1 0000000080000004 00000000",
+    "S 31 1 C8000000FFFF0404",
+    "C 342 000000000000001C",
+    "C 343 00000000000001B3",
+    "T 1 28",
+    "I 2 0000000080000100 00000013",
+    "S 28 1 C8000000FFFF0410",
+    "I 3 0000000080000104 00000013",
+]
 
-    Qualifies the locked assertion policy, verifies the synthetic stimulus round
-    trip, and optionally runs `--controls` (`WRITER_MUTANTS`) and `--corpus`
-    (all carriable differential-corpus members).
+_FRAME_V2_MUTANTS = {
+    "valid-only": ("if (valid_i[port] || trap_i[port])", "if (valid_i[port])"),
+    "repeat-first-effect": ("effect_text(effects_i[port][i])",
+                            "effect_text(effects_i[port][0])"),
+    "change-memory-address": ('address = $sformatf("%h", effect.address);',
+                              'address = $sformatf("%h", effect.address ^ 64\'d1);'),
+    "change-trap-cause": ("effect.value[63], effect.value[62:0]",
+                          "effect.value[63], effect.value[62:0] ^ 63'd1"),
+    "wrong-total-effects": ("next_retired, next_effects);",
+                            "next_retired, next_effects + 64'd1);"),
+}
+
+
+def _run_frame_v2(work: Path, name: str, *args: str) -> tuple[subprocess.CompletedProcess[str], Path]:
+    frame = work / f"{name}.frame"
+    frame.unlink(missing_ok=True)
+    done = subprocess.run(
+        [str(work / "obj_dir" / "framesim"), ASSERTION_LOCK, f"+frame={frame}", *args],
+        capture_output=True, text=True, errors="replace", check=False, cwd=work)
+    (work / f"{name}.log").write_text(done.stdout + done.stderr, encoding="utf-8")
+    return done, frame
+
+
+def _compare_frame_v2(frame: Path) -> str:
+    """Name a wire refusal or comparison finding, with an empty result on full agreement."""
+    try:
+        result = rtltrace.compare(_FRAME_V2_REFERENCE, frame.read_bytes())
+    except rtltrace.FrameError as exc:
+        return str(exc)
+    if not result.complete or result.hart != 42 or result.retired != 4:
+        return f"hart {result.hart}, {result.retired} retirements: {result.line()}"
+    return ""
+
+
+def _framesim_v2(verilator: str, root: Path, work: Path, controls: bool) -> int:
+    """Qualify the typed scalar writer fixture without loading an emulator or core."""
+    work.mkdir(parents=True, exist_ok=True)
+    pkg, writer, bench = (root / path for path in HARNESS_V2_SOURCES)
+    built = _verilate_sources(verilator, work, (pkg, writer, bench), "vos_rvfi_frame_v2_tb")
+    if built.returncode:
+        print(f"FAIL v2 writer build: {work / 'build.log'}")
+        return 1
+    done, frame = _run_frame_v2(work, "synthetic")
+    why = _compare_frame_v2(frame) if done.returncode == 0 and frame.is_file() else (
+        f"no completed frame: {work / 'synthetic.log'}")
+    if why:
+        print(f"FAIL v2 synthetic: {why}")
+        return 1
+    print(f"ok v2 synthetic: {len(_FRAME_V2_REFERENCE)} complete commit records")
+    if not controls:
+        return 0
+
+    failures = 0
+    done, frame = _run_frame_v2(work, "wrong-order", "+wrong-order")
+    try:
+        rtltrace.decode_v2(frame.read_bytes())
+    except rtltrace.FrameError as exc:
+        refused = done.returncode == 0 and exc.kind == "order"
+    except OSError:
+        refused = False
+    else:
+        refused = False
+    if not refused:
+        print("FAIL v2 wrong-order: the writer did not carry a detectable order error")
+        failures += 1
+    for name, marker in (
+        ("extra-effect", "retirement exceeds its effect slot count"),
+        ("overwidth", "memory effect exceeds writer bounds"),
+        ("short-address", "memory effect exceeds writer bounds"),
+    ):
+        done, _ = _run_frame_v2(work, name, f"+{name}")
+        if done.returncode == 0 or marker not in done.stdout + done.stderr:
+            print(f"FAIL v2 {name}: expected the writer's bounds failure; {work / f'{name}.log'}")
+            failures += 1
+
+    source = writer.read_text(encoding="utf-8")
+    killed = 0
+    for name, (old, new) in _FRAME_V2_MUTANTS.items():
+        if source.count(old) != 1:
+            print(f"UNSEEDED v2 {name}: expected one writer anchor")
+            continue
+        here = work / "controls" / name
+        here.mkdir(parents=True, exist_ok=True)
+        mutant = here / writer.name
+        mutant.write_text(source.replace(old, new), encoding="utf-8", newline="\n")
+        built = _verilate_sources(verilator, here, (pkg, mutant, bench), "vos_rvfi_frame_v2_tb")
+        if built.returncode:
+            print(f"STILLBORN v2 {name}: {here / 'build.log'}")
+            continue
+        done, frame = _run_frame_v2(here, "synthetic")
+        if done.returncode or not frame.is_file():
+            print(f"FAIL v2 {name}: no completed mutant frame; {here / 'synthetic.log'}")
+            continue
+        if why := _compare_frame_v2(frame):
+            killed += 1
+            print(f"killed v2 {name}: {why}")
+        else:
+            print(f"SURVIVED v2 {name}: the frame came back field for field")
+    print(f"controls v2      {killed} killed of {len(_FRAME_V2_MUTANTS)} writer mutant(s)")
+    return failures + len(_FRAME_V2_MUTANTS) - killed
+
+
+def cmd_framesim(args: argparse.Namespace) -> int:
+    """Build both Verilator frame writers and compare their decoded fixture outputs.
+
+    Qualifies the locked assertion policy and verifies both synthetic round
+    trips. `--controls` exercises the seeded writer defects, and `--corpus`
+    drives the version-1 writer over the differential-corpus members it can carry.
     """
     e = env.load()
     root = e.root
@@ -912,6 +1039,7 @@ def cmd_framesim(args: argparse.Namespace) -> int:
     lock = env.hold_lock(work / "framesim.log", "a frame-writer simulation")
     try:
         policy_failures = _assertion_controls(verilator, root, work)
+        v2_failures = _framesim_v2(verilator, root, work / "v2", args.controls)
         built = _verilate(verilator, root, work, root / HARNESS_SOURCES[0])
         if built.returncode:
             print(built.stdout + built.stderr)
@@ -977,7 +1105,7 @@ def cmd_framesim(args: argparse.Namespace) -> int:
 
     print(f"verilator        {rtl.VERILATOR_PIN}, {warnings} warning line(s) under -Wall "
           f"with {' and '.join(VERILATOR_WAIVERS)} waived")
-    if failures or uncontrolled or policy_failures:
+    if failures or uncontrolled or policy_failures or v2_failures:
         if policy_failures:
             print(f"FAIL {policy_failures} assertion-policy control(s) did not decide "
                   "as required")

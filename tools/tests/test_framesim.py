@@ -115,22 +115,24 @@ def _runtime_refusals() -> None:
             ensure(failures == 1, f"an invalid process outcome fails exactly its arm: {outcomes}")
 
 
-def _normal_framesim_requires_policy() -> None:
+def _normal_framesim_requires_policy_and_v2() -> None:
     with tempfile.TemporaryDirectory(prefix="vos-test-framesim-") as td:
         location = SimpleNamespace(root=_ROOT, lane_root=Path(td))
         want = [drive.retire for drive in testrig._synthetic_drives()
                 if drive.retire is not None]
-        for policy_failures in (0, 1):
+        for policy_failures, v2_failures in ((0, 0), (1, 0), (0, 1)):
             with patch.object(testrig.env, "load", return_value=location), \
                     patch.object(testrig.env, "hold_lock", return_value=io.StringIO()), \
                     patch.object(testrig.rtl, "_require_verilator", return_value="pinned-verilator"), \
                     patch.object(testrig, "_assertion_controls", return_value=policy_failures) as policy, \
+                    patch.object(testrig, "_framesim_v2", return_value=v2_failures) as v2, \
                     patch.object(testrig, "_verilate", return_value=_done()), \
                     patch.object(testrig, "_framesim_one", return_value=(want, "")), \
                     redirect_stdout(io.StringIO()):
                 code = testrig.main(["framesim"])
-            ensure(policy.call_count == 1 and code == policy_failures,
-                   "ordinary framesim always runs the assertion controls and propagates their refusal")
+            ensure(policy.call_count == 1 and code == bool(policy_failures or v2_failures),
+                   "ordinary framesim propagates assertion-policy and version-2 writer failures")
+            v2.assert_called_once_with("pinned-verilator", _ROOT, Path(td) / "rvfi-harness" / "v2", False)
 
 
 def cases() -> list[Case]:
@@ -139,5 +141,5 @@ def cases() -> list[Case]:
         Case("policy-commands-and-verdicts", _policy_commands_and_verdicts),
         Case("build-failure-is-not-detection", _build_failure_is_not_detection),
         Case("runtime-refusals", _runtime_refusals),
-        Case("normal-framesim-requires-policy", _normal_framesim_requires_policy),
+        Case("normal-framesim-requires-policy-and-v2", _normal_framesim_requires_policy_and_v2),
     ]
