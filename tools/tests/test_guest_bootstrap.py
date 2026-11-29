@@ -459,6 +459,9 @@ def _recipe_identity_follows_its_owners() -> None:
         identities()
     ensure(read == ["sail.lock", "proof-gate.lock"],
            f"each selection reads its own switch's snapshot and no source file, read {read}")
+    ensure(bootstrap._snapshot_digests(("rocq",)) == {
+        "rocq": digest(bootstrap.TOOLS / "opam/proof-gate.lock")
+    }, "the bootstrap receipt must bind the active proof gate lock alone")
 
     def changed(name: str) -> AbstractContextManager[object]:
         return patch.object(bootstrap.receipts, "digest", side_effect=lambda path: (

@@ -99,6 +99,16 @@ OPAM_ROOTS = {"sail": "opam", "rocq": "opam-rocq"}
 OPAM_METADATA = {"sail": ("default",), "rocq": ("default", "rocq-released")}
 
 
+def _snapshot_digests(selected: tuple[str, ...]) -> dict[str, str]:
+    """Bind each reported switch to the lock actually named by its installation recipe."""
+    digests = {}
+    for name, steps in (("sail", env.SAIL_INSTALL), ("rocq", env.ROCQ_INSTALL)):
+        if name in selected:
+            snapshot, = (path for path in _imported(steps) if path.suffix == ".lock")
+            digests[name] = receipts.digest(snapshot)
+    return digests
+
+
 def recipe(selected: tuple[str, ...]) -> dict[str, object]:
     """The reviewed inputs to each selection's installed-toolchain cache."""
     switches: dict[str, object] = {}
@@ -435,8 +445,7 @@ def install(args: argparse.Namespace, root: Path, uv_version: str) -> int:
         "toolchains": list(selected), "bootstrap_sha256": receipts.digest(Path(__file__)),
         "uv": uv_version, "opam": opam_client.OPAM_VERSION, "sail": env.SAIL_VERSION,
         "rocq": env.ROCQ_VERSION, "z3": env.Z3_VERSION, "verilator": rtl.VERILATOR_PIN,
-        "snapshots": {name: receipts.digest(TOOLS / "opam" / f"{name}.lock")
-                      for name in ("sail", "rocq")}, "exit_code": 1,
+        "snapshots": _snapshot_digests(selected), "exit_code": 1,
     }
     record_path = logs / "bootstrap.json"
     receipts.write(record_path, record)
