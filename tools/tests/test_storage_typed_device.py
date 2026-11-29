@@ -13,6 +13,7 @@ STORAGE = Path(__file__).resolve().parents[2] / "storage"
 SOURCES = (
     "node_image.c", "tree_image.c", "tree_update.c", "typed_entry.c", "typed_tree.c",
     "resident_reads.c", "crypto_core.c", "storage_publish.c", "storage_typed_device.c",
+    "storage_pio.c", "storage_typed_pio.c",
 )
 
 

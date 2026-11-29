@@ -355,19 +355,24 @@ reserved extent interval.
 fit exactly, that increasing one reservation by a block refuses and that
 overlapping intervals refuse.
 
-The host callback writes the nonce and staged extent bytes before redo. It
-publishes complete redo and its journal state before the new primary checkpoint.
-The callback applies arena bytes before declaring redo reusable, then mirrors
-the checkpoint. Each cut reopens from the persistent bytes with a fresh volatile
-store. Independent checkpoint slots permit ordinary reset during a multi-block
-rewrite. The typed reader authenticates the selected checkpoint and required
-redo before exposing the store, and authenticates extent ciphertext before
-returning object bytes.
+The [PIO adapter](src/storage_typed_pio.c) checks the bound geometry and reads
+only the selected volume into disjoint caller-owned work buffers before
+authenticating its checkpoint and reopening the store. The adapter attaches a
+persistence callback that writes changed blocks with durable PIO completion.
+It persists the nonce and staged extent bytes before redo. It persists complete
+active redo and its journal state before the new primary checkpoint. When
+recovering active redo, it applies the arena and persists the reusable marker
+before replacing obsolete redo bytes. It mirrors the checkpoint and requires a
+successful FLUSH before returning from each persistence callback. A failure
+closes the store. Recovery reads the device again, after reset and rebinding
+when the PIO client requires them.
 
-`python3 tools/run.py test --only storage_typed_device` exercises the layout
-and authenticated read, ordinary reset at each changed block in the fixture,
-the independent Fresh seal, reuse of redo during compaction, and malformed
-checkpoints and substituted bytes. The fixture exercises one nonempty extent
-per volume. A target adapter still needs device ownership, admitted persistence
-ordering over PIO, placed non-overwriting extent allocation, qualified purecap
-execution and refinement.
+`python3 tools/run.py test --only storage_typed_device` exercises authenticated
+reopen and ordinary reset at each changed block in both fixture volumes,
+including the independent Fresh seal, committed redo recovery and abandoned redo
+cleanup during compaction. An independent register fixture checks each accessed
+block against the selected volume and exercises a lost ACK after a durable
+write and a failed FLUSH. The codec refuses malformed checkpoints and
+substituted ciphertext. The fixture stages one nonempty extent per volume.
+Installed device authority, placed non-overwriting extent allocation, qualified
+purecap execution and refinement remain open.
