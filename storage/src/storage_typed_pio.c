@@ -3,6 +3,58 @@
 
 #include "vos_storage_wire.h"
 
+_Static_assert((uint64_t)VOS_NODE_NONCE_MAX_ID >=
+               VOS_STORAGE_TYPED_MAX_ARENA_NODES + VOS_STORAGE_MAX_BATCH - 1u,
+               "extent nonce coordinates must clear the node arena");
+
+static size_t end_of_block(size_t end, size_t block_bytes, size_t capacity)
+{
+    const size_t rounded = ((end + block_bytes - 1u) / block_bytes) * block_bytes;
+    return rounded < capacity ? rounded : capacity;
+}
+
+static int recover_extent_boundary(
+    struct vos_storage_typed_pio *pio, const struct vos_storage_typed_store *store,
+    uint64_t base, size_t block_bytes)
+{
+    size_t end = pio->extent_length;
+    while (end != 0u && pio->extent_backing[end - 1u] == 0u) {
+        --end;
+    }
+    const struct vos_storage_typed_medium *medium = store->medium;
+    const struct vos_node_geometry *geometry = &medium->geometry;
+    for (uint64_t id = 0u; id < store->committed_used; ++id) {
+        const struct vos_storage_block_auth *auth = &medium->checkpoint.auth[id];
+        if (!auth->valid || auth->kind != VOS_NODE_LEAF) {
+            continue;
+        }
+        struct vos_typed_node node = {0};
+        if (!store->ops.node_decode(geometry, id, auth->generation,
+                                    store->plain_arena + id * geometry->block_bytes,
+                                    geometry->block_bytes, &node)) {
+            return 0;
+        }
+        for (uint32_t i = 0u; i < node.count; ++i) {
+            const struct vos_storage_extent *extent = &node.extents[i];
+            if (extent->block_address < base || extent->block_address - base >
+                (pio->extent_length - 1u) / block_bytes) {
+                return 0;
+            }
+            const size_t offset = (size_t)(extent->block_address - base) * block_bytes;
+            if (extent->byte_length > pio->extent_length - offset ||
+                extent->byte_length > VOS_STORAGE_TYPED_MAX_EXTENT_BYTES) {
+                return 0;
+            }
+            if (extent->byte_length != 0u && offset + (size_t)extent->byte_length > end) {
+                end = offset + (size_t)extent->byte_length;
+            }
+        }
+    }
+    pio->protected_extent_bytes = end_of_block(end, block_bytes, pio->extent_length);
+    pio->staged_extent_bytes = pio->protected_extent_bytes;
+    return 1;
+}
+
 static int write_span(
     struct vos_storage_typed_pio *pio, uint64_t first_block,
     struct vos_storage_typed_device_span span)
@@ -26,6 +78,12 @@ static int write_span(
 static int persist(void *context, const struct vos_storage_typed_medium *medium)
 {
     struct vos_storage_typed_pio *pio = context;
+    const struct vos_storage_typed_attempt *attempt = &pio->bound_store->attempt;
+    if (attempt->staged && (attempt->spec.op_kind == VOS_STORAGE_OP_INSERT ||
+                            attempt->spec.op_kind == VOS_STORAGE_OP_INSERT_BATCH) &&
+        attempt->generation != pio->staged_extent_generation) {
+        return 0;
+    }
     const struct vos_storage_typed_device_profile *profile = pio->profile;
     const uint32_t index = pio->store_index;
     struct vos_storage_typed_device_layout layouts[VOS_STORAGE_TYPED_DEVICE_STORES];
@@ -38,11 +96,23 @@ static int persist(void *context, const struct vos_storage_typed_medium *medium)
     }
 
     const struct vos_storage_typed_device_layout *layout = &layouts[index];
+    const size_t extent_offset = layout->extents.first_block * profile->block_bytes;
+    const uint8_t *durable = pio->snapshot + extent_offset;
+    const uint8_t *staged = pio->encoding + extent_offset;
+    const size_t protected = pio->protected_extent_bytes;
+    const size_t staged_end = pio->staged_extent_bytes;
+    if (protected > staged_end || staged_end > pio->extent_length ||
+        !equal_bytes_ct(durable, staged, protected) ||
+        !equal_bytes_ct(durable + staged_end, staged + staged_end,
+                        pio->extent_length - staged_end)) {
+        return 0;
+    }
     const uint64_t first = profile->stores[index].first_block;
     if (!write_span(pio, first, layout->nonce) ||
         !write_span(pio, first, layout->extents)) {
         return 0;
     }
+    pio->protected_extent_bytes = staged_end;
     /* Active redo must reach the medium before the checkpoint. Recovered redo
      * remains available until its arena bytes and the reusable marker persist. */
     if (!medium->journal_reusable &&
@@ -102,5 +172,70 @@ int vos_storage_typed_open_pio(
     }
     const size_t extent_offset = layouts[index].extents.first_block * block_bytes;
     copy_bytes(pio->extent_backing, pio->snapshot + extent_offset, pio->extent_length);
-    return vos_storage_typed_attach_persistence(store, persist, pio);
+    const uint64_t base = part->first_block + layouts[index].extents.first_block;
+    if (!recover_extent_boundary(pio, store, base, block_bytes) ||
+        !vos_storage_typed_attach_persistence(store, persist, pio)) {
+        store->open = 0u;
+        return 0;
+    }
+    pio->bound_store = store;
+    pio->staged_extent_generation = 0u;
+    return 1;
+}
+
+int vos_storage_typed_reserve_pio(
+    struct vos_storage_typed_pio *pio, struct vos_storage_typed_store *store,
+    uint64_t caller_domain, const struct vos_storage_typed_tx_spec *spec,
+    const struct vos_storage_typed_pio_payload *payloads, size_t payload_count)
+{
+    if (pio == NULL || store == NULL || !store->open || pio->bound_store != store ||
+        store->persist != persist ||
+        store->persistence != pio || store->attempt.reserved || spec == NULL ||
+        payloads == NULL || payload_count == 0u || payload_count > VOS_STORAGE_MAX_BATCH ||
+        !((spec->op_kind == VOS_STORAGE_OP_INSERT && payload_count == 1u) ||
+          (spec->op_kind == VOS_STORAGE_OP_INSERT_BATCH && payload_count == spec->entry_count))) {
+        return 0;
+    }
+    struct vos_storage_typed_device_layout layouts[VOS_STORAGE_TYPED_DEVICE_STORES];
+    const struct vos_storage_typed_device_profile *profile = pio->profile;
+    if (pio->protected_extent_bytes > pio->extent_length ||
+        !vos_storage_typed_plan_device(
+            profile, pio->device->block_bytes, pio->device->block_count, layouts)) {
+        return 0;
+    }
+    const size_t block_bytes = profile->block_bytes;
+    const uint32_t index = pio->store_index;
+    const uint64_t base = profile->stores[index].first_block + layouts[index].extents.first_block;
+    size_t end = pio->protected_extent_bytes;
+    size_t offsets[VOS_STORAGE_MAX_BATCH];
+    struct vos_storage_typed_tx_spec planned = *spec;
+    for (size_t i = 0u; i < payload_count; ++i) {
+        const size_t length = payloads[i].length;
+        if (length > VOS_STORAGE_TYPED_MAX_EXTENT_BYTES || length > pio->extent_length - end ||
+            (length != 0u && payloads[i].bytes == NULL)) {
+            return 0;
+        }
+        offsets[i] = length == 0u ? 0u : end;
+        end = end_of_block(end + length, block_bytes, pio->extent_length);
+        struct vos_storage_extent *descriptor = spec->op_kind == VOS_STORAGE_OP_INSERT ?
+            &planned.extent : &planned.entries[i].extent;
+        *descriptor = (struct vos_storage_extent){.kind = VOS_NODE_LEAF};
+    }
+    if (!vos_storage_typed_reserve(store, caller_domain, &planned)) {
+        return 0;
+    }
+    for (size_t i = 0u; i < payload_count; ++i) {
+        struct vos_storage_extent *descriptor = spec->op_kind == VOS_STORAGE_OP_INSERT ?
+            &store->attempt.spec.extent : &store->attempt.spec.entries[i].extent;
+        if (!vos_storage_typed_seal_extent(
+                store, base + offsets[i] / block_bytes, VOS_NODE_NONCE_MAX_ID - i,
+                store->attempt.generation, VOS_NODE_LEAF, payloads[i].bytes, payloads[i].length,
+                pio->extent_backing + offsets[i], descriptor)) {
+            store->open = 0u;
+            return 0;
+        }
+    }
+    pio->staged_extent_bytes = end;
+    pio->staged_extent_generation = store->attempt.generation;
+    return 1;
 }

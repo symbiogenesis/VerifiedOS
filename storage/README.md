@@ -367,12 +367,32 @@ successful FLUSH before returning from each persistence callback. A failure
 closes the store. Recovery reads the device again, after reset and rebinding
 when the PIO client requires them.
 
+The [PIO reservation entry](src/storage_typed_pio.c#vos_storage_typed_reserve_pio)
+places each nonempty insert payload at the next unused block boundary within
+its store's extent region. It checks capacity for the full insert or batch
+before reserving a generation. The durable reservation precedes sealing with
+that generation and one distinct extent nonce coordinate per payload. Empty
+payloads consume no blocks. An insert reaches device publication only through
+this reservation. The adapter refuses attempted changes to bytes in the
+protected prefix before issuing any device write.
+
+On reopen, the protected prefix covers every nonempty extent named in the
+recovered checkpoint's authenticated leaves, including leaves retained for
+snapshots. It also covers every programmed block with nonzero extent bytes.
+The append-only placement charges abandoned programmed blocks to the volume
+and refuses a full extent region. Reuse of those blocks needs a separate
+reclamation policy.
+
 `python3 tools/run.py test --only storage_typed_device` exercises authenticated
 reopen and ordinary reset at each changed block in both fixture volumes,
 including the independent Fresh seal, committed redo recovery and abandoned redo
 cleanup during compaction. An independent register fixture checks each accessed
 block against the selected volume and exercises a lost ACK after a durable
 write and a failed FLUSH. The codec refuses malformed checkpoints and
-substituted ciphertext. The fixture stages one nonempty extent per volume.
-Installed device authority, placed non-overwriting extent allocation, qualified
-purecap execution and refinement remain open.
+substituted ciphertext. The placement controls preserve the first acknowledged
+payload through all writes of a second insertion, including a partially filled
+last block. Exhaustion and an overwrite attempt issue no writes, and bypassing
+placement refuses before publishing redo. An extent region zeroed after
+acknowledgment still has its full allocation protected by the recovered leaves.
+Installed device authority, qualified purecap execution and refinement remain
+open.
