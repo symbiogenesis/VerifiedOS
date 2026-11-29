@@ -4,11 +4,15 @@
   "sources": [
     {
       "path": "storage/src/crypto_core.c",
-      "sha256": "6881fcf0478201ca74062e4bda2b9d5e968508924f5462c32099f78460588cc9"
+      "sha256": "7a6249b9b27fdafd262531ed3c8ac10bfe75ab417592f13c4ed7e7a42c0e8075"
     },
     {
       "path": "storage/include/vos_crypto_core.h",
-      "sha256": "c3cdc21c2c2e9a946b18f326e3589fe5e64ed3e180e77214f378315d022da35f"
+      "sha256": "679eccc29b72d1c934065e1f996de69ac4de6b5144d2084abdf2743ddfa10499"
+    },
+    {
+      "path": "storage/include/vos_crypto_client.h",
+      "sha256": "65883932ff10de5d345e79ac833258190e0b8bf31bbe2ac2b0a5fd62be1d9f1f"
     },
     {
       "path": "proofs/Keccak.v",
@@ -32,7 +36,7 @@
       "id": "storage-crypto-boundary",
       "source": {
         "path": "storage/README.md",
-        "sha256": "281843955e894df6eb2e11aa08dec0e3782632ee6c0a7f97c85b49e998859af9"
+        "sha256": "34978ee34b18cb35edcaf030cdab4fa7274111863061ef64af429ab5e5a18889"
       }
     },
     {

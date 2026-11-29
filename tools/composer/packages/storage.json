@@ -24,7 +24,7 @@
     },
     {
       "path": "storage/src/storage_publish.c",
-      "sha256": "013b00c9266f16ad46380b43ac0766fa7f44d18012dafdde36f8ef6a894de54e"
+      "sha256": "b2d9e3e511c18e7621249adfc3f440a2a463e19e9f997cb0ac8ba8baadf13907"
     },
     {
       "path": "storage/include/vos_node_image.h",
@@ -48,7 +48,11 @@
     },
     {
       "path": "storage/include/vos_storage_publish.h",
-      "sha256": "161600f3cf8d3e8656fd9c2d3d267082c0b1c66fae9b10d9234430006ecf3965"
+      "sha256": "edb8022e567257f59ea814dd0909034d03d375837137babe3621faa7e36ffdd6"
+    },
+    {
+      "path": "storage/include/vos_crypto_client.h",
+      "sha256": "65883932ff10de5d345e79ac833258190e0b8bf31bbe2ac2b0a5fd62be1d9f1f"
     },
     {
       "path": "proofs/ExecutableIndex.v",
@@ -92,7 +96,7 @@
       "id": "storage-boundary",
       "source": {
         "path": "storage/README.md",
-        "sha256": "281843955e894df6eb2e11aa08dec0e3782632ee6c0a7f97c85b49e998859af9"
+        "sha256": "34978ee34b18cb35edcaf030cdab4fa7274111863061ef64af429ab5e5a18889"
       }
     },
     {
