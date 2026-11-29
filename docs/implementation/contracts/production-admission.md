@@ -101,7 +101,12 @@ The trusted checker/policy adapter supplies the current expected context for eac
 artifact. An untrusted request cannot select an older context to reuse a stale
 verdict. The coordinator checks context agreement before and after invoking the
 proof consumers. It rechecks the exact request bindings after the initial context
-reads and again after the final context and prior-root reads.
+reads and again after the final context and prior-root reads. It checks each
+member's binding before package reuse or checking and after any package checker
+runs, before invoking the concrete TAL checker. It checks the complete request
+again before fresh source-correspondence linkage and before the global generation
+check. Focused host controls change a bound input at each of these checker
+boundaries and verify that the next affected checker receives no call.
 
 New successful package verdicts remain private candidates until fresh TAL,
 wiring, handler-graph, placement/initialization, scheduling and global resource

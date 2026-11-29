@@ -245,18 +245,27 @@ def prepare_generation(requests: Sequence[Request], image: bytes, generation: by
     staged: set[ProofKey] = set()
     checked: set[ProofKey] = set()
     reused: set[ProofKey] = set()
-    for request, (key, _) in zip(selected, before, strict=True):
+    for request, binding in zip(selected, before, strict=True):
+        if _request_binding(request) != binding:
+            raise PackageAdmissionError("package, context or layout inputs changed before package checks")
+        key, _ = binding
         if key in previous:
             reused.add(key)
         elif key not in staged:
             if checkers.package(request.placement.artifact, request.context) is not True:
                 raise PackageAdmissionError(f"package-local proof refused: {request.placement.artifact.package_id}")
+            if _request_binding(request) != binding:
+                raise PackageAdmissionError("package, context or layout inputs changed before TAL/layout checking")
             checked.add(key)
         staged.add(key)
         if checkers.layout(request, image, generation) is not True:
             raise PackageAdmissionError(f"concrete TAL/layout refused: {request.placement.artifact.package_id}")
+    if tuple(_request_binding(request) for request in selected) != before:
+        raise PackageAdmissionError("package, context or layout inputs changed before linkage checking")
     if checkers.linkage(selected, image, generation) is not True:
         raise PackageAdmissionError("generation source-correspondence linkage checks refused")
+    if tuple(_request_binding(request) for request in selected) != before:
+        raise PackageAdmissionError("package, context or layout inputs changed before generation checking")
     if checkers.generation(selected, image, generation) is not True:
         raise PackageAdmissionError("generation wiring, memory or schedule checks refused")
     for request in selected:
