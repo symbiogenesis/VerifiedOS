@@ -572,6 +572,57 @@ def _construction_drift() -> None:
                 _refused(lambda: _record(root), "stale admission input")
 
 
+def _declared_input_paths() -> None:
+    with _fixture() as (root, _raw):
+        relative = f"{PROJECTIONS}/manifest.c"
+        declared = root / relative
+        original = root / "products/original-manifest.c"
+        replacement = root / "products/changed-manifest.c"
+        original.write_bytes(declared.read_bytes())
+        replacement.write_bytes(original.read_bytes() + b"changed")
+        target = original
+        resolve = Path.resolve
+        validate_build = composition.validate_build_record
+        validate_record = production.validate_record
+        replays = 0
+
+        def resolve_input(path: Path, strict: bool = False) -> Path:
+            return resolve(target if path == declared else path, strict=strict)
+
+        def redirect_after_build(root_path: Path, source: str, record: object, outputs: dict[str, bytes],
+                                 graph_data: bytes, image_ref: dict[str, str]) -> None:
+            nonlocal target
+            validate_build(root_path, source, record, outputs, graph_data, image_ref)
+            target = replacement
+
+        def redirect_after_replay(root_path: Path, record: object) -> None:
+            nonlocal target, replays
+            validate_record(root_path, record)
+            replays += 1
+            if replays == 2:
+                target = replacement
+
+        with patch.object(Path, "resolve", resolve_input):
+            result = _record(root)
+            paths = {ref["path"] for ref in cast("list[dict[str, str]]", result["inputs"])}
+            ensure(relative in paths and original.relative_to(root).as_posix() not in paths,
+                   "the record binds the declared input path")
+            with patch.object(composition, "validate_build_record", redirect_after_build):
+                _refused(lambda: _record(root), f"stale admission input: {relative}")
+            target = original
+            destination = "products/admission.json"
+            output = root / destination
+            production.publish_record(root, result, destination)
+            previous = output.read_bytes()
+            with patch.object(production, "validate_record", redirect_after_replay):
+                _refused(lambda: production.publish_record(root, result, destination),
+                         f"stale admission input: {relative}")
+            ensure(replays == 2 and output.read_bytes() == previous,
+                   "a redirect after the final replay preserves the prior record")
+            ensure(not list(output.parent.glob(f".{output.name}.*.tmp")),
+                   "redirected input removes pending bytes")
+
+
 def _current_checker_dependencies() -> None:
     with _fixture() as (root, raw):
         source = "tools/vos/cli/admission.py"
@@ -612,4 +663,5 @@ def cases() -> list[Case]:
             Case("short and substituted pending bytes preserve prior admission records", _publication_pending_bytes),
             Case("original fingerprints recheck after final refusal replay", _publication_final_recheck),
             Case("drift after the build join cannot publish stale owner identities", _construction_drift),
+            Case("construction and publication recheck the declared paths", _declared_input_paths),
             Case("current checker dependency membership is bound on replay", _current_checker_dependencies)]

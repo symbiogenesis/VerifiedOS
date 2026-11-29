@@ -110,7 +110,7 @@ def make_record(root: Path, source: str, projections: str, build_record: str,
 
     def read(relative: str, expected: str | None = None) -> bytes:
         path = _path(root, relative)
-        normalized = path.relative_to(root.resolve()).as_posix()
+        normalized = Path(relative).as_posix()
         data = path.read_bytes()
         if ((expected is not None and composition.digest(data) != expected)
                 or (normalized in snapshots and snapshots[normalized] != data)):
