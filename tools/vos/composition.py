@@ -146,8 +146,9 @@ def _placements(root: Path, raw: dict[str, Any], roster: boot.Roster) -> None:
                 raise CompositionError(f"{name} overlaps {other}")
 
 
-def _graph(root: Path, raw: dict[str, Any]) -> composer.CompositionInput | None:
+def _graph(root: Path, raw: dict[str, Any], roster: boot.Roster) -> composer.CompositionInput | None:
     descriptors = []
+    non_image = {index: member.id for index, member in enumerate(roster.members) if member.kind != "image"}
     graph_context = raw["graph"] if raw["graph"] is not None else {
         "type_count": 0, "intent_count": 0, "world_count": 0,
         "inventory": [], "verified_parsers": [], "ring_depth_ceiling": 0}
@@ -163,11 +164,17 @@ def _graph(root: Path, raw: dict[str, Any]) -> composer.CompositionInput | None:
                                               **graph_context})
         except composer.ComposerError as error:
             raise CompositionError(f"{member['id']}: malformed descriptor: {error}") from error
-        if any(edge.edge_owner != index for edge in parsed.descriptors[0].desc_edges):
-            raise CompositionError(f"{member['id']}: handler edge claims another owner")
+        known = parsed.descriptors[0]
+        for edge in known.desc_edges:
+            if edge.edge_owner != index:
+                raise CompositionError(f"{member['id']}: handler edge claims another owner")
+            if index in non_image:
+                raise CompositionError(f"{member['id']}: non-image member cannot own a handler edge")
+            if edge.edge_target in non_image:
+                raise CompositionError(f"{member['id']}: handler edge targets non-image member "
+                                       f"{non_image[edge.edge_target]}")
         if raw["graph"] is not None:
             context = replace(parsed, roster=tuple(range(len(raw["members"]))))
-            known = parsed.descriptors[0]
             if any(not all(composer.edge_conjuncts_for_manifest(context, edge, known.desc_manifest))
                    for edge in known.desc_edges):
                 raise CompositionError(f"{member['id']}: typed handler graph: a declared edge is refused")
@@ -269,7 +276,7 @@ def _load(root: Path, source: str) -> tuple[dict[str, Any], dict[str, str], boot
             or any(delay > policy["ceiling"] for delay in policy["backoff"])):
         raise CompositionError("supervisor policy violates the immutable C manifest bounds")
     _placements(root, raw, roster)
-    _graph(root, raw)
+    _graph(root, raw, roster)
     return raw, {"path": source, "sha256": digest(data)}, roster, roster_binding
 
 
@@ -338,7 +345,7 @@ def _projections(root: Path, raw: dict[str, Any], input_binding: dict[str, str],
                                          "production_admission": False, "payload": payload})
     manifest = _manifest(raw)
     packages = [_package(root, member) for member in raw["members"]]
-    graph = _graph(root, raw)
+    graph = _graph(root, raw, roster)
     binding = _binding(root, raw, input_binding, roster_binding)
     image = [m for m in raw["members"] if roster.by_id()[m["id"]].kind == "image"]
     runtime = [m for m in raw["members"] if roster.by_id()[m["id"]].kind != "offline"]
@@ -451,7 +458,7 @@ def build_record(root: Path, source: str, outputs: dict[str, bytes],
     expected = _projections(root, raw, input_binding, roster, roster_binding)
     if outputs != expected:
         raise CompositionError("build record: stale projection bindings")
-    composed = _graph(root, raw)
+    composed = _graph(root, raw, roster)
     if composed is None or composer.graph_bytes(composed) != graph:
         raise CompositionError("build record: stale or missing graph binding")
     slots = {m["artifact_slot"] for m in raw["members"] if roster.by_id()[m["id"]].kind != "offline"}

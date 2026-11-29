@@ -239,7 +239,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/rot-firmware.json",
-        "sha256": "e69d1407bd2824e634fbf97394e250bda2f1c2bca145bfc3b09f12d826802c5e"
+        "sha256": "8b110f23c0b332fe085e7924421e66f0eaab97698d39ae37134dda495b7b91cd"
       },
       "artifact_slot": "rot-firmware-artifact",
       "entry": null,

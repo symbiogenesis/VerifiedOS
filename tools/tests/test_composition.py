@@ -566,9 +566,10 @@ def _declared_source_drift_case(kind: str) -> None:
             consume()
         graph_builder = c._graph
         graphs = 0
-        def substitute_after_graph(checkout: Path, declaration: dict[str, Any]) -> composer.CompositionInput | None:
+        def substitute_after_graph(checkout: Path, declaration: dict[str, Any],
+                                   roster: boot.Roster) -> composer.CompositionInput | None:
             nonlocal graphs
-            result = graph_builder(checkout, declaration)
+            result = graph_builder(checkout, declaration, roster)
             graphs += 1
             if graphs == 2:
                 path.write_bytes(original + b"substitution after graph expansion\n")
