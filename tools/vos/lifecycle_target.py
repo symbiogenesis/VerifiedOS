@@ -37,6 +37,7 @@ TEXT_BASE = 0x80200000
 DATA_BASE = 0x80008000
 SLOT = 200000
 STACK = 16384
+MANIFEST_SLOT = 512
 GRANTS_PER_GENERATION = 3
 INPUTS = ("supervisor/include", "supervisor/src", "supervisor/test/context_join.c",
           "kernel/include", "kernel/src", "tools/vos/lifecycle_target.py",
@@ -45,6 +46,57 @@ INPUTS = ("supervisor/include", "supervisor/src", "supervisor/test/context_join.
           "tools/vos/kernel_target.py", "tools/vos/kernelrun.py", "tools/vos/trace.py",
           "tools/vos/boot_handoff.py", "tools/vos/jsonc.py", "tools/vos/receipts.py",
           "tools/vos/compiler_diff.py", "tools/vos/supervisor.py")
+
+
+class ManifestTrace:
+    """Bind initialized manifest bytes and supervisor loads to the checked projection."""
+
+    def __init__(self, address: int, expected: bytes) -> None:
+        self.address = address
+        self.expected = expected
+        self.bytes = bytearray(len(expected))
+        self.written: set[int] = set()
+        self.entries: list[bool] = []
+        self.untagged = True
+        self.unchanged = True
+        self.reads: list[bool] = []
+        self.reads_match = True
+
+    def write(self, address: int, width: int, tag: int, value: int) -> None:
+        offset = address - self.address
+        if offset + width <= 0 or offset >= MANIFEST_SLOT:
+            return
+        if self.entries:
+            self.unchanged = False
+            return
+        for index in range(max(0, offset), min(len(self.bytes), offset + width)):
+            self.bytes[index] = value >> (8 * (index - offset)) & 255
+            self.written.add(index)
+            self.untagged &= tag == 0
+
+    def read(self, address: int, width: int, tag: int, value: int) -> None:
+        offset = address - self.address
+        if offset + width <= 0 or offset >= MANIFEST_SLOT:
+            return
+        end = offset + width
+        if (not self.reads or tag or width <= 0 or not 0 <= offset < end <= len(self.expected)
+                or value != int.from_bytes(self.expected[offset:end], "little")):
+            self.reads_match = False
+        else:
+            self.reads[-1] = True
+
+    def entry(self) -> None:
+        self.entries.append(len(self.written) == len(self.expected) and self.untagged and
+                            self.bytes == self.expected)
+        self.reads.append(False)
+
+    def facts(self, *, require_reads: bool) -> dict[str, bool]:
+        return {
+            "exact_generated_manifest_in_target": bool(self.entries) and all(self.entries),
+            "manifest_unchanged_after_entry": self.unchanged,
+            "actual_supervisor_manifest_reads": self.reads_match and
+                (not require_reads or bool(self.reads) and all(self.reads)),
+        }
 
 
 def manifest_bytes(payload: dict[str, Any]) -> bytes:
@@ -267,7 +319,7 @@ def source(kernel_stream: str, supervisor_stream: str,
     for reg in range(33):
         lines += [f"    sc cnull, {reg * 8}(c19)"]
     for reg, label, size, perm in ((2, "supervisor_stack", STACK, 0xfe),
-            (10, "supervisor_manifest", 512, 3), (11, "acknowledgment", 256, 3),
+            (10, "supervisor_manifest", MANIFEST_SLOT, 3), (11, "acknowledgment", 256, 3),
             (12, "request", 512, 7)):
         lines += _cap(20, label, size, perm)
         if reg == 2:
@@ -318,7 +370,7 @@ def source(kernel_stream: str, supervisor_stream: str,
     for reg, label, size, perm, cursor in ((20, "supervisor_text_base",
             "supervisor_text_end - supervisor_text_base", 0x1cb, None),
             (2, "supervisor_stack", str(STACK), 0xfe, f"supervisor_stack + {STACK}"),
-            (10, "supervisor_manifest", "512", 3, "supervisor_manifest"),
+            (10, "supervisor_manifest", str(MANIFEST_SLOT), 3, "supervisor_manifest"),
             (11, "acknowledgment", "256", 3, "acknowledgment"),
             (12, "request", "512", 7, "request")):
         lines += [f"supervisor_cap_{reg}_tag:", f"    cgettag x5, c{reg}",
@@ -369,7 +421,7 @@ def source(kernel_stream: str, supervisor_stream: str,
               ".align 12", "effects:", "    .space 8192", "lifecycle:", "    .space 512",
               ".align 14", "kernel_stack:", f"    .space {STACK}", ".align 16", "kernel_private_end:",
               ".align 9", "request:", "    .space 512", ".align 8", "acknowledgment:", "    .space 256",
-              ".align 9", "supervisor_manifest:", "    .space 512", ".align 14", "supervisor_stack:",
+              ".align 9", "supervisor_manifest:", f"    .space {MANIFEST_SLOT}", ".align 14", "supervisor_stack:",
               f"    .space {STACK}",
               f".align {owned_bytes.bit_length() - 1}", "lifecycle_owned_span:", f"    .space {owned_bytes}",
               service_data]
@@ -498,15 +550,15 @@ def observations(log: Path, symbols: dict[str, int], windows: tuple[int, int],
     digest = hashlib.sha256()
     buffers = {name: bytearray(size) for name, size in
                (("request", 512), ("acknowledgment", 256), ("lifecycle_owned_span", 64))}
-    if expected_manifest is not None:
-        buffers["supervisor_manifest"] = bytearray(len(expected_manifest))
+    manifest = (ManifestTrace(symbols["supervisor_manifest"], expected_manifest)
+                if expected_manifest is not None else None)
     slots = {name: {} for name in ("saved_clear", "restore_context")}
     requests, acknowledgments, entries, releases, traps = [], [], [], [], []
     caps: dict[str, list[int]] = {}
     checks = {}
     for reg, base, length, permissions in (
             (20, "supervisor_text_base", symbols["supervisor_text_end"] - symbols["supervisor_text_base"], 0x1cb),
-            (2, "supervisor_stack", STACK, 0xfe), (10, "supervisor_manifest", 512, 3),
+            (2, "supervisor_stack", STACK, 0xfe), (10, "supervisor_manifest", MANIFEST_SLOT, 3),
             (11, "acknowledgment", 256, 3), (12, "request", 512, 7)):
         for suffix, expected in (("tag", 1), ("base", symbols[base]),
                                  ("length", length), ("permissions", permissions)):
@@ -554,6 +606,8 @@ def observations(log: Path, symbols: dict[str, int], windows: tuple[int, int],
                     timer_order = order
                 if pc == symbols["supervisor_entry"]:
                     entries.append(order)
+                    if manifest is not None:
+                        manifest.entry()
                     reaction_entry = order
                     restore_good.append(
                         set(restore) == set(range(1, 32)) and
@@ -597,6 +651,8 @@ def observations(log: Path, symbols: dict[str, int], windows: tuple[int, int],
                     if pc == symbols[label] and fields[0] == reg:
                         result.append(fields[2])
             if kind == "R":
+                if manifest is not None and symbols["supervisor_text_base"] <= pc < symbols["supervisor_text_end"]:
+                    manifest.read(*fields)
                 if fields[0] == bitmap[0]:
                     bitmap_reads.append(fields[3])
                 if pc == symbols["lifecycle_padding_sample"] and fields[0] == windows[1]:
@@ -606,6 +662,8 @@ def observations(log: Path, symbols: dict[str, int], windows: tuple[int, int],
             if kind != "W":
                 continue
             address, width, tag, value = fields
+            if manifest is not None:
+                manifest.write(address, width, tag, value)
             if address == symbols["kernel_private"] + 56:
                 release = value
             if address == bitmap[0]:
@@ -641,8 +699,8 @@ def observations(log: Path, symbols: dict[str, int], windows: tuple[int, int],
         "no_ecall": not extra_syscall,
         "sequence_last_fences": all(publication_fences),
     }
-    if expected_manifest is not None:
-        facts["exact_generated_manifest_in_target"] = bytes(buffers["supervisor_manifest"]) == expected_manifest
+    if manifest is not None:
+        facts.update(manifest.facts(require_reads=defect not in {"ack-write", "manifest-write", "asr"}))
     if defect in {"none", "partial", "fault-before", "fault-after", "fault-backoff"}:
         acks = [item["words"] for item in acknowledgments]
         accepted_requests = [item for item in requests if not item["invalidated"]]

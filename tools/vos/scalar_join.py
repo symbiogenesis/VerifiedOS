@@ -61,36 +61,6 @@ class WireTrace:
     later_reads: tuple[int, ...]
 
 
-class ManifestTrace:
-    """Account for every initialized byte and each fresh supervisor entry."""
-
-    def __init__(self, address: int, expected: bytes) -> None:
-        self.address = address
-        self.expected = expected
-        self.bytes = bytearray(len(expected))
-        self.written: set[int] = set()
-        self.entries: list[bool] = []
-        self.untagged = True
-
-    def write(self, address: int, width: int, tag: int, value: int) -> None:
-        for index in range(width):
-            offset = address + index - self.address
-            if 0 <= offset < len(self.bytes):
-                self.bytes[offset] = value >> (8 * index) & 255
-                self.written.add(offset)
-                self.untagged &= tag == 0
-
-    def exact(self) -> bool:
-        return (len(self.written) == len(self.expected) and self.untagged and
-                bytes(self.bytes) == self.expected)
-
-    def entry(self) -> None:
-        self.entries.append(self.exact())
-
-    def accepted(self) -> bool:
-        return bool(self.entries) and all(self.entries) and self.exact()
-
-
 def wire_trace(lines: Iterable[str], *, request: int, acknowledgment: int,
                request_words: int, acknowledgment_words: int,
                supervisor_entry: int, supervisor_top: int) -> WireTrace:
@@ -375,7 +345,7 @@ def observations(log: Path, symbols: dict[str, int], windows: tuple[int, int],
     acknowledgment = bytearray(256)
     tagged: set[int] = set()
     slots: dict[int, tuple[int, int]] = {}
-    manifest = (ManifestTrace(symbols["supervisor_manifest"], expected_manifest)
+    manifest = (lifecycle_target.ManifestTrace(symbols["supervisor_manifest"], expected_manifest)
                 if expected_manifest is not None else None)
     entries, faults, scrubs, clears, retire_clean, releases = [], [], [], [], [], []
     bitmap_writes, old_tags, fresh_tags, copy_bases = [], [], [], []
@@ -389,7 +359,8 @@ def observations(log: Path, symbols: dict[str, int], windows: tuple[int, int],
     checks: dict[int, tuple[int, list[int]]] = {}
     for reg, name, extent, perm in ((20, "supervisor_text_base", 65536, 0x1cb),
             (2, "supervisor_stack", lifecycle_target.STACK, 0xfe),
-            (10, "supervisor_manifest", 512, 3), (11, "acknowledgment", 256, 3),
+            (10, "supervisor_manifest", lifecycle_target.MANIFEST_SLOT, 3),
+            (11, "acknowledgment", 256, 3),
             (12, "request", 512, 7)):
         for suffix, expected in (("tag", 1), ("base", symbols[name]),
                                  ("length", extent), ("permissions", perm)):
@@ -498,6 +469,8 @@ def observations(log: Path, symbols: dict[str, int], windows: tuple[int, int],
                 elif tenant == 1 and symbols["scalar_join_copy_idle"] <= pc <= symbols["scalar_join_copy_idle"] + 4:
                     idle_traps.append(order)
             elif kind == "R":
+                if manifest is not None and symbols["supervisor_text_base"] <= pc < symbols["supervisor_text_end"]:
+                    manifest.read(*fields)
                 if pc in bitmap_reads:
                     kind = bitmap_reads[pc] if fields[:3] == (bitmap[0], 8, 0) else "invalid"
                     bitmap_effects.append((order, kind, fields[3]))
@@ -575,12 +548,15 @@ def observations(log: Path, symbols: dict[str, int], windows: tuple[int, int],
                 all(value == expected for value in values) for expected, values in checks.values()),
             "supervisor_stores_confined": confined,
             "no_extra_syscall": no_ecall,
-            "exact_generated_manifest_in_target": manifest is not None and manifest.accepted(),
             "manifest_write_fault_at_named_instruction":
                 faults == [(symbols["supervisor_permission_control"], (0, 28))],
             "fault_precedes_requests_and_copy": not reqs and not acks and not payloads and
                 not notifications and not generations and not bitmap_writes,
         }
+        if manifest is not None:
+            facts.update(manifest.facts(require_reads=False))
+        else:
+            facts["exact_generated_manifest_in_target"] = False
         return {"ok": all(facts.values()), "facts": facts, "requests": reqs, "acknowledgments": acks}
     facts = {
         "actual_copy_payload_notification": len(payloads) == len(notifications) == expected_entries,
@@ -624,7 +600,7 @@ def observations(log: Path, symbols: dict[str, int], windows: tuple[int, int],
     if defect != "none":
         facts["refusal_preserves_next_idle_copy_row"] = bool(releases) and releases[-1]["idle"] is True and bool(idle_traps) and refusal_order is not None and idle_traps[-1] > refusal_order
     if manifest is not None:
-        facts["exact_generated_manifest_in_target"] = manifest.accepted()
+        facts.update(manifest.facts(require_reads=True))
     retirement_finding = None
     try:
         retirements = retirement_acknowledgments(

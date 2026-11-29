@@ -228,7 +228,7 @@
     },
     {
       "path": "tools/vos/lifecycle_target.py",
-      "sha256": "a1cdd32bf05af049790f0e835a9e0dbf683647cba4fd9e2a78658d2dd6bec425"
+      "sha256": "1d16814961969e6649ef6e1f01bc43a1ed0dfbe25ee5abad7ffd1c16ea1e6c1a"
     },
     {
       "path": "tools/vos/openssl.py",
@@ -280,7 +280,7 @@
     },
     {
       "path": "tools/vos/scalar_join.py",
-      "sha256": "e52749f9404596c8e0b8f1f82e10b28f6824874c03436530c4e5c71ed8a73de6"
+      "sha256": "9a99c57e0fc7ce8e64858931f316173095e5714fb13fc89c9bc6c1ff50b53af5"
     },
     {
       "path": "tools/vos/schema.py",

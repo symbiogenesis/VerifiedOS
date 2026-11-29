@@ -113,25 +113,30 @@ def fixed_table() -> None:
 
 def manifest_trace_bytes() -> None:
     expected = b"\x01\x00\x00\x00\x02\x03\x00\x00"
-    observed = scalar_join.ManifestTrace(0x100, expected)
+    observed = scalar_join.lifecycle_target.ManifestTrace(0x100, expected)
     observed.write(0x100, 4, 0, 1)
     observed.write(0x104, 2, 0, 0x302)
     observed.entry()
-    ensure(not observed.accepted(), "unobserved zero initialization counted as exact target bytes")
+    ensure(not observed.facts(require_reads=False)["exact_generated_manifest_in_target"],
+           "unobserved zero initialization counted as exact target bytes")
     observed.write(0x106, 2, 0, 0)
     observed.entry()
-    ensure(not observed.accepted(), "later repair hid wrong bytes at the first supervisor entry")
-    complete = scalar_join.ManifestTrace(0x100, expected)
+    ensure(not all(observed.facts(require_reads=False).values()),
+           "later repair hid wrong bytes at the first supervisor entry")
+    complete = scalar_join.lifecycle_target.ManifestTrace(0x100, expected)
     complete.write(0xFE, 8, 0, int.from_bytes(b"xx" + expected[:6], "little"))
     complete.write(0x106, 2, 0, 0)
     complete.entry()
-    ensure(complete.accepted(), "complete exact overlapping byte writes were refused")
-    complete.write(0x104, 1, 0, 9)
-    ensure(not complete.accepted(), "post-entry kernel byte substitution escaped the manifest account")
-    tagged = scalar_join.ManifestTrace(0x100, expected)
+    complete.read(0x104, 2, 0, 0x302)
+    ensure(all(complete.facts(require_reads=True).values()), "exact writes and load were refused")
+    complete.write(0x108, 1, 0, 0)
+    ensure(not complete.facts(require_reads=True)["manifest_unchanged_after_entry"],
+           "post-entry write to manifest slot padding escaped the manifest account")
+    tagged = scalar_join.lifecycle_target.ManifestTrace(0x100, expected)
     tagged.write(0x100, 8, 1, int.from_bytes(expected, "little"))
     tagged.entry()
-    ensure(not tagged.accepted(), "tagged manifest data passed the scalar-layout account")
+    ensure(not tagged.facts(require_reads=False)["exact_generated_manifest_in_target"],
+           "tagged manifest data passed the scalar-layout account")
 
 
 def observer_symbols() -> tuple[dict[str, int], list[tuple[int, int]]]:
@@ -146,7 +151,8 @@ def observer_symbols() -> tuple[dict[str, int], list[tuple[int, int]]]:
         "lifecycle_padding_sample", "scalar_join_padding_sample", "kernel_private",
         "service_state", "lifecycle_owned_span", "lifecycle_ack_publish", "lifecycle_bitmap_readback",
         "lifecycle_bitmap_before_publish", "lifecycle_bitmap_publish", "supervisor_publish", "scalar_join_copy_code",
-        "vos_copy_partition_fault"))}
+        "vos_copy_partition_fault", "vos_restore_begin", "vos_restore_end", "supervisor_poll_return",
+        "k_vos_kernel_lifecycle_fault", "seed_owned"))}
     symbols.update(supervisor_text_base=0x10000, supervisor_entry=0x10000,
                    supervisor_text_end=0x20000, supervisor_permission_control=0x10100)
     checks: list[tuple[int, int]] = []
@@ -228,6 +234,43 @@ def manifest_permission_observer() -> None:
            "successful supervisor manifest store passed the named fault control")
     ensure(observed(manifest, fault_pc=0x10104)["ok"] is False,
            "fault at another instruction passed as the attempted manifest store")
+
+
+def manifest_consumer_observations() -> None:
+    symbols, _ = observer_symbols()
+    address = symbols["supervisor_manifest"]
+    manifest = b"\x03\x00\x00\x00\x01\x00\x00\x00"
+
+    def instruction(order: int, pc: int) -> str:
+        return f"I {order} {pc:016X} 00000013\n"
+
+    entry = symbols["supervisor_entry"]
+    expected_load = f"R {address + 4:X} 4 0 1\n"
+    prefix = [instruction(1, 0x9000), f"W {address:X} 8 0 {int.from_bytes(manifest, 'little'):X}\n",
+              instruction(2, entry), expected_load]
+    for pc, load, stores, reads_match, unchanged in (
+        (entry + 4, expected_load, [], True, True),
+        (entry + 4, "", [], False, True),
+        (0x9000, expected_load, [], False, True),
+        (entry + 4, f"R {address + 4:X} 4 0 2\n", [], False, True),
+        (entry + 4, f"R {address + 4:X} 4 1 1\n", [], False, True),
+        (entry + 4, f"R {address + 4:X} 8 0 1\n", [], False, True),
+        (entry + 4, expected_load, [f"W {address + 4:X} 4 0 2\n", f"W {address + 4:X} 4 0 1\n"], True, False),
+    ):
+        with tempfile.TemporaryDirectory(prefix="vos-manifest-consumer-") as temporary:
+            log = Path(temporary) / "trace"
+            log.write_text("".join([*prefix, instruction(3, 0x9000), *stores,
+                                    instruction(4, entry), instruction(5, pc), load]), encoding="utf-8")
+            bound = {"root": str(TOOLS.parent), "longest_path_steps": 1}
+            scalar = scalar_join.observations(log, symbols, (0xA000, 0xA008), (0xB000, 1), bound, "stale", manifest)
+            component = scalar_join.lifecycle_target.observations(
+                log, symbols, (0xA000, 0xA008), (0xB000, 1), bound, "stale", manifest)
+        for result in (scalar, component):
+            facts = result["facts"]
+            ensure(isinstance(facts, dict) and facts["exact_generated_manifest_in_target"] is True and
+                   facts["actual_supervisor_manifest_reads"] is reads_match and
+                   facts["manifest_unchanged_after_entry"] is unchanged,
+                   f"wrong manifest consumption verdict: {pc:x} {load!r} {stores!r}")
 
 
 def generated_pipeline(generated: bool = True, drift: str = "") -> None:
@@ -473,6 +516,7 @@ def cases() -> list[Case]:
             Case("joined fixed supervisor/copy table", fixed_table),
             Case("joined independent manifest bytes and entry snapshots", manifest_trace_bytes),
             Case("joined serialized readonly-manifest fault and spoiled traces", manifest_permission_observer),
+            Case("generated manifest loads and immutability across reactions", manifest_consumer_observations),
             Case("production manifest reaches real joined source generation", generated_pipeline),
             Case("ordinary scalar comparison keeps its manifest", lambda: generated_pipeline(False)),
             Case("joined manifest compile and execution drift refuse", generated_drift),
