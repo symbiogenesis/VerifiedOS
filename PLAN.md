@@ -456,23 +456,23 @@ These figures cover the priced reference-build, assessment and named hardening b
 | Measure | Value |
 | --- | --- |
 | Total estimate midpoint h | 4,597.7 |
-| Total estimate range h | 3,196.6–5,998.8 |
-| Completed scope h | 1,401.8 |
-| Complete by estimate % | 30.5 |
-| Remaining h | 3,195.9 |
-| Committed remaining h | 1,773.9 |
-| Open class I h | 521 |
+| Total estimate range h | 3,197.6–5,997.8 |
+| Completed scope h | 1,404.8 |
+| Complete by estimate % | 30.6 |
+| Remaining h | 3,192.9 |
+| Committed remaining h | 1,770.9 |
+| Open class I h | 518 |
 | Open class X h | 2,674.9 |
-| Retained completion estimate h | 799 |
-| Unmeasured completed items | 66 |
+| Retained completion estimate h | 802 |
+| Unmeasured completed items | 67 |
 | Calibrated total h | 5,570.1 |
-| Committed M8a open h | 58 |
+| Committed M8a open h | 55 |
 | Committed M8b open h | 105.5 |
 | Other committed open h | 1,610.4 |
 | Conditional open h | 1,008 |
 | Unfunded option open h | 414 |
 | Committed M8a open class X h | 0 |
-| Committed M8a open range h | 37–79 |
+| Committed M8a open range h | 35–75 |
 <!-- estimate-summary:end -->
 
 Item cells and [calibration records](#calibration-record) generate this summary. Completed scope includes retained estimates with unavailable actuals. The calibrated total uses [attended authority-pool ratios](#estimate-and-schedule-basis), keeping execution clocks separate. **Committed remaining** sums open M8a, M8b and other committed leaves; **Remaining** also includes conditional work and unfunded options. Reclassifying optional work changes commitment, not full backlog effort. Q34j holds optional Wasm work after the minimal workflow checkpoint; unselected optimizations remain uncommissioned.
@@ -520,13 +520,13 @@ The generated view reports M8a leaf joins from [work-order.json](docs/implementa
 | --- | --- | --- |
 | Q44-ii | available for authoring | M5.3d-ii: real authenticated storage owner and two-instance target trace |
 | M5.3d-ii | available for authoring | n/a |
-| M7.1a | available for authoring | Q39: qualified locked compiler identity for the final shared target capture; Q43: genuine unchanged compiler reuse before repeated final builds; M5.3d-ii: storage and separate crypto compartment; M7.1b: target supervisor; M7.1c: image-bound admission record; M7.1d: typed composition input, recipe membership and package graph |
-| M7.1b | available for authoring | M7.1d: generated immutable manifest from the typed composition input; M7.1a: shared target call, completion and restart observations |
-| M7.1c | available for authoring | M7.1d: real package graph and projected admission request skeleton; M7.1a: real image and member derivation records |
-| M7.1d | available for authoring | M7.1a: real member package descriptors |
-| M7.2 | available for authoring | M7.1a: accepted roster and complete allocation capture |
-| M7.3 | available for authoring | M7.1a: accepted roster and complete queue capture |
-| M8a | blocked: M7.1a; M7.2; M7.3 | M7.1a: accepted image and corpus verdict; M7.2: allocation-churn verdict; M7.3: ring-parameter verdict |
+| M7.1a-ii | available for authoring | Q39: qualified locked compiler identity for the final shared target capture; Q43: genuine unchanged compiler reuse before repeated final builds; M5.3d-ii: storage and separate crypto compartment; M7.1b: target supervisor; M7.1c: image-bound admission record; M7.1d: typed composition input, recipe membership and package graph |
+| M7.1b | available for authoring | M7.1d: generated immutable manifest from the typed composition input; M7.1a-ii: shared target call, completion and restart observations |
+| M7.1c | available for authoring | M7.1d: real package graph and projected admission request skeleton; M7.1a-ii: real image and member derivation records |
+| M7.1d | available for authoring | M7.1a-ii: real member package descriptors |
+| M7.2 | available for authoring | M7.1a-ii: accepted roster and complete allocation capture |
+| M7.3 | available for authoring | M7.1a-ii: accepted roster and complete queue capture |
+| M8a | blocked: M7.1a-ii; M7.2; M7.3 | M7.1a-ii: accepted image and corpus verdict; M7.2: allocation-churn verdict; M7.3: ring-parameter verdict |
 <!-- work-order:end -->
 
 | Work package | Start and overlap | Integration boundary |
@@ -2010,13 +2010,14 @@ The same roster carries the ring-parameter measurement: queue depths, batch size
   * **Execute:** Assign every statement-only roster member an executable owner before composition. Prepare the boot harness while components develop, integrate one handoff at a time, and return local defects to producers. Publish one image/recipe/digest record for R3, the roster measurements and Q10.
   * **Dispatch. Start:** review the executable roster, entry points, image recipe and expected event digest while the component lanes run. **Owns:** composition and the end-to-end boot harness, including the executable realization of any roster member that exists only as a Gallina statement. Assign that lowering explicitly within this item at entry, or re-price children; do not treat a landed statement as running code. **Check:** the composed boot and corpus acceptance, with component-local failures returned to their owners. **Join:** M3.5's boot chain, M4.4a and M4.4b-i's accepted scalar kernel/effects, M5.3's storage and the executable supervision, composition-time admission and copy-service path. The broader M4.4b-ii/b-iii duties retain their later joins. M7.2 and M7.3 may prepare instrumentation now and measure independently against the same accepted roster revision; M8a waits for both.
   * **Rerun scope:** the retired second software executor leaves one boot target. S14 declined an unattended runner. The adopted entry reading includes reproduction by `run.py boot run` in M7.1a's existing acceptance; a separate build would require repricing.
-  * [ ] **M7.1a · Compose and boot the roster through the harness** · 18 h, range 12–24 · I
-    * **Fixed-image instruction observation:** [The fixed-package observer](docs/implementation/contracts/boot-roster.md#fixed-package-image-observation) checks every issued instruction against the validated executable bytes. Both translated retained copy-service layouts replay on Sail with HTIF exit 0 and their existing digests. Focused host controls reject changed interior words and instructions outside aligned code while preserving prior expectations. Authenticated handoff and real roster capture remain open.
-    * **Retained copy-service handoff:** [The fixed-package target controls](docs/implementation/contracts/boot-roster.md#fixed-package-image-observation) run the payload and notification controls and exercise bounded data grants, sealed entry and bootstrap root clearing across two layouts. A retained root blocks service entry, and a read-only destination traps at the retained byte store. Authenticated handoff, installed roster wiring, a qualified producer and full-roster acceptance remain open.
-    * **Fixed-image observation checkpoint:** [The fixed-package observer and reusable fixture](docs/implementation/contracts/boot-roster.md#fixed-package-image-observation) bind actual produced ELF bytes to stored controller/worker packages. Both translated layouts capture and replay on a current-source simulator, with assembly disabled after construction; both packages enter in order and the initialized worker value returns before HTIF success. Missing-worker and wrong-initializer controls refuse at each layout without refreshing expectations. The corrected native-input reader validates the focused simulator receipt before and after execution, and the local fan-out handoff retains exact source, tool, log and simulator identities. Bundled model tests remain unrun. Complete model qualification, qualified compiler provenance, authenticated handoff and accepted full-roster capture remain open; fixture contexts and opaque proof objects supply no accepted roster identity or production admission.
-    * **Shared boot-observer checkpoint:** [The scalar target campaign](supervisor/README.md#shared-boot-observations-for-the-scalar-join) streams each prepared image through the existing boot observer, retains console/event/trace identities and process/timeout findings, and combines them with the lifecycle verdict. Host scripted-process controls check entry order, complete trace delivery and refusals. Qualified target execution, authenticated handoff, storage/crypto and full-roster boot remain open.
-    * **Start:** [the roster and boot-recipe contract](docs/implementation/contracts/boot-roster.md) and `run.py boot`. **Owns:** the recipe of the real roster, its composition and boot, the expected digests, the boot measurement and the rerun. **Check:** `run.py boot run` over a recipe composing every image member, the crypto-core compartment included, with first entries in rank order and HTIF exit 0, then corpus acceptance. **Join:** M3.5's handoff and RoT stage, M4.4a and M4.4b-i, M5.3d's storage and crypto-core compartment, and M7.1b through M7.1f.
-    * **First integration checkpoint:** own the actual kernel → supervisor → copy-service path under [the scalar integration contract](docs/implementation/contracts/boot-roster.md#2a-scalar-integration-and-producer-joins) before widening to the full roster. It fixes the shared interfaces, real call/restart observations, refusal controls and component defect owners. The checkpoint implementation at `c8a7234e` passes its final three-case target aggregate; [M4.4b-i's record](docs/implementation/completion-log.md#m44b-i-bind-scalar-restart-and-service-effects) binds the final receipt, holder inventory and scope. This does not change full roster status or establish M7 acceptance.
+  * [ ] **M7.1a · Compose and boot the roster through the harness**
+    * [x] **M7.1a-i · Observe and replay exact fixed-package images** · 3 h retained estimate, actual n/a · agent-parallel
+      * The fixed-package observer stages validated launch bytes, checks issued words against the image and reproduces both translated development layouts with independent Sail trace checks. ([note](docs/implementation/completion-log.md#m71a-i-observe-and-replay-exact-fixed-package-images))
+    * [ ] **M7.1a-ii · Authenticate and replay the complete roster** · 15 h, range 10–20 · I
+      * **Remaining estimate basis:** 4–8 h for real installed member products, wiring and the production recipe; 4–8 h for authenticated target bring-up and complete trace observations; 2–4 h for digest capture, boot measurement, replay and corpus disposition. Producer repairs retain their component owners.
+      * **Shared boot-observer checkpoint:** [The scalar target campaign](supervisor/README.md#shared-boot-observations-for-the-scalar-join) streams each prepared image through the existing boot observer, retains console/event/trace identities and process/timeout findings, and combines them with the lifecycle verdict. Host scripted-process controls check entry order, complete trace delivery and refusals. Qualified target execution, authenticated handoff, storage/crypto and full-roster boot remain open.
+      * **Start:** M7.1a-i's fixed-package observer, [the roster and boot-recipe contract](docs/implementation/contracts/boot-roster.md) and `run.py boot`. **Owns:** the recipe of the real roster, its composition and boot, the expected digests, the boot measurement and the rerun. **Check:** `run.py boot run` over a recipe composing every image member, the crypto-core compartment included, with first entries in rank order and HTIF exit 0, then corpus acceptance. **Join:** M3.5's handoff and RoT stage, M4.4a and M4.4b-i, M5.3d's storage and crypto-core compartment, and M7.1b through M7.1f.
+      * **First integration checkpoint:** own the actual kernel → supervisor → copy-service path under [the scalar integration contract](docs/implementation/contracts/boot-roster.md#2a-scalar-integration-and-producer-joins) before widening to the full roster. It fixes the shared interfaces, real call/restart observations, refusal controls and component defect owners. The checkpoint implementation at `c8a7234e` passes its final three-case target aggregate; [M4.4b-i's record](docs/implementation/completion-log.md#m44b-i-bind-scalar-restart-and-service-effects) binds the final receipt, holder inventory and scope. Qualified producer and authenticated roster acceptance remain open.
   * [ ] **M7.1b · Realize the executable supervisor** · 7 h, range 4–10 · I
     * **Remaining estimate basis:** reuse the implemented C supervisor/reactor, effects bindings, contained transport, lifecycle comparisons and accepted scalar join below. Complete the prepared generated-manifest target case and its controls (2–5 h), then authenticated handoff and full-roster start/fault observations (2–5 h). Q39 retains compiler qualification; a missing interface or failed target join requires repricing before further implementation. Every existing acceptance clause remains required.
     * **Generated-manifest scalar consumer:** [The supervisor/copy campaign](supervisor/README.md#joined-scalar-manifest-consumer) accepts the checked production projections and charges the actual backoff count. Both observers check initialization at entry, require width-matched scalar loads during active reactions, and refuse writes to the reserved slot after entry. Focused controls cover duplicate, post-trap and unentered loads, source generation, input drift and producer refusal. Qualified target execution, authenticated handoff and full-roster observations remain open.
@@ -2084,7 +2085,7 @@ The same roster carries the ring-parameter measurement: queue depths, batch size
   * **Dispatch. Start:** the [roster measurement contract](docs/implementation/contracts/roster-measurement.md#ring-parameters) and existing ring declaration fix the analyzer's inputs and limits. **Owns:** ring capture analysis and per-operation accounting tests. **Check:** `run.py test --only ring_measurement` for host instrumentation, then the measurement below over the accepted capture. **Join:** M7.1's accepted roster and its executable queue/notification producer. Abstract declaration costs supply no target WCET or progress proof.
   * Queue depths, batch sizes, notification cadence, and slot budgets read off the composed system against the [§12](docs/spec.md#12-system-servers-contained-outside-the-tcb) per-operation accounting.
 
-**M7 subtotal:** 75 h · 2% · 27 h complete · open range 30–66 h.
+**M7 subtotal:** 75 h · 2% · 30 h complete · open range 28–62 h.
 
 ### RTL track
 
@@ -2588,6 +2589,7 @@ One row per completed item marked `agent-parallel`, using the [calibration recor
 | M6.3a | X-authored | 6 |
 | M6.4 | I | 9 |
 | M6.5a | X-authored | 14 |
+| M7.1a-i | n/a | n/a |
 | M7.1e | n/a | n/a |
 | M7.1f | n/a | n/a |
 | R4 | X-authored | 20 |

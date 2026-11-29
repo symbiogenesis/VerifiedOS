@@ -1040,7 +1040,7 @@ CASES: list[Case] = [
      _renumber(PLAN, r"(?m)^\| Total estimate midpoint h \| ([\d.,]+) \|", 1, "unknown")),
 
     ("K-96", "a leaf assigned to two work dispositions",
-     _literal("docs/implementation/work-order.json", '"Q3b"', '"M7.1a"')),
+     _literal("docs/implementation/work-order.json", '"Q3b"', '"M7.1b"')),
 
     ("K-96", "a work owner with an unclassified priced leaf",
      _first_match("docs/implementation/work-order.json", r'(?m)^      "Q3b",\n', lambda _m: "")),

@@ -3306,6 +3306,20 @@ This is specification completion only. M7.1 owns target copy/notification behavi
 
 ## M7 · Full emulated system
 
+<a id="m71a-i-observe-and-replay-exact-fixed-package-images"></a>
+
+#### M7.1a-i · Observe and replay exact fixed-package images
+
+[The fixed-package observer](contracts/boot-roster.md#fixed-package-image-observation) binds the stored objects, loaded ELF, model configuration, selected entry, ordered package entries, `tohost` export and every issued instruction. It launches Sail with private copies of the checked ELF and configuration. At `08c3582f`, `test --only test_boot_fixed` passed all 13 host cases, including transient declared-byte replacement and staged-byte drift with reviewed digests preserved.
+
+The [retained copy-service replay](retained-evidence/m71a-retained-copy-fixed-replay-20261129/manifest.json) and [bounded capability-handoff replay](retained-evidence/m71a-copy-activation-20261129/manifest.json) passed again at `08c3582f`. With assembly disabled after construction, both translated copy layouts reported HTIF 0, reproduced the recorded image, console, event and trace digests, and independently matched all 6,873 retired service words at each placement. The campaign refused an omitted service or substituted stored bytes. The bounded authority run refused a retained bootstrap root and a store through a read-only destination. The local replays are recorded in `out/plan-staged-boot-20261129c/report.json` (SHA-256 `34e39803c09fe0c187f3a50273e8ebe980fa238432c3c76463ede483a048619f`) and `out/plan-staged-activation-20261129c/report.json` (SHA-256 `971dbf4f31df3d561de9ba6cbcc67180c4ca45f6d607471ba96ba87b72683f94`).
+
+The scope is the fixed-package observer and bounded development artifacts. Qualified compiler and complete model evidence, installed authority wiring, authenticated handoff, production admission and full-roster replay remain with M7.1a-ii and its producers. Hosted verdicts are pending.
+
+Calibration: the prior M7.1a estimate was 18 h, range 12–24. Fixed composition observation and reproducible replay carry 3 h, range 2–4. The authenticated roster retains 15 h, range 10–20. Earlier observer and fixture authoring intervals are unavailable, so the completed weight retains its estimate and the actual is n/a.
+
+Landed: Tier A.
+
 <a id="m71e-realize-the-copy-based-service"></a>
 
 #### M7.1e · Realize the copy-based service

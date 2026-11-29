@@ -9,7 +9,8 @@
       "Q44-i",
       "Q44-ii",
       "M6.1b-i",
-      "M7.1a",
+      "M7.1a-i",
+      "M7.1a-ii",
       "M7.1b",
       "M7.1c",
       "M7.1d",
@@ -196,7 +197,7 @@
           "output": "target SLH-DSA and ML-DSA verifiers"
         },
         {
-          "item": "M7.1a",
+          "item": "M7.1a-ii",
           "output": "composed firmware image and boot record"
         }
       ]
@@ -224,7 +225,7 @@
           "output": "real copy service using notification and completion bindings"
         },
         {
-          "item": "M7.1a",
+          "item": "M7.1a-ii",
           "output": "shared real-call and fault/restart checkpoint"
         }
       ]
@@ -309,8 +310,20 @@
       "join": []
     },
     {
-      "item": "M7.1a",
+      "item": "M7.1a-i",
       "start": [],
+      "artifacts": [
+        "docs/implementation/contracts/boot-roster.md",
+        "tools/vos/fixed_boot.py"
+      ],
+      "unmet": [],
+      "join": []
+    },
+    {
+      "item": "M7.1a-ii",
+      "start": [
+        "M7.1a-i"
+      ],
       "artifacts": [
         "docs/implementation/contracts/boot-roster.md"
       ],
@@ -383,7 +396,7 @@
           "output": "authenticated supervisor handoff"
         },
         {
-          "item": "M7.1a",
+          "item": "M7.1a-ii",
           "output": "shared target call, completion and restart observations"
         }
       ]
@@ -404,7 +417,7 @@
           "output": "real package graph and projected admission request skeleton"
         },
         {
-          "item": "M7.1a",
+          "item": "M7.1a-ii",
           "output": "real image and member derivation records"
         }
       ]
@@ -421,7 +434,7 @@
       "unmet": [],
       "join": [
         {
-          "item": "M7.1a",
+          "item": "M7.1a-ii",
           "output": "real member package descriptors"
         }
       ]
@@ -447,7 +460,7 @@
           "output": "notification and semantic-completion adapters"
         },
         {
-          "item": "M7.1a",
+          "item": "M7.1a-ii",
           "output": "shared target call, completion and restart observations"
         }
       ]
@@ -479,7 +492,7 @@
       "unmet": [],
       "join": [
         {
-          "item": "M7.1a",
+          "item": "M7.1a-ii",
           "output": "accepted roster and complete allocation capture"
         },
         {
@@ -498,7 +511,7 @@
       "unmet": [],
       "join": [
         {
-          "item": "M7.1a",
+          "item": "M7.1a-ii",
           "output": "accepted roster and complete queue capture"
         },
         {
@@ -510,7 +523,7 @@
     {
       "item": "M8a",
       "start": [
-        "M7.1a",
+        "M7.1a-ii",
         "M7.2",
         "M7.3"
       ],
@@ -520,7 +533,7 @@
       "unmet": [],
       "join": [
         {
-          "item": "M7.1a",
+          "item": "M7.1a-ii",
           "output": "accepted image and corpus verdict"
         },
         {
