@@ -238,6 +238,8 @@ def prepare_generation(requests: Sequence[Request], image: bytes, generation: by
     before = tuple(_request_binding(request) for request in selected)
     for request in selected:
         _trusted_context(request, checkers)
+    if tuple(_request_binding(request) for request in selected) != before:
+        raise PackageAdmissionError("package, context or layout inputs changed before checking")
     placements = tuple(request.placement for request in selected)
     package_artifacts.verify_image(image, placements)
     staged: set[ProofKey] = set()

@@ -371,7 +371,7 @@ def _image_and_input_drift_refuses() -> None:
         _refused(lambda: admission.prepare_generation(requests, actual, b"root drift", checks.checkers(), prior=prior), "stale or corrupt")
 
 
-def _final_adapter_input_drift_refuses() -> None:
+def _adapter_input_drift_refuses() -> None:
     with tempfile.TemporaryDirectory(prefix="vos-package-final-drift-") as directory:
         root = Path(directory)
         artifact = _artifact(root, "alpha")
@@ -384,6 +384,20 @@ def _final_adapter_input_drift_refuses() -> None:
         first = admission.prepare_generation(requests, actual, b"first", checks.checkers())
         current = _Current(first.checked_root)
         prior = admission.restore(first.checked_set, current)
+
+        def initial_context_drift(_artifact: artifacts.Artifact) -> admission.ProofContext:
+            object.__setattr__(request, "tal", b"changed before checking")
+            return context
+
+        initial = _Checks({artifact.identity: context})
+        callbacks = replace(initial.checkers(), context=initial_context_drift)
+        try:
+            _refused(lambda: admission.prepare_generation(requests, actual, b"initial context drift",
+                                                           callbacks, prior=prior), "changed before checking")
+            ensure(not (initial.packages or initial.layouts or initial.linkages or initial.generations),
+                   "proof consumers must never receive a binding changed by the initial context read")
+        finally:
+            object.__setattr__(request, "tal", available_tal)
 
         def context_drift(_artifact: artifacts.Artifact) -> admission.ProofContext:
             if checks.generations[-1] == b"context drift":
@@ -419,4 +433,4 @@ def cases() -> list[Case]:
             Case("unanchored corrupt and fabricated checked states refuse", _unanchored_and_forged_state_refuses),
             Case("fresh checks refusals and interruption cannot publish state", _fresh_failures_do_not_publish),
             Case("physical image and live input drift refuse", _image_and_input_drift_refuses),
-            Case("the final trusted adapters cannot change a checked TAL binding", _final_adapter_input_drift_refuses)]
+            Case("trusted adapters cannot change TAL bindings before or after checking", _adapter_input_drift_refuses)]
