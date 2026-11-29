@@ -426,3 +426,29 @@ tested startup tuple. The failure leaves the cause, parent tracing support and
 OCaml unwind behavior unresolved. A revised preflight must address the startup
 failure under its own bounded predicate. The two-phase controls and real Parser
 operation have no verdict.
+
+### Bounded debugger worker-count comparison
+
+The retained debugger reported `mmap: 12` while printing its fatal-error
+backtrace. That secondary error leaves the startup cause unresolved. Test
+whether limiting GDB's own worker pool changes the independent C opening at
+the existing 512 MiB address-space limit. GDB defaults to a host-selected
+pool size and supports a process-local upper bound.
+[GDB worker threads](https://sourceware.org/gdb/current/onlinedocs/gdb.html/Maintenance-Commands.html)
+
+Reuse the exact licensed debugger, loader, complete library and data
+population, and retained C source. Verify the relocated inputs against their
+retained digests and recompile the C control in the assigned native output
+directory for accurate debug paths. Run one default opening and one opening
+with `maintenance set worker-threads 1` in GDB's early initialization. Record
+the effective setting, raw console, MI and stderr streams, and each opening's
+verdict. Keep the guest, remaining GDB settings, control binary, three-second
+capture window, 512 MiB address-space and 16 MiB output limits, and cleanup
+predicate fixed. Each positive requires a PID-bound active marker, matching
+asynchronous all-stop event, ordered inner and outer source frames and
+verified cleanup. Stop after the pair. An unchanged verdict leaves the
+worker-count change unqualified. A default refusal and a one-worker pass
+qualifies only that bounded C opening and releases the existing two-phase
+C and native OCaml controls for the one-worker tuple. A default pass leaves
+the original refusal unexplained. Each result leaves the real Parser
+operation subject to its separate predicate.
