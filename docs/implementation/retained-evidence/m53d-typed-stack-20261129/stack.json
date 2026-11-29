@@ -1,0 +1,1033 @@
+{
+  "source_revision": "7e4d1f8dcefa97854fa5482c6c5f41d4d225382b",
+  "lowering_report_sha256": "60887c578affac9c6ade29bc46238d46001dbdd7f5d9b50f92f00d16136e020d",
+  "assembly_sha256": "428fd51fbff6dec32963d08737cfc992410053eeaf3a1e374b762b2f9514eed7",
+  "roster_sha256": "4387c58019e5defb0f7d2f27d547a02002fdc8d6a8cb42db1725d55189f680a4",
+  "storage_member": {
+    "producer": null,
+    "entry": null,
+    "placement": null,
+    "imports": {}
+  },
+  "function_count": 50,
+  "direct_call_edges": 93,
+  "direct_tail_edges": 0,
+  "entry_peak_bytes": {
+    "vos_storage_extent_decode": 288,
+    "vos_storage_extent_encode": 48,
+    "vos_storage_typed_key_decode": 96,
+    "vos_storage_typed_key_encode": 96,
+    "vos_storage_typed_leaf_capacity": 16,
+    "vos_typed_node_decode": 2976,
+    "vos_typed_node_encode": 240,
+    "vos_typed_tree_compact": 43328,
+    "vos_typed_tree_delete": 29312,
+    "vos_typed_tree_insert": 25056,
+    "vos_typed_tree_insert_batch": 123040,
+    "vos_typed_tree_lookup": 21984,
+    "vos_typed_tree_lookup_path": 21984
+  },
+  "functions": {
+    "admit_typed_node": {
+      "frame_bytes": 2560,
+      "calls": [
+        "branch_route",
+        "compare",
+        "decode_block",
+        "remember_branch",
+        "within"
+      ],
+      "tail_calls": [],
+      "peak_bytes": 5552,
+      "peak_path": [
+        "admit_typed_node",
+        "call",
+        "decode_block",
+        "call",
+        "vos_typed_node_decode",
+        "call",
+        "vos_storage_extent_decode",
+        "call",
+        "valid_extent"
+      ]
+    },
+    "append_deleted": {
+      "frame_bytes": 16,
+      "calls": [
+        "emit_arena_node"
+      ],
+      "tail_calls": [],
+      "peak_bytes": 304,
+      "peak_path": [
+        "append_deleted",
+        "call",
+        "emit_arena_node",
+        "call",
+        "vos_typed_node_encode",
+        "call",
+        "valid_node",
+        "call",
+        "vos_storage_extent_encode",
+        "call",
+        "valid_extent"
+      ]
+    },
+    "append_draft": {
+      "frame_bytes": 48,
+      "calls": [
+        "append_node"
+      ],
+      "tail_calls": [],
+      "peak_bytes": 2896,
+      "peak_path": [
+        "append_draft",
+        "call",
+        "append_node",
+        "call",
+        "emit_arena_node",
+        "call",
+        "vos_typed_node_encode",
+        "call",
+        "valid_node",
+        "call",
+        "vos_storage_extent_encode",
+        "call",
+        "valid_extent"
+      ]
+    },
+    "append_node": {
+      "frame_bytes": 2560,
+      "calls": [
+        "emit_arena_node"
+      ],
+      "tail_calls": [],
+      "peak_bytes": 2848,
+      "peak_path": [
+        "append_node",
+        "call",
+        "emit_arena_node",
+        "call",
+        "vos_typed_node_encode",
+        "call",
+        "valid_node",
+        "call",
+        "vos_storage_extent_encode",
+        "call",
+        "valid_extent"
+      ]
+    },
+    "branch_route": {
+      "frame_bytes": 48,
+      "calls": [
+        "compare"
+      ],
+      "tail_calls": [],
+      "peak_bytes": 160,
+      "peak_path": [
+        "branch_route",
+        "call",
+        "compare"
+      ]
+    },
+    "compact_append": {
+      "frame_bytes": 16,
+      "calls": [
+        "emit_arena_node"
+      ],
+      "tail_calls": [],
+      "peak_bytes": 304,
+      "peak_path": [
+        "compact_append",
+        "call",
+        "emit_arena_node",
+        "call",
+        "vos_typed_node_encode",
+        "call",
+        "valid_node",
+        "call",
+        "vos_storage_extent_encode",
+        "call",
+        "valid_extent"
+      ]
+    },
+    "compact_append_branch": {
+      "frame_bytes": 2352,
+      "calls": [
+        "compact_append"
+      ],
+      "tail_calls": [],
+      "peak_bytes": 2656,
+      "peak_path": [
+        "compact_append_branch",
+        "call",
+        "compact_append",
+        "call",
+        "emit_arena_node",
+        "call",
+        "vos_typed_node_encode",
+        "call",
+        "valid_node",
+        "call",
+        "vos_storage_extent_encode",
+        "call",
+        "valid_extent"
+      ]
+    },
+    "compact_emit_entry": {
+      "frame_bytes": 256,
+      "calls": [
+        "compact_append",
+        "compact_push_branch"
+      ],
+      "tail_calls": [],
+      "peak_bytes": 3072,
+      "peak_path": [
+        "compact_emit_entry",
+        "call",
+        "compact_push_branch",
+        "call",
+        "compact_append_branch",
+        "call",
+        "compact_append",
+        "call",
+        "emit_arena_node",
+        "call",
+        "vos_typed_node_encode",
+        "call",
+        "valid_node",
+        "call",
+        "vos_storage_extent_encode",
+        "call",
+        "valid_extent"
+      ]
+    },
+    "compact_push_branch": {
+      "frame_bytes": 160,
+      "calls": [
+        "compact_append_branch"
+      ],
+      "tail_calls": [],
+      "peak_bytes": 2816,
+      "peak_path": [
+        "compact_push_branch",
+        "call",
+        "compact_append_branch",
+        "call",
+        "compact_append",
+        "call",
+        "emit_arena_node",
+        "call",
+        "vos_typed_node_encode",
+        "call",
+        "valid_node",
+        "call",
+        "vos_storage_extent_encode",
+        "call",
+        "valid_extent"
+      ]
+    },
+    "compact_walk": {
+      "frame_bytes": 4848,
+      "calls": [
+        "compact_emit_entry",
+        "decode_block"
+      ],
+      "tail_calls": [],
+      "peak_bytes": 7920,
+      "peak_path": [
+        "compact_walk",
+        "call",
+        "compact_emit_entry",
+        "call",
+        "compact_push_branch",
+        "call",
+        "compact_append_branch",
+        "call",
+        "compact_append",
+        "call",
+        "emit_arena_node",
+        "call",
+        "vos_typed_node_encode",
+        "call",
+        "valid_node",
+        "call",
+        "vos_storage_extent_encode",
+        "call",
+        "valid_extent"
+      ]
+    },
+    "compare": {
+      "frame_bytes": 112,
+      "calls": [],
+      "tail_calls": [],
+      "peak_bytes": 112,
+      "peak_path": [
+        "compare"
+      ]
+    },
+    "decode_block": {
+      "frame_bytes": 16,
+      "calls": [
+        "vos_typed_node_decode"
+      ],
+      "tail_calls": [],
+      "peak_bytes": 2992,
+      "peak_path": [
+        "decode_block",
+        "call",
+        "vos_typed_node_decode",
+        "call",
+        "vos_storage_extent_decode",
+        "call",
+        "valid_extent"
+      ]
+    },
+    "delete_branch": {
+      "frame_bytes": 4688,
+      "calls": [
+        "append_deleted"
+      ],
+      "tail_calls": [],
+      "peak_bytes": 4992,
+      "peak_path": [
+        "delete_branch",
+        "call",
+        "append_deleted",
+        "call",
+        "emit_arena_node",
+        "call",
+        "vos_typed_node_encode",
+        "call",
+        "valid_node",
+        "call",
+        "vos_storage_extent_encode",
+        "call",
+        "valid_extent"
+      ]
+    },
+    "delete_leaf": {
+      "frame_bytes": 2560,
+      "calls": [
+        "append_deleted",
+        "compare"
+      ],
+      "tail_calls": [],
+      "peak_bytes": 2864,
+      "peak_path": [
+        "delete_leaf",
+        "call",
+        "append_deleted",
+        "call",
+        "emit_arena_node",
+        "call",
+        "vos_typed_node_encode",
+        "call",
+        "valid_node",
+        "call",
+        "vos_storage_extent_encode",
+        "call",
+        "valid_extent"
+      ]
+    },
+    "delete_node": {
+      "frame_bytes": 2544,
+      "calls": [
+        "branch_route",
+        "decode_block",
+        "delete_branch",
+        "delete_leaf"
+      ],
+      "tail_calls": [],
+      "peak_bytes": 7536,
+      "peak_path": [
+        "delete_node",
+        "call",
+        "delete_branch",
+        "call",
+        "append_deleted",
+        "call",
+        "emit_arena_node",
+        "call",
+        "vos_typed_node_encode",
+        "call",
+        "valid_node",
+        "call",
+        "vos_storage_extent_encode",
+        "call",
+        "valid_extent"
+      ]
+    },
+    "emit_arena_node": {
+      "frame_bytes": 48,
+      "calls": [
+        "vos_typed_node_encode"
+      ],
+      "tail_calls": [],
+      "peak_bytes": 288,
+      "peak_path": [
+        "emit_arena_node",
+        "call",
+        "vos_typed_node_encode",
+        "call",
+        "valid_node",
+        "call",
+        "vos_storage_extent_encode",
+        "call",
+        "valid_extent"
+      ]
+    },
+    "enter_typed_batch": {
+      "frame_bytes": 64,
+      "calls": [
+        "decode_block",
+        "remember_branch"
+      ],
+      "tail_calls": [],
+      "peak_bytes": 3056,
+      "peak_path": [
+        "enter_typed_batch",
+        "call",
+        "decode_block",
+        "call",
+        "vos_typed_node_decode",
+        "call",
+        "vos_storage_extent_decode",
+        "call",
+        "valid_extent"
+      ]
+    },
+    "extent_bytes_equal": {
+      "frame_bytes": 16,
+      "calls": [],
+      "tail_calls": [],
+      "peak_bytes": 16,
+      "peak_path": [
+        "extent_bytes_equal"
+      ]
+    },
+    "get_le": {
+      "frame_bytes": 16,
+      "calls": [],
+      "tail_calls": [],
+      "peak_bytes": 16,
+      "peak_path": [
+        "get_le"
+      ]
+    },
+    "get_word": {
+      "frame_bytes": 16,
+      "calls": [],
+      "tail_calls": [],
+      "peak_bytes": 16,
+      "peak_path": [
+        "get_word"
+      ]
+    },
+    "insert_batch_node": {
+      "frame_bytes": 105760,
+      "calls": [
+        "compare",
+        "enter_typed_batch",
+        "merge_batch_leaf",
+        "publish_typed_batch"
+      ],
+      "tail_calls": [],
+      "peak_bytes": 113296,
+      "peak_path": [
+        "insert_batch_node",
+        "call",
+        "merge_batch_leaf",
+        "call",
+        "publish_typed_batch",
+        "call",
+        "emit_arena_node",
+        "call",
+        "vos_typed_node_encode",
+        "call",
+        "valid_node",
+        "call",
+        "vos_storage_extent_encode",
+        "call",
+        "valid_extent"
+      ]
+    },
+    "lookup": {
+      "frame_bytes": 320,
+      "calls": [
+        "valid_geometry",
+        "walk_typed_tree"
+      ],
+      "tail_calls": [],
+      "peak_bytes": 21968,
+      "peak_path": [
+        "lookup",
+        "call",
+        "walk_typed_tree",
+        "call",
+        "admit_typed_node",
+        "call",
+        "decode_block",
+        "call",
+        "vos_typed_node_decode",
+        "call",
+        "vos_storage_extent_decode",
+        "call",
+        "valid_extent"
+      ]
+    },
+    "merge_batch_leaf": {
+      "frame_bytes": 4672,
+      "calls": [
+        "compare",
+        "publish_typed_batch"
+      ],
+      "tail_calls": [],
+      "peak_bytes": 7536,
+      "peak_path": [
+        "merge_batch_leaf",
+        "call",
+        "publish_typed_batch",
+        "call",
+        "emit_arena_node",
+        "call",
+        "vos_typed_node_encode",
+        "call",
+        "valid_node",
+        "call",
+        "vos_storage_extent_encode",
+        "call",
+        "valid_extent"
+      ]
+    },
+    "publish_typed_batch": {
+      "frame_bytes": 2576,
+      "calls": [
+        "emit_arena_node"
+      ],
+      "tail_calls": [],
+      "peak_bytes": 2864,
+      "peak_path": [
+        "publish_typed_batch",
+        "call",
+        "emit_arena_node",
+        "call",
+        "vos_typed_node_encode",
+        "call",
+        "valid_node",
+        "call",
+        "vos_storage_extent_encode",
+        "call",
+        "valid_extent"
+      ]
+    },
+    "put_le": {
+      "frame_bytes": 16,
+      "calls": [],
+      "tail_calls": [],
+      "peak_bytes": 16,
+      "peak_path": [
+        "put_le"
+      ]
+    },
+    "put_word": {
+      "frame_bytes": 16,
+      "calls": [],
+      "tail_calls": [],
+      "peak_bytes": 16,
+      "peak_path": [
+        "put_word"
+      ]
+    },
+    "remember_branch": {
+      "frame_bytes": 16,
+      "calls": [],
+      "tail_calls": [],
+      "peak_bytes": 16,
+      "peak_path": [
+        "remember_branch"
+      ]
+    },
+    "typed_prefix_image": {
+      "frame_bytes": 80,
+      "calls": [],
+      "tail_calls": [],
+      "peak_bytes": 80,
+      "peak_path": [
+        "typed_prefix_image"
+      ]
+    },
+    "update_branch": {
+      "frame_bytes": 2480,
+      "calls": [
+        "append_draft"
+      ],
+      "tail_calls": [],
+      "peak_bytes": 5376,
+      "peak_path": [
+        "update_branch",
+        "call",
+        "append_draft",
+        "call",
+        "append_node",
+        "call",
+        "emit_arena_node",
+        "call",
+        "vos_typed_node_encode",
+        "call",
+        "valid_node",
+        "call",
+        "vos_storage_extent_encode",
+        "call",
+        "valid_extent"
+      ]
+    },
+    "update_leaf": {
+      "frame_bytes": 2688,
+      "calls": [
+        "append_draft",
+        "compare"
+      ],
+      "tail_calls": [],
+      "peak_bytes": 5584,
+      "peak_path": [
+        "update_leaf",
+        "call",
+        "append_draft",
+        "call",
+        "append_node",
+        "call",
+        "emit_arena_node",
+        "call",
+        "vos_typed_node_encode",
+        "call",
+        "valid_node",
+        "call",
+        "vos_storage_extent_encode",
+        "call",
+        "valid_extent"
+      ]
+    },
+    "update_node": {
+      "frame_bytes": 2576,
+      "calls": [
+        "branch_route",
+        "decode_block",
+        "update_branch",
+        "update_leaf"
+      ],
+      "tail_calls": [],
+      "peak_bytes": 8160,
+      "peak_path": [
+        "update_node",
+        "call",
+        "update_leaf",
+        "call",
+        "append_draft",
+        "call",
+        "append_node",
+        "call",
+        "emit_arena_node",
+        "call",
+        "vos_typed_node_encode",
+        "call",
+        "valid_node",
+        "call",
+        "vos_storage_extent_encode",
+        "call",
+        "valid_extent"
+      ]
+    },
+    "valid_arena": {
+      "frame_bytes": 32,
+      "calls": [
+        "valid_geometry"
+      ],
+      "tail_calls": [],
+      "peak_bytes": 48,
+      "peak_path": [
+        "valid_arena",
+        "call",
+        "valid_geometry"
+      ]
+    },
+    "valid_extent": {
+      "frame_bytes": 16,
+      "calls": [],
+      "tail_calls": [],
+      "peak_bytes": 16,
+      "peak_path": [
+        "valid_extent"
+      ]
+    },
+    "valid_geometry": {
+      "frame_bytes": 16,
+      "calls": [],
+      "tail_calls": [],
+      "peak_bytes": 16,
+      "peak_path": [
+        "valid_geometry"
+      ]
+    },
+    "valid_node": {
+      "frame_bytes": 144,
+      "calls": [
+        "valid_geometry",
+        "vos_storage_extent_encode"
+      ],
+      "tail_calls": [],
+      "peak_bytes": 192,
+      "peak_path": [
+        "valid_node",
+        "call",
+        "vos_storage_extent_encode",
+        "call",
+        "valid_extent"
+      ]
+    },
+    "vos_storage_extent_decode": {
+      "frame_bytes": 272,
+      "calls": [
+        "get_word",
+        "valid_extent"
+      ],
+      "tail_calls": [],
+      "peak_bytes": 288,
+      "peak_path": [
+        "vos_storage_extent_decode",
+        "call",
+        "valid_extent"
+      ]
+    },
+    "vos_storage_extent_encode": {
+      "frame_bytes": 32,
+      "calls": [
+        "put_word",
+        "valid_extent"
+      ],
+      "tail_calls": [],
+      "peak_bytes": 48,
+      "peak_path": [
+        "vos_storage_extent_encode",
+        "call",
+        "valid_extent"
+      ]
+    },
+    "vos_storage_typed_key_decode": {
+      "frame_bytes": 80,
+      "calls": [
+        "get_word"
+      ],
+      "tail_calls": [],
+      "peak_bytes": 96,
+      "peak_path": [
+        "vos_storage_typed_key_decode",
+        "call",
+        "get_word"
+      ]
+    },
+    "vos_storage_typed_key_encode": {
+      "frame_bytes": 80,
+      "calls": [
+        "put_word"
+      ],
+      "tail_calls": [],
+      "peak_bytes": 96,
+      "peak_path": [
+        "vos_storage_typed_key_encode",
+        "call",
+        "put_word"
+      ]
+    },
+    "vos_storage_typed_leaf_capacity": {
+      "frame_bytes": 16,
+      "calls": [],
+      "tail_calls": [],
+      "peak_bytes": 16,
+      "peak_path": [
+        "vos_storage_typed_leaf_capacity"
+      ]
+    },
+    "vos_typed_node_decode": {
+      "frame_bytes": 2688,
+      "calls": [
+        "get_le",
+        "valid_geometry",
+        "vos_storage_extent_decode",
+        "vos_storage_typed_key_decode"
+      ],
+      "tail_calls": [],
+      "peak_bytes": 2976,
+      "peak_path": [
+        "vos_typed_node_decode",
+        "call",
+        "vos_storage_extent_decode",
+        "call",
+        "valid_extent"
+      ]
+    },
+    "vos_typed_node_encode": {
+      "frame_bytes": 48,
+      "calls": [
+        "put_le",
+        "valid_node",
+        "vos_storage_extent_encode",
+        "vos_storage_typed_key_encode"
+      ],
+      "tail_calls": [],
+      "peak_bytes": 240,
+      "peak_path": [
+        "vos_typed_node_encode",
+        "call",
+        "valid_node",
+        "call",
+        "vos_storage_extent_encode",
+        "call",
+        "valid_extent"
+      ]
+    },
+    "vos_typed_tree_compact": {
+      "frame_bytes": 21344,
+      "calls": [
+        "compact_append",
+        "compact_append_branch",
+        "compact_push_branch",
+        "compact_walk",
+        "typed_prefix_image",
+        "valid_arena",
+        "vos_typed_tree_lookup"
+      ],
+      "tail_calls": [],
+      "peak_bytes": 43328,
+      "peak_path": [
+        "vos_typed_tree_compact",
+        "call",
+        "vos_typed_tree_lookup",
+        "call",
+        "lookup",
+        "call",
+        "walk_typed_tree",
+        "call",
+        "admit_typed_node",
+        "call",
+        "decode_block",
+        "call",
+        "vos_typed_node_decode",
+        "call",
+        "vos_storage_extent_decode",
+        "call",
+        "valid_extent"
+      ]
+    },
+    "vos_typed_tree_delete": {
+      "frame_bytes": 7328,
+      "calls": [
+        "append_deleted",
+        "decode_block",
+        "delete_node",
+        "typed_prefix_image",
+        "valid_arena",
+        "vos_typed_tree_lookup"
+      ],
+      "tail_calls": [],
+      "peak_bytes": 29312,
+      "peak_path": [
+        "vos_typed_tree_delete",
+        "call",
+        "vos_typed_tree_lookup",
+        "call",
+        "lookup",
+        "call",
+        "walk_typed_tree",
+        "call",
+        "admit_typed_node",
+        "call",
+        "decode_block",
+        "call",
+        "vos_typed_node_decode",
+        "call",
+        "vos_storage_extent_decode",
+        "call",
+        "valid_extent"
+      ]
+    },
+    "vos_typed_tree_insert": {
+      "frame_bytes": 3072,
+      "calls": [
+        "append_node",
+        "extent_bytes_equal",
+        "typed_prefix_image",
+        "update_node",
+        "valid_arena",
+        "vos_storage_extent_encode",
+        "vos_typed_tree_lookup"
+      ],
+      "tail_calls": [],
+      "peak_bytes": 25056,
+      "peak_path": [
+        "vos_typed_tree_insert",
+        "call",
+        "vos_typed_tree_lookup",
+        "call",
+        "lookup",
+        "call",
+        "walk_typed_tree",
+        "call",
+        "admit_typed_node",
+        "call",
+        "decode_block",
+        "call",
+        "vos_typed_node_decode",
+        "call",
+        "vos_storage_extent_decode",
+        "call",
+        "valid_extent"
+      ]
+    },
+    "vos_typed_tree_insert_batch": {
+      "frame_bytes": 9744,
+      "calls": [
+        "compare",
+        "extent_bytes_equal",
+        "insert_batch_node",
+        "publish_typed_batch",
+        "typed_prefix_image",
+        "valid_arena",
+        "vos_storage_extent_encode",
+        "vos_typed_tree_lookup",
+        "vos_typed_tree_lookup_path"
+      ],
+      "tail_calls": [],
+      "peak_bytes": 123040,
+      "peak_path": [
+        "vos_typed_tree_insert_batch",
+        "call",
+        "insert_batch_node",
+        "call",
+        "merge_batch_leaf",
+        "call",
+        "publish_typed_batch",
+        "call",
+        "emit_arena_node",
+        "call",
+        "vos_typed_node_encode",
+        "call",
+        "valid_node",
+        "call",
+        "vos_storage_extent_encode",
+        "call",
+        "valid_extent"
+      ]
+    },
+    "vos_typed_tree_lookup": {
+      "frame_bytes": 16,
+      "calls": [
+        "lookup"
+      ],
+      "tail_calls": [],
+      "peak_bytes": 21984,
+      "peak_path": [
+        "vos_typed_tree_lookup",
+        "call",
+        "lookup",
+        "call",
+        "walk_typed_tree",
+        "call",
+        "admit_typed_node",
+        "call",
+        "decode_block",
+        "call",
+        "vos_typed_node_decode",
+        "call",
+        "vos_storage_extent_decode",
+        "call",
+        "valid_extent"
+      ]
+    },
+    "vos_typed_tree_lookup_path": {
+      "frame_bytes": 16,
+      "calls": [
+        "lookup"
+      ],
+      "tail_calls": [],
+      "peak_bytes": 21984,
+      "peak_path": [
+        "vos_typed_tree_lookup_path",
+        "call",
+        "lookup",
+        "call",
+        "walk_typed_tree",
+        "call",
+        "admit_typed_node",
+        "call",
+        "decode_block",
+        "call",
+        "vos_typed_node_decode",
+        "call",
+        "vos_storage_extent_decode",
+        "call",
+        "valid_extent"
+      ]
+    },
+    "walk_typed_tree": {
+      "frame_bytes": 16096,
+      "calls": [
+        "admit_typed_node"
+      ],
+      "tail_calls": [],
+      "peak_bytes": 21648,
+      "peak_path": [
+        "walk_typed_tree",
+        "call",
+        "admit_typed_node",
+        "call",
+        "decode_block",
+        "call",
+        "vos_typed_node_decode",
+        "call",
+        "vos_storage_extent_decode",
+        "call",
+        "valid_extent"
+      ]
+    },
+    "within": {
+      "frame_bytes": 48,
+      "calls": [
+        "compare"
+      ],
+      "tail_calls": [],
+      "peak_bytes": 160,
+      "peak_path": [
+        "within",
+        "call",
+        "compare"
+      ]
+    }
+  },
+  "controls": {
+    "ordinary_call_retains_frame_tail_call_reuses_it": {
+      "frame_bytes": 32,
+      "calls": [
+        "bridge"
+      ],
+      "tail_calls": [],
+      "peak_bytes": 96,
+      "peak_path": [
+        "entry",
+        "call",
+        "bridge",
+        "tail",
+        "helper"
+      ]
+    },
+    "unresolved_call": "unresolved callee missing",
+    "recursive_call": "recursive call path at entry",
+    "active_frame_tail": "unsupported instruction in entry: cjal cnull, bridge",
+    "indirect_call": "unsupported instruction in entry: cjalr cra, c10, 0",
+    "indirect_tail": "unrecognized restored transfer in bridge: cjalr cnull, c10, 0",
+    "stack_rebase": "unsupported instruction in entry: cmove c2, c10",
+    "unknown_local_branch": "unknown local branch in entry: j .L2",
+    "conditional_call": "unresolved callee unreachable",
+    "restoration_bypass": "unsupported instruction in entry: lc c2, 0(c2)"
+  },
+  "scope": "Worst reachable direct call path for static csp displacement in the development typed tree and entry codec. Branch predicates are unconstrained and the emitted frame backlink convention is assumed. Excludes installed callers, publication/device/crypto paths, switchers, interrupts and stack capability placement."
+}

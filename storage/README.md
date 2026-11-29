@@ -482,9 +482,27 @@ two-volume persistence and recovery controls pass with the revised tree.
 The matched run at `7e4d1f8d` reproduces the prior Clight layout refusal and
 assembles every public codec and tree entry from the retained development
 compiler. The report records direct frame sizes and identifies the batch walk
-as the largest measured frame. The complete call-path stack budget, installed
-placement and typed publication, device and crypto joins remain open.
+as the largest frame.
 [Bounded typed tree development lowering](../docs/implementation/retained-evidence/m53d-typed-tree-lowering-20261129/manifest.json), SHA256 `4f7456b438d75313ddf551d413096a91791f71c1988e081c1727165eef624641`.
+
+The direct-call audit binds the exact typed assembly to that lowering report.
+The largest bound is 123,040 bytes of static stack-pointer displacement from
+`vos_typed_tree_insert_batch`, through the batch walk, leaf merge and node
+encoder. Branch predicates are unconstrained, and the audit uses the compiler's
+saved-backlink convention. The report records the maximizing path at every
+entry. The replay driver takes the compressed assembly, the lowering report
+and the composition declaration from `a723a910` in that order. Its controls
+exercise ordinary calls, tail calls after frame restoration, unresolved and indirect
+edges, and a branch that bypasses restoration.
+[Typed tree static stack audit](../docs/implementation/retained-evidence/m53d-typed-stack-20261129/manifest.json), SHA256 `45cda94bd6c27902657a27024ec93cb9a783be850cef75da110de473d9e185f3`.
+
+Installed sizing needs the exact targets and frames for the
+[typed publication operation table](include/vos_storage_publish.h) and the
+[persistence callback installed by PIO](src/storage_typed_pio.c). It also
+needs the separate crypto boundary, switcher and interrupt paths, and an
+exactly representable stack capability for each installed storage instance.
+The [M8a composition](../tools/composer/m8a-composition.json) still has no
+storage producer, entry, placement or imports.
 
 The storage-wide preflight at `e03f4a58` reproduced the kernel control's assembly
 digest and located the remaining source boundaries. These include aggregate
