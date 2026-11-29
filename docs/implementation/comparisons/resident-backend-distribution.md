@@ -1,6 +1,6 @@
 # Resident backend distribution screening
 
-Status: **M1.10 remains open after the M8a gate; no resident backend is commissioned here.** This screening records the pre-selection comparison required by [M1.10](../../../PLAN.md) (`Screen distribution routes before choosing the resident backend`), pins the HoldFast reference to [`f594585fed3430e7c385f661ff73e3d70a6b4762`](https://github.com/symbiogenesis/HoldFast/tree/f594585fed3430e7c385f661ff73e3d70a6b4762), preserves [Q25ba](https://github.com/symbiogenesis/HoldFast/blob/f594585fed3430e7c385f661ff73e3d70a6b4762/PLAN.md#q25ba) and [Q25bb](https://github.com/symbiogenesis/HoldFast/blob/f594585fed3430e7c385f661ff73e3d70a6b4762/PLAN.md#q25bb) evaluation on the contained CHERI-CompCert/Sail route, and commissions no new backend implementation.
+This screening compares the distribution routes for [M1.10](../../../PLAN.md), which selects a resident backend after the M8a gate. The comparison uses HoldFast revision [`f594585f`](https://github.com/symbiogenesis/HoldFast/tree/f594585fed3430e7c385f661ff73e3d70a6b4762). HoldFast's [Q25ba](https://github.com/symbiogenesis/HoldFast/blob/f594585fed3430e7c385f661ff73e3d70a6b4762/PLAN.md#q25ba) and [Q25bb](https://github.com/symbiogenesis/HoldFast/blob/f594585fed3430e7c385f661ff73e3d70a6b4762/PLAN.md#q25bb) evaluations use the contained CHERI-CompCert/Sail route.
 
 ## 1. Routes screened
 
@@ -91,6 +91,7 @@ The following prerequisites remain open before `Q25dd`–`Q25dk` can start or su
 
 ## 7. Non-commissioning disposition
 
-- **M1.10 remains open after the M8a gate:** This document screens Routes A, B, and C without selecting a resident backend or closing `M1.10`.
-- **Q25ba/Q25bb continue on the contained route:** First-slice and copy-service evaluations remain on the contained CHERI-CompCert/Sail route governed by [the sequencing plan](../../../PLAN.md#sequencing).
-- **No new backend is commissioned or credited:** Neither HoldFast's `Q25dd`–`Q25dk` native compiler/self-hosting path nor an independent Route C backend is commissioned, scheduled, or credited here. Committing to any distribution route requires explicitly assigning its full backend/proof/bootstrap or commercial-licensing obligations to their owning items before porting begins.
+M1.10 still owns backend selection. Before porting, assign the selected route's
+backend, proof and bootstrap work or commercial-licensing obligations to their
+owning items. The [sequencing plan](../../../PLAN.md#sequencing) governs the
+contained first-slice and copy-service evaluations.

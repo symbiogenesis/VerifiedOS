@@ -5,20 +5,15 @@
 > outputs confer no implementation landing credit and accept no requirement. Nothing here
 > qualifies a hardware service rate, a product roster or a target measurement.
 
-The artifact is the set of definitions, proofs, generators, witnesses, checker inputs,
-search settings and replayable receipts this repository already carries for the
-static-memory research. Every part is a tracked file. Registered research actions
-run on the host; proof and lowering checks run in their guest lanes. No part has
-been published, reviewed outside this repository or measured on a product.
+The artifact collects tracked static-memory definitions, proofs, generators,
+witnesses, checker inputs, search settings and replay receipts. Registered
+research actions run on the host. Proof and lowering checks run in their guest
+lanes. The results still need external review and product measurements.
 
-The inventory of those parts is computed rather than written down.
-[static_memory_manifest.py](../../../tools/vos/static_memory_manifest.py) globs the modules,
-tests, documents and proofs. The command supplies its parser registration and declared
-source sets explicitly, along with the digest function shared with experiment identities
-and the replay callback. The manifest hashes each file through that supplied function
-and reports each file's membership in the git index. A module,
-document or proof a later experiment adds is inventoried the day it lands, without an
-edit to this document or to that module.
+The [manifest generator](../../../tools/vos/static_memory_manifest.py) discovers
+modules, tests, documents and proofs. The command supplies the registered actions,
+their declared sources, the experiment digest function and the replay callback.
+The manifest reports each file's digest and Git index membership.
 
 The portable planner, external candidates and certificate experiments use the
 separate `memory-planner`, `memory-candidates` and `memory-certificates` command
@@ -78,19 +73,15 @@ violates:
 | A static-memory document has no classification row or more than one, a row names a document the artifact does not carry, or a row names a class outside the declared vocabulary | The table below is a completeness statement and not a derived count, so both directions of the join are held. Exactly one row and not at least one, because two rows for one document can claim class sets that contradict each other |
 | A replayed action refused, reported its own errors, or returned an unreadable receipt | The replay requires a recognized receipt schema. An experiment receipt must carry an object body and an explicit list of string errors. A research receipt must satisfy the action, scope, settings and case-container checks stated above; malformed or missing required fields cannot count as a clean replay |
 
-The link graph has one root, and it is this document. This document is the subject of no
-reachability rule, and it is the witness for none either: it is written beside the rules
-and names the artifact's own parts, so the classification table below would satisfy the
-document rule over anything, and one sentence of the prose above would satisfy the module
-rule for a module whose action nobody registered. Every reachability finding is therefore
-decided by the other documents and by the command's own registration, never by this page.
+This inventory serves as the link graph's root. The reachability check excludes
+it as both a link source and a link target, so the generated artifact must show
+that the other documents and modules are connected through their own links and
+command registrations.
 
-**A green manifest is inventory completeness and nothing else.** It says the parts are
-present, tracked, registered, reachable and classified. It does not say that a laminar
-argument is correct, that a bounded search found an optimum, that a synthetic unit
-corresponds to a cycle or a byte on any machine, or that any hypothesis in the agenda
-holds. Those readings belong to the documents themselves, to the register's own review
-gate, and to the external review this artifact has not had.
+A passing manifest establishes that the parts are present, tracked, registered,
+reachable and classified. Assess mathematical arguments, optimality claims,
+target correspondence and research hypotheses through their source documents,
+the register's review gate and external review.
 
 ## Result classes and where each carries them
 

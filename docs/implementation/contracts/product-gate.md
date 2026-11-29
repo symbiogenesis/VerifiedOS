@@ -5,13 +5,22 @@
 
 ## How to read this
 
-R-18-004a requires seven active workload members (with item `(vii)` retired as of 2026-11 and numbering preserved for citation stability) to run together on one composed configuration, each at a specified quality; no wholly resident local LLM is required in main RAM, optional local LLMs use Taalas-style plug-and-play modules (`R-04-010b`) or optional host `R-12-085` service with ternary quantization recommended, and larger `R-18-004b` main-RAM budgets serve general-purpose computing headroom. R-18-004c names the gate and evidence needed to evaluate each clause. Meeting that floor and every security admission rule does not by itself establish a usable product: a refusal can protect security while interrupting the user's work. Authored under Q1 of [the implementation plan](../../../PLAN.md), this contract defines that product failure before candidates are measured. It sets **absolute** limits in user-facing units for response latency, sustained power and temperature, capacity refusals, update turnaround, and operation without the external composition service. Its workload includes transitions beyond the floor's minimum demonstrations.
+R-18-004a requires seven workloads to run together at specified quality on one
+configuration. Optional local inference can use an R-04-010b module or an
+R-12-085 host service. Ternary quantization is recommended for local LLMs, and
+R-18-004b's larger main-memory budgets support general-purpose workloads.
+R-18-004c names the evidence needed to judge each clause.
+
+Q1 sets absolute user-facing limits before candidate measurement. The gate
+covers response latency, sustained power and temperature, capacity refusals,
+update turnaround and offline operation. It exercises transitions where a
+security-preserving refusal can still interrupt the user's work. [Project plan](../../../PLAN.md)
 
 Three rules govern the limits:
 
 - **Cite existing figures by their owning clause or row.** Limits reference register clauses and estimates rows by ID, without repeating their numbers. [The checker's compounds group](../../../tools/check-rules.md) checks the estimates' arithmetic. Numbers this contract owns appear in one declared-parameters table with their status.
 - **Use the evidence required for the quantity being judged.** A cycle count becomes a wall-clock bound only with R-17-041's latency magnitudes and R-11-017's selected operating point and slot share. Each [§2](#2-the-limits) row names the stage of R-18-004c's evidence ladder that can decide it. Section 4 rejects a report that claims a verdict from an earlier, insufficient instrument.
-- **Proposed envelope values are not binding limits.** Sustained power, temperature and update turnaround belong to the physical envelope that R-18-004a's fifth acceptance criterion leaves outside the pre-silicon gate. Q10 reserves the resulting product choices to the product's owner. The declared parameters in [§2](#2-the-limits) bind a candidate only after that owner ratifies them.
+- **Ratify proposed limits before enforcing them.** Sustained power and enclosure temperature require silicon measurements. Q10 assigns ratification of the proposed limits to the product owner. [Declared limits](#2-the-limits)
 
 R-18-004d's versioned demonstration set supplies the per-member details: live compartments, population rung, the desktop domain's live members with their weights and its reference interactive member, composited surfaces, radio state, input cadence and pass condition. It must be fixed before R-15-108's exploration. Section 1 defines capabilities and transitions without fixing those details.
 This contract specifies the result format and rejection rules, following [the freeze contract's report and gate](freeze-measurement.md#7-the-report) and [the bank-count contract's inadmissibility table](../../hardware/bank-count-dse-contract.md#5-what-makes-a-report-inadmissible). It implements no measurement instrument and contains no candidate measurements. Q1's completion means *gate authored, nothing measured*.
@@ -60,7 +69,10 @@ One row per limit. *Stated against* is the clause or row the limit reads, by id;
 
 ### Declared parameters
 
-These are the numbers this document owns. Each has a ground and a stated way to be wrong, each is reprinted in the report's `manifest`, and each carries a status. **Every row's status is `proposed`, and a proposed value binds nothing**: the envelope these rows quantify is the one R-18-004a's fifth Accept says the seven active members do not decide, Q10 states the arms it forces and reserves the choice to the product's owner, and this document takes no arm. A row moves to `ratified` by the product's owner's recorded decision and by nothing here; a report read against a proposed value states so in its verdict.
+The report's `manifest` records each declared parameter and its status. All
+values here are `proposed`. A parameter becomes `ratified` when the product
+owner records the decision under Q10. If a report uses a proposed value, its
+verdict identifies that status.
 
 | Parameter | Value | Status | Ground | What would change it |
 | --- | --- | --- | --- | --- |
