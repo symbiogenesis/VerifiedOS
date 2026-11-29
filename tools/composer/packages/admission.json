@@ -76,7 +76,7 @@
     },
     {
       "path": "tools/vos/admission_production.py",
-      "sha256": "d227abe9a1402e3eb5e53a02c8880f4c60b8485a3e75daccb11eab2919be3bf3"
+      "sha256": "fe8dcdb3be83a1390c287151c7b83be698c597145327861f05c177f80d199b8f"
     },
     {
       "path": "tools/vos/asm.py",
