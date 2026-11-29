@@ -599,7 +599,7 @@ def _seed_v2_member(name: str, golden: list[str], frame: bytes, sites: int, tall
             continue
         kind = row.split(" ", 4)[3]
         for position, effect_field in enumerate(_V2_EFFECT_FIELDS[kind], start=4):
-            if changed := _change_v2_effect(row, effect_field, position):
+            if (changed := _change_v2_effect(row, effect_field, position)) is not None:
                 witnesses.setdefault(f"{kind}.{effect_field}", {})[index] = changed
     for seed_name, changes in witnesses.items():
         for index in _spread(list(changes), sites):
