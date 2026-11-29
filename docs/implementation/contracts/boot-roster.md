@@ -528,6 +528,21 @@ qualified producer, installed capability wiring, authenticated handoff and
 full-roster acceptance remain open.
 [Retained copy-service fixed-package replay](../retained-evidence/m71a-retained-copy-fixed-replay-20261129/manifest.json), SHA256 `8f6db668771db2f8bbcb99e2124b2bf46f3f1d9a8a04ac242639c5b7d1900afe`.
 
+A separate fixed-package fixture derives bounded data grants and forward sentries
+for the retained copy-service ABI. It clears the bootstrap store and object-type
+roots and enters a bounded caller before invoking initialization, submit and take.
+Both placements transfer the initialized byte and replay the same commit
+observations. The trace reader checks the caller and service instruction bytes,
+the observed stack, ring, payload, destination and sentry bounds and permissions,
+and every write against the fixture's granted extents. A retained store root
+stops activation before service entry. A read-only destination reaches the
+retained byte store and raises a store-permission violation through `c13`
+without writing the destination. Both refusals preserve unset expectations.
+This fixture uses the archived development product and emulator. The real
+roster's authenticated handoff, installed capability distribution and qualified
+producer remain required.
+[Bounded copy-service capability handoff](../retained-evidence/m71a-copy-activation-20261129/manifest.json), SHA256 `5666bab07b6341904aed65cf9682699ff4b250cb6ffbfb27a3bf32bf8fe5ccc0`.
+
 ## 7. Exit codes
 
 `0` is a composition or run that met every check. `1` is a refusal this contract names.

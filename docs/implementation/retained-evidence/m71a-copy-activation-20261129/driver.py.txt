@@ -1,0 +1,309 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Replay one explicit fixed-package CHERI handoff over the retained copy product."""
+
+import json
+import runpy
+import subprocess
+import sys
+from pathlib import Path
+from unittest.mock import patch
+
+from vos import asm, composition_copy, copy_service, copy_target, fixed_boot, fixed_composition, trace
+from vos import package_artifacts as cas
+
+PRIOR = "docs/implementation/retained-evidence/m71a-retained-copy-fixed-replay-20261129/driver.py.txt"
+PRIOR_SHA = "d0e39a0f21ac8b6ee4e3097b60d90b5a3f8a2668b9157f4b3f03298ace1c1de5"
+CALLS = ("vos_copy_init_generation", "vos_copy_submit", "vos_copy_take")
+STACK_BYTES = 4096
+CODE_BYTES = 8192
+COPY_OFFSET = 0x400000
+DATA_OFFSET = 0x200000
+RUNS = ("lower", "upper", "retained-root", "read-only-destination")
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def controller(root, base, abi, case):
+    """Derive grants from reset, clear constructor roots, then use three ABI entries."""
+    lines = [".text", ".globl _start", "_start:", "    cmove c4, c1"]
+
+    def address(register, label):
+        lines.extend([f"    la c{register}, {label}", f"    cgetaddr x{register}, c{register}"])
+
+    def grant(register, label, size, permissions):
+        address(5, label)
+        lines.extend([f"    csetaddr c{register}, c4, x5",
+                      f"    li x5, {size}", f"    csetbounds c{register}, c{register}, x5",
+                      f"    li x5, {permissions}", f"    candperm c{register}, c{register}, x5"])
+
+    def code(register, base_label, entry, size, permissions):
+        lines.extend([f"    la c{register}, {base_label}", f"    li x5, {size}",
+                      f"    csetbounds c{register}, c{register}, x5"])
+        address(5, entry)
+        lines.extend([f"    csetaddr c{register}, c{register}, x5",
+                      f"    li x5, {permissions}", f"    candperm c{register}, c{register}, x5"])
+
+    grant(31, "tohost", 8, 7)
+    lines.append("    cspecialrw cnull, mtdc, c31")
+    code(6, "_start", "trap_handler", 4096, 0x9CB)
+    lines += ["    cspecialrw cnull, mtcc, c6", "    cmove c6, cnull",
+              "    cspecialrw cnull, mepcc, c6"]
+    grant(2, "stack", STACK_BYTES, 0xFE)
+    lines += [f"    li x5, {STACK_BYTES - 128}", "    cincoffset c2, c2, x5"]
+    for offset, label, size, perms in (
+        (0, "ring", copy_target.RING_BYTES, 7),
+        (8, "payload", 8, 3),
+        (16, "destination", 8, 3 if case == "read-only-destination" else 7),
+        (24, "signal", 8, 7), (32, "length", 8, 7), (40, "request", 8, 7),
+    ):
+        grant(7, label, size, perms)
+        lines.append(f"    sc c7, {offset}(c2)")
+    lines.append("    sc c31, 48(c2)")
+    for index, name in enumerate(CALLS):
+        code(7, "service_code", name, CODE_BYTES, 0x103)
+        lines += ["    csealentry c7, c7", f"    sc c7, {56 + index * 8}(c2)"]
+    code(6, "_start", "activation", 4096, 0x103)
+    lines += ["    cmove c1, cnull", "    cmove c3, cnull", "    cmove c5, cnull",
+              "    cmove c7, cnull", "    cmove c31, cnull"]
+    if case != "retained-root":
+        lines.append("    cmove c4, cnull")
+    lines += ["    cjalr cnull, c6, 0", "activation:", "    cmove c6, cnull",
+              "probe_c4:", "    cgettag x5, c4", "    bnez x5, root_retained"]
+    for register in (1, 3):
+        lines += [f"    cgettag x5, c{register}", "    bnez x5, root_retained"]
+    # Inspect what the handoff actually supplies, before the first call.
+    probes = {}
+
+    def probe(register, name, base, size, perms):
+        checks = (("tag", 1), ("base", base), ("len", size), ("perm", perms))
+        for operation, expected in checks:
+            label = f"probe_{name}_{operation}"
+            probes[label] = expected
+            lines.extend([f"{label}:", f"    cget{operation} x5, c{register}"])
+            if isinstance(expected, str):
+                address(6, expected)
+            else:
+                lines.append(f"    li x6, {expected}")
+            lines.append("    bne x5, x6, failed")
+
+    probe(2, "stack", "stack", STACK_BYTES, 0xFE)
+    for offset, label, size, perms in (
+        (0, "ring", copy_target.RING_BYTES, 7),
+        (8, "payload", 8, 3),
+        (16, "destination", 8, 3 if case == "read-only-destination" else 7),
+    ):
+        lines.append(f"    lc c7, {offset}(c2)")
+        probe(7, label, label, size, perms)
+    # Inspect each sealed code grant while it is still in the caller's frame.
+    for index in range(len(CALLS)):
+        lines.append(f"    lc c30, {56 + index * 8}(c2)")
+        probe(30, f"sentry_{index}", base + COPY_OFFSET, CODE_BYTES, 0x103)
+    lines += ["    lc c30, 56(c2)", "    cmove c7, cnull", "    cmove c6, cnull",
+              "    lc c10, 0(c2)", f"    li x11, {copy_service.configuration(root).generation}",
+              "    cjalr c1, c30, 0", "    li x5, 1", "    bne x10, x5, failed",
+              "    lc c30, 64(c2)", "    lc c10, 0(c2)",
+              f"    li x11, {copy_service.configuration(root).generation}",
+              "    li x12, 7", "    li x13, 0", "    lc c14, 8(c2)", "    li x15, 1",
+              "    li x16, 1", "    lc c17, 24(c2)", "    cjalr c1, c30, 0",
+              "    li x5, 1", "    bne x10, x5, failed",
+              "    lc c30, 72(c2)", "    lc c10, 0(c2)", "    lc c11, 16(c2)",
+              "    li x12, 1", "    lc c13, 32(c2)", "    lc c14, 40(c2)",
+              "    cjalr c1, c30, 0", "    li x5, 1", "    bne x10, x5, failed",
+              "    lc c7, 16(c2)", "    lbu x5, 0(c7)", "    li x6, 123",
+              "    bne x5, x6, failed", "    lc c7, 32(c2)", "    ld x5, 0(c7)",
+              "    li x6, 1", "    bne x5, x6, failed", "    lc c7, 40(c2)",
+              "    lwu x5, 0(c7)", "    li x6, 7", "    bne x5, x6, failed",
+              "    li x5, 0", "    j finish", "root_retained:", "    li x5, 2",
+              "    j finish", "failed:", "    li x5, 1", "finish:", "    lc c31, 48(c2)",
+              "    j terminate", "trap_handler:", "    csrr x5, mcause",
+              "    ori x5, x5, 128", "    cspecialrw c31, mtdc, cnull", "terminate:",
+              "    slli x5, x5, 1", "    ori x5, x5, 1", "    sd x5, 0(c31)",
+              "halt:", "    j halt", ".data", "ring:", f"    .space {copy_target.RING_BYTES}",
+              f"    .balign {STACK_BYTES}", "stack:", f"    .space {STACK_BYTES}",
+              "payload:", "    .dword 123"]
+    for name in ("destination", "signal", "length", "request", "tohost"):
+        lines.extend([f"{name}:", "    .dword 0"])
+    bindings = [f".equ service_code, {base + COPY_OFFSET:#x}"]
+    bindings += [f".equ {name}, {base + COPY_OFFSET + abi[name]:#x}" for name in CALLS]
+    source = "\n".join([*bindings, *lines, ""])
+    sections, symbols, entry = asm.Assembler(source, case, text_base=base, data_base=base + DATA_OFFSET).assemble()
+    require(entry == base and len(sections[0].data) <= 4096, "caller entry or code aperture changed")
+    expected = {symbols[label][1]: symbols[value][1] if isinstance(value, str) else value
+                for label, value in probes.items()}
+    expected[symbols["probe_c4"][1]] = int(case == "retained-root")
+    if case == "retained-root":
+        expected = {symbols["probe_c4"][1]: 1}
+    return source, sections, symbols, expected
+
+
+def observe(path, service, base, abi, caller, caller_base, expected, symbols, case):
+    entries = {base + abi[name]: name for name in CALLS}
+    retired, calls, scalars, writes, traps = 0, [], {}, [], []
+    last_service = False
+    pc = word = None
+    fault_values = []
+    writable = [(symbols[name][1], size) for name, size in (
+        ("ring", copy_target.RING_BYTES), ("stack", STACK_BYTES),
+        ("signal", 8), ("length", 8), ("request", 8), ("tohost", 8),
+    )]
+    if case != "read-only-destination":
+        writable.append((symbols["destination"][1], 8))
+    for record in trace.normalize_commit(path.read_text(encoding="utf-8").splitlines()):
+        kind, *fields = record.split()
+        if kind == "I":
+            pc, word = (int(field, 16) for field in fields)
+            in_service = base <= pc < base + len(service)
+            if in_service:
+                offset = pc - base
+                require(offset % 4 == 0 and int.from_bytes(service[offset:offset + 4], "little") == word,
+                        f"retired service word at {pc:#x} differs from stored RX bytes")
+                retired += 1
+                if not last_service:
+                    require(pc in entries, f"entry outside the declared call set: {pc:#x}")
+                    calls.append(entries[pc])
+            else:
+                offset = pc - caller_base
+                require(0 <= offset <= len(caller) - 4 and offset % 4 == 0
+                        and int.from_bytes(caller[offset:offset + 4], "little") == word,
+                        f"retired nonservice word at {pc:#x} differs from the caller bytes")
+            last_service = in_service
+        elif kind == "X" and pc in expected and fields[0] == "5":
+            require(fields[1] == "0" and pc not in scalars, "probe did not write exactly one scalar")
+            scalars[pc] = int(fields[2], 16)
+        elif kind == "W":
+            address, size = int(fields[0], 16), int(fields[1])
+            require(any(start <= address and address + size <= start + length
+                        for start, length in writable), f"write outside the bounded fixture grants: {record}")
+            writes.append((address, size, int(fields[3], 16)))
+        elif kind == "C" and fields[0] == "343":
+            fault_values.append((pc, int(fields[1], 16)))
+        elif kind == "T":
+            traps.append((pc, word, *map(int, fields)))
+    require(scalars == expected, (scalars, expected))
+    require(calls == ([] if case == "retained-root" else list(CALLS)), calls)
+    destination = symbols["destination"][1]
+    if case == "read-only-destination":
+        require(len(traps) == 1 and traps[0][2:] == (0, 28)
+                and base <= traps[0][0] < base + len(service), traps)
+        fault_pc, fault_word, _, _ = traps[0]
+        require(fault_word & 0x707F == 0x23 and (fault_word >> 15) & 31 == 13,
+                "destination refusal did not occur at the retained byte store through c13")
+        require(fault_values == [(fault_pc, (13 << 5) | 0x13)],
+                "destination refusal is missing c13 PermitStoreViolation evidence")
+    else:
+        require(not traps, traps)
+    if case in ("lower", "upper"):
+        require((destination, 1, 123) in writes, "missing actual payload write")
+    return {"calls": calls, "retired_service_words": retired,
+            "scalar_grant_observations": {hex(key): value for key, value in scalars.items()},
+            "writes_within_granted_extents": len(writes), "traps": traps,
+            "capability_fault_values": fault_values,
+            "trace_sha256": cas.digest(path.read_bytes())}
+
+
+def main():
+    root = Path.cwd().resolve()
+    output, native = Path(sys.argv[1]), Path(sys.argv[2])
+    prior_path = root / PRIOR
+    require(cas.digest(prior_path.read_bytes()) == PRIOR_SHA, "prior replay driver changed")
+    prior = runpy.run_path(str(prior_path))
+    archive, simulator, profile = (prior[key] for key in ("ARCHIVE", "SIMULATOR", "PROFILE"))
+    workspace = prior["workspace_binding"]
+    layout_bases = prior["LAYOUTS"]
+    inputs = workspace(root)
+    translated = [base + COPY_OFFSET for base in layout_bases.values()]
+    exported = composition_copy.export(root, archive, check_placements=translated)
+    service = bytes.fromhex(exported["regions"][0]["hex"])
+    require(len(service) <= CODE_BYTES and all(base % CODE_BYTES == 0 for base in translated),
+            "service does not fit the isolated executable aperture")
+    abi = exported["public_entry_offsets"]
+    native.mkdir(parents=True)
+    (root / output).mkdir(parents=True)
+    context = {field: cas.digest(("copy-activation-development/" + field).encode())
+               for field in ("target", "specification", "model", "descriptor", "profile", "decoder", "dictionary")}
+    source_identity = {key: exported[key] for key in (
+        "assembly_receipt", "source_record_sha256", "compiler_stream_sha256", "adapter_sha256",
+    )}
+    package = prior["package"]
+    service_artifact = package(root, output, "copy-service", context, cas.canonical(source_identity),
+                               [("text", "code", 0, 4, service)], abi[CALLS[0]], abi)
+    store = (output / "store").as_posix()
+    results = {}
+    for case in RUNS:
+        base = layout_bases["upper" if case == "upper" else "lower"]
+        source, sections, symbols, expected = controller(root, base, abi, case)
+        text, data = [bytes(section.data) for section in sections]
+        tohost = symbols["tohost"][1]
+        identity = package(root, output, "activation-caller", context, source.encode(),
+                           [("text", "code", 0, 4, text), ("data", "initializer", DATA_OFFSET, 8, data)],
+                           0, {"tohost": tohost - base})
+        image = output / (case + ".elf")
+        recipe = output / (case + "-composition.json")
+        observation = output / (case + "-observation.json")
+        (root / recipe).write_bytes(cas.canonical({
+            "schema_version": 1, "context": context, "entry": identity,
+            "packages": [{"artifact": identity, "base": base},
+                         {"artifact": service_artifact, "base": base + COPY_OFFSET}],
+            "memory": [{"base": 0x80000000, "size": 0x80000000, "memory_class": 0,
+                        "writable": True, "executable": True}],
+        }))
+        fixed_composition.compose(root, recipe.as_posix(), store, image.as_posix())
+        snapshot = composition_copy.export(
+            root, archive, check_placements=translated, composed_image=composition_copy.ComposedImage(
+                recipe.as_posix(), store, image.as_posix()),
+        )["composed_image"]
+        (root / observation).write_bytes(cas.canonical({
+            "schema_version": 1, "name": case, "composition": recipe.as_posix(),
+            "store": store, "image": image.as_posix(), "configuration": profile,
+            "inst_limit": 100000, "tohost": hex(tohost), "expected": None,
+        }))
+        target = native / case
+        with patch.object(asm.Assembler, "assemble", side_effect=AssertionError("assembled during observation")):
+            result = fixed_boot.run(root, fixed_boot.load_recipe(root, observation.as_posix()),
+                                    target, simulator, timeout=30, refresh=True, keep_trace=True)
+        successful = case in ("lower", "upper")
+        require(result["htif_exit"] == {"retained-root": 2, "read-only-destination": 156}.get(case, 0)
+                and result["refreshed"] is successful
+                and bool(result["findings"]) is not successful, (case, result))
+        capture = observe(target / "trace.log", service, base + COPY_OFFSET, abi, text, base,
+                          expected, symbols, case)
+        replay_sha = None
+        if successful:
+            replay = target / "replay"
+            with patch.object(asm.Assembler, "assemble", side_effect=AssertionError("assembled during replay")):
+                checked = fixed_boot.run(root, fixed_boot.load_recipe(root, observation.as_posix()),
+                                         replay, simulator, timeout=30, keep_trace=True)
+            require(checked["htif_exit"] == 0 and not checked["findings"]
+                    and checked["trace_digest"] == result["trace_digest"], (case, checked))
+            verified = observe(replay / "trace.log", service, base + COPY_OFFSET, abi, text, base,
+                               expected, symbols, case)
+            require({key: value for key, value in verified.items() if key != "trace_sha256"}
+                    == {key: value for key, value in capture.items() if key != "trace_sha256"},
+                    f"{case} observed replay differed")
+            replay_sha = verified["trace_sha256"]
+        else:
+            require(fixed_boot.load_recipe(root, observation.as_posix()).expected is None,
+                    f"{case} populated a refused expectation")
+        results[case] = {"artifact_binding": snapshot, "source_sha256": cas.digest(source.encode()),
+                         "htif_exit": result["htif_exit"], "findings": result["findings"],
+                         "replay_sha256": replay_sha, **capture}
+        (native / (case + ".s")).write_text(source, encoding="utf-8")
+    require(workspace(root) == inputs and cas.digest(prior_path.read_bytes()) == PRIOR_SHA,
+            "retained replay inputs changed")
+    report = {"scope": "fixed-package development handoff using retained copy-service code",
+              "base_revision": subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
+              "driver_sha256": cas.digest(Path(__file__).read_bytes()),
+              "prior_driver_sha256": PRIOR_SHA, "inputs": inputs, "code_aperture_bytes": CODE_BYTES,
+              "results": results, "qualified_producer": False, "production_admission": False,
+              "authenticated_handoff": False, "full_roster": False}
+    (root / output / "report.json").write_bytes(cas.canonical(report))
+    print(json.dumps({name: {key: row[key] for key in (
+        "htif_exit", "calls", "retired_service_words", "writes_within_granted_extents",
+    )} for name, row in results.items()}, indent=2))
+
+
+if __name__ == "__main__":
+    main()
