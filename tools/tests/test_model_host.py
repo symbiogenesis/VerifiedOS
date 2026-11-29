@@ -192,45 +192,54 @@ def _sync_oracle_tree() -> None:
         ensure(_tree_bytes(tree) == first, "a re-sync must be byte-stable")
 
 
+_SOLVER_DIGEST = "51" * 32
+_OTHER_SOLVER_DIGEST = "52" * 32
+
+
+def _write_memo(path: Path, data: bytes, solver: str = _SOLVER_DIGEST) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(data)
+    _MODEL._stamp_memo(path, solver, hashlib.sha256(data).hexdigest())
+
+
 def _seed_smt_cache() -> None:
     with tempfile.TemporaryDirectory(prefix="vos-test-") as td:
         root = Path(td)
         bare, warm, target = root / "bare", root / "warm", root / "target"
-        (warm / "model").mkdir(parents=True)
-        (warm / "model" / "sail_smt_cache").write_bytes(b"warm-records")
         build, test = Path("model", "sail_smt_cache"), Path("model", _MODEL.PROPERTY_MEMO)
+        _write_memo(warm / build, b"warm-records")
 
         # Use the first donor cache found, falling back to this tree's build cache.
-        _MODEL._seed_smt_cache([bare, warm], target)
+        _MODEL._seed_smt_cache([bare, warm], target, _SOLVER_DIGEST)
         ensure((target / build).read_bytes() == b"warm-records",
                "the cache is copied from the first donor holding one")
         ensure((target / test).read_bytes() == b"warm-records",
                "the test's cache is copied from the tree's build cache")
 
         # an existing cache is never overwritten: it is a copy, not a share
-        (target / build).write_bytes(b"already-here")
-        (target / test).write_bytes(b"test-learning")
-        (warm / test).write_bytes(b"warm-test-records")
-        _MODEL._seed_smt_cache([warm], target)
+        _write_memo(target / build, b"already-here")
+        _write_memo(target / test, b"test-learning")
+        _write_memo(warm / test, b"warm-test-records")
+        _MODEL._seed_smt_cache([warm], target, _SOLVER_DIGEST)
         ensure((target / build).read_bytes() == b"already-here"
                and (target / test).read_bytes() == b"test-learning",
                "a tree that has its caches keeps them")
 
         # Read-only fallback uses the local build cache after checking donor test caches.
         (target / test).unlink()
-        _MODEL._seed_smt_cache([bare, warm], target)
+        _MODEL._seed_smt_cache([bare, warm], target, _SOLVER_DIGEST)
         ensure((target / test).read_bytes() == b"warm-test-records"
                and (target / build).read_bytes() == b"already-here",
                "the test's cache is copied from the first donor holding one")
         (target / test).unlink()
-        _MODEL._seed_smt_cache([], target)
+        _MODEL._seed_smt_cache([], target, _SOLVER_DIGEST)
         ensure((target / test).read_bytes() == b"already-here"
                and (target / build).read_bytes() == b"already-here",
                "the test's cache is a copy of the tree's build cache, which stays as it was")
 
         # with no build cache to copy, nothing is seeded and the test starts cold
         cold = root / "cold"
-        _MODEL._seed_smt_cache([bare], cold)
+        _MODEL._seed_smt_cache([bare], cold, _SOLVER_DIGEST)
         ensure(not (cold / build).exists() and not (cold / test).exists(),
                "no cache is seeded where there is none to copy")
 
@@ -271,34 +280,54 @@ def _seed_cache_file() -> None:
     with tempfile.TemporaryDirectory(prefix="vos-test-") as td:
         root = Path(td)
         bare, warm = root / "bare-cache", root / "warm-cache"
-        warm.write_bytes(b"warm-records")
+        _write_memo(warm, b"warm-records")
 
         # the first donor holding one wins, and the lane directory is created for it
         target = root / "lane-x" / "cache"
-        _MODEL._seed_cache_file([bare, warm], target)
+        _MODEL._seed_cache_file([bare, warm], target, _SOLVER_DIGEST)
         ensure(target.read_bytes() == b"warm-records",
                "the cache is copied from the first donor holding one")
 
         # an existing cache is never overwritten: it is a copy, not a share
-        target.write_bytes(b"already-here")
-        _MODEL._seed_cache_file([warm], target)
+        _write_memo(target, b"already-here")
+        _MODEL._seed_cache_file([warm], target, _SOLVER_DIGEST)
         ensure(target.read_bytes() == b"already-here",
                "a lane holding a cache keeps its own learning")
 
         # In the primary worktree each donor is its own target, so callers can always
         # name a donor without checking their lane.
-        _MODEL._seed_cache_file([target], target)
+        _MODEL._seed_cache_file([target], target, _SOLVER_DIGEST)
         ensure(target.read_bytes() == b"already-here",
                "a donor that is the target leaves it as it is")
         absent = root / "lane-y" / "cache"
-        _MODEL._seed_cache_file([absent], absent)
+        _MODEL._seed_cache_file([absent], absent, _SOLVER_DIGEST)
         ensure(not absent.exists(),
                "a donor that is the target and absent creates nothing")
 
         # no donor holding one is a machine with no warm state to give, not a failure
         cold = root / "lane-z" / "cache"
-        _MODEL._seed_cache_file([bare], cold)
+        _MODEL._seed_cache_file([bare], cold, _SOLVER_DIGEST)
         ensure(not cold.exists(), "an absent donor leaves the target cold")
+
+        _write_memo(target, b"wrong-local-solver", _OTHER_SOLVER_DIGEST)
+        _write_memo(bare, b"wrong-donor-solver", _OTHER_SOLVER_DIGEST)
+        unlabelled = root / "unlabelled-cache"
+        unlabelled.write_bytes(b"unlabelled")
+        corrupt = root / "corrupt-cache"
+        _write_memo(corrupt, b"original")
+        corrupt.write_bytes(b"corrupt")
+        _MODEL._seed_cache_file([bare, unlabelled, corrupt, warm], target, _SOLVER_DIGEST)
+        ensure(target.read_bytes() == b"warm-records"
+               and _MODEL._memo_digest(target, _SOLVER_DIGEST) is not None,
+               "only a solver- and byte-matched memo may seed the target")
+        with patch.object(_MODEL, "_solver_identity", return_value=_OTHER_SOLVER_DIGEST):
+            try:
+                _MODEL._seal_memos(_SOLVER_DIGEST, target)
+            except ValueError:
+                ensure(_MODEL._memo_digest(target, _SOLVER_DIGEST) is None,
+                       "solver drift must withdraw the memo receipt")
+            else:
+                raise AssertionError("a different solver sealed a memo")
 
 
 _CORPUS_DIGEST = "ab" * 32
@@ -1990,11 +2019,12 @@ from vos import env
 from vos.cli import model
 
 stages = []
-env.stage = lambda name, argv, report_to=None, **kw: stages.append(name) or 0
-model.model_dependencies.prepare = lambda *args, **kw: []
+prepared = []
+env.stage = lambda name, argv, report_to=None, **kw: stages.append([name, argv]) or 0
+model.model_dependencies.prepare = lambda *args, **kw: prepared.append(str(args[1])) or []
 model._generator_identity = lambda: {}
 env.build_lock = lambda build_dir: None
-model._seed_tree = lambda e, build_dir: None
+model._seed_tree = lambda *args, **kw: "stub-solver"
 model._require = lambda binary, how: None
 model.shutil.which = lambda name: "/opt/sail/bin/sail" if name == "sail" else None
 model.config.validate = lambda schema, profile: (0, [])
@@ -2003,30 +2033,42 @@ e = env.Environment(root=root, model=root / "model", build_root=root / "build",
                     log_root=root / "log", lane="probe", cpus=1,
                     mem_available_mb=1024, jobs=1, test_jobs=1)
 e.build_dir.mkdir(parents=True, exist_ok=True)
-(e.build_dir / "build.ninja").write_text("", encoding="utf-8")
-code = model.cmd_emit(e, argparse.Namespace())
-print(json.dumps({"code": code, "stages": stages}))
+(e.build_dir / "build.ninja").write_text("Native graph", encoding="utf-8")
+code = model.cmd_emit(e, argparse.Namespace(emulator_graph=sys.argv[2] == "native"))
+print(json.dumps({"code": code, "stages": stages, "prepared": prepared,
+                  "native": str(e.build_dir), "source": str(e.source_build_dir),
+                  "native_graph": (e.build_dir / "build.ninja").read_text(encoding="utf-8")}))
 """
 
 
 def _emit_configures_an_existing_tree() -> None:
-    """`emit` configures as `build` does, so an existing tree is rebound too."""
+    """Source emission isolates the native graph, which can still be prepared explicitly."""
     with tempfile.TemporaryDirectory(prefix="vos-test-") as td:
         root = Path(td).resolve()
-        declaration = root / "model/test/CMakeLists.txt"
-        declaration.parent.mkdir(parents=True, exist_ok=True)
-        declaration.write_text('set(TEST_DOWNLOAD_VERSION "2031-02-03" CACHE STRING "tests")\n',
-                               encoding="utf-8")
         environment = {**os.environ, "PYTHONPATH": str(TOOLS)}
         environment.pop("VOS_GIT_DIR", None)
-        done = subprocess.run([sys.executable, "-c", _EMIT_PROBE, str(root)],
-                              capture_output=True, encoding="utf-8", errors="replace",
-                              check=False, timeout=120, env=environment)
-        ensure(done.returncode == 0,
-               f"the emit probe must answer, got {done.returncode} and {done.stderr[-400:]!r}")
-        answered = json.loads(done.stdout.strip().splitlines()[-1])
-        ensure(answered == {"code": 0, "stages": ["configure", "emit"]},
-               f"emit over an existing tree must configure before it emits, got {answered}")
+        for mode in ("source", "native"):
+            if mode == "native":
+                declaration = root / "model/test/CMakeLists.txt"
+                declaration.parent.mkdir(parents=True, exist_ok=True)
+                declaration.write_text('set(TEST_DOWNLOAD_VERSION "2031-02-03" CACHE STRING "tests")\n',
+                                       encoding="utf-8")
+            done = subprocess.run([sys.executable, "-c", _EMIT_PROBE, str(root), mode],
+                                  capture_output=True, encoding="utf-8", errors="replace",
+                                  check=False, timeout=120, env=environment)
+            ensure(done.returncode == 0,
+                   f"the emit probe must answer, got {done.returncode} and {done.stderr[-400:]!r}")
+            answered = json.loads(done.stdout.strip().splitlines()[-1])
+            configured, emitted = answered["stages"]
+            tree = answered[mode]
+            flag = "-DVOS_MODEL_GENERATOR_ONLY=" + ("ON" if mode == "source" else "OFF")
+            ensure(answered["code"] == 0 and configured[0] == "configure" and emitted[0] == "emit",
+                   f"{mode} emit must configure before it emits, got {answered}")
+            ensure(tree in configured[1] and tree in emitted[1] and flag in configured[1],
+                   f"{mode} emit must configure and build its own graph, got {answered}")
+            ensure(answered["prepared"] == ([] if mode == "source" else [tree])
+                   and answered["native_graph"] == "Native graph",
+                   f"{mode} emit used the wrong native inputs or rewrote the native graph")
 
 
 _PROPERTY_SOURCE = (

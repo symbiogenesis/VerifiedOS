@@ -210,16 +210,23 @@ ORACLE_CSTD = "-std=gnu17"
 
 
 def configure_command(e: env.Environment, build_dir: Path,
-                      extra: list[str] | None = None) -> list[str]:
+                      extra: list[str] | None = None, *, source_only: bool = False) -> list[str]:
     """Build the CMake configure argv for `build_dir`.
 
-    Explicitly passes `TEST_DOWNLOAD_VERSION` and `SAIL_BIN` so CMake does not retain
-    cached paths from an earlier release or opam switch.
+    The native graph binds `TEST_DOWNLOAD_VERSION`. Both profiles bind the
+    selected Sail executable so CMake cannot retain an earlier switch.
     """
-    test_version = model_corpus.test_corpus_version(e.model)
     sail = shutil.which("sail")
-    return [
+    common = [
         "cmake", "-S", str(e.model), "-B", str(build_dir), "-GNinja",
+        f"-DVOS_MODEL_GENERATOR_ONLY={'ON' if source_only else 'OFF'}",
+    ]
+    selected_sail = [f"-DSAIL_BIN={sail}"] if sail is not None else []
+    if source_only:
+        return [*common, "-DVOS_MODEL_OFFLINE=ON", *(extra or []), *selected_sail]
+    test_version = model_corpus.test_corpus_version(e.model)
+    return [
+        *common,
         "-DCMAKE_BUILD_TYPE=RelWithDebInfo",
         "-DDOWNLOAD_GMP=FALSE",
         "-DENABLE_RISCV_TESTS=TRUE",
@@ -227,24 +234,27 @@ def configure_command(e: env.Environment, build_dir: Path,
         "-DCMAKE_FIND_USE_SYSTEM_PACKAGE_REGISTRY=FALSE",
         *e.compilers, *e.ccache, *(extra or []),
         f"-DTEST_DOWNLOAD_VERSION={test_version}",
-        *([f"-DSAIL_BIN={sail}"] if bool(sail) else []),
+        *selected_sail,
     ]
 
 
-def _prepared_options(e: env.Environment, build_dir: Path) -> list[str]:
+def _prepared_options(e: env.Environment, build_dir: Path, *, source_only: bool = False) -> list[str]:
     """Keep ordered loader selection in the graph as well as in the receipt."""
-    options = model_dependencies.prepare(e.model, build_dir, offline=e.model_offline,
-                                         cache_root=e.lane_root / "model-dependencies")
-    identity = json.dumps(_generator_identity(), sort_keys=True, separators=(",", ":"))
+    options = [] if source_only else model_dependencies.prepare(
+        e.model, build_dir, offline=e.model_offline, cache_root=e.lane_root / "model-dependencies")
+    identity = json.dumps({"generator": _generator_identity(), "memo_binding": 1},
+                          sort_keys=True, separators=(",", ":"))
     digest = hashlib.sha256(identity.encode("utf-8")).hexdigest()
     return [*options, f"-DVOS_SAIL_LOADER_IDENTITY={digest}"]
 
 
 def _configure(e: env.Environment, build_dir: Path,
-               extra: list[str] | None = None, out: IO[str] | None = None) -> int:
+               extra: list[str] | None = None, out: IO[str] | None = None,
+               *, source_only: bool = False) -> int:
     try:
-        prepared = _prepared_options(e, build_dir)
-        argv = configure_command(e, build_dir, [*(extra or []), *prepared])
+        prepared = _prepared_options(e, build_dir, source_only=source_only)
+        argv = configure_command(e, build_dir, [*(extra or []), *prepared],
+                                 source_only=source_only)
     except (OSError, ValueError, RuntimeError) as err:
         print(f"model preparation refused: {err}", file=out or sys.stderr)
         return 1
@@ -272,6 +282,7 @@ def cmd_dependencies(e: env.Environment, args: argparse.Namespace) -> int:
 
 def cmd_simulator(e: env.Environment, args: argparse.Namespace) -> int:
     from vos import simulator_build  # noqa: PLC0415
+    env.pinned_z3()
     return simulator_build.build(e, Path(args.out))
 
 
@@ -291,14 +302,18 @@ def _missing_simulator(e: env.Environment) -> str | None:
 def cmd_typecheck(e: env.Environment, args: argparse.Namespace) -> int:
     """Typecheck the curated model without emitting code."""
     _require("sail", SAIL_HOW)
+    solver = _solver_identity()
     # Lock the lane's typecheck memo cache because Sail rewrites it whole on exit.
     with env.hold_lock(e.typecheck_cache, "a typecheck"):
-        _seed_cache_file([e.primary_typecheck_cache], e.typecheck_cache)
-        return subprocess.run(
+        _seed_cache_file([e.primary_typecheck_cache], e.typecheck_cache, solver)
+        code = subprocess.run(
             ["sail", "--strict-var", "--strict-bitvector", "--strict-exponentials",
              "--memo-z3", "--memo-z3-path", str(e.typecheck_cache),
              "--just-check", "--all-modules", "riscv.sail_project"],
             cwd=e.model / "model", check=False).returncode
+        if not code:
+            _seal_memos(solver, e.typecheck_cache)
+        return code
 
 
 def _bundle_source_identity(e: env.Environment, listed: list[str], inputs: bytes,
@@ -326,7 +341,7 @@ def cmd_bundle(e: env.Environment, args: argparse.Namespace) -> int:
     lock = env.build_lock(build_dir)
     scratch = e.lane_root / "bundle"
     try:
-        _seed_tree(e, build_dir)
+        solver = _seed_tree(e, build_dir, with_tests=False)
         tracked = e.root / sailbundle.BUNDLE
         scratch.mkdir(parents=True, exist_ok=True)
         before = tracked.read_bytes() if tracked.is_file() else None
@@ -351,6 +366,7 @@ def cmd_bundle(e: env.Environment, args: argparse.Namespace) -> int:
         ], cwd=e.model / "model", add_env={"GIT_DIR": _NO_GIT})
         if code:
             return code
+        _seal_memos(solver, build_dir / BUILD_MEMO)
         if not written.is_file():
             print(f"sail exited 0 and wrote no {written}", file=sys.stderr)
             return 1
@@ -407,15 +423,17 @@ def _bundle_verdict(written: Path, held: bytes | None, *, check: bool,
 def cmd_emit(e: env.Environment, args: argparse.Namespace) -> int:
     """Run C++ emission to regenerate the config schema, then validate the frozen profile."""
     _require("sail", SAIL_HOW)
-    build_dir = e.build_dir
+    source_only = not getattr(args, "emulator_graph", False)
+    build_dir = e.source_build_dir if source_only else e.build_dir
     lock = env.build_lock(build_dir)
     try:
-        _seed_tree(e, build_dir)
-        if _configure(e, build_dir):
+        solver = _seed_tree(e, build_dir, with_tests=not source_only)
+        if _configure(e, build_dir, source_only=source_only):
             return 1
         if env.stage("emit", ["cmake", "--build", str(build_dir), "-j", str(e.jobs),
                               "--target", EMIT_TARGET]):
             return 1
+        _seal_memos(solver, build_dir / BUILD_MEMO)
         code, lines = config.validate(build_dir / SCHEMA, e.profile)
         print("\n".join(lines))
         return code
@@ -439,10 +457,11 @@ def _utc() -> str:
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 
 
-def _settled(e: env.Environment, code: int, listed: list[str], before: rocqterm.Inputs,
+def _settled(e: env.Environment, build_dir: Path, code: int,
+             listed: list[str], before: rocqterm.Inputs,
              sail: str, z3: str, tools: rocqterm.Toolchain) -> None:
     """Verify that Rocq emission exited zero, wrote all outputs, and had stable inputs/tools."""
-    out = rocqterm.output_dir(e.build_dir)
+    out = rocqterm.output_dir(build_dir)
     if code:
         raise rocqterm.TermError(f"{rocqterm.TARGET} exited {code}")
     missing = [name for name in rocqterm.OUTPUTS if not (out / name).is_file()]
@@ -464,7 +483,7 @@ def cmd_rocq(e: env.Environment, args: argparse.Namespace) -> int:
         print("the term's identity names this checkout's model; unset VOS_MODEL",
               file=sys.stderr)
         return 1
-    build_dir = e.build_dir
+    build_dir = e.source_build_dir
     out = rocqterm.output_dir(build_dir)
     lock = env.build_lock(build_dir)
     try:
@@ -475,11 +494,11 @@ def cmd_rocq(e: env.Environment, args: argparse.Namespace) -> int:
             print(f"no frozen profile at {e.profile}; the Rocq target emits at it and at "
                   "nothing else", file=sys.stderr)
             return 1
-        _seed_tree(e, build_dir)
-        if _configure(e, build_dir):
+        solver = _seed_tree(e, build_dir, with_tests=False)
+        if _configure(e, build_dir, source_only=True):
             return 1
         sail = shutil.which("sail") or "sail"
-        z3 = shutil.which("z3") or "z3"
+        z3 = str(env.pinned_z3())
         try:
             argv = rocqterm.target_command(_ninja_commands(build_dir))
             rocqterm.require_profile(argv, e.profile)
@@ -495,13 +514,14 @@ def cmd_rocq(e: env.Environment, args: argparse.Namespace) -> int:
                                   "--target", rocqterm.TARGET])
         elapsed, finished = time.perf_counter() - clock, _utc()
         try:
-            _settled(e, code, listed, before, sail, z3, tools)
+            _settled(e, build_dir, code, listed, before, sail, z3, tools)
+            _seal_memos(solver, build_dir / BUILD_MEMO)
             payload = rocqterm.receipt(
                 command=rocqterm.placeheld(argv, build_dir, e.root), tools=tools,
                 read=before, checkout=checkout, tree=build_dir, started=started,
                 finished=finished, elapsed=elapsed)
             receipts.write(out / rocqterm.RECEIPT, payload)
-        except (OSError, rocqterm.TermError) as err:
+        except (OSError, ValueError) as err:
             rocqterm.clear(build_dir)
             print(str(err), file=sys.stderr)
             return 1
@@ -538,10 +558,10 @@ def cmd_build(e: env.Environment, args: argparse.Namespace) -> int:
 
     lock = env.build_lock(build_dir)
     try:
-        _seed_tree(e, build_dir)
+        solver = _seed_tree(e, build_dir)
         if args.background:
             return _detach(args, log, lock)
-        return _build_locked(e, build_dir, log, extra)
+        return _build_locked(e, build_dir, log, extra, solver=solver)
     finally:
         if lock is not None:
             lock.close()
@@ -553,6 +573,8 @@ def cmd_build(e: env.Environment, args: argparse.Namespace) -> int:
 EARLY_TEST = "smt_properties_rv64d"
 EARLY_STAGE = "ctest-early"
 PROPERTY_MEMO = "sail_smt_cache_properties"
+BUILD_MEMO = Path("model") / "sail_smt_cache"
+PROPERTY_MEMO_PATH = BUILD_MEMO.with_name(PROPERTY_MEMO)
 # Additional memory budget (MB) required above `e.build_budget_mb` to run `EARLY_TEST`
 # concurrently with the build.
 EARLY_TEST_MB = 1024
@@ -723,7 +745,7 @@ def _native_finish(e: env.Environment, directory: Path,
 
 
 def _build_locked(e: env.Environment, build_dir: Path, log: Path,
-                  extra: list[str]) -> int:
+                  extra: list[str], *, solver: str | None = None) -> int:
     """Run configure, build, and `ctest` stages under the lane lock and write the build receipt."""
     record_path = log.with_suffix(".json")
     record_path.unlink(missing_ok=True)
@@ -786,6 +808,8 @@ def _build_locked(e: env.Environment, build_dir: Path, log: Path,
     artifacts: dict[str, str] = {}
     if code == 0 and not refusal:
         try:
+            if solver is not None:
+                _seal_memos(solver, build_dir / BUILD_MEMO, build_dir / PROPERTY_MEMO_PATH)
             native_inputs = _native_finish(e, build_dir, native_before)
             receipts.write(build_dir / native_build.STAMP, native_inputs)
             artifacts = build_artifacts(build_dir, e.model)
@@ -835,34 +859,91 @@ def _detach(args: argparse.Namespace, log: Path, lock: IO[str] | None) -> int:
     return 0
 
 
-def _seed_tree(e: env.Environment, target: Path) -> None:
-    """Seed `target` with warm SMT memo caches and verified test suites from donor trees."""
-    donors = [d for d in (e.build_dir, e.primary_build_dir) if d != target and d.is_dir()]
-    _seed_smt_cache(donors, target)
-    _seed_test_data(donors, target, e.model)
+def _solver_identity() -> str:
+    return receipts.digest(env.pinned_z3())
 
 
-def _seed_smt_cache(donors: list[Path], target: Path) -> None:
+def _seed_tree(e: env.Environment, target: Path, *, with_tests: bool = True) -> str:
+    """Seed this tree with matching memo copies and optional verified test suites."""
+    solver = _solver_identity()
+    donors = [d for d in (e.build_dir, e.source_build_dir, e.primary_build_dir)
+              if d != target and d.is_dir()]
+    _seed_smt_cache(donors, target, solver, with_properties=with_tests)
+    if with_tests:
+        _seed_test_data(donors, target, e.model)
+    return solver
+
+
+def _seed_smt_cache(donors: list[Path], target: Path, solver: str,
+                    *, with_properties: bool = True) -> None:
     """Seed `target`'s build and property SMT memo caches by copying from `donors`.
 
     Sail's `sail_smt_cache` is rewritten whole without locking on exit, so caches are
     copied into each lane and between the build and `PROPERTY_MEMO` rather than shared.
     """
-    build_memo = target / "model" / "sail_smt_cache"
-    _seed_cache_file([d / "model" / "sail_smt_cache" for d in donors], build_memo)
-    _seed_cache_file([*(d / "model" / PROPERTY_MEMO for d in donors), build_memo],
-                     target / "model" / PROPERTY_MEMO)
+    build_memo = target / BUILD_MEMO
+    _seed_cache_file([d / BUILD_MEMO for d in donors], build_memo, solver)
+    if with_properties:
+        _seed_cache_file([*(d / PROPERTY_MEMO_PATH for d in donors), build_memo],
+                         target / PROPERTY_MEMO_PATH, solver)
 
 
-def _seed_cache_file(donors: list[Path], target: Path) -> None:
-    """Copy the first existing donor memo cache to `target` if `target` does not yet exist."""
-    if target.exists():
+def _memo_sidecar(memo: Path) -> Path:
+    return memo.with_name(f"{memo.name}.identity.json")
+
+
+def _memo_digest(memo: Path, solver: str) -> str | None:
+    sidecar = _memo_sidecar(memo)
+    if any(path.is_symlink() or not path.is_file() for path in (memo, sidecar)):
+        return None
+    try:
+        record: object = json.loads(sidecar.read_text(encoding="utf-8"))
+        digest = receipts.digest(memo)
+    except (OSError, ValueError):
+        return None
+    if record == {"schema": 1, "solver_sha256": solver, "memo_sha256": digest}:
+        return digest
+    return None
+
+
+def _stamp_memo(memo: Path, solver: str, digest: str) -> None:
+    receipts.write(_memo_sidecar(memo), {"schema": 1, "solver_sha256": solver,
+                                        "memo_sha256": digest})
+
+
+def _seal_memos(solver: str, *memos: Path) -> None:
+    """Publish identities for a successful command whose solver remained stable."""
+    written = [memo for memo in memos if memo.is_file() and not memo.is_symlink()]
+    if not written:
         return
+    if _solver_identity() != solver:
+        for memo in memos:
+            _memo_sidecar(memo).unlink(missing_ok=True)
+        raise ValueError("Z3 changed while Sail ran; its solver evidence is stale")
+    for memo in written:
+        _stamp_memo(memo, solver, receipts.digest(memo))
+
+
+def _seed_cache_file(donors: list[Path], target: Path, solver: str) -> None:
+    """Keep an intact local memo or copy a donor with exactly the selected solver."""
+    if _memo_digest(target, solver) is not None:
+        return
+    target.unlink(missing_ok=True)
+    _memo_sidecar(target).unlink(missing_ok=True)
     for source in donors:
-        if source.exists():
-            target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(source, target)
-            return
+        digest = _memo_digest(source, solver)
+        if digest is None:
+            continue
+        try:
+            data = source.read_bytes()
+        except OSError:
+            continue
+        if hashlib.sha256(data).hexdigest() != digest:
+            continue
+        with receipts.atomic_path(target) as pending:
+            pending.write_bytes(data)
+        _stamp_memo(target, solver, digest)
+        return
 
 
 def _seed_test_data(donors: list[Path], target: Path, model_root: Path) -> None:
@@ -1063,6 +1144,7 @@ def cmd_smt(e: env.Environment, args: argparse.Namespace) -> int:
         print(f"--auto supports {', '.join(SMT_AUTO_SOLVERS)}, not {solver}", file=sys.stderr)
         return 1
     _require("sail", SAIL_HOW)
+    identity = _solver_identity()
     _require(solver, f"{solver} is the selected SMT solver for run.py model smt")
 
     source = e.model / SMT_SOURCE
@@ -1088,7 +1170,7 @@ def cmd_smt(e: env.Environment, args: argparse.Namespace) -> int:
     cache = out / "sail_smt_cache"
     lock = env.hold_lock(cache, "an smt run")
     try:
-        _seed_cache_file([e.typecheck_cache, e.primary_typecheck_cache], cache)
+        _seed_cache_file([e.typecheck_cache, e.primary_typecheck_cache], cache, identity)
         e.log_dir.mkdir(parents=True, exist_ok=True)
         log = e.log("model-smt")
         print(f"== log: {log}")
@@ -1109,6 +1191,8 @@ def cmd_smt(e: env.Environment, args: argparse.Namespace) -> int:
                     "--variable", SMT_VARIABLE,
                     "riscv.sail_project", SMT_MODULE,
                 ], cwd=e.model / "model", stdout=handle, stderr=handle)
+            if not code:
+                _seal_memos(identity, cache)
         if args.auto:
             return _report_auto(log, picked, code)
         if code:
@@ -1945,13 +2029,17 @@ def main(argv: list[str] | None = None) -> int:
     bundle.set_defaults(run=cmd_bundle)
 
     emit = sub.add_parser("emit", suggest_on_error=True, help="emit C++, then validate the profile config")
-    emit.add_argument("--offline", action="store_true", help="require already verified dependency inputs")
+    emit.add_argument("--emulator-graph", action="store_true",
+                      help="prepare the native emulator graph for subsequent focused CMake builds")
+    emit.add_argument("--offline", action="store_true",
+                      help="require verified local dependencies with --emulator-graph")
     emit.set_defaults(run=cmd_emit)
 
     rocq = sub.add_parser("rocq", suggest_on_error=True, help="emit the canonical Rocq term through the model's own "
                                 "target and write its generation-identity receipt"
                    )
-    rocq.add_argument("--offline", action="store_true", help="require already verified dependency inputs")
+    rocq.add_argument("--offline", action="store_true",
+                      help="source-only Rocq emission uses local inputs by default")
     rocq.set_defaults(run=cmd_rocq)
 
     dependencies = sub.add_parser("dependencies", suggest_on_error=True,
@@ -2088,4 +2176,8 @@ def main(argv: list[str] | None = None) -> int:
         env.keepalive()
     # Restore the signature erased by argparse so the call and return type are checked.
     run = cast("Command", args.run)
-    return run(e, args)
+    try:
+        return run(e, args)
+    except (ValueError, OSError, subprocess.TimeoutExpired) as err:
+        print(str(err), file=sys.stderr)
+        return 1

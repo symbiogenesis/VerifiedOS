@@ -4,15 +4,15 @@
 # system runtime alone. Arguments are passed directly to Node.
 set -eu
 
-node_version=26.13.0
+node_version=26.13.1
 case "$(uname -s):$(uname -m)" in
     Linux:aarch64|Linux:arm64)
         node_arch=arm64
-        node_sha=406fe3fbde1c054adff8b297c16fdb5af6659db327c1ac8acd46b56ef1af9a92
+        node_sha=89e1853138db51e8b82d3e98ba9c0d3f2956a28e5e55ea1b7e12d25aae92d5dd
         ;;
     Linux:x86_64|Linux:amd64)
         node_arch=x64
-        node_sha=d28a96af6c38596f6d9d97c0ee531c13d238d757742387d1928de822d959e997
+        node_sha=5c063e46bab0fbc1c17cc445d7ff129cbdcd0471be6ed83b6ab864f8143bc864
         ;;
     *)
         echo 'The oracle Node runtime supports Linux x64 and arm64.' >&2
@@ -20,7 +20,7 @@ case "$(uname -s):$(uname -m)" in
         ;;
 esac
 
-# Checksums are from https://nodejs.org/dist/v26.13.0/SHASUMS256.txt.
+# Checksums are from https://nodejs.org/dist/v26.13.1/SHASUMS256.txt.
 node_name="node-v${node_version}-linux-${node_arch}"
 node_root=${NODE_TOOLCHAIN_ROOT:-"${HOME}/build/toolchains"}
 mkdir -p -- "$node_root"

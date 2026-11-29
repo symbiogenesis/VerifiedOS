@@ -324,11 +324,6 @@ def _keepalive_owns_its_launch_directory() -> None:
 def _hoisted_lane_constants() -> None:
     """The three literals the loops used to spell inline, held at the paths and names
     a live loop depends on.
-
-    `_prepend_z3_path` is the one invariant here whose absence is silent rather than
-    loud: a wrong prefix does not fail a build, it typechecks against the
-    distribution's solver and caches that solver's answers. So a typo in the composed
-    path is not caught by anything a build does, and this is what catches it.
     """
     with_env("VOS_Z3_BIN", None, lambda: ensure(
         str(env.Z3_PREFIX / "bin").replace("\\", "/") == "/root/z3-5.3.3/bin",
@@ -363,6 +358,27 @@ def _solver_path_is_idempotent() -> None:
                 env._prepend_z3_path()
                 ensure(os.environ["PATH"] == expected,
                        "nested model commands must keep the selected solver environment stable")
+        wanted = solver / "z3"
+        wanted.touch()
+        with patch.dict(os.environ, {"VOS_Z3_BIN": prefix}):
+            for selected, version in (
+                (str(wanted), env.Z3_VERSION),
+                (str(Path(name) / "other" / "z3"), env.Z3_VERSION),
+                (str(wanted), "0.0.0"),
+                (None, env.Z3_VERSION),
+            ):
+                result = subprocess.CompletedProcess(["z3"], 0, f"Z3 version {version} - 64 bit")
+                with (patch.object(env.shutil, "which", return_value=selected),
+                      patch.object(env.subprocess, "run", return_value=result)):
+                    try:
+                        retrieved = env.pinned_z3()
+                    except ValueError:
+                        ensure((selected, version) != (str(wanted), env.Z3_VERSION),
+                               "the pinned solver should be accepted")
+                    else:
+                        ensure(retrieved == wanted
+                               and (selected, version) == (str(wanted), env.Z3_VERSION),
+                               "only the managed solver reporting the pinned version is accepted")
 
 
 def _oracle_tree_keys_the_edition() -> None:

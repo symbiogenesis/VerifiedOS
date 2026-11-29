@@ -33,8 +33,8 @@ def _acquisition_precedes_configuration() -> None:
             return flags
 
         def configure(_e: env.Environment, _tree: Path,
-                      options: list[str] | None = None) -> list[str]:
-            ensure(options is not None and options[:-1] == ["-DLOCAL=1", *flags]
+                      options: list[str] | None = None, *, source_only: bool = False) -> list[str]:
+            ensure(not source_only and options is not None and options[:-1] == ["-DLOCAL=1", *flags]
                    and options[-1].startswith("-DVOS_SAIL_LOADER_IDENTITY="),
                    "verified inputs and ordered generator identity follow local options")
             events.append("configure")

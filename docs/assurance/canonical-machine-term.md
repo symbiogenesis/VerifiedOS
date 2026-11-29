@@ -16,10 +16,10 @@ The retained evidence binds each measurement to its inputs:
 
 ## 1. How the term is emitted
 
-`python tools/run.py model rocq` emits the term through the model's own CMake target `generated_rocq_rv64d` in [model/model/CMakeLists.txt](../../model/model/CMakeLists.txt), which runs Sail once from `model/model` and writes `rv64d.v` and `rv64d_types.v` under the `rocq/` directory of the lane's build tree, `/root/build/lane-<lane>/verifiedos-model`. [vos/rocqterm.py](../../tools/vos/rocqterm.py) and [the tool guide](../../tools/README.md) state the command's contract:
+`python tools/run.py model rocq` emits the term through the model's own CMake target `generated_rocq_rv64d` in [model/model/CMakeLists.txt](../../model/model/CMakeLists.txt), which runs Sail once from `model/model` and writes `rv64d.v` and `rv64d_types.v` under `rocq/` in the lane's source-only build tree, `/root/build/lane-<lane>/verifiedos-model-source`. [vos/rocqterm.py](../../tools/vos/rocqterm.py) and [the tool guide](../../tools/README.md) state the command's contract:
 
 1. It deletes both outputs and the receipt before anything else. The target's `DEPENDS` name the Sail sources, the project file and the configuration but not the Sail binary, library or plugin, so outputs an earlier run left can satisfy the target without an emission.
-2. It seeds and configures the lane's tree with the configure line `run.py model build` and `run.py model emit` share (`_configure` in [the model command](../../tools/vos/cli/model.py)), reads the target's Sail command back out of the tree with `ninja -t commands`, and refuses a missing frozen profile or a command whose `--config` is not it.
+2. It seeds identity-matched solver memos and configures the lane with the source-only profile shared with `run.py model emit`. It reads the target's Sail command with `ninja -t commands` and refuses a missing frozen profile or a command whose `--config` names another file.
 3. It runs `cmake --build <tree> -j 1 --target generated_rocq_rv64d`, refuses a run whose configuration, listed sources or toolchain moved while Sail read them, and writes the generation-identity receipt beside the term. A refusal after the build deletes what the build wrote, so no output stands without its receipt.
 
 The retained Q35f command, with the lane's tree written `<tree>` and the checkout `<checkout>`; [Q35o's current generation record](sail-rocq-emission.md) additionally binds the alternate module selection excluding unused `Real`:
