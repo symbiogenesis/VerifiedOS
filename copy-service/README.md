@@ -177,16 +177,6 @@ records the recipe digest, compiler bytes and version, command, exit status and
 diagnostics. `python tools/run.py test --only test_copy_package` exercises the
 source handoff and refusal controls, including the guest syntax command.
 
-The [retained strict native standalone C syntax control](../docs/implementation/retained-evidence/copy-package-native-syntax-20261109/manifest.json),
-SHA256 `1931dcd8df3b88980eb0e8e163c29de3790a346d13324dec2490b120c0efb16f`,
-passes on the complete snapshot prepared from the real checkout. The source record
-replays before and after compilation; the result binds that record, the resolved
-native compiler's bytes and version, the exact C17 warning and syntax-only
-arguments, exit status and diagnostics. The focused guest source-handoff controls
-also pass. This closes the native C syntax checkpoint; qualified target emission,
-installed entry and capability wiring, final-image mapping and production
-admission retain their open predicates.
-
 The [Q25bb standalone target execution envelope and static footprint](../docs/implementation/retained-evidence/holdfast-q25bb-target-envelope-20261126/manifest.json),
 SHA256 `16ce192a39c57eaf622e8e090e149e090c5b9c1e781377887bf09c630b8d19f0`,
 measures the frozen `498127d6` standalone compilation (5,436 service text bytes:

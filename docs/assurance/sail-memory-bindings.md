@@ -34,9 +34,6 @@ canonical-consumer acceptance remains owed.
   SHA256 `e1a92981e480aadecdd6baebb1fd4f98d836c2bb3b89039c6599cc36cff1a4d7`.
   Canonical hart-0 `CanonicalPhysicalCallerBridge.v` source, caller equivalence
   readings, and input identities.
-- [Native V1 conservativity and physical-caller checkpoint](../implementation/retained-evidence/holdfast-q35p-worker-proofs-20261125/manifest.json),
-  SHA256 `8e0eb97c3f34a8a0e56bbcf5f1a9cf1856a5c429b7916f9e0fdb806b2edd088c`.
-  Frozen source identities, minimal emission repeats and focused proof readings.
 - [Refreshed sequential emulator isolation](../implementation/retained-evidence/q35p-holdfast-emulator-refresh-20261125/manifest.json),
   SHA256 `eb6ef7fec1e686543a1b759dabe20c2d087a6830a1387d7cc8035dcc2c1806b6`.
   Bound source change, paired run commands and exact output comparisons.
@@ -124,8 +121,9 @@ interpreter and the legacy replay with the same old-event handler preserve
 return values, frame updates and ordered typed events at every fuel bound.
 Tags stay unchanged on success. The equality also preserves an old-event
 refusal or fuel exhaustion. The proof classifies every old constructor in the
-extended V1 algebra. The complete frozen native comparison with the separately
-compiled pre-extension support remains due.
+extended V1 algebra. The [V1 instance](#frozen-v1-instance-comparison) and
+[support library](#complete-29-module-support-comparison) comparisons record
+the elaborated readings on both sides of the extension.
 
 [PhysicalCallerBridge.v](../../tools/sail-tag-outcomes/PhysicalCallerBridge.v)
 checks each access kind in the emitted minimal `read_ram` and `write_ram`.
@@ -136,14 +134,11 @@ refusal returns `false` without that loop. The data-read refusal emits
 `GenericFail "exit"`, and unused access kinds retain their typed `internal_error`
 and continuation.
 
-The locked Rocq 9.3.0 compiled both proof objects under the strict flags. All
-15 assumption queries against the actual emitted interface had closed global
-contexts. The two scoped kernel checks passed with dependencies admitted. The
-source reconstruction matched all 29 selected private support sources.
-Two fresh minimal emissions matched both retained Rocq source files byte for
-byte when invoked with the relative `bindings.sail` name. The absolute-path
-control changed the embedded refusal locations, which the replay now preserves
-by passing the relative name in each emission directory.
+The [recursive kernel audit](#recursive-kernel-and-native-assumption-closure)
+checks both proof objects and their dependencies. The minimal replay passes the
+relative name `bindings.sail` to preserve the embedded refusal locations.
+Both runs reproduce the retained output bytes. [Relative-path emission receipt](../implementation/retained-evidence/holdfast-q35p-worker-proofs-20261125/emission-relative.json),
+SHA256 `c9b226f8ea8d4fa7076c76cefe5371a114ba6f9bec6c313a222c14293bd0f3b7`.
 
 ## Frozen V1 instance comparison
 
@@ -320,13 +315,6 @@ plugin populations and between stock repeats. [Pinned Sail option](https://githu
 [Deferred compilation](https://github.com/rems-project/sail/blob/3df54034910b31a1e00d948ee965b2e9603d68e0/src/lib/jib_compile.ml#L3042).
 
 ## Bound and remaining acceptance
-
-The original checkpoint began at 2026-10-23 06:51:12.259 UTC and exhausted twelve
-checks after 993.014 active seconds, including waits. An eager wraparound
-`vm_compute` was stopped for allocation; lazy conversion closed the unchanged
-statement. Both constructions retain final readings and diagnostics. Some earlier
-scratch logs were overwritten: recorded commands, exits and digests do not recover
-their bytes or establish complete attempt history.
 
 The [canonical candidate replay](sail-rocq-emission.md#canonical-candidate-replay)
 establishes strict whole-term compilation, recursive kernel context and compiled

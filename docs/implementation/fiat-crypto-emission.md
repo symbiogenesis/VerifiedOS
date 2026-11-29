@@ -61,11 +61,9 @@ the post-build source bytes. The emitter requires the matching parent HEAD
 and index and rejects any changed archived file before emission or replay.
 The focused control reproduces a truncated generated import list and refuses it.
 
-The [emission](retained-evidence/dependencies-20261019/fiat/emission.json)
-and [replay](retained-evidence/dependencies-20261019/fiat/replay.json) each run
-both recipes twice and reproduce the tracked headers. The current
-[manifest](../../tools/generated/fiat-crypto/manifest.json) owns the raw and
-wrapped hashes, exact archives, executable, recipes and emitter identity.
+The [generated manifest](../../tools/generated/fiat-crypto/manifest.json) binds
+the raw and wrapped hashes, exact archives, executable, recipes and emitter
+identity for the tracked headers.
 The [independent integer comparison](retained-evidence/dependencies-20261019/fiat/vectors.json)
 passes all 6,786 operation results within its stated canonical-input scope.
 It makes no divstep, target-refinement or timing claim.
@@ -73,11 +71,11 @@ It makes no divstep, target-refinement or timing claim.
 The [independent source and build review](retained-evidence/dependencies-20261019/fiat/independent-review.json),
 SHA-256 `ee01195bd9147dbb5bfe9eab9bbab3c6f46fa0770332d57154ba3ab4fec8f965`,
 verifies the indexed source, all eleven archives and 4,092 source files, actual
-build log, executable and unchanged proof-switch exports. Its fresh isolated
-[second emission](retained-evidence/dependencies-20261019/fiat/independent-emission.json),
+build log, executable and unchanged proof-switch exports. Its
+[isolated emission replay](retained-evidence/dependencies-20261019/fiat/independent-emission.json),
 SHA-256 `f20b97d0c8a9ed30f459051fb363107fe4e3a8be3d0adfe5a6822ab8035cf0a8`,
-executes each recipe twice and reproduces both wrapped headers. This identifies
-the reviewed generator; it is not a second generator rebuild.
+executes each recipe twice using the reviewed generator and reproduces both
+wrapped headers.
 
 The [license receipt](retained-evidence/dependencies-20261019/fiat/licenses.json)
 binds the parent and nested inputs to their own license instruments and verifies

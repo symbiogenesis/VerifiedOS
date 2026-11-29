@@ -459,22 +459,15 @@ retained beside those BSD-2-Clause excerpts.
 Authored reproducer scaffolding uses the same terms. The licensing map names
 each source-derived file; no complete canonical term, dependency source tree or
 compiled object is distributed.
-Q35o's compatibility evidence in
-`docs/implementation/retained-evidence/close3-q35o-20261013/` retains a private
-syntax-only diff to the locked Sail's `src/sail_coq_backend/pretty_print_coq.ml` at
-`3df54034910b31a1e00d948ee965b2e9603d68e0`, printed generated declarations and
-an imports-only canonical fragment. The selected file's own BSD-2-Clause header
-and release notice were read before incorporation; `LICENSE.sail` and
-`LICENSE.model` preserve the exact notices. Authored backend modifications use
-the same terms. The minimal `SyntaxProbe.sail` is authored Apache-2.0 source.
-The plugin is an external private qualification build; no plugin binary,
-dependency source tree or complete canonical term is distributed or installed
-as the acceptance compiler by this evidence.
-The scoped-notation continuation in
-`docs/implementation/retained-evidence/q35o-scope-20261023/` retains the same
-source-derived kinds under BSD-2-Clause with its exact `LICENSE.sail` and
-`LICENSE.model` notices. Its authored notation controls follow the original-file
-map; the private plugin and complete canonical outputs remain native and untracked.
+Q35o's scoped emitter trial retains a syntax-only diff to the locked Sail's
+`src/sail_coq_backend/pretty_print_coq.ml` at `3df54034910b31a1e00d948ee965b2e9603d68e0`,
+printed declarations and canonical imports in
+`docs/implementation/retained-evidence/q35o-scope-20261023/`.
+The selected file's BSD-2-Clause header and release notice were read before
+incorporation. The bundle retains the exact `LICENSE.sail` and `LICENSE.model`
+notices. Authored backend modifications use the same terms. The authored notation
+controls follow the original-file map. The private plugin and complete canonical
+outputs remain native and untracked.
 The [isolated V1 tag candidate](tools/sail-tag-outcomes/README.md) distributes a
 diff to the same reviewed coq-sail release, printed interface readings and unchanged
 model-derived reproducer outputs in

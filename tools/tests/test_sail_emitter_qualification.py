@@ -105,7 +105,7 @@ def retained_source_inputs() -> None:
     root = TOOLS.parent
     emitter.evidence_input(root / emitter.SCOPED, "sail-emission-syntax.patch")
     emitter.evidence_input(root / emitter.SCOPED, "LICENSE.sail")
-    emitter.evidence_input(root / emitter.INITIAL, "backend-dune-project.txt")
+    emitter.evidence_input(root / emitter.BUILD_INPUT, "backend-dune-project.txt")
     hashes = emitter._retained_backend_sources(root)
     ensure(hashes.keys() == {"original", "candidate"} and hashes["original"] != hashes["candidate"],
            "retained evidence must identify both distinct backend sources")
@@ -268,7 +268,7 @@ def changed_reading_inputs() -> None:
 
 
 def _copy_preflight_checkout(root: Path, checkout: Path) -> list[str]:
-    for directory in (emitter.SCOPED, emitter.INITIAL, emitter.REPLAY,
+    for directory in (emitter.SCOPED, emitter.BUILD_INPUT, emitter.REPLAY,
                       emitter.FROZEN, emitter.REFRESH):
         shutil.copytree(root / directory, checkout / directory)
     refresh = emitter.load(root / emitter.REFRESH / "original-generation.json")

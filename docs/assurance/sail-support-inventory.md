@@ -3,27 +3,18 @@
 Q35q remains open under the [inventory prerequisite](../../tools/opam/sail-compatibility.md#native-support-inventory-prerequisite)
 and [module census contract](../implementation/contracts/sail-support-census.md).
 The reusable [native producer](../../tools/rocq-census/README.md) exports structured
-types, universes and names at the locked Rocq. A complete native emission and
-bounded replays are retained, but complete classification, implementation
-connections, exact assumptions and hosted recursive-kernel acceptance remain owed.
+types, universes and names at the locked Rocq. The complete support graph and
+the independent positive control pass. Exact assumptions and hosted recursive
+kernel acceptance remain due.
 
 ## Complete census continuation
 
-The complete emission retains body identities and reference domains, never
-executable library body ASTs. Its native producer succeeds for selected support
-and controls with unchanged inputs. Duplicate-free parsing, schema validation
-and all planned module/type readings pass. Corrected framing accepts the
-inductive constructor named `End`; a separate bounded replay times out inside
-schema validation and supplies no complete graph verdict.
-
-Native controls retain the abstract-field lookup error and the sealed
-implementation's actual hidden-axiom identity. A later replay passes native assays,
-complete schema and readings, then refuses the public/private alias connection:
-the private implementation retains `State_monad.NMap.E.t`, while its distinct
-public signature resolver maps that name to independently looked-up
-`OrderedTypeEx.N_as_OT.t`. Both native resolvers remain evidence. The
-[public-alias correction](../implementation/contracts/sail-support-census.md#public-alias-canonicalization)
-requires their explicit bridge without resetting counters or time allocations.
+The complete emission records body digests and reference domains. The thirty-root
+graph passes with all native readings and the explicit public/private alias
+bridge. The separate three-root census passes its native readings and positive
+graph check. The [control completion contract](../implementation/contracts/sail-support-census.md#control-only-completion)
+requires a complete replay of all twelve corruption cases after the interrupted
+continuation.
 
 - [Complete native census and bounded replay](../implementation/retained-evidence/q35q-census-native-20261023/manifest.json),
   SHA256 `176fc8a261105e4e3afdb771b4f4f1c084e24153462b92dc24822703274b300e`.
@@ -124,11 +115,8 @@ rich-print queries should unset `Short Module Printing` and use
 `Set Warnings "+module-printing-fallback"`. Locked Rocq 9.3.0 lacks that refusal signal;
 the warning alone supplies no typed metadata.
 
-The census continuation must qualify complete field enumeration, remaining native
-shapes/refusals and concrete sealed/functor implementation connections. Abstract
-signature/functor fields remain obligations, never additional global assumptions.
-Every printed row and owned declaration needs native provenance and exact
-assumptions, followed by positive/refusal controls and the real hosted recursive
-kernel join. Q35n's cold snapshot export/import and Q35b's canonical consumer
-remain separate joins. The common inventory guard, allowed axiom contexts,
-source semantics, packages, compiler and project lock remain unchanged.
+Hosted acceptance requires provenance for every printed row, exact assumptions
+for each owned declaration, the complete control run and recursive kernel
+checking. Abstract signature and functor fields remain obligations to discharge.
+Q35n owns the cold snapshot export/import, and Q35b owns the canonical consumer
+check.

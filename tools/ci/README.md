@@ -546,12 +546,6 @@ can then run locally without a local full-suite run. This standalone route may b
 read to obtain its artifact; the separate Guest CI handoff still finishes without
 polling or waiting for Guest CI.
 
-The [preliminary package-only preparation receipt](../../docs/implementation/retained-evidence/dependencies-20261019/runtime-notices/preparation.json),
-SHA-256 `164de6e518bf681e3f32e6869c5144b5455b473813cddec16e86e793ad28e686`,
-checks its packaging-script snapshot, notices, library identities and executable mode
-against a historical emulator. It is preparation evidence only; a successful
-current hosted model build and its full CTest receipt remain required.
-
 ## OpenSSL oracle refresh
 
 [openssl-qualification.yml](../../.github/workflows/openssl-qualification.yml)

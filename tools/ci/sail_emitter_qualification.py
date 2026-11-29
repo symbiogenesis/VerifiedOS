@@ -17,7 +17,7 @@ from vos import env, receipts, rocqterm
 
 EVIDENCE = Path("docs/implementation/retained-evidence")
 SCOPED = EVIDENCE / "q35o-scope-20261023"
-INITIAL = EVIDENCE / "close3-q35o-20261013"
+BUILD_INPUT = EVIDENCE / "q35o-emitter-build-input"
 REPLAY = EVIDENCE / "q35-holdfast-canonical-20261124"
 FROZEN = EVIDENCE / "q35o-holdfast-main-20261125"
 REFRESH = EVIDENCE / "q35o-holdfast-refresh-20261125"
@@ -70,7 +70,7 @@ def _locked_sail_source(checkout: Path) -> tuple[Path, dict[str, Any]]:
 def _retained_source_inputs(checkout: Path) -> tuple[Path, Path, Path]:
     license_path = evidence_input(checkout / SCOPED, "LICENSE.sail")
     patch = evidence_input(checkout / SCOPED, "sail-emission-syntax.patch")
-    dune_project = evidence_input(checkout / INITIAL, "backend-dune-project.txt")
+    dune_project = evidence_input(checkout / BUILD_INPUT, "backend-dune-project.txt")
     return license_path, patch, dune_project
 
 

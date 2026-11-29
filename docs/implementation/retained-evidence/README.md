@@ -72,3 +72,5 @@ build receipt and grants no acceptance beyond what its citing note states. Absol
 paths inside a record identify artifacts on the recording host. Traces, images and
 toolchains that a record binds by hash stay in native storage when they are retained
 at all; reading a copy does not require them. Do not rewrite its recorded contents.
+Paths and digests for superseded comparison baselines refer to the records in Git
+history.

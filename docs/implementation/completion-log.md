@@ -706,7 +706,7 @@ Original estimate: 14 h, range 8–20; actual n/a because earlier qualification/
 
 Landed: Tier A. The read checks the negative-outcome rule, the reproduced failure and the unmet downstream prerequisite separately; no normative entry or co-read pair changes.
 
-The successful run's receipt is [`/root/build/q19a-closeout-20260916-b/receipt.json`](retained-evidence/root/build/q19a-closeout-20260916-b/receipt.json), exported to [`out/q19a-closeout-20260916/receipt.json`](retained-evidence/out/q19a-closeout-20260916/receipt.json). It records commands, source/configuration and executable hashes, installed candidate package versions, diagnostics, elapsed times, HTML hashes and the unchanged-source check. Its experiment SHA-256 is `7de444800811063b924313adafc41cffeb3efa6ae605d0235a17e22209976610`. The [replay instructions](../assurance/proof-tooling-qualification.md#reproducing-the-rejected-rendering-candidate) require an unused work directory and describe the success-as-reproduced-rejection exit convention.
+The [replay receipt](retained-evidence/root/build/q19a-closeout-20260916-b/receipt.json) binds the commands, inputs, diagnostics and rendered output for the reproduced rejection. Its experiment SHA-256 is `7de444800811063b924313adafc41cffeb3efa6ae605d0235a17e22209976610`. The [replay instructions](../assurance/proof-tooling-qualification.md#reproducing-the-rejected-rendering-candidate) require an unused work directory and describe the exit convention.
 
 The integration validation record is [`out/q19a-closeout-20260916/validation.json`](retained-evidence/out/q19a-closeout-20260916/validation.json): base revision above, the replay script and the three changed documents as the uncommitted scope, `python tools/run.py proofs` over unchanged proof inputs, and `python tools/run.py --fix --tests --summary out/q19a-closeout-20260916/host-gate.json` over the settled batch. The receipts carry the verdicts. Target execution is not claimed.
 
@@ -1053,10 +1053,6 @@ Landed: Tier A. The report states new claims about whether R-18-004e closes on t
 ### Q27 · Settle the certified-search question and record what a qualified-source survey supplies
 
 The integrated disposition accepts inconclusive placement-search diagnostics and declines new certificate machinery on present evidence. Reopening requires a concrete composition case and reviewed acceptance contract. The source-bearing audit adds missing consumer notes while incorporating no source or proof and changing no estimates. Children own actuals; this parent duplicates no effort.
-
-The existing phase-service assessment passes synthetic scenarios while the target comparison remains open: qualified memory/timing, core freeze and an emitted schedule are missing. Q22e and its prerequisite owners retain guest timing, physical qualification and the store-path/drain decision. The retained assessment and batch receipt bind that boundary.
-
-Retained evidence: [`out/critique-20260914/phase-service.json`](retained-evidence/out/critique-20260914/phase-service.json).
 
 Landed: Tier A. The integrated read checks the decision against the current
 register and the source-to-consumer assignments against their actual cells.
@@ -3043,7 +3039,10 @@ Landed: Tier A.
 
 Landed: Tier A.
 
-Retained evidence: [`out/evidence/block-authority-compose-baseline.json`](retained-evidence/out/evidence/block-authority-compose-baseline.json); [`out/evidence/block-integration-validation.json`](retained-evidence/out/evidence/block-integration-validation.json); [`out/evidence/block-integration-host.json`](retained-evidence/out/evidence/block-integration-host.json); [`/root/logs/model-build-block-integration-20260919.json`](retained-evidence/root/logs/model-build-block-integration-20260919.json).
+The [validation receipt](retained-evidence/out/evidence/block-integration-validation.json)
+includes the host summary and negative controls. The [composition baseline](retained-evidence/out/evidence/block-authority-compose-baseline.json)
+and [native model build receipt](retained-evidence/root/logs/model-build-block-integration-20260919.json)
+bind the test inputs.
 
 <a id="m55-prove-witness-policy-continuity"></a>
 

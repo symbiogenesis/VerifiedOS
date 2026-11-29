@@ -711,7 +711,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/copy-service.json",
-        "sha256": "48a8161601500ac57193ca74f39cff1395cee4bb576ce68309c50a4628105918"
+        "sha256": "ace03f9629ef7e825349dee2fd1837a4ca7f021fa358220e1b1732d9930501c1"
       },
       "artifact_slot": "copy-service-artifact",
       "entry": null,

@@ -12,8 +12,6 @@ Hosted immutable-plugin qualification and production support carriage remain ope
 
 ## Retained evidence
 
-Each bundle binds its executed commands, inputs, readings and diagnostics.
-
 - [Refreshed canonical emission receipts](../implementation/retained-evidence/q35o-holdfast-refresh-20261125/manifest.json), SHA256 `7fc628e8bdd8774e8059faf0713f64e573d70b1b3aa7f46744c7e60a3c00d477`.
   Stock and patched emission receipts for the updated model source identity,
   with exact output agreement against both historical receipts.
@@ -26,11 +24,10 @@ Each bundle binds its executed commands, inputs, readings and diagnostics.
   kernel context, named assumption reconciliation and focused controls.
 - [Scoped canonical syntax](../implementation/retained-evidence/q35o-scope-20261023/manifest.json),
   SHA256 `30f9caabab5f9e92c949242b527a8702b4a6a19ec022ef821b7367465305b32c`:
-  private patch, four notation controls, canonical generation identity, first strict
-  diagnostic and installed-artifact restoration at base `59f8a9e9`.
-- [Minimal syntax and identity](../implementation/retained-evidence/close3-q35o-20261013/manifest.json),
-  SHA256 `c23303de03306ca8f985592f4967cf61db365ddb0168cebc16ccf8950a4c07dd`:
-  source patch, frozen readings, generation receipt and notices at inputs `2f3500f6`.
+  private patch, four notation controls, canonical generation identity and strict
+  diagnostic at base `59f8a9e9`.
+- [Retained Dune project for the emitter rebuild](../implementation/retained-evidence/q35o-emitter-build-input/manifest.json),
+  SHA256 `3747b0d8f9dc6118b5d3e887cd684cbd4e15b0030c08e5829d7316b5035ff593`.
 
 ## Canonical target and loader identity
 
@@ -94,23 +91,10 @@ Four strict controls establish the original expansions of `>>=`, `>>`, `>>$=`
 and `>>$` by reflexivity with closed assumption queries. This qualifies the finite
 canonical V1 probe; V2 and custom `concurrency_monad_params` remain unqualified.
 
-The actual target emits through `run.py model rocq` with an absolute private
-`SAIL_PLUGIN_DIR`. Its receipt binds the complete plugin population and unchanged
-model inputs. The 241.7-second run records unavailable unrelated-backend options
-and the actual solver; the preferred `/root/z3-5.3.1/bin` was absent. These
-observations supply no locked-toolchain or hosted verdict.
-
 Canonical types compile strictly. Against the earlier support, the untouched main
 stops at `write_tag_bool` in `__WriteRAM_Meta`: it returns
 `Prompt_monad.monad bool` where `M unit` is required. No output was post-edited.
 This is the semantic boundary owned by Q35p.
-
-The retained setup incident supplies no qualification evidence: an unfiltered
-dependency sort compiled two installed `BinNums` files before refusing
-`EqdepFacts`. The touched objects/globs were restored from that switch's original
-duplicate destinations, and three new auxiliary files were preserved then removed.
-The restoration receipt binds original identities. The corrected harness asserts
-selected-source membership and lane containment and checks installed sentinels.
 
 ## Remaining acceptance
 
@@ -136,14 +120,12 @@ driver verifies the retained Rocq library inventory against its digest and
 requires the comparison's final library stability check to have passed. The
 result records the inventory and handwritten source digests alongside the
 comparison, input record and generation receipt digests.
-The `revision` input selects the exact commit on `main`.
-Use `e72c93f260fd025bc9594a983b1459a8e46bed41` to qualify the historical input
-pair using the guard stored at that revision. Use a revision carrying the
-refreshed guard and model inputs for current qualification. The hosted verdict
-remains due. Q35b consumes the strict compile, closure and size with qualified
-production support. Q35n owns cold production carriage. The handwritten proof-maintenance handoff requires
-cold Guest CI under the existing proof workflow. Hosted execution and verdicts
-remain user-managed under the [validation handoff](../../AGENTS.md#tool-execution-and-validation).
+The `revision` input selects the exact commit on `main` carrying the current
+guard and model inputs. The hosted verdict remains due. Q35b consumes the strict
+compile, closure and size with qualified production support. Q35n owns cold
+production carriage. The handwritten proof-maintenance handoff requires cold
+Guest CI under the existing proof workflow. Hosted execution and verdicts remain
+user-managed under the [validation handoff](../../AGENTS.md#tool-execution-and-validation).
 
 At the next qualified compiler comparison, exercise the direct and nested
 effectful top-level value definitions from [Sail PR 1790](https://github.com/rems-project/sail/pull/1790)
