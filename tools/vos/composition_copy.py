@@ -1,11 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 """Reassemble the complete retained copy-service development product without its caller."""
 
+from collections.abc import Sequence
 from itertools import pairwise
 from pathlib import Path
-from typing import Any, Final, TypedDict
+from typing import Any, Final, NotRequired, TypedDict
 
-from vos import asm, compiler_diff, copy_envelope
+from vos import asm, compiler_diff, copy_envelope, package_artifacts
 from vos import composition as production
 from vos.atomic import atomic_path
 from vos.copy_package_sources import ADAPTERS
@@ -46,10 +47,11 @@ class _Layout(TypedDict):
     regions: list[_CodeRegion]
     members: dict[str, dict[str, int | str]]
     public_entry_offsets: dict[str, int]
+    checked_code_bases: NotRequired[list[int]]
 
 
 def _assemble(stream: str, harness: copy_envelope.ElfImage,
-              ranges: dict[str, Any]) -> _Layout:
+              ranges: dict[str, Any], check_placements: Sequence[int] = ()) -> _Layout:
     extents, entries = copy_envelope.validate_member_ranges(harness, ranges)
     ordered = [extents[name] for name in copy_envelope.MEMBER_GROUPS]
     if any(left.end_exclusive != right.start for left, right in pairwise(ordered)):
@@ -66,7 +68,7 @@ def _assemble(stream: str, harness: copy_envelope.ElfImage,
                         for member in ordered for name, address in member.symbols.items()}
     if {name: symbol for name, symbol in symbols.items() if name.startswith("vos_copy_")} != expected_symbols:
         raise production.CompositionError("copy development symbol population differs from the retained emission")
-    return {
+    layout: _Layout = {
         "comparison_base": start,
         "regions": [{"offset": 0, "length": len(executable), "permissions": "rx",
                      "sha256": production.digest(executable), "hex": executable.hex()}],
@@ -74,6 +76,26 @@ def _assemble(stream: str, harness: copy_envelope.ElfImage,
                                   "sha256": member.sha256} for member in ordered},
         "public_entry_offsets": {name: address - start for address, name in entries.items()},
     }
+    if check_placements:
+        bases = list(check_placements)
+        if (any(type(base) is not int or base < 0 or base % 4
+                or base + len(executable) > package_artifacts.ADDRESS_LIMIT for base in bases)
+                or len(set(bases)) != len(bases) or start in bases):
+            raise production.CompositionError(
+                "copy development placements must be distinct translated 32-bit instruction boundaries "
+                "inside the physical address range")
+        for base in bases:
+            translated = asm.Assembler(stream, "copy-service development placement", text_base=base,
+                                       data_base=harness.data_base)
+            (placed_text, placed_data), placed_symbols, _ = translated.assemble()
+            expected_placement = {name: (section, base + address - start)
+                                  for name, (section, address) in symbols.items()}
+            if (placed_text.data != executable or placed_data.data
+                    or placed_symbols != expected_placement):
+                raise production.CompositionError(
+                    f"copy development placement at {base:#x} changes RX bytes, sections or symbol offsets")
+        layout["checked_code_bases"] = bases
+    return layout
 
 
 def _stable(inputs: dict[Path, bytes]) -> None:
@@ -111,8 +133,9 @@ def _publish_code(root: Path, output: str, code: bytes, inputs: dict[Path, bytes
 
 
 def export(root: Path, archive: Path, *, code_object: str | None = None,
-           check_code_object: str | None = None) -> dict[str, object]:
-    """Bind retained bytes and optionally materialize or check their raw code object."""
+           check_code_object: str | None = None,
+           check_placements: Sequence[int] = ()) -> dict[str, object]:
+    """Bind retained bytes, optionally checking translated bases or transporting the raw object."""
     if code_object is not None and check_code_object is not None:
         raise production.CompositionError("choose whether to write or check the copy development code object")
     root = root.resolve()
@@ -149,7 +172,8 @@ def export(root: Path, archive: Path, *, code_object: str | None = None,
     first, second = [_capture(inputs, path, artifacts[path.name]) for path in replica_paths]
     if first != second:
         raise production.CompositionError("retained copy development harness replicas differ")
-    layout = _assemble(stream, copy_envelope.read_elf(first), report["assembled_member_ranges_in_harness"])
+    layout = _assemble(stream, copy_envelope.read_elf(first), report["assembled_member_ranges_in_harness"],
+                       check_placements)
     result: dict[str, object] = {
         "schema_version": 1,
         "kind": "retained-copy-development-export",

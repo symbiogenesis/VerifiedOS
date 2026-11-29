@@ -128,6 +128,8 @@ def main(argv: list[str] | None = None) -> int:
     code_object = copy.add_mutually_exclusive_group()
     code_object.add_argument("--code-object", help="publish the exact raw development code object under out/")
     code_object.add_argument("--check-code-object", help="check an existing raw development code object under out/")
+    copy.add_argument("--check-placement", action="append", type=lambda value: int(value, 0),
+                      help="check unchanged RX bytes and symbol offsets at a translated base (repeatable)")
     select = commands.add_parser("check-staged-boot-product", suggest_on_error=True, help="replay a retained product selection against actual bytes")
     select.add_argument("source")
     select.add_argument("--products", required=True)
@@ -187,7 +189,8 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         if args.command == "export-staged-copy":
             record = composition_copy.export(root, args.archive, code_object=args.code_object,
-                                             check_code_object=args.check_code_object)
+                                             check_code_object=args.check_code_object,
+                                             check_placements=args.check_placement or ())
             print(composer.canonical_bytes(record).decode(), end="")
             return 0
         if args.command == "check-staged-boot-product":

@@ -371,6 +371,15 @@ code object refuses. The raw object carries no initializer or installed entry.
 A qualified producer, installed activation and capability wiring, final image,
 correspondence and production admission remain open.
 
+Pass repeatable `--check-placement BASE` options to replay the exact retained
+streams at explicit candidate code bases. Each base must differ from the
+comparison base, align to a 32-bit instruction boundary, and fit the entire RX
+extent within the fixed-package physical address limit. The report includes
+`checked_code_bases` after the complete RX bytes, empty data and all assembler
+symbol offsets agree at each named base. This establishes byte preservation at
+those bases. The eventual package still needs its installed region and
+activation contract, initial capability wiring and final image checks.
+
 ### Placement and build bindings
 
 Image entries may be unresolved; a declared entry follows the boot contract's
