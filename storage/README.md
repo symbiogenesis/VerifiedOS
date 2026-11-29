@@ -479,13 +479,12 @@ Native controls exercise maximum admitted depth, exact wire bytes, append
 order, retained roots, unused decoded fields and refusal behavior. The
 two-volume persistence and recovery controls pass with the revised tree.
 
-The matched [bounded typed tree development lowering](../docs/implementation/retained-evidence/m53d-typed-tree-lowering-20261129/manifest.json)
-at `7e4d1f8d`, SHA256 `4f7456b438d75313ddf551d413096a91791f71c1988e081c1727165eef624641`,
-reproduces the prior Clight layout refusal and assembles every public codec and
-tree entry from the retained development compiler. The report records direct
-frame sizes and identifies the batch walk as the largest measured frame. The
-complete call-path stack budget, installed placement and typed publication,
-device and crypto joins remain open.
+The matched run at `7e4d1f8d` reproduces the prior Clight layout refusal and
+assembles every public codec and tree entry from the retained development
+compiler. The report records direct frame sizes and identifies the batch walk
+as the largest measured frame. The complete call-path stack budget, installed
+placement and typed publication, device and crypto joins remain open.
+[Bounded typed tree development lowering](../docs/implementation/retained-evidence/m53d-typed-tree-lowering-20261129/manifest.json), SHA256 `4f7456b438d75313ddf551d413096a91791f71c1988e081c1727165eef624641`.
 
 The storage-wide preflight at `e03f4a58` reproduced the kernel control's assembly
 digest and located the remaining source boundaries. These include aggregate
