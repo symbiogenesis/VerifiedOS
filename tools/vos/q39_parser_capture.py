@@ -9,6 +9,7 @@ import errno
 import json
 import os
 import platform
+import select
 import selectors
 import signal
 import subprocess
@@ -74,6 +75,7 @@ class _Session:
         self.mi: list[bytes] = []
         self.commands: list[Command] = []
         self.output = 0
+        self.output_limit_hit = False
         self.pid = 0
         self.pidfd: int | None = None
         self.group = ""
@@ -90,11 +92,12 @@ class _Session:
             output.write(data[:room])
         self.output += min(len(data), room)
         if len(data) > room:
+            self.output_limit_hit = True
             raise ReplayError("Q39 capture exceeded its total output limit")
 
-    def _own(self, pid: int) -> None:
-        if sys.platform != "linux" or pid <= 0 or self.pidfd is not None or self.debugger is None:
-            raise ReplayError("expected one owned Q39 inferior")
+    def _child_descriptor(self, pid: int) -> int:
+        if sys.platform != "linux" or pid <= 0 or self.debugger is None:
+            raise ReplayError("expected a child of the Q39 debugger")
         descriptor = os.pidfd_open(pid)
         try:
             parent = int(self._proc_stat(pid)[1])
@@ -104,6 +107,12 @@ class _Session:
         if parent != self.debugger.pid:
             os.close(descriptor)
             raise ReplayError("GDB did not create the named inferior")
+        return descriptor
+
+    def _own(self, pid: int) -> None:
+        if self.pidfd is not None:
+            raise ReplayError("expected one owned Q39 inferior")
+        descriptor = self._child_descriptor(pid)
         self.pid, self.pidfd = pid, descriptor
 
     @staticmethod
@@ -263,7 +272,7 @@ class _Session:
             raise ReplayError("Q39 process identity changed through the interrupt")
         maps = (proc / "maps").read_bytes()
         self._save("inferior.maps", maps)
-        self._answer(collect, self._send(f"-stack-list-frames --thread {thread} 0 127"))
+        self._answer(collect, self._send(f"-stack-list-frames --thread {thread}"))
         while self._pump(0) and time.monotonic() < collect:
             pass
         collected = time.monotonic_ns()
@@ -275,44 +284,82 @@ class _Session:
 
     def cleanup(self) -> dict[str, object]:
         if sys.platform != "linux" or self.debugger is None:
-            return {"debugger_exit": None, "reaped": False, "forced": []}
+            return {"debugger_exit": None, "inferior_pid": None, "terminal": []}
         self.monitor_notice = False
         process = self.debugger
         start = time.monotonic()
+        grace, deadline = start + 1, start + 2
         forced: list[int] = []
-        if self.pidfd is None and process.poll() is None:
-            children = Path(f"/proc/{process.pid}/task/{process.pid}/children")
-            with suppress(FileNotFoundError, ProcessLookupError):
-                child_ids = children.read_text().split()
-                if len(child_ids) == 1:
-                    self._own(int(child_ids[0]))
-        with suppress(OSError, ReplayError):
-            if process.poll() is None and self.pidfd is not None:
-                if self.stopped:
-                    self._answer(start + 1, self._send("-exec-continue"), b"running")
-                signal.pidfd_send_signal(self.pidfd, signal.SIGTERM)
-                while not any(line.startswith(b"*stopped,") and b'reason="exited' in line for line in self.mi):
-                    remaining = start + 1 - time.monotonic()
-                    if remaining <= 0 or process.poll() is not None:
-                        break
-                    self._pump(remaining)
+        recovered: dict[int, int] = {}
+        issues: list[str] = []
+        try:
             if process.poll() is None:
-                self._answer(start + 1, self._send("-gdb-exit"), b"exit")
-                process.wait(timeout=max(0, start + 1 - time.monotonic()))
-        if process.poll() is None:
-            process.kill()
-            forced.append(process.pid)
-        if self.pidfd is not None and (Path("/proc") / str(self.pid)).exists():
-            with suppress(ProcessLookupError):
-                signal.pidfd_send_signal(self.pidfd, signal.SIGKILL)
-                forced.append(self.pid)
-        with suppress(subprocess.TimeoutExpired):
-            process.wait(timeout=max(0, start + 2 - time.monotonic()))
-        proc = Path("/proc") / str(self.pid)
-        while self.pid and proc.exists() and time.monotonic() < start + 2:
-            time.sleep(0.005)
-        return {"debugger_exit": process.returncode, "reaped": bool(self.pid) and not proc.exists(),
-                "forced": forced}
+                children = Path(f"/proc/{process.pid}/task/{process.pid}/children")
+                try:
+                    for raw_pid in children.read_text().split():
+                        pid = int(raw_pid)
+                        if pid != self.pid:
+                            recovered[pid] = self._child_descriptor(pid)
+                except (OSError, ValueError) as error:
+                    issues.append(f"could not recover debugger child ownership: {error}")
+            owned = {**recovered, **({self.pid: self.pidfd} if self.pidfd is not None else {})}
+            try:
+                if process.poll() is None and owned:
+                    if self.stopped:
+                        self._answer(grace, self._send("-exec-continue"), b"running")
+                    for descriptor in owned.values():
+                        with suppress(ProcessLookupError):
+                            signal.pidfd_send_signal(descriptor, signal.SIGTERM)
+                    while (not self._terminal() and process.poll() is None
+                           and (remaining := grace - time.monotonic()) > 0):
+                        self._pump(remaining)
+                if process.poll() is None and time.monotonic() < grace:
+                    self._answer(grace, self._send("-gdb-exit"), b"exit")
+                    process.wait(timeout=max(0, grace - time.monotonic()))
+            except (OSError, ReplayError, subprocess.TimeoutExpired) as error:
+                issues.append(f"graceful debugger cleanup: {error}")
+            for pid, descriptor in owned.items():
+                if not select.select([descriptor], [], [], 0)[0]:
+                    with suppress(ProcessLookupError):
+                        signal.pidfd_send_signal(descriptor, signal.SIGKILL)
+                        forced.append(pid)
+            if process.poll() is None:
+                with suppress(ProcessLookupError):
+                    process.kill()
+                    forced.append(process.pid)
+            with suppress(subprocess.TimeoutExpired):
+                process.wait(timeout=max(0, deadline - time.monotonic()))
+            try:
+                while time.monotonic() < deadline and self._pump(0):
+                    pass
+            except (OSError, ReplayError) as error:
+                issues.append(f"trailing debugger output: {error}")
+            remaining_pids = [pid for pid in owned if (Path("/proc") / str(pid)).exists()]
+            while remaining_pids and time.monotonic() < deadline:
+                time.sleep(min(0.005, max(0, deadline - time.monotonic())))
+                remaining_pids = [pid for pid in remaining_pids if (Path("/proc") / str(pid)).exists()]
+            return {"debugger_exit": process.returncode, "inferior_pid": self.pid or None,
+                    "terminal": self._terminal(), "reaped": self.pid in owned and self.pid not in remaining_pids,
+                    "recovered_children": sorted(recovered), "remaining_children": remaining_pids,
+                    "forced": forced, "issues": issues, "within_deadline": time.monotonic() <= deadline,
+                    "output_limit_hit": self.output_limit_hit}
+        finally:
+            for descriptor in recovered.values():
+                os.close(descriptor)
+
+    def _terminal(self) -> list[dict[str, str | None]]:
+        observations: list[dict[str, str | None]] = []
+        for line in self.mi:
+            if line.startswith(b"*stopped,") and b'reason="exited' in line:
+                try:
+                    record = _fields(line.split(b",", 1)[1].decode())
+                except (UnicodeDecodeError, ReplayError):
+                    observations.append({"reason": "unreadable", "signal": None})
+                    continue
+                reason, sig = record.get("reason"), record.get("signal-name")
+                if isinstance(reason, str) and reason in ("exited", "exited-normally", "exited-signalled"):
+                    observations.append({"reason": reason, "signal": sig if isinstance(sig, str) else None})
+        return observations
 
     def close(self) -> None:
         self.selector.close()
@@ -366,7 +413,12 @@ def observe(prepared: PreparedObservation, *, checkout: Path, revision: str, own
             (cwd / "stop.json").write_bytes(_json({"timing": asdict(timing), "running": asdict(running),
                                                    "stopped": asdict(stopped),
                                                    "console_bytes": collected.console_bytes}))
-            if cleanup != {"debugger_exit": 0, "reaped": True, "forced": []}:
+            if (cleanup.get("debugger_exit") != 0 or cleanup.get("inferior_pid") != stopped.pid
+                    or cleanup.get("terminal") != [{"reason": "exited-signalled", "signal": "SIGTERM"}]
+                    or cleanup.get("reaped") is not True or cleanup.get("within_deadline") is not True
+                    or cleanup.get("output_limit_hit") is not False
+                    or any(cleanup.get(name) != [] for name in ("recovered_children", "remaining_children",
+                                                               "forced", "issues"))):
                 raise ReplayError("Q39 owned-process cleanup did not preserve a normal debugger exit")
             start = time.monotonic()
             with (cwd / "console.log").open("rb") as console:
@@ -380,5 +432,6 @@ def observe(prepared: PreparedObservation, *, checkout: Path, revision: str, own
     except (OSError, ValueError) as error:
         failure = f"{failure}. {error}" if failure is not None else str(error)
     result = CaptureResult(observation, failure)
-    (cwd / "verdict.json").write_bytes(_json(asdict(result)))
+    (cwd / "verdict.json").write_bytes(_json({**asdict(result), "supports_hypothesis": (
+        observation.supports_hypothesis if observation is not None else None)}))
     return result

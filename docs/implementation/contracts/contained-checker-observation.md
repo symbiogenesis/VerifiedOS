@@ -639,7 +639,19 @@ The [live controller](../../../tools/vos/q39_parser_capture.py#observe) separate
 the MI, inferior console and debugger error streams. It binds the process before
 and at the stop, retains the through-stop console extent and uses the qualified
 SIGTERM cleanup. The [focused controller controls](../../../tools/tests/test_q39_parser_capture.py#cases)
-cover split and duplicate notices and the combined output cap.
+cover split and duplicate notices, the combined output cap and terminal records.
+
+The restored guest's strict C17 controls use the qualified one-worker debugger
+and the same capture and cleanup routines. The active control checks the exact
+argument and environment populations, captures the sole thread's stack after
+SIGINT at 100,619,897 ns from its complete notice, and records the inferior's
+SIGTERM exit. The early-exit control preserves its actual terminal reason and
+refuses the missing stop. The debugger exits zero and the owned inferior is
+reaped without force in both runs. Raw streams stay in
+`/root/build/lane-plan-q39-live-20261129/parser-observer-full-stack-control/`
+in `VerifiedOS-Restored`. The fan-out retains the metadata export
+`q39-parser-full-stack-control.json`, SHA-256
+`40800d11fe749c20b2e1b1bcd112a774d4cbf3c44579649de8d3774ef93dd790`.
 
 In the dedicated checkout in `VerifiedOS-Restored`, use
 `python3 tools/run.py compiler-build observe-parser --source <private-checkout> --revision <public-commit> --owner <worker> --lane-root <native-lane>`

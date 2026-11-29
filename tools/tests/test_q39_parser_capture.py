@@ -53,12 +53,28 @@ def _combined_output_bound() -> None:
                 ensure("total output limit" in str(error), str(error))
             else:
                 raise AssertionError("combined capture output exceeded its cap")
+            ensure(session.output_limit_hit, "cleanup could not report that the capture was truncated")
             ensure((cwd / "mi.log").read_bytes() == b"ok" and (cwd / "console.log").read_bytes() == b"ab",
                    "output cap did not preserve the exact available prefix")
         finally:
             session.close()
 
 
+def _terminal_observations() -> None:
+    with TemporaryDirectory() as work:
+        session = _Session(ParserInvocation(Path(work), (), (), (), ()))
+        try:
+            session.mi.extend([b'*stopped,reason="signal-received",signal-name="SIGINT"',
+                               b'*stopped,reason="exited-signalled",signal-name="SIGTERM"',
+                               b'*stopped,reason="exited",signal-name='])
+            ensure(session._terminal() == [{"reason": "exited-signalled", "signal": "SIGTERM"},
+                                           {"reason": "unreadable", "signal": None}],
+                   "cleanup terminal observations were lost or substituted")
+        finally:
+            session.close()
+
+
 def cases() -> list[Case]:
     return [Case("start the stop clock at a complete unique owned notice", _console_boundary),
-            Case("cap the combined streams while preserving the raw prefix", _combined_output_bound)]
+            Case("cap the combined streams while preserving the raw prefix", _combined_output_bound),
+            Case("keep actual and malformed terminal records distinct", _terminal_observations)]

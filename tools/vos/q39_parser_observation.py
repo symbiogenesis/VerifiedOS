@@ -228,7 +228,7 @@ def _stack(capture: Capture) -> list[dict[str, MiValue]]:
     clock = capture.timing
     if len(capture.commands) != len({item.token for item in capture.commands}) or not (
         interrupt_command.text == "-exec-interrupt --all"
-        and re.fullmatch(rf"-stack-list-frames --thread {re.escape(thread)} 0 [0-9]+", stack_command.text)
+        and re.fullmatch(rf"-stack-list-frames --thread {re.escape(thread)}(?: 0 [0-9]+)?", stack_command.text)
         and clock.launch <= launch.time <= clock.notice <= interrupt_command.time == clock.interrupt
         <= stack_command.time <= clock.collected
         and 0 < launch.token < interrupt_command.token < stack_command.token
