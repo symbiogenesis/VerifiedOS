@@ -2706,6 +2706,7 @@ DEFINE_STORAGE_RESERVE_FN(
 
 static int relocate_compacted_typed_nodes(
     struct vos_storage_typed_store *store,
+    const struct vos_node_geometry *scratch_geometry,
     uint64_t old_used,
     const struct vos_tree_update_result *raw_result)
 {
@@ -2731,7 +2732,7 @@ static int relocate_compacted_typed_nodes(
     for (uint64_t idx = 0u; idx < new_used; ++idx) {
         const uint64_t src_id = old_used + idx;
         struct vos_typed_node node = {0};
-        if (!store->ops.node_decode(&medium->geometry, src_id, att->generation,
+        if (!store->ops.node_decode(scratch_geometry, src_id, att->generation,
                                     store->compact_scratch + (size_t)src_id * block_bytes,
                                     block_bytes, &node)) {
             return 0;
@@ -2829,7 +2830,8 @@ int vos_storage_typed_stage(struct vos_storage_typed_store *store,
         struct vos_tree_update_result raw_result = {0};
         update_ok = store->ops.compact(&scratch, &cur_limits, store->committed_root,
                                        att->generation, &raw_result) &&
-                    relocate_compacted_typed_nodes(store, store->committed_used, &raw_result);
+                    relocate_compacted_typed_nodes(
+                        store, &scratch.geometry, store->committed_used, &raw_result);
     } else if (compact) {
         update_ok = store->ops.compact(&arena, &cur_limits, store->committed_root,
                                        att->generation, &att->result);
