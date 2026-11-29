@@ -1,9 +1,9 @@
 # Semantic checkpoint and slate-slot reuse pilot (Q32b-i)
 
-`checkpoint/` implements the bounded, GC-free C17 semantic-checkpoint,
-two-slot A/B transactional commit, `Roots` reuse-barrier, and lock/unlock
-recovery engine for Q32b's two-workload pilot (editor document + competing
-image workspace).
+Q32b's pilot switches between an editor document and an image workspace.
+This bounded, GC-free C17 implementation authenticates semantic checkpoints,
+commits them to a two-slot A/B store, and recovers them after lock and unlock.
+The `Roots` barrier controls when a slate slot can be reused.
 
 ## Specifications and formal companion
 
@@ -26,9 +26,7 @@ image workspace).
 
 ## Validation
 
-Run the behavioral suite (Python oracle + proof-surface checks on both platforms,
-plus Clang strict C17, GCC C17 ASan/UBSan, and compiled behavioral mutants in WSL):
-
-```sh
-python tools/run.py test --only test_semantic_checkpoint
-```
+Use `python tools/run.py test --only test_semantic_checkpoint` on Windows
+and `python3 tools/run.py test --only test_semantic_checkpoint` on Linux.
+Both run the Python oracle and proof-surface checks. Linux also runs strict
+Clang C17, GCC ASan/UBSan and compiled mutation controls.
