@@ -68,7 +68,7 @@
     },
     {
       "path": "proofs/JournalIndex.v",
-      "sha256": "05f5e001a5943b1361168afdd923e64ce93f46973cc6b5b255f2626cecdfc75a"
+      "sha256": "556ea77d6337b83ba05eb643d08ee8fe805e022ac1548a4723131e495821bd65"
     },
     {
       "path": "proofs/StorageRecovery.v",
@@ -76,7 +76,7 @@
     },
     {
       "path": "proofs/KeyspaceDomains.v",
-      "sha256": "235d73368e469d0d2250e3e863bcfd2410e722e84b7bf96af17cd91bf790fe65"
+      "sha256": "cd2970ee37e269858fc063af5499b3b05e76278db9946fa5fd30174a5d1341fb"
     },
     {
       "path": "storage/src/typed_entry.c",

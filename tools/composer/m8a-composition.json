@@ -234,7 +234,7 @@
         },
         {
           "path": "proofs/Keccak.v",
-          "sha256": "1ede1643f5a1f8b321b82b9a174a47879363c59778c1f077494184b8e6f9a8ab"
+          "sha256": "6aaea1f6c73bc81641c0e76e5721bc5b4b93ec60eccdf5dca20c4b209a4dffe1"
         }
       ],
       "descriptor": {
@@ -342,7 +342,7 @@
       "sources": [
         {
           "path": "proofs/Keccak.v",
-          "sha256": "1ede1643f5a1f8b321b82b9a174a47879363c59778c1f077494184b8e6f9a8ab"
+          "sha256": "6aaea1f6c73bc81641c0e76e5721bc5b4b93ec60eccdf5dca20c4b209a4dffe1"
         },
         {
           "path": "proofs/Sha256.v",
@@ -350,7 +350,7 @@
         },
         {
           "path": "proofs/AesGcm.v",
-          "sha256": "72294bd669a84d292c105adcf8ca89d49b22ec636e531342cc27123abc79dc47"
+          "sha256": "7df159aefa02636fb91411052125ebd2b698ce32070d50c0c536ecf7e48444a8"
         },
         {
           "path": "proofs/MlDsa.v",
@@ -359,7 +359,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/crypto-core.json",
-        "sha256": "f11bf239e0e4eecb2e12d60fbbc0dc52f58bb6c3bdfccf83d0320e78ca10991c"
+        "sha256": "0ffa3e940e3a8a2a27e2b8ed0077fabb748c03ae7a7887618b1cd35f84e61393"
       },
       "artifact_slot": "crypto-core-artifact",
       "entry": null,
@@ -382,7 +382,7 @@
         },
         {
           "path": "proofs/JournalIndex.v",
-          "sha256": "05f5e001a5943b1361168afdd923e64ce93f46973cc6b5b255f2626cecdfc75a"
+          "sha256": "556ea77d6337b83ba05eb643d08ee8fe805e022ac1548a4723131e495821bd65"
         },
         {
           "path": "proofs/StorageRecovery.v",
@@ -391,7 +391,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/storage.json",
-        "sha256": "428c87e9ae8fd14f61d6cc36c63764c7a3cb4d09b7fa3ac5f99d93339b22b0ab"
+        "sha256": "617736b25181b4267cccc46db78c2689ba4b4787e2d81a53312eedd818bbb5c2"
       },
       "artifact_slot": "storage-artifact",
       "entry": null,
@@ -1058,7 +1058,7 @@
         },
         {
           "path": "docs/requirements-register.md",
-          "sha256": "7f314f528a8380742e894d38edd5ec56c8edc31f2bb8f625e7cb61b0f33faff1"
+          "sha256": "b18ca4e5320de0ac35b5c1fe7f83bc80537af03b14bfa4b34a230a7e18312492"
         },
         {
           "path": "tools/vos/__init__.py",
@@ -1179,7 +1179,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/admission.json",
-        "sha256": "b624365b33d642b50709091e54dad3675c9dbc8ad7e15eb77bfdd22fa806a4ca"
+        "sha256": "d7b14250a7b5885c6ace723488285f825333bd53cb6940d5aafb0143af0e9fcb"
       },
       "artifact_slot": "admission-artifact",
       "entry": null,
