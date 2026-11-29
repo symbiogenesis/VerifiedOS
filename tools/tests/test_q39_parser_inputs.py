@@ -90,6 +90,8 @@ def _fixture() -> Generator[tuple[inputs.InputSources, Path]]:
         archive = _write(root / "phase.tar.gz", output.getvalue())
 
         def read_helper(argv: list[str], **_options: object) -> subprocess.CompletedProcess[bytes]:
+            if argv[-2:] == ["rev-parse", "--show-toplevel"]:
+                return subprocess.CompletedProcess(argv, 0, (root.as_posix() + "\n").encode())
             ensure(argv[-1].startswith("1" * 40 + ":test/verifiedos-q39/"), "wrong Git blob source")
             return subprocess.CompletedProcess(argv, 0, argv[-1].split("/")[-1].encode())
 
@@ -128,8 +130,14 @@ def _refuses_substitute_archive_and_blobs() -> None:
     with _fixture() as (sources, root):
         wrong = replace(sources, phase_archive=replace(sources.phase_archive, sha256="0" * 64))
         _refused(wrong.measure, "input changed")
-        with patch.object(inputs.subprocess, "run", return_value=subprocess.CompletedProcess([], 0, b"forged")):
+        before = subprocess.CompletedProcess([], 0, (root.as_posix() + "\n").encode())
+        forged = subprocess.CompletedProcess([], 0, b"forged")
+        with patch.object(inputs.subprocess, "run", side_effect=(before, forged)):
             _refused(sources.measure, "Git blob changed")
+        with patch.object(inputs.subprocess, "run", return_value=forged):
+            _refused(sources.measure, "not its Git checkout root")
+        missing = replace(sources, private_repository=root / "missing-private-source")
+        _refused(missing.measure, "private Git source checkout is unavailable")
         conflicting = replace(sources, additional=(FileBinding(root / "gdb", "0" * 64),))
         _refused(conflicting.measure, "conflicting Q39 bindings")
 
@@ -283,9 +291,55 @@ def _invocation() -> None:
             _refused(lambda: wrong_prepared.invocation(lane_root=lane, cwd=cwd), "qualified one-worker tuple")
 
 
+def _continuation_ledger() -> None:
+    with _fixture() as (sources, root), TemporaryDirectory() as sibling:
+        checkout = Path(sibling).resolve()
+        lane = root / "owned-lane"
+        revision = "7" * 40
+        inputs_to_bind = ("q39_parser_inputs", "q39_parser_observation", "q39_parser_static", "controller")
+        driver = tuple(_write(checkout / f"tools/vos/{name}.py", name.encode())
+                       for name in inputs_to_bind)
+        basis = inputs.RetainedBasis(sources.git, "candidate", "1" * 40, root, sources.git, sources.git,
+                                     sources.git, sources.git, "profile", root, "switch", ())
+        static = StaticEvidence(SiteMap(0, 1, (), (), ()), b"instructions", b"symbols", b"lines")
+        measured = tuple((binding.path.as_posix(), binding.sha256) for binding in driver)
+        prepared = inputs.PreparedObservation(sources, measured, sources.git, sources.git,
+                                              sources.git, static, basis)
+        invocation = inputs.ParserInvocation(lane / "capture", ("debugger",), ("checker",), (), ())
+
+        def committed(_git: FileBinding, target: Path, command: str, object_kind: str, reference: str,
+                      *, deadline: float) -> bytes:
+            ensure(target == checkout and command == "cat-file" and object_kind == "blob", "wrong Git call")
+            ensure(deadline > 0 and reference.startswith(revision + ":"), "unbound controller revision")
+            return (checkout / reference.split(":", 1)[1]).stem.encode()
+
+        def ledger(bindings: tuple[FileBinding, ...] = driver) -> inputs.ContinuationLedger:
+            return prepared.continuation(checkout=checkout, revision=revision, owner="Q39 worker",
+                                         lane_root=lane, cwd=invocation.cwd, driver=bindings)
+
+        with (patch.object(inputs, "verify_worktree", return_value={"lane_root": lane.as_posix()}) as verify,
+              patch.object(inputs.env, "filesystem", return_value="ext4") as filesystem,
+              patch.object(inputs.PreparedObservation, "invocation", return_value=invocation),
+              patch.object(inputs, "_read_git", side_effect=committed)):
+            report = ledger()
+            verify.assert_called_once_with(checkout, checkout, revision, exact=True)
+            ensure(report.driver == driver and report.expected == measured and report.basis == basis, str(report))
+            ensure(report.invocation == invocation and report.private_source == root, str(report))
+            ensure(report.capture == report.query == report.build == "not_run", "planning claimed execution")
+            ensure(dict(report.static_evidence)["disassembly"] == _hash(b"instructions"), "static bytes missing")
+            _refused(lambda: ledger(driver[:-1]), "distinct controller and replay")
+            _refused(lambda: ledger((*driver, driver[0])), "distinct controller and replay")
+            _refused(lambda: ledger((*driver[:-1], replace(driver[-1], sha256="0" * 64))), "unbound Q39")
+            driver[-1].path.write_bytes(b"changed controller")
+            _refused(ledger, "static map input changed")
+            filesystem.return_value = "9p"
+            _refused(ledger, "verified native ext4 lane")
+
+
 def cases() -> list[Case]:
     return [
         Case("bind the exact unprofiled Parser invocation and qualified debugger tuple", _invocation),
+        Case("bind the continuation to committed public sources and its native lane", _continuation_ledger),
         Case("refuse any stale digest reading in the recorded capture", _refuses_stale_capture_readings),
         Case("rehash the retained manifests, seal and current native bindings", _rehashes_the_union),
         Case("join the copied Parser seal to the exact original catalog and receipt", _joins_original_basis),

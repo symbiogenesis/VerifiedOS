@@ -626,6 +626,15 @@ historical Git helper identities. A read-only replay in the restored AArch64
 guest confirms the `vm-clean-rebuild-1` binding, equal input readings and the
 exact Parser-only invocation.
 
-The live controller still owes the complete continuation ledger, the chosen
-invocation, command and console capture, stopped process and frames, and
-cleanup. The observation stays open until the actual stopped capture can replay.
+The [continuation ledger](../../../tools/vos/q39_parser_inputs.py#PreparedObservation.continuation)
+binds the exact committed public revision, named worker and assigned native
+lane to the measured original receipt, copied seal, historical helper blobs,
+controller and replay source bytes, static evidence and planned invocation.
+The private source reader requires the named directory to be its Git checkout
+root before asking for the historical blobs. Focused controls refuse a missing
+private source, mismatched checkout, non-native lane, missing controller,
+and changed source bytes. The recovered private Git checkout is available at
+the [recorded migration path](../../../tools/wsl-migration.md#current-host-status).
+The live controller still owes the command and console capture, stopped process
+and frames, and cleanup. The observation stays open until the actual stopped
+capture can replay.
