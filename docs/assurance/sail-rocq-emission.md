@@ -119,7 +119,11 @@ are independent prerequisites. The manual [emitter qualification workflow](../..
 cold-builds the checksum-bound syntax patch, compares stock and candidate canonical
 emission receipts and requires the candidate to repeat byte for byte. Its
 driver records the paths and hashes of Sail and Z3 from the runner's cold
-installation before emission.
+installation before emission. It checks the release revision against the
+scoped syntax qualification and checks the backend source at both sides of
+the patch against that qualification's file identities before running Dune.
+Run `python tools/ci/sail_emitter_qualification.py --preflight` to check the
+live checkout against the frozen inputs before dispatching the workflow.
 Each receipt must identify those executables, and the Sail command selected by
 CMake must resolve to the same installed Sail. The driver also requires the
 refreshed model inputs and the exact Sail library sources, arguments, output

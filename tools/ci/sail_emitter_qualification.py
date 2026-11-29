@@ -61,6 +61,9 @@ def _locked_sail_source(checkout: Path) -> tuple[Path, dict[str, Any]]:
     sail_source = sail_rows[0]
     if sail_source["version"] != env.SAIL_VERSION:
         raise ValueError("the checked release source differs from the locked Sail version")
+    qualified = load(evidence_input(checkout / SCOPED, "qualification.json"))
+    if sail_source["revision"] != qualified["source_revision"]:
+        raise ValueError("the locked Sail source revision differs from the qualified Rocq backend")
     return source_lock, sail_source
 
 
@@ -71,10 +74,26 @@ def _retained_source_inputs(checkout: Path) -> tuple[Path, Path, Path]:
     return license_path, patch, dune_project
 
 
+def _retained_backend_sources(checkout: Path) -> dict[str, str]:
+    identities = load(evidence_input(checkout / SCOPED, "source-identities.json"))
+    expected = {
+        "original": f"/sail_coq_backend.{env.SAIL_VERSION}/{BACKEND_SOURCE}",
+        "candidate": f"/backend/{BACKEND_SOURCE}",
+    }
+    hashes: dict[str, str] = {}
+    for label, suffix in expected.items():
+        matches = [record["sha256"] for name, record in identities.items() if name.endswith(suffix)]
+        if len(matches) != 1:
+            raise ValueError(f"missing or ambiguous retained {label} Rocq backend source")
+        hashes[label] = matches[0]
+    return hashes
+
+
 def source_candidate(checkout: Path, root: Path, upload: Path,
                      environment: dict[str, str]) -> tuple[Path, dict[str, object]]:
     source_lock, sail_source = _locked_sail_source(checkout)
     license_path, patch, dune_project = _retained_source_inputs(checkout)
+    expected = _retained_backend_sources(checkout)
     archive = root / "sail.tbz"
     receipts.download(sail_source["url"], archive, sail_source["sha256"])
     destination = root / "source"
@@ -91,6 +110,8 @@ def source_candidate(checkout: Path, root: Path, upload: Path,
     shutil.copytree(checkout_source / "src/sail_coq_backend", backend / "src/sail_coq_backend")
     shutil.copyfile(dune_project, backend / "dune-project")
     original = receipts.snapshot(backend, (path for path in backend.rglob("*") if path.is_file()))
+    if original[BACKEND_SOURCE] != expected["original"]:
+        raise ValueError("the original Rocq backend source differs from the qualified input")
     command(["patch", "--batch", "--forward", "--fuzz=0", "-p1", "-i", str(patch)],
             backend, upload / "patch.log", timeout=60, environment=environment)
     candidate = receipts.snapshot(backend, (path for path in backend.rglob("*") if path.is_file()))
@@ -98,6 +119,8 @@ def source_candidate(checkout: Path, root: Path, upload: Path,
         path for path in candidate if original[path] != candidate[path]
     } != {BACKEND_SOURCE}:
         raise ValueError("patch did not change exactly the reviewed Rocq backend source")
+    if candidate[BACKEND_SOURCE] != expected["candidate"]:
+        raise ValueError("the patched Rocq backend source differs from the qualified input")
     command(["opam", "exec", f"--switch={env.SAIL_SWITCH}", "--",
              "dune", "build", "--root", str(backend), BUILD_TARGET],
             backend, upload / "build.log", timeout=600, environment=environment)
@@ -288,6 +311,7 @@ def preflight_checkout(checkout: Path) -> dict[str, object]:
             "license_sha256": receipts.digest(license_path),
             "patch_sha256": receipts.digest(patch),
             "dune_project_sha256": receipts.digest(dune_project),
+            "backend_source_sha256": _retained_backend_sources(checkout),
         },
         "frozen_comparison": bound,
         "model_inputs": verified_inputs,
