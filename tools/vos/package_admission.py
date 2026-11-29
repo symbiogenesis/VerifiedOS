@@ -257,13 +257,13 @@ def prepare_generation(requests: Sequence[Request], image: bytes, generation: by
         raise PackageAdmissionError("generation source-correspondence linkage checks refused")
     if checkers.generation(selected, image, generation) is not True:
         raise PackageAdmissionError("generation wiring, memory or schedule checks refused")
-    if tuple(_request_binding(request) for request in selected) != before:
-        raise PackageAdmissionError("package, context or layout inputs changed during checking")
     for request in selected:
         _trusted_context(request, checkers)
     package_artifacts.verify_image(image, placements)
     if _prior_entries(prior) != previous:
         raise PackageAdmissionError("prior admitted state changed during checking")
+    if tuple(_request_binding(request) for request in selected) != before:
+        raise PackageAdmissionError("package, context or layout inputs changed during checking")
     snapshot = _encode(frozenset(staged))
     return Candidate(snapshot, _digest(snapshot), _digest(image), _digest(generation),
                      tuple(binding for _, binding in before), tuple(sorted(checked)), tuple(sorted(reused)))
