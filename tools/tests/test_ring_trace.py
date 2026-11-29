@@ -116,7 +116,36 @@ def _retained_notification() -> None:
            "expected terminal HTIF write was not observed")
 
 
+def _malformed_effects() -> None:
+    head = LAYOUT.ring_base
+    send = LAYOUT.send_address
+    checkpoint = (LAYOUT.drain_checkpoint, "")
+    terminal = (0x84, _store(LAYOUT.tohost, 1, 8))
+    valid = _trace([*_reset(), checkpoint, terminal])
+    controls = [
+        (f"W {head:016X} 1 0", "malformed scalar commit record"),
+        (f" W {head:016X} 1 0 01", "malformed scalar commit record"),
+        ("T 0", "malformed scalar commit record"),
+        (f"W {send:016X} -1 0 00", "malformed scalar commit record"),
+        (f"W {send + 1:016X} 0 0 00", "invalid scalar memory effect width"),
+        (f"W {head:016X} 1 0 0001", "invalid scalar memory effect width"),
+        (_store(send - 1, 0, 2), "invalid notification send store"),
+        (_store(send + 1, 0), "invalid notification send store"),
+        (_store(LAYOUT.tohost - 1, 0, 2), "scalar trace does not terminate with HTIF success"),
+        (_store(LAYOUT.tohost + 1, 0), "scalar trace does not terminate with HTIF success"),
+    ]
+    for effect, refusal in controls:
+        records = [*valid[:-2], effect, *valid[-2:]]
+        try:
+            observe_copy_ring(records, LAYOUT, capacity=2, span=4)
+        except ValueError as error:
+            ensure(str(error) == refusal, f"{effect!r}: unexpected refusal {error}")
+            continue
+        raise AssertionError(f"malformed effect disappeared from otherwise valid trace: {effect!r}")
+
+
 def cases() -> list[Case]:
     return [Case("publication, wrap and interval accounting", _intervals),
             Case("incomplete and invalid ring traces are refused", _refusals),
+            Case("malformed effects and partial device writes are refused", _malformed_effects),
             Case("standalone purecap notification trace", _retained_notification)]

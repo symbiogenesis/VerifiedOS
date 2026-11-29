@@ -56,18 +56,20 @@ def observe_copy_ring(lines: Iterable[str], layout: CopyRingLayout, *, capacity:
     initialized = head = tail = high_water = drained = notifications = 0
     terminal = False
     for raw in lines:
-        records = trace.normalize_commit([raw])
-        if not records:
+        text = raw.rstrip()
+        if not trace.COMMIT_RE.fullmatch(text):
+            if text and text.lstrip().split(maxsplit=1)[0] in {"I", "X", "S", "C", "R", "W", "T"}:
+                raise ValueError("malformed scalar commit record")
             continue
         if terminal:
             raise ValueError("commit records follow the terminal write")
-        record = records[0]
+        record = trace.ORDER_RE.sub("I ", text)
         if order >= 0:
             digest.update(b"\n")
         digest.update(record.encode("utf-8"))
         kind, fields = parse_record(record)
         if kind == "I":
-            next_order = int(raw.split(maxsplit=2)[1])
+            next_order = int(text.split(maxsplit=2)[1])
             if next_order != order + 1:
                 raise ValueError("nonconsecutive scalar trace order")
             order, pc = next_order, fields[0]
@@ -79,12 +81,14 @@ def observe_copy_ring(lines: Iterable[str], layout: CopyRingLayout, *, capacity:
             continue
         if order < 0 or kind == "T":
             raise ValueError("effects before an instruction or trap in scalar trace")
+        if kind in ("R", "W") and (fields[1] <= 0 or len(text.rsplit(" ", 1)[1]) != 2 * fields[1]):
+            raise ValueError("invalid scalar memory effect width")
         if kind != "W":
             continue
 
         address, width, tag, value = fields
         offset = address - layout.ring_base
-        if 0 <= offset < 2 or offset < 0 < offset + width:
+        if offset < 2 and offset + width > 0:
             if offset not in (0, 1) or width != 1 or tag:
                 raise ValueError("invalid copy ring index store")
             if initialized < 2:
@@ -102,12 +106,12 @@ def observe_copy_ring(lines: Iterable[str], layout: CopyRingLayout, *, capacity:
             if occupancy > capacity:
                 raise ValueError("copy ring occupancy exceeds capacity")
             high_water = max(high_water, occupancy)
-        elif address == layout.send_address:
-            if width != 8 or tag:
+        elif address < layout.send_address + 8 and layout.send_address < address + width:
+            if (address, width, tag) != (layout.send_address, 8, 0):
                 raise ValueError("invalid notification send store")
             notifications += int(initialized == 2 and value == layout.notification_identity)
-        elif address == layout.tohost:
-            if (width, tag, value) != (8, 0, 1):
+        elif address < layout.tohost + 8 and layout.tohost < address + width:
+            if (address, width, tag, value) != (layout.tohost, 8, 0, 1):
                 raise ValueError("scalar trace does not terminate with HTIF success")
             terminal = True
 
