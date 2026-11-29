@@ -34,12 +34,10 @@ Copyright 2026 Edward Miller.
 | `docs/implementation/retained-evidence/q35o-scope-20261023/LICENSE.model` and `LICENSE.sail` | the upstreams' own terms | Verbatim model and Sail notices accompanying the scoped-notation evidence. |
 | [LICENSE.md](LICENSE.md), [LICENSE-docs.md](LICENSE-docs.md) | the stewards' own terms | Verbatim license texts. Apache's appendix placeholder is filled in as Apache's own instructions direct; nothing else is changed in either file. |
 
-The split is decidable by path and extension alone. The named upstream patch and
-license instruments take precedence over the general original-file rows.
-Resolver-generated lock data, every `.lock` file, is dependency metadata rather
-than authored or upstream source, so neither original-file row reaches it: it
-records the package names, versions, sources and checksums a resolver chose,
-each package keeping its own terms. That includes
+Apply the map by path and extension. The specific rows for upstream patches and
+licenses take precedence over the general rows for original files. A `.lock`
+file records the package names, versions, sources and checksums selected by a
+resolver. Each listed package keeps its own license terms. Examples include
 [tools/sail-isla/isla.Cargo.lock](tools/sail-isla/isla.Cargo.lock), upstream
 Isla's Cargo-generated lock, and
 [tools/memory-planner/idealloc.Cargo.lock](tools/memory-planner/idealloc.Cargo.lock),

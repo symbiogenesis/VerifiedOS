@@ -4,9 +4,9 @@ This document records third-party components, their licenses, and how VerifiedOS
 
 The [2026-11-08 dependency review](docs/implementation/evidence/dependency-refresh-20261108.json)
 and the [2026-11-27 Rocq/opam refresh](docs/implementation/evidence/rocq-dependency-refresh-20261127.json)
-record selected package and crate license identities, unchanged sources and
-versions retained under their constraints. Hosted acceptance remains user-managed; the qualified
-opam snapshots retain their existing evidence and [Q45 qualification owner](tools/opam/README.md#rocq-dependency-refresh).
+record licenses for reviewed packages and crates, sources retained unchanged,
+and the versions their constraints permit. Q45 tracks qualification of the
+Rocq/opam refresh. [Q45 qualification](tools/opam/README.md#rocq-dependency-refresh)
 
 ## How to read this page
 
