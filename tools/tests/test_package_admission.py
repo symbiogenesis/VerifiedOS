@@ -408,7 +408,8 @@ def _final_adapter_input_drift_refuses() -> None:
         finally:
             object.__setattr__(request, "tal", available_tal)
         retry = admission.prepare_generation(requests, actual, b"unchanged retry", checks.checkers(), prior=prior)
-        ensure(retry.reused and not retry.checked, "unchanged retry reuses the authenticated local proof")
+        ensure(retry.reused == first.checked and not retry.checked,
+               "unchanged retry reuses the authenticated local proof")
 
 
 def cases() -> list[Case]:
