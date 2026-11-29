@@ -3,10 +3,11 @@
 
 from itertools import pairwise
 from pathlib import Path
-from typing import Any, Final
+from typing import Any, Final, TypedDict
 
 from vos import asm, compiler_diff, copy_envelope
 from vos import composition as production
+from vos.atomic import atomic_path
 from vos.copy_package_sources import ADAPTERS
 
 RECEIPT: Final = (
@@ -32,8 +33,23 @@ def _capture(inputs: dict[Path, bytes], path: Path, expected: str | None = None)
     return data
 
 
+class _CodeRegion(TypedDict):
+    offset: int
+    length: int
+    permissions: str
+    sha256: str
+    hex: str
+
+
+class _Layout(TypedDict):
+    comparison_base: int
+    regions: list[_CodeRegion]
+    members: dict[str, dict[str, int | str]]
+    public_entry_offsets: dict[str, int]
+
+
 def _assemble(stream: str, harness: copy_envelope.ElfImage,
-              ranges: dict[str, Any]) -> dict[str, object]:
+              ranges: dict[str, Any]) -> _Layout:
     extents, entries = copy_envelope.validate_member_ranges(harness, ranges)
     ordered = [extents[name] for name in copy_envelope.MEMBER_GROUPS]
     if any(left.end_exclusive != right.start for left, right in pairwise(ordered)):
@@ -60,11 +76,49 @@ def _assemble(stream: str, harness: copy_envelope.ElfImage,
     }
 
 
-def export(root: Path, archive: Path) -> dict[str, object]:
-    """Bind native retained bytes and return a composer-facing development byte map."""
+def _stable(inputs: dict[Path, bytes]) -> None:
+    for path, raw in inputs.items():
+        if path.resolve() != path or path.read_bytes() != raw:
+            raise production.CompositionError(f"copy development input changed during export: {path}")
+
+
+def _code_path(root: Path, relative: str, inputs: dict[Path, bytes]) -> Path:
+    path = production._path(root, relative)
+    if (path == root / "out" or not path.is_relative_to(root / "out")
+            or path != (root / relative).absolute()):
+        raise production.CompositionError("copy development code object must be an unredirected path under out/")
+    if path in inputs or (path.exists() and any(path.samefile(source) for source in inputs)):
+        raise production.CompositionError("copy development code object would overwrite an input")
+    return path
+
+
+def _matches_code(path: Path, code: bytes) -> bool:
+    if not path.is_file():
+        return False
+    with path.open("rb") as stream:
+        return stream.read(len(code) + 1) == code
+
+
+def _publish_code(root: Path, output: str, code: bytes, inputs: dict[Path, bytes]) -> None:
+    path = _code_path(root, output, inputs)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with atomic_path(path) as pending:
+        pending.write_bytes(code)
+        if not _matches_code(pending, code):
+            raise production.CompositionError("pending copy development code object differs from the retained bytes")
+        _stable(inputs)
+        _code_path(root, output, inputs)
+
+
+def export(root: Path, archive: Path, *, code_object: str | None = None,
+           check_code_object: str | None = None) -> dict[str, object]:
+    """Bind retained bytes and optionally materialize or check their raw code object."""
+    if code_object is not None and check_code_object is not None:
+        raise production.CompositionError("choose whether to write or check the copy development code object")
+    root = root.resolve()
     archive = archive.absolute()
     inputs: dict[Path, bytes] = {}
-    report_path = root.resolve() / RECEIPT
+    report_path = root / RECEIPT
     manifest_path = report_path.with_name("manifest.json")
     manifest = _object(manifest_path, _capture(inputs, manifest_path, MANIFEST_SHA256))
     report_ref = manifest["files"]["report.json"]
@@ -96,10 +150,7 @@ def export(root: Path, archive: Path) -> dict[str, object]:
     if first != second:
         raise production.CompositionError("retained copy development harness replicas differ")
     layout = _assemble(stream, copy_envelope.read_elf(first), report["assembled_member_ranges_in_harness"])
-    for path, raw in inputs.items():
-        if path.resolve() != path or path.read_bytes() != raw:
-            raise production.CompositionError(f"copy development input changed during export: {path}")
-    return {
+    result: dict[str, object] = {
         "schema_version": 1,
         "kind": "retained-copy-development-export",
         "member": "copy-service",
@@ -113,3 +164,17 @@ def export(root: Path, archive: Path) -> dict[str, object]:
         "qualified_producer": False,
         "production_admission": False,
     }
+    relative = code_object if code_object is not None else check_code_object
+    if relative is None:
+        _stable(inputs)
+        return result
+    region = layout["regions"][0]
+    code = bytes.fromhex(region["hex"])
+    if code_object is not None:
+        _publish_code(root, code_object, code, inputs)
+    else:
+        _stable(inputs)
+        if not _matches_code(_code_path(root, relative, inputs), code):
+            raise production.CompositionError("copy development code object differs from retained RX bytes")
+    result["code_object"] = {"path": relative, "bytes": region["length"], "sha256": region["sha256"]}
+    return result

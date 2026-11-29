@@ -44,14 +44,20 @@ def _run(root: Path, args: list[str]) -> tuple[int, str]:
 
 def producer_fixture(root: Path) -> tuple[str, Path, dict[str, Any]]:
     request, code = fixture_request(root, "produced")
-    request["manifest"]["exports"].append({"name": "value", "offset": 256})
+    request["manifest"]["exports"].extend([
+        {"name": "value", "offset": 256},
+        {"name": "vos_copy_submit", "offset": 4},
+        {"name": "legacy-name", "offset": 0},
+    ])
     source = "produced.json"
     (root / source).write_bytes(package_artifacts.canonical(request))
     path = root / "out/producer.elf"
     path.parent.mkdir(parents=True, exist_ok=True)
     sections = [image.Section(".text", 0x80000000, bytearray(code), executable=True),
                 image.Section(".data", 0x80000100, bytearray(struct.pack("<Q", 11)), writable=True)]
-    image.write_elf(path, sections, {"main": (".text", 0x80000000), "value": (".data", 0x80000100)}, 0x80000000)
+    image.write_elf(path, sections, {"main": (".text", 0x80000000), "value": (".data", 0x80000100),
+                                    "vos_copy_submit": (".text", 0x80000004),
+                                    "legacy-name": (".text", 0x80000000)}, 0x80000000)
     return source, path, request
 
 
@@ -69,6 +75,10 @@ def _import_produced_image_at_two_layouts() -> None:
                    and result["production_admission"] is False,
                    "import binds actual produced image bytes and withholds proof/target acceptance")
             for base in (0x80000000, 0x80001000):
+                placed = package_artifacts.place(artifact, base)
+                ensure(dict(placed.exports) == {
+                    "main": base, "value": base + 0x100, "vos_copy_submit": base + 4, "legacy-name": base,
+                }, "actual ELF export names and offsets survive import and placement")
                 recipe = {"schema_version": 1, "context": request["manifest"]["context"],
                           "packages": [{"artifact": artifact.identity, "base": base}],
                           "memory": [{"base": 0x80000000, "size": 65536, "memory_class": 0,
@@ -77,7 +87,7 @@ def _import_produced_image_at_two_layouts() -> None:
                 output = f"out/translated-{base:x}.elf"
                 fixed_composition.compose(root, "recipe.json", "out/store", output)
                 package_artifacts.verify_image((root / output).read_bytes(),
-                                               [package_artifacts.place(artifact, base)], expected_entry=base)
+                                               [placed], expected_entry=base)
             ensure(path.read_bytes() == original, "import and translated composition preserve original producer ELF")
 
 

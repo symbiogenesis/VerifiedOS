@@ -125,6 +125,9 @@ def main(argv: list[str] | None = None) -> int:
     copy = commands.add_parser("export-staged-copy", suggest_on_error=True,
                                help="reassemble a retained copy-service development product")
     copy.add_argument("archive", type=Path, help="native retained Q25bb archive directory")
+    code_object = copy.add_mutually_exclusive_group()
+    code_object.add_argument("--code-object", help="publish the exact raw development code object under out/")
+    code_object.add_argument("--check-code-object", help="check an existing raw development code object under out/")
     select = commands.add_parser("check-staged-boot-product", suggest_on_error=True, help="replay a retained product selection against actual bytes")
     select.add_argument("source")
     select.add_argument("--products", required=True)
@@ -183,7 +186,9 @@ def main(argv: list[str] | None = None) -> int:
                               "production_admission": False, "final_target_acceptance": False}, indent=2))
             return 0
         if args.command == "export-staged-copy":
-            print(composer.canonical_bytes(composition_copy.export(root, args.archive)).decode(), end="")
+            record = composition_copy.export(root, args.archive, code_object=args.code_object,
+                                             check_code_object=args.check_code_object)
+            print(composer.canonical_bytes(record).decode(), end="")
             return 0
         if args.command == "check-staged-boot-product":
             result = composition_staged.select_boot_product(

@@ -43,7 +43,7 @@
       "items": {
         "type": "object", "additionalProperties": false,
         "required": ["name", "offset"],
-        "properties": {"name": {"$ref": "#/$defs/name"}, "offset": {"$ref": "#/$defs/address"}}
+        "properties": {"name": {"$ref": "#/$defs/export_name"}, "offset": {"$ref": "#/$defs/address"}}
       }
     },
     "proofs": {
@@ -59,6 +59,7 @@
   "$defs": {
     "hash": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
     "name": {"type": "string", "pattern": "^[a-z][a-z0-9-]{0,95}$"},
+    "export_name": {"type": "string", "pattern": "^[a-z][a-z0-9_-]{0,95}$"},
     "address": {"type": "integer", "minimum": 0, "maximum": 68719476735},
     "object": {
       "type": "object", "additionalProperties": false, "required": ["sha256", "bytes"],

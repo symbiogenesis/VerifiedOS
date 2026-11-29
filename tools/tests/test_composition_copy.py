@@ -1,12 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 """Controls for exporting the complete standalone copy-service byte map."""
 
+import tempfile
 from collections.abc import Callable
 from hashlib import sha256
+from pathlib import Path
 from typing import Any
+from unittest.mock import patch
 
 from tests.harness import Case, ensure
-from vos import composition_copy, copy_envelope
+from vos import composer, composition_copy, copy_envelope, image
+from vos.copy_package_sources import ADAPTERS
 
 BASE = 0x80000000
 NOP = bytes.fromhex("13000000")
@@ -78,7 +82,112 @@ def _contiguous_population() -> None:
     _refused(lambda: composition_copy._assemble(stream, harness, ranges), "must be contiguous")
 
 
+def _archive(root: Path) -> tuple[Path, Path, str]:
+    stream, harness, ranges = _fixture()
+    archive = root / "native"
+    prepared = archive / "prepared"
+    lines = stream.splitlines()
+    adapter_digests: dict[str, str] = {}
+    for name, group in zip(ADAPTERS, (lines[1:7], lines[7:]), strict=True):
+        path = prepared / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        raw = ("\n".join(group) + "\n").encode()
+        path.write_bytes(raw)
+        adapter_digests[name] = sha256(raw).hexdigest()
+    record = composer.canonical_bytes({"outputs": adapter_digests})
+    (prepared / "source-record.json").write_bytes(record)
+    for number in (1, 2):
+        directory = archive / f"standalone-{number}"
+        directory.mkdir()
+        image.write_elf(directory / "standalone-notification.elf", [
+            image.Section(".text", harness.text_base, bytearray(harness.text), executable=True),
+            image.Section(".data", harness.data_base, bytearray(harness.data), writable=True),
+        ], {}, harness.entry)
+    compiled = archive / "standalone-2" / "direct.s"
+    compiled.write_bytes((lines[0] + "\n").encode())
+    elf = compiled.with_name("standalone-notification.elf")
+    report = composer.canonical_bytes({
+        "qualified_producer": False, "installed_entry": None, "production_admission": False,
+        "source_record_sha256": sha256(record).hexdigest(), "adapters": adapter_digests,
+        "assembled_member_ranges_in_harness": ranges,
+        "artifacts": {path.name: sha256(path.read_bytes()).hexdigest() for path in (compiled, elf)},
+    })
+    receipt = root / composition_copy.RECEIPT
+    receipt.parent.mkdir(parents=True)
+    receipt.write_bytes(report)
+    manifest = composer.canonical_bytes({
+        "files": {receipt.name: {"path": receipt.name, "sha256": sha256(report).hexdigest(), "bytes": len(report)}},
+    })
+    receipt.with_name("manifest.json").write_bytes(manifest)
+    return archive, compiled, sha256(manifest).hexdigest()
+
+
+def _raw_code_handoff() -> None:
+    with tempfile.TemporaryDirectory(prefix="vos-copy-code-") as directory:
+        root = Path(directory).resolve()
+        archive, _compiled, manifest_digest = _archive(root)
+        relative = "out/member.bin"
+        output = root / relative
+        with patch.object(composition_copy, "MANIFEST_SHA256", manifest_digest):
+            inventory = composition_copy.export(root, archive)
+            report = composition_copy.export(root, archive, code_object=relative)
+            expected = NOP * 9
+            ensure(output.read_bytes() == expected, "materialization preserves the whole raw code population")
+            ensure(report == {**inventory, "code_object": {
+                "path": relative, "bytes": len(expected), "sha256": sha256(expected).hexdigest(),
+            }}, "transport reference adds only path, length and digest to the unqualified export")
+            ensure(composition_copy.export(root, archive, check_code_object=relative) == report,
+                   "read-only replay binds the same object identity")
+            changed = bytes([expected[0] ^ 1]) + expected[1:]
+            output.write_bytes(changed)
+            _refused(lambda: composition_copy.export(root, archive, check_code_object=relative),
+                     "code object differs from retained RX bytes")
+            ensure(output.read_bytes() == changed, "replay refusal preserves existing code object bytes")
+
+
+def _raw_code_publication_refusals() -> None:
+    with tempfile.TemporaryDirectory(prefix="vos-copy-code-refusals-") as directory:
+        root = Path(directory).resolve()
+        archive, compiled, manifest_digest = _archive(root)
+        output = root / "out/member.bin"
+        output.parent.mkdir()
+        output.write_bytes(b"prior")
+        baseline = compiled.read_bytes()
+        write_bytes = Path.write_bytes
+
+        def drift(path: Path, data: bytes) -> int:
+            if path.name.startswith(f".{output.name}."):
+                write_bytes(compiled, baseline + b" ")
+            return write_bytes(path, data)
+
+        def substitute(path: Path, data: bytes) -> int:
+            if path.name.startswith(f".{output.name}."):
+                data = bytes([data[0] ^ 1]) + data[1:]
+            return write_bytes(path, data)
+
+        with patch.object(composition_copy, "MANIFEST_SHA256", manifest_digest):
+            with patch.object(Path, "write_bytes", substitute):
+                _refused(lambda: composition_copy.export(root, archive, code_object="out/member.bin"),
+                         "pending copy development code object differs")
+            ensure(output.read_bytes() == b"prior", "a substituted staging write preserves the previous code object")
+            with patch.object(Path, "write_bytes", drift):
+                _refused(lambda: composition_copy.export(root, archive, code_object="out/member.bin"),
+                         "input changed during export")
+            ensure(output.read_bytes() == b"prior", "drift during staging preserves the previous code object")
+            compiled.write_bytes(baseline)
+            alias = root / "out/aliased.bin"
+            alias.hardlink_to(compiled)
+            _refused(lambda: composition_copy.export(root, archive, code_object="out/aliased.bin"),
+                     "would overwrite an input")
+            _refused(lambda: composition_copy.export(root, archive, code_object="outside.bin"),
+                     "unredirected path under out/")
+            ensure(alias.samefile(compiled) and compiled.read_bytes() == baseline,
+                   "output alias refusal preserves the original input")
+
+
 def cases() -> list[Case]:
     return [Case("complete-development-member-without-caller", _complete_population),
             Case("changed-omitted-data-and-symbol-refusals", _refuses_stream_changes),
-            Case("noncontiguous-retained-population-refusal", _contiguous_population)]
+            Case("noncontiguous-retained-population-refusal", _contiguous_population),
+            Case("publish-and-replay-development-code-object", _raw_code_handoff),
+            Case("refuse-code-publication-drift-and-alias", _raw_code_publication_refusals)]
