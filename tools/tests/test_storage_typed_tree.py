@@ -876,10 +876,10 @@ def typed_tree_mutants() -> None:
          "return lookup(image, limits, root, key, 1, output);"),
         ("drop nonzero expected generation", "node.generation != expected_generation",
          "(expected_generation == 0u && node.generation != expected_generation)"),
-        ("lose digest metadata", "walk->extent = node->extents[i];",
-         "walk->extent = node->extents[i]; walk->extent.content_digest[31] = 0u;"),
-        ("accept duplicate leaf keys", "compare(&node->keys[i - 1u], &node->keys[i]) >= 0",
-         "compare(&node->keys[i - 1u], &node->keys[i]) > 0"),
+        ("lose digest metadata", "walk->extent = node.extents[i];",
+         "walk->extent = node.extents[i]; walk->extent.content_digest[31] = 0u;"),
+        ("accept duplicate leaf keys", "compare(&node.keys[i - 1u], &node.keys[i]) >= 0",
+         "compare(&node.keys[i - 1u], &node.keys[i]) > 0"),
     ]
     work = toolenv.environment(ROOT, sys.platform).parent / "typed-tree-tests"
     work.mkdir(parents=True, exist_ok=True)
@@ -899,11 +899,11 @@ def typed_tree_mutants() -> None:
 def typed_update_mutants() -> None:
     source = (ROOT / "storage/src/typed_tree.c").read_text(encoding="utf-8")
     mutations = [
-        ("lose updated digest metadata", "draft.values.extents[at] = *update->extent;",
-         "draft.values.extents[at] = *update->extent; draft.values.extents[at].content_digest[31] ^= 1u;"),
+        ("lose updated digest metadata", "draft.extents[at] = *update->extent;",
+         "draft.extents[at] = *update->extent; draft.extents[at].content_digest[31] ^= 1u;"),
         ("overwrite retained prefix", ".next = arena->used", ".next = 0u"),
-        ("use wrong appended generation", ".generation = update->generation\n",
-         ".generation = update->generation - 1u\n"),
+        ("use wrong appended generation", "node.generation = update->generation;",
+         "node.generation = update->generation - 1u;"),
         ("promote left leaf split key", "draft->kind == VOS_NODE_LEAF ? cut : cut - 1u", "cut - 1u"),
         ("skip prior off-route admission", "vos_typed_tree_lookup(&update.input",
          "vos_typed_tree_lookup_path(&update.input"),
@@ -962,10 +962,9 @@ def typed_insert_batch_mutants() -> None:
         ("accept empty or oversized batch", "entry_count == 0u || entry_count > VOS_TREE_MAX_BATCH",
          "entry_count > VOS_TREE_MAX_BATCH + 1u"),
         ("accept unsorted batch keys", "compare(&entries[i - 1u].key, &entries[i].key) >= 0", "0"),
-        ("drop extent metadata in batch leaf merge",
-         "keys[total] = entries[j].key;\n            extents[total] = entries[j].extent;\n            ++j;",
-         "keys[total] = entries[j].key;\n            extents[total] = entries[j].extent;\n"
-         "            extents[total].content_digest[31] ^= 1u;\n            ++j;"),
+        ("drop extent metadata in batch leaf publication",
+         "node.extents[i] = *extents[offset + i];",
+         "node.extents[i] = *extents[offset + i]; node.extents[i].content_digest[31] ^= 1u;"),
         ("wrong branch split separator in publish_typed_batch",
          "keys[kind == VOS_NODE_LEAF ? offset : offset - 1u]", "keys[offset - 1u]"),
         ("skip prior off-route admission on batch",
@@ -975,8 +974,8 @@ def typed_insert_batch_mutants() -> None:
          "? vos_typed_tree_lookup(&batch_image, &batch_limits, candidate.root, &entries[i].key, &checked)",
          "? vos_typed_tree_lookup_path(&batch_image, &batch_limits, candidate.root, &entries[i].key, &checked)"),
         ("overwrite retained prefix on batch", ".append_at = arena->used", ".append_at = 0u"),
-        ("use wrong generation on batch", ".generation = batch->generation",
-         ".generation = batch->generation - 1u"),
+        ("use wrong generation on batch", "node.generation = batch->generation;",
+         "node.generation = batch->generation - 1u;"),
     ]
     work = toolenv.environment(ROOT, sys.platform).parent / "typed-tree-tests"
     work.mkdir(parents=True, exist_ok=True)
