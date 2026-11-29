@@ -118,8 +118,8 @@ adapter, assumption and kernel joins against retained raw readings. This record
 can satisfy Q35q before a later snapshot export/import decision; it cannot satisfy
 Q35n's independent cold portability predicate. A missing record, failed command,
 incomplete population, unqualified implementation link or identity drift refuses
-Q35q. The final handoff still requires Host CI and dispatches every Guest CI lane
-without waiting for Guest CI.
+Q35q. The final [validation handoff](../../../AGENTS.md#tool-execution-and-validation)
+records Host CI and every Guest CI lane for the user's hosted validation.
 
 ### Exported substitution API correction
 
