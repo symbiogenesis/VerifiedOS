@@ -2452,7 +2452,7 @@ shares the reference model's lineage. Rust device models would require
 re-pinning the fork to a base with Rust support. Spike, Dromajo and Whisper
 remain reference candidates for additional lineage evidence.
 [Reference execution and RTL comparison](../../PLAN.md#10-emulating-the-hardware-reference-execution-and-rtl-comparison),
-[M2 disposition](../../PLAN.md#m2-fast-emulator-struck)
+[M2 disposition](../../PLAN.md#m2--fast-emulator-struck)
 
 ---
 
