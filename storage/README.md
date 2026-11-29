@@ -355,10 +355,15 @@ reserved extent interval.
 fit exactly, that increasing one reservation by a block refuses and that
 overlapping intervals refuse.
 
-The [PIO adapter](src/storage_typed_pio.c) checks the bound geometry and reads
-only the selected volume into disjoint caller-owned work buffers before
-authenticating its checkpoint and reopening the store. The adapter attaches a
-persistence callback that writes changed blocks with durable PIO completion.
+The [PIO adapter](src/storage_typed_pio.c) checks the bound geometry and
+requires an active crypto slot for the selected domain before issuing a device
+command. It reads only the selected volume into disjoint caller-owned work
+buffers before authenticating its checkpoint and reopening the store. The
+native controls exercise foreign, inactive and out-of-range slots in both
+volumes and require zero block reads, writes and flushes on refusal.
+
+The adapter attaches a persistence callback that writes changed blocks with
+durable PIO completion.
 It persists the nonce and staged extent bytes before redo. It persists complete
 active redo and its journal state before the new primary checkpoint. When
 recovering active redo, it applies the arena and persists the reusable marker
@@ -408,5 +413,25 @@ cross-domain and short-buffer refusals before device reads, and ciphertext
 corruption after open. The multi-block control loses the second read
 acknowledgment, keeps the caller's output intact and reads successfully after
 reset and reopen.
-Installed device authority, qualified purecap execution and refinement remain
-open.
+
+### Target lowering preflight
+
+A typed CHERI-CompCert assembly preflight over the storage translation units at
+`e03f4a58` used the retained development compiler from the
+[executive-clock campaign](../kernel/README.md#executive-clock-horizon). The
+kernel control reproduced that campaign's exact assembly digest. Every storage
+unit stopped before assembly in this separate-unit trial. The compiler refused
+aggregate globals, by-value aggregates, a pointer-origin operation in the PIO
+adapter and an unresolved external call in the tree updater. Other units
+stopped during preprocessing at the target header boundary. Further lowering
+needs an explicit target source closure and placement plan under
+[the scalar source-value contract](../docs/implementation/contracts/compiler-source-values.md).
+[Development preflight](../docs/implementation/retained-evidence/m53d-storage-lowering-20261129/manifest.json),
+SHA256 `5bf85dacf7a1ffa68d1c686809b539cbbd6ff83d24434e71366de015e8356d7d`.
+
+The installed call still depends on the
+[scalar cross-compartment switcher](../docs/implementation/contracts/purecap-abi.md#4-calls-and-returns)
+and its composition-bound edges. The separate crypto-core product needs its
+owned key state and entries, and both storage instances need their admitted
+slot-to-domain wiring and device authority. [M5.3d-ii](../PLAN.md#dispatch-view)
+retains qualified purecap execution, recovery and refinement.
