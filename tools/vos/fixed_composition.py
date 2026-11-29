@@ -149,13 +149,18 @@ def _report(inputs: _Inputs, path: str, blob: bytes) -> dict[str, object]:
                      "authenticated generation commit and native resident qualification"]}
 
 
-def validate(root: Path, source: str, store: str, image: str) -> dict[str, object]:
-    """Bind an existing image to the full recipe/CAS snapshot without writing."""
+def validate(
+    root: Path, source: str, store: str, image: str, *,
+    check_members: Callable[[tuple[package_artifacts.Placement, ...]], None] | None = None,
+) -> dict[str, object]:
+    """Bind an existing image and any member checks to one recipe/CAS snapshot without writing."""
     inputs = _inputs(root, source, store)
     path = _path(root, image)
     blob = package_artifacts._ordinary_file(path, size=path.stat().st_size)
     package_artifacts.verify_image(blob, inputs.placements, expected_entry=inputs.entry)
     package_artifacts.verify_observation_symbol(blob, inputs.tohost)
+    if check_members is not None:
+        check_members(inputs.placements)
     _stable(inputs)
     if package_artifacts._ordinary_file(path, size=len(blob)) != blob:
         raise package_artifacts.PackageError("fixed composition image changed during validation")

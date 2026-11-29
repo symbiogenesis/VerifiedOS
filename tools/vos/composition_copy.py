@@ -2,11 +2,12 @@
 """Reassemble the complete retained copy-service development product without its caller."""
 
 from collections.abc import Sequence
+from dataclasses import dataclass
 from itertools import pairwise
 from pathlib import Path
 from typing import Any, Final, NotRequired, TypedDict
 
-from vos import asm, compiler_diff, copy_envelope, package_artifacts
+from vos import asm, compiler_diff, copy_envelope, fixed_composition, package_artifacts
 from vos import composition as production
 from vos.atomic import atomic_path
 from vos.copy_package_sources import ADAPTERS
@@ -15,6 +16,13 @@ RECEIPT: Final = (
     "docs/implementation/retained-evidence/holdfast-q25bb-standalone-assembly-20261125/report.json"
 )
 MANIFEST_SHA256: Final = "566158ee04d4b70fbd5a54928357a98d1f0945c16da5ffa1f3ba94b5b294d34b"
+
+
+@dataclass(frozen=True)
+class ComposedImage:
+    recipe: str
+    store: str
+    path: str
 
 
 def _object(path: Path, raw: bytes) -> dict[str, Any]:
@@ -132,12 +140,46 @@ def _publish_code(root: Path, output: str, code: bytes, inputs: dict[Path, bytes
         _code_path(root, output, inputs)
 
 
+def _bind_composed(root: Path, composed: ComposedImage, layout: _Layout) -> dict[str, object]:
+    region = layout["regions"][0]
+    executable = bytes.fromhex(region["hex"])
+    permitted = {layout["comparison_base"], *layout.get("checked_code_bases", [])}
+    member: dict[str, object] = {}
+
+    def check_members(placements: tuple[package_artifacts.Placement, ...]) -> None:
+        matches = [placement for placement in placements if placement.artifact.package_id == "copy-service"]
+        if len(matches) != 1:
+            raise production.CompositionError("copy development image requires one named copy-service package")
+        placement = matches[0]
+        sections = [section for section in placement.sections if section.executable]
+        if len(sections) != 1 or sections[0].data != executable:
+            raise production.CompositionError("composed copy-service RX region differs from retained development bytes")
+        code = sections[0]
+        if code.addr not in permitted:
+            raise production.CompositionError("composed copy-service code base lacks a retained placement replay")
+        expected = {name: code.addr + offset for name, offset in layout["public_entry_offsets"].items()}
+        exports = {name: address for name, address in placement.exports
+                   if name in expected or code.addr <= address < code.addr + len(code.data)}
+        if exports != expected:
+            raise production.CompositionError("composed copy-service code exports differ from retained public ABI")
+        member.update(artifact=placement.artifact.identity, code_base=code.addr, code_sha256=region["sha256"],
+                      public_abi_addresses=expected)
+
+    binding = fixed_composition.validate(root, composed.recipe, composed.store, composed.path,
+                                         check_members=check_members)
+    return {"recipe": composed.recipe, "recipe_sha256": binding["recipe_sha256"], "image": binding["image"],
+            "copy_service": member}
+
+
 def export(root: Path, archive: Path, *, code_object: str | None = None,
            check_code_object: str | None = None,
-           check_placements: Sequence[int] = ()) -> dict[str, object]:
-    """Bind retained bytes, optionally checking translated bases or transporting the raw object."""
+           check_placements: Sequence[int] = (),
+           composed_image: ComposedImage | None = None) -> dict[str, object]:
+    """Bind retained bytes, including translated bases, raw objects or a composed image when selected."""
     if code_object is not None and check_code_object is not None:
         raise production.CompositionError("choose whether to write or check the copy development code object")
+    if composed_image is not None and (code_object is not None or check_code_object is not None):
+        raise production.CompositionError("choose between a raw copy development code object and a composed image")
     root = root.resolve()
     archive = archive.absolute()
     inputs: dict[Path, bytes] = {}
@@ -188,6 +230,8 @@ def export(root: Path, archive: Path, *, code_object: str | None = None,
         "qualified_producer": False,
         "production_admission": False,
     }
+    if composed_image is not None:
+        result["composed_image"] = _bind_composed(root, composed_image, layout)
     relative = code_object if code_object is not None else check_code_object
     if relative is None:
         _stable(inputs)

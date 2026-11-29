@@ -380,6 +380,16 @@ symbol offsets agree at each named base. This establishes byte preservation at
 those bases. The eventual package still needs its installed region and
 activation contract, initial capability wiring and final image checks.
 
+Given a development fixed-package image containing the retained copy-service
+code, pass `--check-composed RECIPE STORE ELF` to bind it to the standalone
+export. For a translated placement, also pass the member's exact code address
+to `--check-placement`. This read-only check replays the complete recipe,
+stored objects, and actual ELF load map. It requires one named `copy-service`
+package with the complete retained RX bytes and package-declared public ABI
+exports at the expected translated addresses. The report binds the recipe,
+ELF, artifact, code and absolute ABI addresses. Activation, capability wiring,
+qualified compiler provenance and production admission remain open.
+
 ### Placement and build bindings
 
 Image entries may be unresolved; a declared entry follows the boot contract's
