@@ -136,8 +136,92 @@ def _refuses_stale_capture_readings() -> None:
         _refused(lambda: prepared.classify(replace(capture, after=())), "recorded input readings")
 
 
+def _invocation() -> None:
+    with TemporaryDirectory() as folder:
+        lane = Path(folder).resolve()
+        basis = lane / "sealed"
+        cwd = lane / "capture"
+        checker = _write(lane / "switch/bin/coqchk", b"checker")
+        parser = basis / "compiler/cparser"
+        loads = ["-R", (basis / "compiler/common").as_posix(), "compcert.common",
+                 "-R", parser.as_posix(), "compcert.cparser",
+                 "-R", (basis / "compiler/MenhirLib").as_posix(), "MenhirLib"]
+        profile = (lane / "archived/profile.json").as_posix()
+        prefix = [checker.path.as_posix(), "-o", "-bytecode-compiler", "yes"]
+        selection = ["-norec", "compcert.cparser.Parser"]
+        operation = {
+            "schema": "q39-bounded-parser-profile/1",
+            "argv": [*prefix, "-profile", profile, *loads, *selection],
+            "profile_path": profile,
+        }
+        history = _write(lane / "history.json", _json(operation))
+        loader = (lane / "toolchain/ld.so").as_posix()
+        debugger = (lane / "toolchain/bin/gdb").as_posix()
+        library = lane / "toolchain/lib"
+        data = lane / "toolchain/share/gdb"
+        debugger_argv = [
+            loader, "--library-path", library.as_posix(), debugger,
+            "--nx", "--interpreter=mi2", "--data-directory", data.as_posix(),
+            "-iex", "set auto-load off", "-iex", "set debuginfod enabled off",
+            "-iex", "set startup-with-shell off", "-iex", "set disable-randomization off",
+            "-iex", "maintenance set worker-threads 1",
+        ]
+        environment = {
+            "DEBUGINFOD_URLS": "", "LANG": "C", "LC_ALL": "C", "PATH": "/usr/bin:/bin",
+            "PYTHONDONTWRITEBYTECODE": "1", "TERM": "dumb",
+            "TMPDIR": (lane / "archived").as_posix(),
+        }
+        report: dict[str, object] = {
+            "opening_passed": True, "unchanged_inputs": True, "architecture": "aarch64",
+            "argv": debugger_argv, "env": environment,
+            "inferior_env": {**environment, "COLUMNS": "80", "LINES": "24"},
+        }
+
+        def archive(record: dict[str, object]) -> FileBinding:
+            raw = _json(record)
+            output = io.BytesIO()
+            with tarfile.open(fileobj=output, mode="w:gz") as bundle:
+                info = tarfile.TarInfo(inputs._DEBUGGER_REPORT)
+                info.size = len(raw)
+                bundle.addfile(info, io.BytesIO(raw))
+            return _write(lane / "phase.tar.gz", output.getvalue())
+
+        archive_file = archive(report)
+        sources = inputs.InputSources(history, history, archive_file, lane, checker, ())
+        ledger = tuple((name, _hash(name.encode())) for name in (
+            loader, debugger, (library / "libgdb.so").as_posix(), (data / "init.py").as_posix(),
+            (parser / "Parser.vo").as_posix(),
+        ))
+        static = StaticEvidence(SiteMap(0, 1, (), (), ()), b"", b"", b"")
+        prepared = inputs.PreparedObservation(sources, ledger, checker, checker, checker, static)
+        with patch.object(inputs, "_BASIS", basis):
+            invocation = prepared.invocation(lane_root=lane, cwd=cwd)
+            ensure(invocation.checker == (*prefix, *loads, *selection), "checker argument order changed")
+            ensure(invocation.debugger == tuple(debugger_argv), "qualified debugger arguments changed")
+            expected_env = {**environment, "TMPDIR": cwd.as_posix()}
+            ensure(dict(invocation.debugger_environment) == expected_env, "debugger environment drift")
+            ensure(dict(invocation.inferior_environment) == {**expected_env, "COLUMNS": "80", "LINES": "24"},
+                   "inferior environment drift")
+            ensure(not cwd.exists(), "planning created the native execution directory")
+            _refused(lambda: prepared.invocation(lane_root=lane, cwd=checker.path.parent), "fresh directory")
+            _refused(lambda: replace(prepared, before=ledger[:-1]).invocation(lane_root=lane, cwd=cwd),
+                     "selected Parser object is absent")
+            _refused(lambda: replace(prepared, before=ledger[1:]).invocation(lane_root=lane, cwd=cwd),
+                     "debugger paths are absent")
+            malformed = _write(history.path, _json({**operation, "argv": [
+                *prefix, "-profile", profile, *loads, *loads, *selection,
+            ]}))
+            wrong_history = replace(prepared, sources=replace(sources, historical_operation=malformed))
+            _refused(lambda: wrong_history.invocation(lane_root=lane, cwd=cwd), "duplicate -R binding")
+            history.path.write_bytes(_json(operation))
+            wrong_debugger = archive({**report, "argv": [*debugger_argv[:-1], "maintenance set worker-threads 8"]})
+            wrong_prepared = replace(prepared, sources=replace(sources, phase_archive=wrong_debugger))
+            _refused(lambda: wrong_prepared.invocation(lane_root=lane, cwd=cwd), "qualified one-worker tuple")
+
+
 def cases() -> list[Case]:
     return [
+        Case("bind the exact unprofiled Parser invocation and qualified debugger tuple", _invocation),
         Case("refuse any stale digest reading in the recorded capture", _refuses_stale_capture_readings),
         Case("rehash the retained manifests, seal and current native bindings", _rehashes_the_union),
         Case("refuse drift after initial validation", _refuses_changed_native_inputs),

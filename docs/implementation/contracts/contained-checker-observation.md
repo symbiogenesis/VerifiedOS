@@ -611,7 +611,14 @@ substituted inputs, Git blobs and conflicting identities. The read-only restored
 guest replay reproduced the linked return sites and equal ledgers in two
 readings.
 
-The live controller still needs to assemble the complete reviewed invocation
-ledger and record the qualified debugger settings, measured command and console
-streams, the stopped process and frames, and cleanup. The read-only replay
-supplies no observation of a live declaration.
+The [invocation planner](../../../tools/vos/q39_parser_inputs.py#PreparedObservation.invocation)
+derives the checker invocation from the bound historical command, preserving the
+ordered load paths and Parser-only selection while omitting the profiling
+arguments. It reads the one-worker debugger tuple and records the debugger and
+inferior environments with a fresh lane-local temporary path. Focused controls
+exercise malformed load maps, changed worker settings, missing bindings and
+occupied output paths.
+
+The live controller still owes the complete continuation ledger, the chosen
+invocation, command and console capture, stopped process and frames, and
+cleanup. The observation stays open until the actual stopped capture can replay.

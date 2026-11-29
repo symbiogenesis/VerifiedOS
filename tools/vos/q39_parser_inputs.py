@@ -11,6 +11,7 @@ import subprocess
 import tarfile
 import time
 from dataclasses import dataclass, replace
+from itertools import batched
 from pathlib import Path
 from typing import cast
 
@@ -23,6 +24,24 @@ _BASIS = Path("/root/build/lane-checklist-20261010-c/q39/vm-qualified-build-1")
 _SWITCH = _BASIS.parent / "opam-root/q39-port"
 _RETIRED = "/root/build/lane-plan-q39-observer-20261129/"
 _PHASE_ROWS = "phase-controls-separated/bindings.json"
+_DEBUGGER_REPORT = "worker-count/one-worker/report.json"
+_DEBUGGER_OPTIONS = (
+    "-iex", "set auto-load off",
+    "-iex", "set debuginfod enabled off",
+    "-iex", "set startup-with-shell off",
+    "-iex", "set disable-randomization off",
+    "-iex", "maintenance set worker-threads 1",
+)
+_DEBUGGER_ENVIRONMENT = {
+    "DEBUGINFOD_URLS": "",
+    "LANG": "C",
+    "LC_ALL": "C",
+    "PATH": "/usr/bin:/bin",
+    "PYTHONDONTWRITEBYTECODE": "1",
+    "TERM": "dumb",
+}
+_INFERIOR_TERMINAL = {"COLUMNS": "80", "LINES": "24"}
+_PARSER_MODULE = "compcert.cparser.Parser"
 _RETAINED_ROWS = {
     _RETIRED + name: name for name in (
         "phase-controls-separated/control.c",
@@ -100,6 +119,75 @@ def _member(bundle: tarfile.TarFile, name: str) -> bytes:
         raise ReplayError(f"phase control member is unreadable: {name}")
     with stream:
         return stream.read()
+
+
+def _argv(raw: object) -> tuple[str, ...]:
+    if not isinstance(raw, list) or any(
+        not isinstance(arg, str) or not arg or "\0" in arg for arg in cast("list[object]", raw)
+    ):
+        raise ReplayError("expected a recorded Q39 argument array")
+    return tuple(cast("list[str]", raw))
+
+
+def _checker_arguments(operation: dict[str, object], checker: Path) -> tuple[str, ...]:
+    argv = _argv(operation.get("argv"))
+    profile = operation.get("profile_path")
+    prefix = (checker.as_posix(), "-o", "-bytecode-compiler", "yes")
+    selection = ("-norec", _PARSER_MODULE)
+    if (operation.get("schema") != "q39-bounded-parser-profile/1" or argv[:4] != prefix
+            or not isinstance(profile, str) or argv[4:6] != ("-profile", profile)
+            or argv[-2:] != selection):
+        raise ReplayError("retained Q39 operation is not the selected Parser-only checker")
+    load_paths = argv[6:-2]
+    paths: dict[Path, str] = {}
+    names: set[str] = set()
+    for entry in batched(load_paths, 3, strict=False):
+        if len(entry) != 3 or entry[0] != "-R":
+            raise ReplayError("retained Q39 checker requires ordered -R triplets")
+        path, name = _absolute(entry[1]), entry[2]
+        if (path.parent != _BASIS / "compiler" or path in paths or name in names
+                or not all(part.isidentifier() for part in name.split("."))):
+            raise ReplayError("retained Q39 checker has an invalid or duplicate -R binding")
+        paths[path] = name
+        names.add(name)
+    parser = _BASIS / "compiler/cparser"
+    if paths.get(parser) != "compcert.cparser":
+        raise ReplayError("retained Q39 -R map does not bind the selected Parser")
+    return (*prefix, *load_paths, *selection)
+
+
+def _debugger_arguments(report: dict[str, object], measured: dict[str, str]) -> tuple[str, ...]:
+    argv = _argv(report.get("argv"))
+    environment = report.get("env")
+    if (report.get("opening_passed") is not True or report.get("unchanged_inputs") is not True
+            or report.get("architecture") != "aarch64" or len(argv) != 8 + len(_DEBUGGER_OPTIONS)
+            or argv[1] != "--library-path" or argv[4:7] != ("--nx", "--interpreter=mi2", "--data-directory")
+            or argv[8:] != _DEBUGGER_OPTIONS or not isinstance(environment, dict)):
+        raise ReplayError("retained Q39 debugger is not the qualified one-worker tuple")
+    recorded_environment = cast("dict[str, object]", environment)
+    inherited = dict(recorded_environment)
+    previous_tmpdir = inherited.pop("TMPDIR", None)
+    if (inherited != _DEBUGGER_ENVIRONMENT or not isinstance(previous_tmpdir, str)
+            or report.get("inferior_env") != {**recorded_environment, **_INFERIOR_TERMINAL}):
+        raise ReplayError("retained Q39 debugger environment differs from its qualified settings")
+    _absolute(previous_tmpdir)
+    loader, library, debugger, data = (_absolute(argv[index]) for index in (0, 2, 3, 7))
+    if (loader.as_posix() not in measured or debugger.as_posix() not in measured
+            or not any(Path(name).is_relative_to(data) for name in measured)
+            or not any(Path(name).is_relative_to(library) for name in measured)):
+        raise ReplayError("qualified Q39 debugger paths are absent from the measured phase inputs")
+    return argv
+
+
+@dataclass(frozen=True)
+class ParserInvocation:
+    """Exact commands and clean environment for the future single inferior launch."""
+
+    cwd: Path
+    debugger: tuple[str, ...]
+    checker: tuple[str, ...]
+    debugger_environment: tuple[tuple[str, str], ...]
+    inferior_environment: tuple[tuple[str, str], ...]
 
 
 @dataclass(frozen=True)
@@ -210,6 +298,28 @@ class PreparedObservation:
     mod_checking: FileBinding
     typeops: FileBinding
     static: StaticEvidence
+
+    def invocation(self, *, lane_root: Path, cwd: Path) -> ParserInvocation:
+        """Plan from measured inputs in a fresh directory owned by the caller's lane."""
+        if (not lane_root.is_absolute() or lane_root.resolve() != lane_root
+                or not cwd.is_absolute() or cwd.resolve() != cwd
+                or cwd == lane_root or not cwd.is_relative_to(lane_root) or cwd.exists()
+                or cwd.is_symlink()):
+            raise ReplayError("Q39 invocation requires a fresh directory in the assigned native lane")
+        if any(Path(name).is_relative_to(cwd) or cwd.is_relative_to(name) for name, _ in self.before):
+            raise ReplayError("Q39 invocation directory overlaps a measured input")
+        operation = _object(_bound_bytes(self.sources.historical_operation))
+        measured = dict(self.before)
+        checker = _checker_arguments(operation, self.checker.path)
+        if (_BASIS / "compiler/cparser/Parser.vo").as_posix() not in measured:
+            raise ReplayError("selected Parser object is absent from the measured input")
+        archive = _bound_bytes(self.sources.phase_archive)
+        with tarfile.open(fileobj=io.BytesIO(archive), mode="r:gz") as bundle:
+            report = _object(_member(bundle, _DEBUGGER_REPORT))
+            debugger = _debugger_arguments(report, measured)
+        environment = {**_DEBUGGER_ENVIRONMENT, "TMPDIR": cwd.as_posix()}
+        return ParserInvocation(cwd, debugger, checker, tuple(sorted(environment.items())),
+                                tuple(sorted({**environment, **_INFERIOR_TERMINAL}.items())))
 
     def recheck(self) -> DigestLedger:
         """Independently rehash inputs and re-resolve the retained phase map."""
