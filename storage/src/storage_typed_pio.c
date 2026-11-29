@@ -154,8 +154,11 @@ int vos_storage_typed_open_pio(
     const uint32_t index = pio->store_index;
     const struct vos_storage_typed_device_store_profile *part = &profile->stores[index];
     const size_t block_bytes = profile->block_bytes;
+    struct vos_crypto_domain_binding binding;
     if (pio->volume_bytes != part->block_count * block_bytes ||
-        pio->extent_length != part->extent_bytes) {
+        pio->extent_length != part->extent_bytes ||
+        !vos_crypto_core_domain_binding(crypto, crypto_slot, &binding) ||
+        binding.domain_id != part->domain_id) {
         return 0;
     }
 

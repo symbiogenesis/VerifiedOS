@@ -332,6 +332,17 @@ static int format_and_open(const struct vos_storage_typed_device_profile *active
     invalid.volume_bytes -= BLOCK;
     REQUIRE(!vos_storage_typed_open_pio(&invalid, medium, store, &crypto, crypto_slot));
     REQUIRE(!store->open && capture->reads == 0u && capture->changed_blocks == 0u);
+    const uint32_t refused_slots[] = {
+        index == 0u ? VOS_CRYPTO_DOMAIN_USER : VOS_CRYPTO_DOMAIN_SYSTEM,
+        VOS_CRYPTO_DOMAIN_CHECKPOINT,
+        VOS_CRYPTO_MAX_DOMAINS,
+    };
+    for (size_t i = 0u; i < sizeof(refused_slots) / sizeof(refused_slots[0]); ++i) {
+        REQUIRE(!vos_storage_typed_open_pio(
+            &capture->pio, medium, store, &crypto, refused_slots[i]));
+        REQUIRE(!store->open && capture->reads == 0u && capture->changed_blocks == 0u &&
+                capture->flushes == 0u && fixture.status == STATUS_IDLE && !fixture.selected);
+    }
     REQUIRE(reopen_pio(capture));
     return 1;
 }
