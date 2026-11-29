@@ -1,0 +1,311 @@
+// SPDX-License-Identifier: Apache-2.0
+#include "vos_crypto_core.h"
+#include "vos_storage_publish.h"
+
+#include <stdio.h>
+#include <string.h>
+
+#define REQUIRE(condition) do { \
+    if (!(condition)) { \
+        fprintf(stderr, "typed device control failed at line %d: %s\n", __LINE__, #condition); \
+        return 0; \
+    } \
+} while (0)
+
+enum { BLOCK = 128, VOLUME = 32 * BLOCK };
+
+static const struct vos_storage_typed_device_profile profile = {
+    .block_bytes = BLOCK,
+    .block_count = 64u,
+    .stores = {
+        {
+            .domain_id = 0x0123456789abcdef,
+            .first_block = 0u, .block_count = 32u,
+            .geometry = {.fan = 2u, .arena_nodes = 4u, .block_bytes = 320u},
+            .limits = {.depth_limit = 2u, .visit_limit = 8u},
+            .redo_frames = 3u, .fresh_keys = 2u, .retained_roots = 1u,
+            .dead_entries = 1u, .extent_bytes = BLOCK
+        },
+        {
+            .domain_id = 0xfedcba9876543210,
+            .first_block = 32u, .block_count = 32u,
+            .geometry = {.fan = 2u, .arena_nodes = 4u, .block_bytes = 320u},
+            .limits = {.depth_limit = 2u, .visit_limit = 8u},
+            .redo_frames = 3u, .fresh_keys = 2u, .retained_roots = 1u,
+            .dead_entries = 1u, .extent_bytes = BLOCK
+        }
+    }
+};
+
+static const uint8_t payload[] = "same extent bytes in both typed stores";
+static struct vos_crypto_core crypto;
+static struct vos_storage_typed_medium reopened_medium;
+static struct vos_storage_typed_store reopened_store;
+static struct vos_storage_typed_device_layout layouts[VOS_STORAGE_TYPED_DEVICE_STORES];
+
+struct capture {
+    uint32_t index;
+    uint32_t crypto_slot;
+    uint64_t acknowledged;
+    uint64_t newest;
+    uint64_t last_reopened;
+    uint64_t last_seal;
+    uint32_t expect_seal;
+    uint32_t seal_boundaries;
+    uint32_t changed_blocks;
+    struct vos_storage_typed_key key;
+    uint8_t extents[BLOCK];
+    uint8_t durable[VOLUME];
+    uint8_t encoded[VOLUME];
+    uint8_t committed_redo[VOLUME];
+};
+
+static struct capture captures[VOS_STORAGE_TYPED_DEVICE_STORES];
+static struct vos_storage_typed_medium media[VOS_STORAGE_TYPED_DEVICE_STORES];
+static struct vos_storage_typed_store stores[VOS_STORAGE_TYPED_DEVICE_STORES];
+
+static int layout_controls(void)
+{
+    REQUIRE(vos_storage_typed_plan_device(&profile, BLOCK, 64u, layouts));
+    const struct vos_storage_typed_device_span expected[] = {
+        {0u, 1u}, {1u, 1u}, {2u, 4u}, {6u, 4u}, {10u, 10u}, {20u, 11u}, {31u, 1u}
+    };
+    for (uint32_t i = 0u; i < VOS_STORAGE_TYPED_DEVICE_STORES; ++i) {
+        const struct vos_storage_typed_device_layout *layout = &layouts[i];
+        const struct vos_storage_typed_device_span spans[] = {
+            layout->nonce, layout->journal_state, layout->checkpoint, layout->fallback,
+            layout->arena, layout->redo, layout->extents
+        };
+        for (size_t j = 0u; j < sizeof(expected) / sizeof(expected[0]); ++j) {
+            REQUIRE(spans[j].first_block == expected[j].first_block &&
+                    spans[j].block_count == expected[j].block_count);
+        }
+    }
+    struct vos_storage_typed_device_layout untouched[VOS_STORAGE_TYPED_DEVICE_STORES];
+    memset(untouched, 0xa5, sizeof(untouched));
+    uint8_t original[sizeof(untouched)];
+    memcpy(original, untouched, sizeof(original));
+    struct vos_storage_typed_device_profile invalid = profile;
+    invalid.stores[0].extent_bytes = 129u;
+    REQUIRE(!vos_storage_typed_plan_device(&invalid, BLOCK, 64u, untouched));
+    invalid = profile;
+    invalid.stores[1].first_block = 31u;
+    REQUIRE(!vos_storage_typed_plan_device(&invalid, BLOCK, 64u, untouched));
+    invalid.stores[1].first_block = UINT64_MAX;
+    REQUIRE(!vos_storage_typed_plan_device(&invalid, BLOCK, 64u, untouched));
+    REQUIRE(!vos_storage_typed_plan_device(&profile, 64u, 64u, untouched));
+    REQUIRE(memcmp(original, untouched, sizeof(original)) == 0);
+    return 1;
+}
+
+static int observe_prefix(struct capture *capture)
+{
+    REQUIRE(vos_storage_typed_reopen_device_store(
+        &profile, capture->index, capture->durable, sizeof(capture->durable),
+        &reopened_medium, &reopened_store, &crypto, capture->crypto_slot));
+    const uint64_t generation = reopened_store.committed_generation;
+    REQUIRE(generation >= capture->acknowledged && generation >= capture->last_reopened &&
+            generation <= capture->newest);
+    REQUIRE(reopened_medium.nonce_record.reserved_generation >= generation);
+    capture->last_reopened = generation;
+    if (crypto.rot_epoch_counter != capture->last_seal) {
+        REQUIRE(generation == capture->newest);
+        capture->last_seal = crypto.rot_epoch_counter;
+        ++capture->seal_boundaries;
+    }
+    if (capture->expect_seal && capture->seal_boundaries == 0u) {
+        REQUIRE(generation == capture->acknowledged);
+    }
+    if (generation > 1u) {
+        uint8_t output[sizeof(payload)];
+        size_t length = 0u;
+        REQUIRE(vos_storage_typed_read_device_extent(
+            &profile, capture->index, &reopened_store, &capture->key,
+            capture->durable, sizeof(capture->durable), output, sizeof(output), &length));
+        REQUIRE(length == sizeof(payload) && memcmp(output, payload, length) == 0);
+        if (capture->durable[BLOCK + 12u] == 0u) {
+            memcpy(capture->committed_redo, capture->durable, sizeof(capture->durable));
+        }
+    }
+    return 1;
+}
+
+static int write_span(struct capture *capture, struct vos_storage_typed_device_span span)
+{
+    for (size_t block = span.first_block; block < span.first_block + span.block_count; ++block) {
+        const size_t offset = block * BLOCK;
+        if (memcmp(capture->durable + offset, capture->encoded + offset, BLOCK) != 0) {
+            memcpy(capture->durable + offset, capture->encoded + offset, BLOCK);
+            ++capture->changed_blocks;
+            REQUIRE(observe_prefix(capture));
+        }
+    }
+    return 1;
+}
+
+static int persist(void *context, const struct vos_storage_typed_medium *medium)
+{
+    struct capture *capture = context;
+    const struct vos_storage_typed_device_layout *layout = &layouts[capture->index];
+    REQUIRE(vos_storage_typed_encode_device_store(
+        &profile, capture->index, medium, capture->extents, sizeof(capture->extents),
+        capture->encoded, sizeof(capture->encoded)));
+    REQUIRE(observe_prefix(capture));
+    REQUIRE(write_span(capture, layout->nonce) && write_span(capture, layout->extents));
+    REQUIRE(write_span(capture, layout->redo));
+    if (!medium->journal_reusable) {
+        REQUIRE(write_span(capture, layout->journal_state));
+    }
+    REQUIRE(write_span(capture, layout->checkpoint) && write_span(capture, layout->arena));
+    if (medium->journal_reusable) {
+        REQUIRE(write_span(capture, layout->journal_state));
+    }
+    REQUIRE(write_span(capture, layout->fallback));
+    return 1;
+}
+
+static int exercise(uint32_t index, uint32_t crypto_slot, uint32_t mode)
+{
+    struct capture *capture = &captures[index];
+    struct vos_storage_typed_store *store = &stores[index];
+    struct vos_storage_typed_medium *medium = &media[index];
+    const struct vos_storage_typed_device_store_profile *part = &profile.stores[index];
+    const uint64_t domain = part->domain_id;
+    capture->index = index;
+    capture->crypto_slot = crypto_slot;
+    capture->acknowledged = 1u;
+    capture->newest = 1u;
+    capture->last_seal = crypto.rot_epoch_counter;
+    capture->expect_seal = (uint32_t)(mode == VOS_STORAGE_COMMIT_FRESH);
+    REQUIRE(vos_storage_typed_format(medium, store, &crypto, crypto_slot, domain, 1u,
+                                     &part->geometry, &part->limits, 1u, 16u));
+    REQUIRE(vos_storage_typed_encode_device_store(
+        &profile, index, medium, capture->extents, sizeof(capture->extents),
+        capture->durable, sizeof(capture->durable)));
+    REQUIRE(vos_storage_typed_attach_persistence(store, persist, capture));
+    static struct vos_storage_typed_tx_spec tx;
+    memset(&tx, 0, sizeof(tx));
+    tx.op_kind = VOS_STORAGE_OP_INSERT_BATCH;
+    tx.commit_mode = mode;
+    tx.entry_count = mode == VOS_STORAGE_COMMIT_FRESH ? 2u : 3u;
+    tx.fresh_region_id = 0xabcd;
+    tx.fresh_region_version = 1u;
+    const uint64_t extent_block = part->first_block + 31u;
+    for (size_t i = 0u; i < tx.entry_count; ++i) {
+        struct vos_typed_tree_entry *entry = &tx.entries[i];
+        entry->key = (struct vos_storage_typed_key) {
+            domain, 0x1122334455667788, 0x8877665544332211, 0xfedcba9876543220 + i,
+            0x9988776655443322, 0x2000300040005000
+        };
+        const size_t length = i == 0u ? sizeof(payload) : 0u;
+        REQUIRE(vos_storage_typed_seal_extent(
+            store, extent_block, 100u + i, 2u, VOS_NODE_LEAF, payload, length,
+            capture->extents, &entry->extent));
+    }
+    capture->key = tx.entries[0].key;
+    capture->newest = 2u;
+    uint64_t ack = 0u;
+    REQUIRE(vos_storage_typed_reserve(store, domain, &tx) &&
+            vos_storage_typed_stage(store, domain) &&
+            vos_storage_typed_publish(store, domain, VOS_STORAGE_CUT_NONE, &ack) && ack == 2u);
+    capture->acknowledged = ack;
+    REQUIRE(observe_prefix(capture));
+    const uint8_t *checkpoint = capture->durable + 2u * BLOCK;
+    const uint8_t *redo = capture->durable + 20u * BLOCK;
+    REQUIRE(memcmp(checkpoint, "VOSTCHK1", 8u) == 0 && checkpoint[32] == 2u);
+    REQUIRE(memcmp(redo, "VOSTJFR1", 8u) == 0 && redo[24] == 2u);
+    if (mode == VOS_STORAGE_COMMIT_FRESH) {
+        const uint8_t expected[48] = {
+            0xfe, 0xdc, 0xba, 0x98, 0x76, 0x54, 0x32, 0x10,
+            0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88,
+            0x88, 0x77, 0x66, 0x55, 0x44, 0x33, 0x22, 0x11,
+            0xfe, 0xdc, 0xba, 0x98, 0x76, 0x54, 0x32, 0x20,
+            0x99, 0x88, 0x77, 0x66, 0x55, 0x44, 0x33, 0x22,
+            0x20, 0x00, 0x30, 0x00, 0x40, 0x00, 0x50, 0x00
+        };
+        REQUIRE(checkpoint[224] == 2u && memcmp(checkpoint + 228u, expected, sizeof(expected)) == 0);
+        REQUIRE(checkpoint[228u + sizeof(expected) + 31u] == 0x21u);
+        REQUIRE(capture->seal_boundaries == 1u && reopened_medium.checkpoint.sealed_epoch != 0u);
+    } else {
+        REQUIRE(redo[448u + 32u] == 1u && redo[896u + 32u] == 2u);
+        memset(&tx, 0, sizeof(tx));
+        tx.op_kind = VOS_STORAGE_OP_COMPACT;
+        capture->newest = 3u;
+        REQUIRE(vos_storage_typed_reserve(store, domain, &tx));
+        REQUIRE(vos_storage_typed_stage(store, domain));
+        REQUIRE(vos_storage_typed_publish(store, domain, VOS_STORAGE_CUT_NONE, &ack) && ack == 3u);
+        capture->acknowledged = ack;
+        REQUIRE(vos_storage_typed_retain_snapshot(store, domain, ack));
+        REQUIRE(observe_prefix(capture) && reopened_medium.checkpoint.snapshot_count == 1u &&
+                reopened_medium.checkpoint.snapshots[0] == ack);
+    }
+    return 1;
+}
+
+static int refusal_controls(void)
+{
+    struct capture *system = &captures[0];
+    struct capture *user = &captures[1];
+    REQUIRE(memcmp(media[0].checkpoint.root_digest, media[1].checkpoint.root_digest,
+                   VOS_CRYPTO_DIGEST_BYTES) != 0);
+    struct vos_storage_extent extents[VOS_STORAGE_TYPED_DEVICE_STORES];
+    REQUIRE(vos_storage_typed_lookup(&stores[0], profile.stores[0].domain_id, &system->key,
+                                     &extents[0]) == VOS_TREE_FOUND);
+    REQUIRE(vos_storage_typed_lookup(&stores[1], profile.stores[1].domain_id, &user->key,
+                                     &extents[1]) == VOS_TREE_FOUND);
+    REQUIRE(memcmp(extents[0].content_digest, extents[1].content_digest, VOS_CRYPTO_DIGEST_BYTES) != 0);
+    REQUIRE(!vos_storage_typed_reopen_device_store(
+        &profile, 0u, user->durable, VOLUME, &reopened_medium, &reopened_store, &crypto,
+        system->crypto_slot) && !reopened_store.open);
+    uint8_t corrupted[VOLUME];
+    memcpy(corrupted, user->committed_redo, sizeof(corrupted));
+    corrupted[20u * BLOCK + 101u] ^= 0x55u;
+    REQUIRE(!vos_storage_typed_reopen_device_store(
+        &profile, 1u, corrupted, VOLUME, &reopened_medium, &reopened_store, &crypto,
+        user->crypto_slot) && !reopened_store.open);
+    memcpy(corrupted, user->durable, sizeof(corrupted));
+    corrupted[2u * BLOCK + 511u] = 1u;
+    REQUIRE(vos_storage_typed_reopen_device_store(
+        &profile, 1u, corrupted, VOLUME, &reopened_medium, &reopened_store, &crypto,
+        user->crypto_slot) && reopened_store.committed_generation == 2u);
+    corrupted[6u * BLOCK + 511u] = 1u;
+    REQUIRE(!vos_storage_typed_reopen_device_store(
+        &profile, 1u, corrupted, VOLUME, &reopened_medium, &reopened_store, &crypto,
+        user->crypto_slot) && !reopened_store.open);
+    memcpy(corrupted, user->durable, sizeof(corrupted));
+    corrupted[31u * BLOCK + 5u] ^= 0x81u;
+    uint8_t result[sizeof(payload)];
+    uint8_t untouched[sizeof(result)];
+    memset(result, 0xa5, sizeof(result));
+    memcpy(untouched, result, sizeof(result));
+    size_t length = 999u;
+    REQUIRE(!vos_storage_typed_read_device_extent(
+        &profile, 1u, &stores[1], &user->key, corrupted, VOLUME, result, sizeof(result), &length));
+    REQUIRE(length == 999u && memcmp(result, untouched, sizeof(result)) == 0);
+    memset(user->encoded, 0xa5, sizeof(user->encoded));
+    memcpy(corrupted, user->encoded, sizeof(corrupted));
+    media[1].checkpoint.snapshot_count = 2u;
+    REQUIRE(!vos_storage_typed_encode_device_store(
+        &profile, 1u, &media[1], user->extents, sizeof(user->extents), user->encoded, VOLUME));
+    REQUIRE(memcmp(corrupted, user->encoded, VOLUME) == 0);
+    return 1;
+}
+
+int main(void)
+{
+    uint8_t master_key[32] = {0x57, 0x19, 0x0e};
+    vos_crypto_core_init(&crypto, 16u);
+    if (!layout_controls() ||
+        !vos_crypto_core_unlock_domain(&crypto, VOS_CRYPTO_DOMAIN_SYSTEM,
+                                       profile.stores[0].domain_id, 1u, master_key, sizeof(master_key)) ||
+        !vos_crypto_core_unlock_domain(&crypto, VOS_CRYPTO_DOMAIN_USER,
+                                       profile.stores[1].domain_id, 1u, master_key, sizeof(master_key)) ||
+        !exercise(0u, VOS_CRYPTO_DOMAIN_SYSTEM, VOS_STORAGE_COMMIT_ROLLBACKABLE) ||
+        !exercise(1u, VOS_CRYPTO_DOMAIN_USER, VOS_STORAGE_COMMIT_FRESH) ||
+        !refusal_controls()) {
+        return 1;
+    }
+    printf("typed device: %u system and %u user changed-block prefixes, %u Fresh seal boundary\n",
+           captures[0].changed_blocks, captures[1].changed_blocks, captures[1].seal_boundaries);
+    return 0;
+}

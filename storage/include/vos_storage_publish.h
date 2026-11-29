@@ -370,6 +370,51 @@ struct vos_storage_typed_medium {
     struct vos_storage_typed_checkpoint fallback_checkpoint;
 };
 
+enum {
+    VOS_STORAGE_TYPED_DEVICE_STORES = 2u
+};
+
+struct vos_storage_typed_device_store_profile {
+    uint64_t domain_id;
+    uint64_t first_block;
+    uint64_t block_count;
+    struct vos_node_geometry geometry;
+    struct vos_tree_limits limits;
+    uint32_t redo_frames;
+    uint32_t fresh_keys;
+    uint32_t retained_roots;
+    uint32_t dead_entries;
+    size_t extent_bytes;
+};
+
+struct vos_storage_typed_device_profile {
+    size_t block_bytes;
+    uint64_t block_count;
+    struct vos_storage_typed_device_store_profile stores[VOS_STORAGE_TYPED_DEVICE_STORES];
+};
+
+struct vos_storage_typed_device_span {
+    size_t first_block;
+    size_t block_count;
+};
+
+/* Offsets are relative to each store's exclusive device interval. */
+struct vos_storage_typed_device_layout {
+    struct vos_storage_typed_device_span nonce;
+    struct vos_storage_typed_device_span journal_state;
+    struct vos_storage_typed_device_span checkpoint;
+    struct vos_storage_typed_device_span fallback;
+    struct vos_storage_typed_device_span arena;
+    struct vos_storage_typed_device_span redo;
+    struct vos_storage_typed_device_span extents;
+};
+
+/* Validate both profiles against attested geometry. Refusal preserves layouts. */
+int vos_storage_typed_plan_device(
+    const struct vos_storage_typed_device_profile *profile,
+    size_t attested_block_bytes, uint64_t attested_block_count,
+    struct vos_storage_typed_device_layout layouts[VOS_STORAGE_TYPED_DEVICE_STORES]);
+
 typedef int (*vos_storage_typed_persistor)(
     void *opaque, const struct vos_storage_typed_medium *medium);
 
@@ -540,6 +585,24 @@ int vos_storage_typed_read_extent(const struct vos_storage_typed_store *store,
                                     uint8_t *plaintext_out,
                                     size_t plaintext_capacity,
                                     size_t *length_out);
+
+/* Image buffers cover exactly the selected store interval. Inputs and outputs
+ * are disjoint. The extent backing supplies exactly the declared extent bytes.
+ * A failed encode preserves bytes; a failed reopen leaves the store closed. */
+int vos_storage_typed_encode_device_store(
+    const struct vos_storage_typed_device_profile *profile, uint32_t store_index,
+    const struct vos_storage_typed_medium *medium, const uint8_t *extent_backing,
+    size_t extent_length, uint8_t *bytes, size_t length);
+int vos_storage_typed_reopen_device_store(
+    const struct vos_storage_typed_device_profile *profile, uint32_t store_index,
+    const uint8_t *bytes, size_t length,
+    struct vos_storage_typed_medium *medium, struct vos_storage_typed_store *store,
+    struct vos_crypto_core *crypto, uint32_t crypto_slot);
+int vos_storage_typed_read_device_extent(
+    const struct vos_storage_typed_device_profile *profile, uint32_t store_index,
+    const struct vos_storage_typed_store *store, const struct vos_storage_typed_key *key,
+    const uint8_t *bytes, size_t length,
+    uint8_t *plaintext_out, size_t plaintext_capacity, size_t *length_out);
 
 static inline struct vos_storage_typed_ops vos_storage_typed_default_ops(void)
 {

@@ -1,63 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "vos_storage_publish.h"
-
-static void zero_bytes(uint8_t *dst, size_t length)
-{
-    if (dst == NULL) {
-        return;
-    }
-    for (size_t i = 0u; i < length; ++i) {
-        dst[i] = 0u;
-    }
-}
-
-static void copy_bytes(uint8_t *dst, const uint8_t *src, size_t length)
-{
-    for (size_t i = 0u; i < length; ++i) {
-        dst[i] = src[i];
-    }
-}
-
-static int equal_bytes_ct(const uint8_t *a, const uint8_t *b, size_t length)
-{
-    uint8_t diff = 0u;
-    for (size_t i = 0u; i < length; ++i) {
-        diff |= (uint8_t)(a[i] ^ b[i]);
-    }
-    return diff == 0u;
-}
-
-static void put_le32(uint8_t *dst, uint32_t value)
-{
-    for (uint32_t i = 0u; i < 4u; ++i) {
-        dst[i] = (uint8_t)(value >> (8u * i));
-    }
-}
-
-static void put_le64(uint8_t *dst, uint64_t value)
-{
-    for (uint32_t i = 0u; i < 8u; ++i) {
-        dst[i] = (uint8_t)(value >> (8u * i));
-    }
-}
-
-static uint64_t get_le64(const uint8_t *src)
-{
-    uint64_t result = 0u;
-    for (uint32_t i = 0u; i < 8u; ++i) {
-        result |= (uint64_t)src[i] << (8u * i);
-    }
-    return result;
-}
+#include "vos_storage_wire.h"
 
 #define VOS_SP_COMMA ,
-
-static void write_tag8(uint8_t *dst, const char tag[8])
-{
-    for (size_t i = 0u; i < 8u; ++i) {
-        dst[i] = (uint8_t)tag[i];
-    }
-}
 
 static int compare_untyped_keys(const uint64_t *a, const uint64_t *b)
 {
@@ -299,15 +243,12 @@ static int object_digest_common(uint32_t open, const struct vos_crypto_core *cry
 }
 
 enum {
-    MANIFEST_ITEM_BYTES = 4u + 4u + 8u + 8u + VOS_CRYPTO_TAG_BYTES + VOS_CRYPTO_DIGEST_BYTES,
-    CHECKPOINT_HEADER_BYTES = 8u + 4u + 4u + 8u + 8u + 8u + 8u + 4u + 4u + 8u +
-                              8u + 8u + 8u + 4u * VOS_CRYPTO_DIGEST_BYTES + 4u + 4u + 4u,
-    CHECKPOINT_AUTH_BYTES = 4u + 4u + 8u + VOS_CRYPTO_TAG_BYTES
+    MANIFEST_ITEM_BYTES = 4u + 4u + 8u + 8u + VOS_CRYPTO_TAG_BYTES + VOS_CRYPTO_DIGEST_BYTES
 };
 
 #define DEFINE_STORAGE_FRAME_OPS(PREFIX, FRAME_TYPE, MAX_FRAMES, MAX_BLOCK, FRAME_TAG, MANIFEST_TAG) \
 enum { \
-    PREFIX##FRAME_SERIAL_BYTES = 48u + VOS_CRYPTO_TAG_BYTES + VOS_CRYPTO_DIGEST_BYTES + (MAX_BLOCK), \
+    PREFIX##FRAME_SERIAL_BYTES = STORAGE_FRAME_HEADER_BYTES + (MAX_BLOCK), \
     PREFIX##MANIFEST_SERIAL_BYTES = 32u + (MAX_FRAMES) * MANIFEST_ITEM_BYTES \
 }; \
 static size_t serialize_##PREFIX##journal_frame( \
@@ -324,9 +265,9 @@ static size_t serialize_##PREFIX##journal_frame( \
     copy_bytes(buf + 48u, frame->tag, VOS_CRYPTO_TAG_BYTES); \
     copy_bytes(buf + 48u + VOS_CRYPTO_TAG_BYTES, \
                frame->content_digest, VOS_CRYPTO_DIGEST_BYTES); \
-    copy_bytes(buf + 48u + VOS_CRYPTO_TAG_BYTES + VOS_CRYPTO_DIGEST_BYTES, \
+    copy_bytes(buf + STORAGE_FRAME_HEADER_BYTES, \
                frame->ciphertext, block_bytes); \
-    return 48u + VOS_CRYPTO_TAG_BYTES + VOS_CRYPTO_DIGEST_BYTES + block_bytes; \
+    return STORAGE_FRAME_HEADER_BYTES + block_bytes; \
 } \
 static int sign_##PREFIX##journal_frame( \
     const struct vos_crypto_core *crypto, uint32_t slot, uint64_t domain_id, \
@@ -1917,24 +1858,6 @@ int vos_storage_verify_retained_resident(void *verification,
     return verify_resident_receipt(verification, identity, bytes, length, 1);
 }
 
-static uint32_t get_le32(const uint8_t *src)
-{
-    uint32_t result = 0u;
-    for (uint32_t i = 0u; i < 4u; ++i) {
-        result |= (uint32_t)src[i] << (8u * i);
-    }
-    return result;
-}
-
-static int all_zero(const uint8_t *buf, size_t length)
-{
-    uint8_t acc = 0u;
-    for (size_t i = 0u; i < length; ++i) {
-        acc |= buf[i];
-    }
-    return acc == 0u;
-}
-
 enum {
     BLKDEV_CP_BYTES = 16u * VOS_STORAGE_BLKDEV_BLOCK_BYTES
 };
@@ -2362,8 +2285,8 @@ static int valid_typed_ops(const struct vos_storage_typed_ops *ops)
            ops->extent_encode != NULL;
 }
 
-static int valid_typed_geometry_and_limits(const struct vos_node_geometry *geometry,
-                                           const struct vos_tree_limits *limits)
+int vos_storage_wire_valid_typed_geometry_and_limits(
+    const struct vos_node_geometry *geometry, const struct vos_tree_limits *limits)
 {
     return valid_geometry_and_limits_common(
         geometry, limits, VOS_STORAGE_TYPED_MAX_ARENA_NODES,
@@ -2426,7 +2349,7 @@ DEFINE_STORAGE_FRAME_OPS(typed_, vos_storage_typed_journal_frame,
                          VOS_STORAGE_TYPED_MAX_BLOCK_BYTES,
                          "VOSTJFR1", "VOSTPMN1")
 
-static int valid_typed_fresh_keys(const struct vos_storage_typed_checkpoint *cp)
+int vos_storage_wire_valid_typed_fresh_keys(const struct vos_storage_typed_checkpoint *cp)
 {
     if (cp->fresh_key_count > VOS_STORAGE_TYPED_MAX_FRESH_KEYS) {
         return 0;
@@ -2458,7 +2381,7 @@ static int fresh_typed_transaction_allowed(
     const struct vos_storage_typed_checkpoint *cp,
     const struct vos_storage_typed_tx_spec *spec)
 {
-    if (!valid_typed_fresh_keys(cp) ||
+    if (!vos_storage_wire_valid_typed_fresh_keys(cp) ||
         !fresh_region_allows(spec->commit_mode, cp->fresh_region_id,
                              cp->fresh_region_version, spec->fresh_region_id,
                              spec->fresh_region_version)) {
@@ -2530,7 +2453,7 @@ DEFINE_STORAGE_CHECKPOINT_OPS(
     const struct vos_storage_typed_ops *ops VOS_SP_COMMA,
     ops VOS_SP_COMMA,
     VOS_STORAGE_TYPED_MAX_ARENA_NODES, VOS_STORAGE_TYPED_MAX_JOURNAL_FRAMES,
-    "VOSTCHK1", valid_typed_fresh_keys,
+    "VOSTCHK1", vos_storage_wire_valid_typed_fresh_keys,
     if (!ops->key_encode(&cp->fresh_keys[i], buf + at, VOS_STORAGE_TYPED_KEY_BYTES)) {
         return 0u;
     }
@@ -2677,7 +2600,7 @@ DEFINE_STORAGE_FORMAT_FN(
     vos_storage_typed_format_ops, vos_storage_typed_medium, vos_storage_typed_store,
     vos_storage_typed_checkpoint, vos_typed_node,
     VOS_SP_COMMA const struct vos_storage_typed_ops *ops,
-    !valid_typed_ops(ops), store->ops = *ops, valid_typed_geometry_and_limits,
+    !valid_typed_ops(ops), store->ops = *ops, vos_storage_wire_valid_typed_geometry_and_limits,
     store->ops.node_encode(geometry, &root_node, store->plain_arena, geometry->block_bytes),
     seal_typed_node_block(&store->ops, crypto, crypto_slot, domain_id, key_epoch,
                           geometry, 0u, initial_generation, store->plain_arena,
@@ -2926,7 +2849,7 @@ DEFINE_STORAGE_REOPEN_FN(
     vos_storage_typed_checkpoint, vos_storage_typed_journal_frame, vos_typed_node,
     VOS_STORAGE_TYPED_MAX_JOURNAL_FRAMES, VOS_STORAGE_TYPED_MAX_BLOCK_BYTES,
     VOS_SP_COMMA const struct vos_storage_typed_ops *ops,
-    !valid_typed_ops(ops), valid_typed_geometry_and_limits, store->ops = *ops,
+    !valid_typed_ops(ops), vos_storage_wire_valid_typed_geometry_and_limits, store->ops = *ops,
     verify_typed_checkpoint_mac, &store->ops VOS_SP_COMMA,
     compute_typed_payload_manifest, verify_typed_journal_frame,
     open_typed_node_block,
@@ -3054,4 +2977,18 @@ int vos_storage_typed_read_extent(const struct vos_storage_typed_store *store,
     zero_bytes(plain_buf, sizeof(plain_buf));
     *length_out = ciphertext_length;
     return 1;
+}
+
+size_t vos_storage_wire_serialize_typed_checkpoint(
+    const struct vos_storage_typed_ops *ops,
+    const struct vos_storage_typed_checkpoint *checkpoint, uint8_t *bytes)
+{
+    return serialize_typed_checkpoint(ops, checkpoint, bytes);
+}
+
+size_t vos_storage_wire_serialize_typed_frame(
+    uint64_t domain_id, uint64_t key_epoch, size_t node_bytes,
+    const struct vos_storage_typed_journal_frame *frame, uint8_t *bytes)
+{
+    return serialize_typed_journal_frame(domain_id, key_epoch, node_bytes, frame, bytes);
 }
