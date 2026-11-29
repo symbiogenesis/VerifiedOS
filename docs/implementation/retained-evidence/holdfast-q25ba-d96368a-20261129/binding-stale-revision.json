@@ -1,0 +1,15 @@
+{
+  "active_revision": "d96368a638233d36bf9887069a1fcf4201761aeb",
+  "command": [
+    "python3",
+    "tools/run.py",
+    "holdfast-parser",
+    "first-slice-bindings",
+    "/root/build/lane-holdfast-d96368a-packet/qualification-stale-587f4f3.json"
+  ],
+  "returncode": 1,
+  "stale_receipt_sha256": "21d9bd1017049218555c36b7d0d9dd8b203e4ba74e793db27bf82cc95790ffee",
+  "stale_revision": "587f4f3fb6af92d709cda7ddf4978bb7c3403fd9",
+  "stderr": "FAIL holdfast-parser: first-slice receipt source inputs or producer revision changed\n",
+  "stdout": ""
+}

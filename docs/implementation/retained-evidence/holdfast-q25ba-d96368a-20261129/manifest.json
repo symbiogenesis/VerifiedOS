@@ -1,0 +1,66 @@
+{
+  "files": {
+    "binding-stale-revision.json": {
+      "bytes": 549,
+      "encoding": "identity",
+      "path": "binding-stale-revision.json",
+      "sha256": "58a3f10f981ae2b7f774f0b8a6020c9b754b205cd5803695a0f591a236f14399"
+    },
+    "binding-substitution.json": {
+      "bytes": 881,
+      "encoding": "identity",
+      "path": "binding-substitution.json",
+      "sha256": "98f150e4cd6524db7473fab2b2464d4807d5ae75885787cbab4aa464f6063802"
+    },
+    "bindings.json": {
+      "bytes": 718,
+      "encoding": "identity",
+      "path": "bindings.json",
+      "sha256": "c0a8e9194b125cc46f356e14a41e8bd88a98c7267f2d2b5823fea4358234e976"
+    },
+    "comparison.json": {
+      "bytes": 5181,
+      "encoding": "identity",
+      "path": "comparison.json",
+      "sha256": "9acdcf83e7f22afbde2d849672dadf83583f7f45a1a2f40ad1c941ffa3ce7543"
+    },
+    "qualification.json.gz": {
+      "bytes": 1175606,
+      "encoding": "gzip",
+      "path": "qualification.json.gz",
+      "sha256": "8dac35895031cba3910e848b74ee84b0d15955d6b867cf2f1be7fd9ffcc05da4",
+      "stored_bytes": 296119,
+      "stored_sha256": "497df17dff00ff7c805a94261ff2656c2136c2257957e37b6518006aca2e0de7"
+    },
+    "test_holdfast_bindings.log": {
+      "bytes": 177,
+      "encoding": "identity",
+      "path": "test_holdfast_bindings.log",
+      "sha256": "4b3870a048de07b4a2a80b10a39cbc6c471511f3d015918342aa7fd6f7d01684"
+    },
+    "test_holdfast_elaborate.log": {
+      "bytes": 180,
+      "encoding": "identity",
+      "path": "test_holdfast_elaborate.log",
+      "sha256": "b7b0f2c33269c1793aa6110ed814c92a0b7d3ee8aad532084945f94ec1dea49c"
+    },
+    "test_holdfast_first_slice.log": {
+      "bytes": 232,
+      "encoding": "identity",
+      "path": "test_holdfast_first_slice.log",
+      "sha256": "2a77132ecf044a54c9496f6292349038c1ced50a4b32eb72a99430daa7465336"
+    },
+    "test_holdfast_packet_erasure.log": {
+      "bytes": 183,
+      "encoding": "identity",
+      "path": "test_holdfast_packet_erasure.log",
+      "sha256": "4ccaa2d890a8dd63fbda85ea68e0634566436e4e3c85d57aa2c27bd70d6fd9a2"
+    },
+    "test_holdfast_packet_outcome.log": {
+      "bytes": 183,
+      "encoding": "identity",
+      "path": "test_holdfast_packet_outcome.log",
+      "sha256": "24ecc678195d63b3f8a406902a7616e877056862712ac997b1ef4b737bef0b73"
+    }
+  }
+}
