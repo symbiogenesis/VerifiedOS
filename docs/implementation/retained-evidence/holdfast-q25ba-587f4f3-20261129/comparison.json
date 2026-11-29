@@ -1,0 +1,139 @@
+{
+  "artifact_accepted": false,
+  "assumption_exports_count": 78,
+  "baseline_manifest_sha256": "9a56dc862d1e64eeec0a3ac4004f6b5e128119b68798662e450db98352597e7a",
+  "baseline_producer_revision": "1f844b429b649b9a2fa2ec9a8c2b2aca24e67767",
+  "baseline_receipt_sha256": "5f57a02003d29dbb8a13dda3405e7b5a79cbb456d1ea5df4cb3a99d0686fa0ad",
+  "baseline_retained_bundle": "holdfast-q25ba-1f844b42-20261129",
+  "capacity_invariance_work_steps": {
+    "baseline": 1396,
+    "current": 772
+  },
+  "execution_input_sha256_matching_baseline": {
+    "ccomp": "3dae6ac7bd5a074053130fdcaaab84c42030bdc24be9fff6a4b244db272252f8",
+    "profile": "7ff6f9dec6fbe0c164d52eea4862cc2cd29fd5d73fe59f498ca6011a1b6f88c2",
+    "python": "d1b87c365d0cf5a985cfedfc227ff613a5bc6ff56e841202eb9330d263bbeee9",
+    "simulator": "dae7008727781fe22368c8a1dbaa7c387e33af10a3e2613ef6c23fcbec11560f"
+  },
+  "focused_test_case_counts": {
+    "test_holdfast_bindings": 6,
+    "test_holdfast_first_slice": 30,
+    "test_holdfast_packet_erasure": 2,
+    "test_holdfast_packet_outcome": 1
+  },
+  "focused_test_cases_skipped": 0,
+  "full_machine_refinement_closed": false,
+  "gallina_comparison": {
+    "validator_declarations_sha256_matching_baseline": "f4a0fd69da97eae31518b917828ac045dd5cf0d0355ade4ec953497ebbd180ce",
+    "validator_declarations_start": "Local Definition holdfast_word_literal_0 :="
+  },
+  "license_inputs_match_baseline": true,
+  "negative_controls_count": 19,
+  "negative_controls_match_baseline": true,
+  "parser_and_prover_toolchains_match_baseline": true,
+  "perturbed_controls_match_baseline": true,
+  "producer_revision": "587f4f3fb6af92d709cda7ddf4978bb7c3403fd9",
+  "production_admission": false,
+  "purecap_controls_match_baseline": true,
+  "receipt_sha256": "21d9bd1017049218555c36b7d0d9dd8b203e4ba74e793db27bf82cc95790ffee",
+  "replay_command": [
+    "python3",
+    "tools/run.py",
+    "holdfast-parser",
+    "first-slice",
+    "--ccomp",
+    "/root/build/lane-hf-q25ba-85b9462-20261127/ccomp-readonly/compiler/ccomp"
+  ],
+  "replay_environment": {
+    "VOS_BUILD_DIR": "/root/build/q25b-simulator-1125/build",
+    "VOS_BUILD_ROOT": "/root/build/lane-holdfast-q25ba-587f4f3/build",
+    "VOS_MODEL": "/mnt/c/Users/symbi/source/repos/VerifiedOS/.worktrees/holdfast-q25ba-587f4f3/model"
+  },
+  "replay_inputs_changed_from_baseline": {
+    "tools/toolchain/assurance_presets.py": {
+      "baseline": "a8327efc53481402cc45ba6f2f3963344022e7f53b4c3724a7f1d82849aeaca2",
+      "current": "2b001a88caddc0b2ff26e5fcb57abdb0ecd0e82d6d3da5e490f5dbdef0fd23f5"
+    },
+    "tools/toolchain/cli/holdfast_parser.py": {
+      "baseline": "8bb6755f9329fa423815a038504830f3e2b2927aad4f70963e10b43ff8d2b250",
+      "current": "57e57c7a1594516deb7f594b2c1de6275a9a4a51306b5dd90021ed85a4569b7d"
+    },
+    "tools/toolchain/cli/test.py": {
+      "baseline": "9b9e3094b4300ba053937afce34ce30fbf4e351a39b165140b590a7b0e904942",
+      "current": "0e1edb8e9cfd7f211ac2b9d2bedf25ab4ff994bb30184e34199e7278d35c3b9e"
+    },
+    "tools/toolchain/elaborate.py": {
+      "baseline": "e04ccff715ec31a184c7631c40ee9f394b5e89905fe6f92ec1dfb4c9c5168d35",
+      "current": "261b83dec1318b6c9c83156df99341447f0b6edb9693b943fc7cb2aeb4c9db93"
+    },
+    "tools/toolchain/elaborate_declarations.py": {
+      "baseline": "adba6fd56f4389fee47e6f78ff06727334a0fd8887dc5abbcfd67d01ccbbba43",
+      "current": "e97f94f0da531456ff8f1a4e3f1799664be47c93320746d5397f689b46960a1c"
+    },
+    "tools/toolchain/elaborate_graded.py": {
+      "baseline": "5b4fe4f66ce473431c18d8ea499279c42bea08f60aa3395fbfa54b3e94e11062",
+      "current": "7502ca4f068e6ecd51eb1880f74e56f472a8d18109012178a012f81953e24c0d"
+    },
+    "tools/toolchain/elaborate_protocol.py": {
+      "baseline": "9c9cb5390405b6cd85c101df1f428e5d071b92fb0102babd2ef4917cd708053e",
+      "current": "ad51a93416314eb6e7750051630d9f1f2f6383652ffe235240f35029b39f4041"
+    },
+    "tools/toolchain/elaborate_solver.py": {
+      "baseline": "434b09989443c7575cdfadc3616d7d50cef0c20a7a28338d8776336d249bebf1",
+      "current": "136b64c6d838ace0750ba2668b5f852dab846af1b482f036a3a4be41147874ac"
+    },
+    "tools/toolchain/elaborate_whnf.py": {
+      "baseline": "ffe5fdb70fe3a6f4cf77eb5bb20d498ec2a33774569bea9a10ff530dfa3cb4a0",
+      "current": "6e0fa45d62e696624f0bc4ffeb65e7a03640aed3b0b8b43b0339d0a24eaf15b8"
+    },
+    "tools/toolchain/graded_source.py": {
+      "baseline": "2a1b8945b2bc733d89f90817c99597e73769cd8fb882d8d2b7e28a6265672df4",
+      "current": "82c22b243b9076f7502a503e33e44dd4abee8273a25e0d24aed5f9e069ffa930"
+    },
+    "tools/toolchain/minicic_checker.py": {
+      "baseline": "6df8cd5189d6c2843d95b2e7a68e0863f364c696e0b94351cae4a475c0c8364c",
+      "current": "6d03744707cf830eb92a191098e9e2691f1453f19477976caf056f0177fe732c"
+    },
+    "tools/toolchain/packages.py": {
+      "baseline": "c06683110021a82af19f4901ebcee74d68d27890e7d8946c91078b6ce47851e0",
+      "current": "9d2f08d1d940e8545266626a26001424252acd07f0685a7bd0e0b7dfa2531d60"
+    },
+    "tools/toolchain/rocq_cache.py": {
+      "baseline": "b9579ec1bb0210adfaa1cdb0202b24aa17d26c80edf113c3a3ffa98431054598",
+      "current": "b351e2f4d7b929f7c999267b396e067437b1dbfd1906c352a8af9c9ad2216b7f"
+    },
+    "tools/toolchain/solver_ledger.py": {
+      "baseline": "b0ef3bef27af3571bfb5fe41bd83b1ca4ff4dcbf42a42bf0f146163ececef609",
+      "current": "b7e22f5f51c9bc94f012f401c724a21ae7f9dc90a4520a8534bc3db1b17a8ddf"
+    },
+    "tools/toolchain/staged_poly.py": {
+      "baseline": "62d56a6b81119bae16f90b39570d0a8173553a94de3aa663db6d69038e44ff20",
+      "current": "83df46c895e9a1e67bfbba7b84155620077fc2a1fed984647a5fc2431acb7c94"
+    }
+  },
+  "reuse_toml_sha256": "c5a9383eb3546b2f076b9f1397b7b0d62db75f7d608913d95a4ff97e114c536a",
+  "schema": 1,
+  "scope": "pinned HoldFast packet-validator development replay",
+  "solver_trusted_count": 0,
+  "source_and_compiler_outputs": {
+    "asm_sha256": "283b522e51111ced832bf495e026aa761747813eaa22aaa1189a1b133ec43e14",
+    "clight_sha256": "27ba35386cc89758013c5c61ffaa61942426e38794dfc277082eabb9b39ea00b",
+    "gallina_sha256": "f3867e02783eff6225ff4ddac6ea63f6932b3d6590d723a77ad12a34d65af5f1",
+    "lowered_c_sha256": "0ffc134d43bf1fb4dc25b1f81bf0a6d39f73e887df8905a77f10926044c767bb",
+    "preprocessed:first_slice": "82e1e6a4c2bc48b9dbd7a394ef116344632be873f1934b9c3bc81541b2383348",
+    "preprocessed:perturbed-checksum-error-code": "dcbf9a4e4b8b84a0dafdf2f2f8a811132bd5ce97e3dec284686f3d923e522010",
+    "preprocessed:perturbed-empty-view-origin": "4f0b963afd8ebd2f8b5a8c054e4c5a7904ec6ca7b7ba52425ef61bd67de5b632",
+    "preprocessed:perturbed-full-view-origin": "ff602dc646454803618667f4054b2f3daf5dbf6b83779651006fc0d4e64dd9d6",
+    "preprocessed:perturbed-stale-trailing-byte": "5b0c534e36e572084d87f7ab55ef8df9042e1b450efd859f4804ac49928f4fa9",
+    "preprocessed:perturbed-unscrubbed-checksum-dst": "456285b753544c85b8b0475d2ace906fd74582061af139ee07fde019eba6340c",
+    "preprocessed:perturbed-writable-partial-view": "9765b1d739853d23309ca6087620be95ff89cda4b4114ab89c8170d169cf066e",
+    "preprocessed:perturbed-wrong-payload-byte": "127fa0a8498ba79d3ca5cdbaa4a71d8f68b1c962d5a9ecb09c090b09e9e17ea4",
+    "sail_records": 43884,
+    "sail_trace_digest": "b8217fc422d43dde",
+    "source_sha256": "230642a312daf7e0eacceda57588f0fbe79fb221785fd51f96cb034a1f425f23",
+    "statements_sha256": "bb3b5519b725a0e1ec6496b879feabd3e57ee68db71fbc14d24092e7674bd659"
+  },
+  "source_correspondence": false,
+  "target_entry_observations_match_baseline": true,
+  "verifiedos_validation_revision": "5864d851697034c27d9da68ad22fcd633ea0adbc"
+}

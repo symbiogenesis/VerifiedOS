@@ -1,0 +1,25 @@
+{
+  "command": [
+    "python3",
+    "tools/run.py",
+    "holdfast-parser",
+    "first-slice-bindings",
+    "/root/build/lane-holdfast-q25ba-587f4f3/qualification-binding-substitution-587f4f3.json"
+  ],
+  "mutated_artifact": "/root/build/lane-holdfast-q25ba-587f4f3/build/holdfast-first-slice/slice-2kcu5ps2/first_slice.c",
+  "mutated_c_sha256": "3ffb6688a5a7bae0caf9d8ca1b7702a75cf0f6d5b9fa0c258d4f5d0dd01db4cc",
+  "mutation": {
+    "after": "1",
+    "before": "0",
+    "changed_byte_offset": 15505
+  },
+  "producer_revision": "587f4f3fb6af92d709cda7ddf4978bb7c3403fd9",
+  "receipt_sha256": "21d9bd1017049218555c36b7d0d9dd8b203e4ba74e793db27bf82cc95790ffee",
+  "rehash": [
+    "lowered_c_sha256",
+    "artifacts_sha256"
+  ],
+  "returncode": 1,
+  "stderr": "FAIL holdfast-parser: retained integer lowering or generated subjects differ from the checked source\n",
+  "stdout": ""
+}
