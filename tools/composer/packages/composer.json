@@ -172,7 +172,7 @@
     },
     {
       "path": "tools/vos/fixed_composition.py",
-      "sha256": "6fbe165f5c481c994072b1b806a5fbc6dd8c79cfbfe60e65cfe9dcc8308feff0"
+      "sha256": "6cb5e7b416acd9bc670dd0b5fe3162ece3952346e311c94b41514c4d1ccdfe9f"
     },
     {
       "path": "tools/vos/image.py",
