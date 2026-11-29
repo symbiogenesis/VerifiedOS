@@ -4,7 +4,7 @@
 
 #include "vos_storage_publish.h"
 
-/* Internal wire primitives shared by publication and the typed device codec. */
+/* Internal wire primitives shared by publication and the typed device adapters. */
 enum {
     CHECKPOINT_HEADER_BYTES = 8u + 4u + 4u + 8u + 8u + 8u + 8u + 4u + 4u + 8u +
                               8u + 8u + 8u + 4u * VOS_CRYPTO_DIGEST_BYTES + 4u + 4u + 4u,
@@ -96,5 +96,11 @@ size_t vos_storage_wire_serialize_typed_checkpoint(
 size_t vos_storage_wire_serialize_typed_frame(
     uint64_t domain_id, uint64_t key_epoch, size_t node_bytes,
     const struct vos_storage_typed_journal_frame *frame, uint8_t *bytes);
+
+/* The extent comes from a successful lookup on this serialized open store. */
+int vos_storage_wire_open_typed_extent(
+    const struct vos_storage_typed_store *store, const struct vos_storage_extent *extent,
+    const uint8_t *ciphertext, size_t ciphertext_length,
+    uint8_t *plaintext_out, size_t plaintext_capacity, size_t *length_out);
 
 #endif

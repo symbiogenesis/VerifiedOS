@@ -183,6 +183,64 @@ int vos_storage_typed_open_pio(
     return 1;
 }
 
+int vos_storage_typed_read_pio(
+    struct vos_storage_typed_pio *pio, struct vos_storage_typed_store *store,
+    uint64_t caller_domain, const struct vos_storage_typed_key *key,
+    uint8_t *plaintext_out, size_t plaintext_capacity, size_t *length_out)
+{
+    if (pio == NULL || store == NULL || !store->open || pio->bound_store != store ||
+        store->persist != persist || store->persistence != pio ||
+        key == NULL || length_out == NULL) {
+        return 0;
+    }
+    if (pio->device->requires_reset != 0u) {
+        store->open = 0u;
+        return 0;
+    }
+    struct vos_storage_extent extent = {0};
+    if (vos_storage_typed_lookup(store, caller_domain, key, &extent) != VOS_TREE_FOUND ||
+        extent.byte_length > VOS_STORAGE_TYPED_MAX_EXTENT_BYTES ||
+        extent.byte_length > plaintext_capacity ||
+        (extent.byte_length != 0u && plaintext_out == NULL)) {
+        return 0;
+    }
+
+    const struct vos_storage_typed_device_profile *profile = pio->profile;
+    struct vos_storage_typed_device_layout layouts[VOS_STORAGE_TYPED_DEVICE_STORES];
+    if (!vos_storage_typed_plan_device(
+            profile, pio->device->block_bytes, pio->device->block_count, layouts)) {
+        return 0;
+    }
+    const struct vos_storage_typed_device_store_profile *part =
+        &profile->stores[pio->store_index];
+    const struct vos_storage_typed_device_span span = layouts[pio->store_index].extents;
+    const size_t block_bytes = profile->block_bytes;
+    const uint64_t first_block = part->first_block + span.first_block;
+    if (extent.block_address < first_block ||
+        extent.block_address - first_block >= span.block_count) {
+        return 0;
+    }
+    const size_t offset = (size_t)(extent.block_address - first_block) * block_bytes;
+    if (extent.byte_length > part->extent_bytes - offset) {
+        return 0;
+    }
+
+    /* The serialized adapter can stage full blocks in its encoding buffer.
+     * Keep the persistence snapshot unchanged during the read. */
+    const size_t length = (size_t)extent.byte_length;
+    for (size_t at = 0u; at < length; at += block_bytes) {
+        if (vos_storage_pio_read(pio->device, extent.block_address + at / block_bytes,
+                                 pio->encoding + at, block_bytes) != VOS_STORAGE_PIO_OK) {
+            if (pio->device->requires_reset != 0u) {
+                store->open = 0u;
+            }
+            return 0;
+        }
+    }
+    return vos_storage_wire_open_typed_extent(
+        store, &extent, pio->encoding, length, plaintext_out, plaintext_capacity, length_out);
+}
+
 int vos_storage_typed_reserve_pio(
     struct vos_storage_typed_pio *pio, struct vos_storage_typed_store *store,
     uint64_t caller_domain, const struct vos_storage_typed_tx_spec *spec,
