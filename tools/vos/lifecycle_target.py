@@ -196,7 +196,8 @@ def source(kernel_stream: str, supervisor_stream: str,
     lines += ["    lc c20, 32(c31)", "    ld x6, 0(c20)", "    or x6, x6, x10"]
     lines += _address(21, "old_roots")
     lines += ["    lc c17, 0(c21)", "lifecycle_bitmap_publish:", "    sd x6, 0(c20)",
-              "    fence rw, rw", "    ld x6, 0(c20)", "    sd x6, 80(c31)"]
+              "    fence rw, rw", "lifecycle_bitmap_readback:", "    ld x6, 0(c20)",
+              "    sd x6, 80(c31)"]
     lines += ["lifecycle_old_root_reload:", "    lc c16, 0(c21)",
               "lifecycle_old_root_tag:", "    cgettag x5, c16", "    li x3, 12",
               "    bnez x5, lifecycle_fail"]

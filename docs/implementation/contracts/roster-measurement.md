@@ -79,16 +79,16 @@ Observed reuse times supply no proof that retired authority is dead.
 ### Scalar retirement observations
 
 The [scalar lifecycle observer](../../../tools/vos/scalar_join.py#observations)
-pairs a supervisor RETIRE request with the kernel's bitmap store and its
-sequence-last acknowledgment. Each row records the request and acknowledgment
-trace orders, the observed bitmap word and store order, the request and reported
-epochs, the member mask, the acknowledgment clock sample and the reported
-status. One complete scalar run has one such pair. The reader refuses missing
-or ambiguous associations and requires a successful acknowledgment to advance
-the epoch once, report the retired phase and remove the selected members from
-the started set. The [retained scalar aggregate](../retained-evidence/root/build/scalar-join/report.json)
-includes a refusal that still advances the epoch. Its incomplete status remains
-visible even when bitmap publication succeeded.
+pairs a supervisor RETIRE request with the kernel's bitmap store, fenced
+readback and sequence-last acknowledgment. Each row records the store and
+readback words and their trace orders alongside the request and acknowledgment
+orders, epochs, member mask, acknowledgment clock sample and status. The reader
+requires a single exact-width untagged readback after the store and before the
+acknowledgment, with the same value. It refuses missing, mismatched or ambiguous
+associations. A successful acknowledgment also advances the epoch once, reports
+the retired phase and removes the selected members from the started set. The
+[retained scalar aggregate](../retained-evidence/root/build/scalar-join/report.json)
+includes a refusal that still advances the epoch after bitmap publication.
 
 The [scalar integration contract](boot-roster.md#2a-scalar-integration-and-producer-joins)
 keeps the private copy-service allocation continuously owned. Its clear loop

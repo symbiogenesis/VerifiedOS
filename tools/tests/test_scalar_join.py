@@ -61,30 +61,40 @@ def retirement_acknowledgment_observer() -> None:
     complete = read(0, 1)
     incomplete = read(3, 3)
     publication = [(22, 7)]
-    observed = scalar_join.retirement_acknowledgments(complete, publication, layout)
+    readback = [(24, 7)]
+    observed = scalar_join.retirement_acknowledgments(complete, publication, readback, layout)
     ensure(observed == [{
         "sequence": 2, "members": 7, "request_epoch": 1, "reported_epoch": 2,
         "request_trace_order": 17, "bitmap_trace_order": 22, "published_bitmap_word": 7,
+        "bitmap_readback_trace_order": 24, "observed_bitmap_word": 7,
         "ack_trace_order": 29, "ack_clock_sample": 819, "status": "OK",
     }], "retirement inputs were lost or a repeated acknowledgment created a second event")
-    refused = scalar_join.retirement_acknowledgments(incomplete, publication, layout)
+    refused = scalar_join.retirement_acknowledgments(incomplete, publication, readback, layout)
     ensure(refused == [{**observed[0], "status": "INCOMPLETE"}],
-           "advancing the epoch after bitmap publication hid an incomplete retirement")
+           "advancing the epoch after bitmap readback hid an incomplete retirement")
+    invalid = scalar_join.retirement_acknowledgments(read(1, 3, epoch=1), [], [], layout)
+    ensure(invalid[0]["status"] == "INVALID" and invalid[0]["observed_bitmap_word"] is None,
+           "early refusal invented a bitmap publication")
 
     controls = [
-        (scalar_join.WireTrace(complete.requests, (), ()), publication, "missing"),
-        (read(0, 1, sequence=3), publication, "invalid"),
-        (read(0, 1, epoch=1), publication, "incomplete"),
-        (read(0, 3), publication, "incomplete"),
-        (read(0, 1, started=1), publication, "incomplete"),
-        (complete, [], "incomplete"),
-        (complete, [(30, 7)], "incomplete"),
-        (complete, [(20, 7), (22, 7)], "ambiguous"),
-        (complete, [*publication, (30, 7)], "unpaired"),
+        (scalar_join.WireTrace(complete.requests, (), ()), publication, readback, "missing"),
+        (read(0, 1, sequence=3), publication, readback, "invalid"),
+        (read(0, 1, epoch=1), publication, readback, "incomplete"),
+        (read(0, 3), publication, readback, "incomplete"),
+        (read(0, 1, started=1), publication, readback, "incomplete"),
+        (complete, [], [], "incomplete"),
+        (complete, [(30, 7)], readback, "readback"),
+        (complete, publication, [], "readback"),
+        (complete, publication, [(24, 6)], "readback"),
+        (complete, publication, [(21, 7)], "readback"),
+        (complete, publication, [*readback, (25, 7)], "readback"),
+        (complete, [(20, 7), (22, 7)], readback, "ambiguous"),
+        (complete, [*publication, (30, 7)], readback, "unpaired"),
+        (complete, publication, [*readback, (30, 7)], "unpaired"),
     ]
-    for wire, writes, expected in controls:
+    for wire, writes, reads, expected in controls:
         try:
-            scalar_join.retirement_acknowledgments(wire, writes, layout)
+            scalar_join.retirement_acknowledgments(wire, writes, reads, layout)
         except ValueError as error:
             ensure(expected in str(error), f"unexpected retirement refusal: {error}")
         else:
@@ -121,9 +131,8 @@ def manifest_trace_bytes() -> None:
     ensure(not tagged.accepted(), "tagged manifest data passed the scalar-layout account")
 
 
-def manifest_permission_observer() -> None:
-    """Independent serialized traces must satisfy the joined control's oracle."""
-    symbols = {name: 0x30000 + index * 8 for index, name in enumerate((
+def observer_symbols() -> tuple[dict[str, int], list[tuple[int, int]]]:
+    symbols = {name: 0x30000 + index * 0x1000 for index, name in enumerate((
         "supervisor_stack", "supervisor_manifest", "acknowledgment", "request",
         "saved_clear", "restore_context", "lifecycle_timer_entry",
         "lifecycle_trap_save_begin", "lifecycle_trap_save_end", "lifecycle_trap_scrub_end",
@@ -132,10 +141,11 @@ def manifest_permission_observer() -> None:
         "scalar_join_clear_begin", "scalar_join_clear_end", "k_vos_kernel_lifecycle_retire_finish",
         "scalar_join_copy_base", "lifecycle_old_root_tag", "lifecycle_fresh_root_tag",
         "lifecycle_padding_sample", "scalar_join_padding_sample", "kernel_private",
-        "service_state", "lifecycle_owned_span", "lifecycle_ack_publish"))}
+        "service_state", "lifecycle_owned_span", "lifecycle_ack_publish", "lifecycle_bitmap_readback",
+        "lifecycle_bitmap_publish", "supervisor_publish", "scalar_join_copy_code",
+        "vos_copy_partition_fault"))}
     symbols.update(supervisor_text_base=0x10000, supervisor_entry=0x10000,
                    supervisor_text_end=0x20000, supervisor_permission_control=0x10100)
-    manifest = b"\x03\x00\x00\x00\x01\x00\x00\x00"
     checks: list[tuple[int, int]] = []
     for reg, name, extent, perm in ((20, "supervisor_text_base", 65536, 0x1CB),
             (2, "supervisor_stack", scalar_join.lifecycle_target.STACK, 0xFE),
@@ -146,6 +156,45 @@ def manifest_permission_observer() -> None:
             label = f"supervisor_cap_{reg}_{suffix}"
             symbols[label] = 0x11000 + len(checks) * 4
             checks.append((symbols[label], expected))
+    return symbols, checks
+
+
+def retirement_readback_trace() -> None:
+    """Read the named store and load from independent serialized memory effects."""
+    symbols, _ = observer_symbols()
+
+    def prefix(order: int, pc: int) -> str:
+        return f"I {order} {pc:016X} 00000013\n"
+
+    def publish(cell: str, words: tuple[int, ...]) -> list[str]:
+        return [f"W {symbols[cell] + 8 * index:X} 8 0 {words[index]:X}\n"
+                for index in (*range(1, len(words)), 0)]
+
+    for read_pc, effect, unexpected_store, expected in (
+        (symbols["lifecycle_bitmap_readback"], "R B000 8 0 7\n", "", True),
+        (symbols["lifecycle_bitmap_readback"] + 4, "R B000 8 0 7\n", "", False),
+        (symbols["lifecycle_bitmap_readback"], "R B000 8 1 7\n", "", False),
+        (symbols["lifecycle_bitmap_readback"], "R B000 4 0 7\n", "", False),
+        (symbols["lifecycle_bitmap_readback"], "R B000 8 0 7\n", "W B001 1 0 0\n", False),
+    ):
+        lines = [prefix(1, symbols["supervisor_publish"]), *publish("request", (2, 1, 1, 7)),
+                 prefix(2, symbols["lifecycle_bitmap_publish"]), "W B000 8 0 7\n", unexpected_store,
+                 prefix(3, read_pc), effect, prefix(4, symbols["lifecycle_ack_publish"]),
+                 *publish("acknowledgment", (2, 0, 1, 2, 1, 7, 0))]
+        with tempfile.TemporaryDirectory(prefix="vos-retirement-readback-") as temporary:
+            log = Path(temporary) / "trace"
+            log.write_text("".join(lines), encoding="utf-8")
+            result = scalar_join.observations(log, symbols, (0xA000, 0xA008), (0xB000, 1),
+                                              {"root": str(TOOLS.parent)}, "none")
+        facts = result["facts"]
+        ensure(isinstance(facts, dict) and facts["retirement_publication_and_ack_linked"] is expected,
+               f"wrong bitmap linkage verdict at {read_pc:x}: {effect.strip()} {unexpected_store.strip()}")
+
+
+def manifest_permission_observer() -> None:
+    """Independent serialized traces must satisfy the joined control's oracle."""
+    symbols, checks = observer_symbols()
+    manifest = b"\x03\x00\x00\x00\x01\x00\x00\x00"
 
     def observed(payload: bytes, *, successful_write: bool = False,
                  fault_pc: int = 0x10100) -> dict[str, object]:
@@ -412,6 +461,7 @@ def _joined_boot_case(scenario: str) -> None:
 def cases() -> list[Case]:
     return [Case("joined request publication and later acknowledgment chronology", wire_publication_order),
             Case("scalar retirement bitmap and acknowledgment observations", retirement_acknowledgment_observer),
+            Case("scalar retirement reads the exact bitmap at its load instruction", retirement_readback_trace),
             Case("joined fixed supervisor/copy table", fixed_table),
             Case("joined independent manifest bytes and entry snapshots", manifest_trace_bytes),
             Case("joined serialized readonly-manifest fault and spoiled traces", manifest_permission_observer),

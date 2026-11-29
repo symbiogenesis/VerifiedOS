@@ -144,9 +144,10 @@ def wire_trace(lines: Iterable[str], *, request: int, acknowledgment: int,
 
 
 def retirement_acknowledgments(
-    wire: WireTrace, bitmap_writes: list[tuple[int, int]], layout: dict[str, int]
+    wire: WireTrace, bitmap_writes: list[tuple[int, int]], bitmap_readbacks: list[tuple[int, int]],
+    layout: dict[str, int],
 ) -> list[dict[str, int | str | None]]:
-    """Join reported scalar retirement outcomes to their bitmap publications."""
+    """Join scalar retirement outcomes to the bitmap store and readback."""
     operation = layout["OP_RETIRE"]
     requests = [row for row in wire.requests if row.words[layout["REQ_OPERATION"]] == operation]
     acks = [row for row in wire.acknowledgments if row.words[layout["ACK_OPERATION"]] == operation]
@@ -154,7 +155,7 @@ def retirement_acknowledgments(
         raise ValueError("missing scalar retirement request or acknowledgment")
     observations: list[dict[str, int | str | None]] = []
     last_ack_order = -1
-    matched_writes = 0
+    matched_writes = matched_readbacks = 0
     for request, ack in zip(requests, acks, strict=True):
         sequence = request.words[layout["REQ_SEQUENCE"]]
         members = request.words[layout["REQ_MEMBERS"]]
@@ -167,8 +168,16 @@ def retirement_acknowledgments(
             raise ValueError("invalid scalar retirement acknowledgment")
         writes = [(order, word) for order, word in bitmap_writes
                   if request.trace_order < order < ack.trace_order]
+        readbacks = [(order, word) for order, word in bitmap_readbacks
+                     if request.trace_order < order < ack.trace_order]
         if len(writes) > 1:
             raise ValueError("ambiguous scalar retirement bitmap publication")
+        published_order, published_word = writes[0] if writes else (None, None)
+        readback_order, readback_word = readbacks[0] if readbacks else (None, None)
+        if writes or readbacks:
+            if (published_order is None or readback_order is None or len(readbacks) != 1
+                    or published_order >= readback_order or published_word != readback_word):
+                raise ValueError("scalar retirement bitmap readback does not match publication")
         if status == layout["STATUS_OK"] and (
             not writes or not members or reported_epoch != request_epoch + 1
             or ack.words[layout["ACK_PHASE"]] != layout["PHASE_RETIRED"]
@@ -176,7 +185,7 @@ def retirement_acknowledgments(
         ):
             raise ValueError("successful scalar retirement has incomplete publication evidence")
         matched_writes += len(writes)
-        published_order, published_word = writes[0] if writes else (None, None)
+        matched_readbacks += len(readbacks)
         observations.append({
             "sequence": sequence,
             "members": members,
@@ -185,12 +194,14 @@ def retirement_acknowledgments(
             "request_trace_order": request.trace_order,
             "bitmap_trace_order": published_order,
             "published_bitmap_word": published_word,
+            "bitmap_readback_trace_order": readback_order,
+            "observed_bitmap_word": readback_word,
             "ack_trace_order": ack.trace_order,
             "ack_clock_sample": ack.words[layout["ACK_NOW"]],
             "status": supervisor_context.STATUS[status],
         })
         last_ack_order = ack.trace_order
-    if matched_writes != len(bitmap_writes):
+    if matched_writes != len(bitmap_writes) or matched_readbacks != len(bitmap_readbacks):
         raise ValueError("unpaired scalar retirement bitmap publication")
     return observations
 
@@ -368,6 +379,8 @@ def observations(log: Path, symbols: dict[str, int], windows: tuple[int, int],
     entries, faults, scrubs, clears, retire_clean, releases = [], [], [], [], [], []
     bitmap_writes, old_tags, fresh_tags, copy_bases = [], [], [], []
     bitmap_publications: list[tuple[int, int]] = []
+    bitmap_readbacks: list[tuple[int, int]] = []
+    bitmap_readback_pc = symbols["lifecycle_bitmap_readback"]
     generations, payloads, notifications = [], [], []
     saved_captures, fresh_images = [], []
     save_expected: dict[int, tuple[int, int]] | None = None
@@ -483,6 +496,8 @@ def observations(log: Path, symbols: dict[str, int], windows: tuple[int, int],
                 elif tenant == 1 and symbols["scalar_join_copy_idle"] <= pc <= symbols["scalar_join_copy_idle"] + 4:
                     idle_traps.append(order)
             elif kind == "R":
+                if pc == bitmap_readback_pc and fields[:3] == (bitmap[0], 8, 0):
+                    bitmap_readbacks.append((order, fields[3]))
                 if (pc in (symbols["lifecycle_padding_sample"], symbols["scalar_join_padding_sample"])
                         and fields[0] == windows[1]):
                     sample = (order, fields[3])
@@ -503,9 +518,9 @@ def observations(log: Path, symbols: dict[str, int], windows: tuple[int, int],
                     if not table:
                         table = table_rows(value, cast(int, bound["padded_boundary_steps"]),
                                            cast(int, bound["copy_slot_steps"]))
-                if address == bitmap[0]:
+                if address < bitmap[0] + 8 and bitmap[0] < address + width:
                     bitmap_writes.append(value)
-                    if pc == symbols["lifecycle_bitmap_publish"] and width == 8 and not tag:
+                    if pc == symbols["lifecycle_bitmap_publish"] and (address, width, tag) == (bitmap[0], 8, 0):
                         bitmap_publications.append((order, value))
                 if address == send and value == 1:
                     notifications.append(order)
@@ -610,7 +625,8 @@ def observations(log: Path, symbols: dict[str, int], windows: tuple[int, int],
     retirement_finding = None
     try:
         retirements = retirement_acknowledgments(
-            wire, bitmap_publications, supervisor_context.layout(Path(cast(str, bound["root"]))))
+            wire, bitmap_publications, bitmap_readbacks,
+            supervisor_context.layout(Path(cast(str, bound["root"]))))
     except ValueError as error:
         retirements = []
         retirement_finding = str(error)
