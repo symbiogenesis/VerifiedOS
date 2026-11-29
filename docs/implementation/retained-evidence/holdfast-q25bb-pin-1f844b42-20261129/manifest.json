@@ -1,0 +1,40 @@
+{
+  "files": {
+    "controls.json": {
+      "bytes": 9687,
+      "encoding": "identity",
+      "path": "controls.json",
+      "sha256": "4796ed3ea7ee84f700acaecdc01e94fa1373b47977af7113feecb33dcbc29e4c"
+    },
+    "envelope.json": {
+      "bytes": 59573,
+      "encoding": "identity",
+      "path": "envelope.json",
+      "sha256": "b20b31ed3217e3f716e28f321b05424c6c9980e585fe392436cd0bc146c2d34a"
+    },
+    "native-parity.json": {
+      "bytes": 4139,
+      "encoding": "identity",
+      "path": "native-parity.json",
+      "sha256": "3089e7235e701d9d7b2329541c9393087d21123a0944f55abd672e88fcf8d926"
+    },
+    "pin-replay.json": {
+      "bytes": 3628,
+      "encoding": "identity",
+      "path": "pin-replay.json",
+      "sha256": "c083ec3046063689b6dc0b2dc9911e67ebe43c6d58c6b18bb78db4a3c6905588"
+    },
+    "report.json": {
+      "bytes": 2273,
+      "encoding": "identity",
+      "path": "report.json",
+      "sha256": "2d8c7a22422adcc97efb41a57272745db31c471b328bb96ae76806911182a3e0"
+    },
+    "source-record.json": {
+      "bytes": 9144,
+      "encoding": "identity",
+      "path": "source-record.json",
+      "sha256": "c7370e04fb2e3b25d8f969546b00bcbf304904a3aa7a3f2ca56dcb0859b92b58"
+    }
+  }
+}
