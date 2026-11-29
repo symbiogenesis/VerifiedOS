@@ -424,6 +424,17 @@ the `VOSNODE1` and `VOSEXT01` magic bytes, and bounded byte copies preserve the
 extent tag and keyed digest. The native byte controls check their wire formats
 and refusal behavior.
 
+The numeric tree reader now uses a bounded depth-first traversal with one frame
+per admitted level. Full lookup still validates off-route branches, and path
+lookup still decodes exactly the selected path. The retained development
+compiler emits both lookup entries when the node codec and reader are compiled
+as one unit. Their normalized stream assembles with the repository assembler.
+Adding the numeric updater to that unit still receives the Clight source
+pointer-comparison refusal. The existing native reader and updater controls
+pass, including maximum height, visit limits and executable refusal defects.
+[Numeric index lowering preflight](../docs/implementation/retained-evidence/m53d-numeric-reader-lowering-20261129/manifest.json),
+SHA256 `d6e2e5ec55a47a8b7d778fa4db082ee110018a71f4d6dff5d284c10ccbf7c434`.
+
 The storage-wide preflight at `e03f4a58` reproduced the kernel control's assembly
 digest and located the remaining source boundaries. These include aggregate
 globals and by-value aggregates, a pointer-origin operation in the PIO adapter,
