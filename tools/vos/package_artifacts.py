@@ -27,6 +27,7 @@ ADDRESS_LIMIT = 1 << 36
 MANIFEST_LIMIT = 1 << 20
 HASH = re.compile(r"[0-9a-f]{64}\Z")
 NAME = re.compile(r"[a-z][a-z0-9-]{0,95}\Z")
+EXPORT_NAME = re.compile(r"[a-z][a-z0-9_-]{0,95}\Z")
 
 
 class PackageError(ValueError):
@@ -123,7 +124,7 @@ def _manifest(document: dict[str, Any]) -> None:
         raise PackageError("fixed package entry is outside aligned code")
     exported: set[str] = set()
     for item in document["exports"]:
-        if NAME.fullmatch(item["name"]) is None:
+        if EXPORT_NAME.fullmatch(item["name"]) is None:
             raise PackageError("invalid fixed package export name")
         if item["name"] in exported:
             raise PackageError("duplicate fixed package export name")
