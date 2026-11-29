@@ -12,11 +12,11 @@
     },
     {
       "path": "tools/pyproject.toml",
-      "sha256": "4a3b750824f37ef1c1412fa301758f1fb4ec6d820305678f105a81866802db66"
+      "sha256": "b66e20e16742335f6717ad56817096176c2313234a8dac8080eabcf5f8b41206"
     },
     {
       "path": "tools/uv.lock",
-      "sha256": "c8a203f9cefa2d8fe0d12a6c5bf7eb591efc0aaf62c3a520c3d5267799a960fb"
+      "sha256": "1490e4872fda3e3e9e1195db07fb7bb5d9b2253807e9191afa2a38274ce183bb"
     },
     {
       "path": "tools/vos/admission.py",

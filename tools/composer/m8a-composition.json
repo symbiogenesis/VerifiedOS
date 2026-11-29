@@ -20,11 +20,11 @@
         },
         {
           "path": "tools/pyproject.toml",
-          "sha256": "4a3b750824f37ef1c1412fa301758f1fb4ec6d820305678f105a81866802db66"
+          "sha256": "b66e20e16742335f6717ad56817096176c2313234a8dac8080eabcf5f8b41206"
         },
         {
           "path": "tools/uv.lock",
-          "sha256": "c8a203f9cefa2d8fe0d12a6c5bf7eb591efc0aaf62c3a520c3d5267799a960fb"
+          "sha256": "1490e4872fda3e3e9e1195db07fb7bb5d9b2253807e9191afa2a38274ce183bb"
         },
         {
           "path": "tools/vos/composer.py",
@@ -101,11 +101,11 @@
         },
         {
           "path": "tools/pyproject.toml",
-          "sha256": "4a3b750824f37ef1c1412fa301758f1fb4ec6d820305678f105a81866802db66"
+          "sha256": "b66e20e16742335f6717ad56817096176c2313234a8dac8080eabcf5f8b41206"
         },
         {
           "path": "tools/uv.lock",
-          "sha256": "c8a203f9cefa2d8fe0d12a6c5bf7eb591efc0aaf62c3a520c3d5267799a960fb"
+          "sha256": "1490e4872fda3e3e9e1195db07fb7bb5d9b2253807e9191afa2a38274ce183bb"
         },
         {
           "path": "tools/vos/admission.py",
@@ -418,11 +418,11 @@
         },
         {
           "path": "tools/pyproject.toml",
-          "sha256": "4a3b750824f37ef1c1412fa301758f1fb4ec6d820305678f105a81866802db66"
+          "sha256": "b66e20e16742335f6717ad56817096176c2313234a8dac8080eabcf5f8b41206"
         },
         {
           "path": "tools/uv.lock",
-          "sha256": "c8a203f9cefa2d8fe0d12a6c5bf7eb591efc0aaf62c3a520c3d5267799a960fb"
+          "sha256": "1490e4872fda3e3e9e1195db07fb7bb5d9b2253807e9191afa2a38274ce183bb"
         },
         {
           "path": "copy-service/include/vos_copy_atomic.h",
@@ -711,7 +711,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/copy-service.json",
-        "sha256": "5bdaa465fefb174ef08d93eccc0a4bcc86e82e8c63cd6758f989285ee5627d7c"
+        "sha256": "7e066462b8f7e74341bf10f534b50a670e08cb82c1619a836e2da6dcb2a6f867"
       },
       "artifact_slot": "copy-service-artifact",
       "entry": null,
@@ -738,11 +738,11 @@
         },
         {
           "path": "tools/pyproject.toml",
-          "sha256": "4a3b750824f37ef1c1412fa301758f1fb4ec6d820305678f105a81866802db66"
+          "sha256": "b66e20e16742335f6717ad56817096176c2313234a8dac8080eabcf5f8b41206"
         },
         {
           "path": "tools/uv.lock",
-          "sha256": "c8a203f9cefa2d8fe0d12a6c5bf7eb591efc0aaf62c3a520c3d5267799a960fb"
+          "sha256": "1490e4872fda3e3e9e1195db07fb7bb5d9b2253807e9191afa2a38274ce183bb"
         },
         {
           "path": "tools/vos/composer.py",
@@ -975,7 +975,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/composer.json",
-        "sha256": "57850b0ed5c81cc448bcd8cf3cb21147863c7ecb79808f02f5d6971c734224c9"
+        "sha256": "cd7b2db4e58727f29345b35e53809d71ef1ed6431ec25044a198deb0034ad281"
       },
       "artifact_slot": "composer-artifact",
       "entry": null,
@@ -1002,11 +1002,11 @@
         },
         {
           "path": "tools/pyproject.toml",
-          "sha256": "4a3b750824f37ef1c1412fa301758f1fb4ec6d820305678f105a81866802db66"
+          "sha256": "b66e20e16742335f6717ad56817096176c2313234a8dac8080eabcf5f8b41206"
         },
         {
           "path": "tools/uv.lock",
-          "sha256": "c8a203f9cefa2d8fe0d12a6c5bf7eb591efc0aaf62c3a520c3d5267799a960fb"
+          "sha256": "1490e4872fda3e3e9e1195db07fb7bb5d9b2253807e9191afa2a38274ce183bb"
         },
         {
           "path": "tools/vos/admission.py",
@@ -1179,7 +1179,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/admission.json",
-        "sha256": "085f1828834f13f2da1c1db40bd4b51d90212aaac840b574b0e83b83a2b7c576"
+        "sha256": "0ddcbcf907f090f324baa0c2ca39bf23d2b7c96137481688adae39404e88513e"
       },
       "artifact_slot": "admission-artifact",
       "entry": null,

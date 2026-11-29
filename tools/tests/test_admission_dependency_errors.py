@@ -20,8 +20,8 @@ def _dependency_refusals() -> None:
         (package / "__init__.py").write_text("", encoding="utf-8")
         (root / "input.json").write_text("{}\n", encoding="utf-8")
         output = root / "result.json"
-        sentinel = b"existing admission record\n"
-        output.write_bytes(sentinel)
+        existing_record = b"existing admission record\n"
+        output.write_bytes(existing_record)
         args = ["production-record", "input.json", "--projections", "out/projections",
                 "--build-record", "build.json", "--image", "image.elf", "--graph", "graph.json",
                 "--out", "result.json"]
@@ -36,7 +36,8 @@ def _dependency_refusals() -> None:
             diagnostic = captured.getvalue()
             ensure(diagnostic.startswith("FAIL admission:") and detail in diagnostic,
                    "dependency failures retain their named CLI diagnostic and source detail")
-            ensure(output.read_bytes() == sentinel, "a dependency refusal must preserve the existing record")
+            ensure(output.read_bytes() == existing_record,
+                   "a dependency refusal must preserve the existing record")
 
 
 def cases() -> list[Case]:

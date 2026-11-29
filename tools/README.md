@@ -501,9 +501,11 @@ change for the exempt package indicates premature removal. If that version
 holds, review other `[[package]]` changes separately as index drift.
 
 Install a missing interpreter with the platform installer or
-`uv python install --no-config <supported-minor>` using `requires-python`.
-Normal commands keep `python-downloads = "never"`. Put uv on both interactive
-and WSL non-interactive PATH.
+`uv python install --no-config --default <supported-minor>` using
+`requires-python`. Put the selected `python` on Windows PATH and `python3` on
+both the interactive and root non-interactive WSL PATH. Ubuntu 26.04's
+distribution-managed interpreter can coexist with the project interpreter.
+Put uv on those paths too. Normal commands keep `python-downloads = "never"`.
 
 The runner selects an installed matching interpreter and synchronizes the locked
 environment. Each checkout has separate native environments and shares only the
@@ -1107,10 +1109,11 @@ invocation, so no manual reinstall window exists across worktrees or OSes.
 The manifest sets `no-build = true`, so uv installs published wheels only and
 refuses a package that would need a source build instead of running its build
 backend or requiring a compiler. The project itself is virtual and is never
-built. Each locked package therefore needs a wheel CPython 3.14 can install
-(pure-Python, `py3-none` for the platform, or `cp314`) on every platform that
-synchronizes it: Windows ARM64 on the development host, Linux aarch64 in its WSL
-guest, and Windows x64 and Linux x86_64 on the CI runners.
+built. Each locked package needs a wheel compatible with the CPython minor in
+[pyproject.toml](pyproject.toml) and each platform that synchronizes it. This
+includes Windows ARM64 on the development host, Linux aarch64 in its WSL guest,
+and Windows x64 and Linux x86_64 on the CI runners. Pure Python wheels, platform
+wheels and compatible stable ABI wheels can satisfy this requirement.
 The x64 runners cannot reveal a missing ARM64 wheel, Windows or Linux, so read a new
 dependency's wheel list in [uv.lock](uv.lock) before committing it. Only requested
 groups are installed, so a non-default group without one platform's wheel is

@@ -7,8 +7,9 @@ Back up the Windows contained-compiler checkout separately at
 
 ## Current host status
 
-As of **2026-11-24**, ARM64 `Ubuntu-26.04` is the default WSL2 distribution.
-It has Python 3.14, [pinned uv](pyproject.toml), and native C/C++ tools.
+As of **2026-11-29**, ARM64 `Ubuntu-26.04` is the default WSL2 distribution.
+The project uses Python 3.15 from `/usr/local/bin/python3`, [pinned uv](pyproject.toml),
+and native C/C++ tools.
 The [reviewed opam client](vos/opam_client.py), the
 [pinned solver](vos/env.py#z3_install) and the locked [Sail and Rocq switches](opam/README.md)
 are installed. `python tools/run.py provision --check --only gate` passes, and

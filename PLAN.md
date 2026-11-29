@@ -2957,7 +2957,7 @@ Implemented: shared publication, declared source views, digest reuse and library
 
 ## Python modernization
 
-Standardize authored Python and its bootstrap on project Python 3.14. Use modern language, typing and library features where clearer, preserving acceptance decisions, diagnostics, deterministic outputs and artifact bytes.
+The Python 3.14 modernization standardized authored Python and its bootstrap. The current interpreter is selected by [the Python project manifest](tools/pyproject.toml).
 
 - **Start:** the locked Python project, linter policy and current behavioral
   contracts in [the tool guide](tools/README.md#checking-the-tools-themselves).

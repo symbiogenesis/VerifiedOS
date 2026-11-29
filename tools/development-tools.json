@@ -1026,7 +1026,7 @@
       "tool": "CPython",
       "subject": "the interpreter series",
       "reviewed": [
-        "3.14"
+        "3.15"
       ],
       "owners": [
         {
@@ -1041,7 +1041,7 @@
       "tool": "CPython",
       "subject": "the admitted series",
       "reviewed": [
-        "3.14"
+        "3.15"
       ],
       "owners": [
         {
@@ -1056,7 +1056,7 @@
       "tool": "CPython",
       "subject": "the reviewed tag's series",
       "reviewed": [
-        "3.14"
+        "3.15"
       ],
       "owners": [
         {
@@ -2394,7 +2394,7 @@
       "id": "CPython",
       "tool": "CPython ${cpython_63_0}",
       "license": "`PSF-2.0`, with the historical terms its `LICENSE` carries",
-      "standing": "Runs every tool: `requires-python` admits ${cpython_64_0} alone and `python-downloads = \"never\"` makes uv use an installed interpreter, the distribution's in the guest and `actions/setup-python`'s in CI. The reviewed `v${cpython_65_0}.10` tag's `LICENSE`, blob `20cf39097c68baa17cc566b64e76d34ebf034044`, licenses Python under the PSF License Version 2, beside the BeOpen, CNRI and CWI agreements for its earlier releases, offers documentation code under `0BSD` as well, and leaves incorporated software under its own terms. No interpreter or library is redistributed here.",
+      "standing": "The Python tools use an installed interpreter in the ${cpython_64_0} series selected by [the manifest](tools/pyproject.toml), with `actions/setup-python` providing it in CI. The reviewed `v${cpython_65_0}.2` tag's [LICENSE](https://github.com/python/cpython/blob/v${cpython_65_0}.2/LICENSE), blob `20cf39097c68baa17cc566b64e76d34ebf034044`, applies the PSF License Version 2 and includes the historical BeOpen, CNRI and CWI agreements. Documentation code is also available under `0BSD`, and incorporated software carries its own terms. No interpreter or library is redistributed here.",
       "reviews": [
         "cpython_63",
         "cpython_64",

@@ -186,9 +186,10 @@ def _optional_tool_selection() -> None:
             before = _change(selected)
             _refuses(subject.validate, current)
             selected.write_bytes(before)
-            sentinel = at.root / "wrapper-NOTFOUND"
-            sentinel.write_bytes(b"\x7fELFconfigured tool")
-            invalid = ["unavailable-relative-native-tool", str(at.root / "absent-tool"), str(sentinel)]
+            missing_wrapper = at.root / "wrapper-NOTFOUND"
+            missing_wrapper.write_bytes(b"\x7fELFconfigured tool")
+            invalid = ["unavailable-relative-native-tool", str(at.root / "absent-tool"),
+                       str(missing_wrapper)]
             if name not in subject._DISCOVERED_TOOLS:
                 invalid.extend(("NOTFOUND", f"{name}-NOTFOUND"))
                 literal = at.root / "NOTFOUND"
