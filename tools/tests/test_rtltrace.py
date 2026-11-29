@@ -424,22 +424,142 @@ def _writer_mutants_are_seeded() -> None:
         ensure(old != new, f"writer mutant `{name}` changes its anchor")
 
 
+_V2_GROUPS: Final = (
+    ("X 4 0 0000000000000000",
+     "X 5 1 C8000000FFFF0400",
+     "R 080001000 8 1 C8000000FFFF0400",
+     "W 080002000 1 0 7F",
+     "R 080003000 2 0 CAFE",
+     "W 080004000 64 0 " + "00" * 63 + "1A"),
+    ("S 31 1 C8000000FFFF0404",
+     "C 342 000000000000001C",
+     "C 343 00000000000001B3",
+     "T 0 28"),
+    ("S 28 1 C8000000FFFF0410",),
+)
+
+
+def _v2_fixture(groups: tuple[tuple[str, ...], ...] = _V2_GROUPS) -> tuple[bytes, list[str]]:
+    fetches = ((0x80000000, 0x80000004, 0x10293, 0),
+               (0x80000004, 0xFFFFFFFF, 0, 1),
+               (0x80000100, 0x80000104, 0x13, 0))
+    lines = ["vos-rtl-rvfi 2 000000000000002A"]
+    golden = ["tohost located at 0x80001000"]
+    for order, ((pc, following, insn, trap), effects) in enumerate(zip(fetches, groups, strict=True)):
+        lines.append(f"P {order:016X} {pc:016X} {following:016X} {insn:08X} {trap} {len(effects)}")
+        lines.extend(f"D {order:016X} {index} {effect}" for index, effect in enumerate(effects))
+        golden.extend((f"I {order + 7} {pc:016X} {insn:08X}", *effects))
+    lines.append(f"E {len(fetches)} {sum(map(len, groups))}")
+    return ("\n".join(lines) + "\n").encode("ascii"), golden
+
+
+def _v2_carries_full_records() -> None:
+    wire, golden = _v2_fixture()
+    decoded = rtltrace.decode_v2(wire)
+    normalized = trace.normalize_commit(golden)
+    ensure((decoded.hart, decoded.retired, decoded.records) == (42, 3, normalized),
+           "v2 dropped, reordered or changed a complete commit record")
+    result = rtltrace.compare(golden, wire)
+    ensure(result.complete and result.hart == 42 and result.elided.total == 0,
+           result.line())
+    ensure(result.verdict.compared == 14, result.line())
+
+
+def _v2_refuses_malformed_groups() -> None:
+    wire, _ = _v2_fixture()
+    rows = wire.splitlines(keepends=True)
+    cases = (
+        (wire[:-1], "torn"),
+        (wire.replace(b"002A\n", b"002a\n", 1), "header"),
+        (wire.replace(b"002A\n", b"002A\r\n", 1), "header"),
+        (wire.replace(b"002A\n", b"002\xff\n", 1), "encoding"),
+        (b"".join((rows[0], rows[2], *rows[1:])), "record"),
+        (b"".join(rows[:3] + rows[4:]), "continuation"),
+        (b"".join(rows[:4] + rows[3:]), "continuation"),
+        (b"".join([*rows[:2], rows[3], rows[2], *rows[4:]]), "continuation"),
+        (wire.replace(b"D 0000000000000001 3 T", b"D 0000000000000002 3 T"), "continuation"),
+        (wire.replace(b"00010293 0 6", b"00010293 0 7"), "group"),
+        (b"".join(rows[:7]), "group"),
+        (wire.replace(b"00010293 0 6", b"00010293 1 6"), "trap"),
+        (wire.replace(b" C 342 000000000000001C", b" T 0 28"), "trap"),
+        (wire.replace(b"T 0 28", b"T 0 9223372036854775808"), "field"),
+        (wire.replace(b"R 080003000 2 0 CAFE", b"R 080003000 2 1 CAFE"), "effect"),
+        (wire.replace(b"R 080003000 2 0 CAFE", b"R 080003000 3 0 CAFE"), "effect"),
+        (wire.replace(b"R 080003000 2 0 CAFE", b"R 080003000 02 0 CAFE"), "field"),
+        (wire.replace(b"X 4 0", b"X 32 0"), "field"),
+        (wire.replace(b"P 0000000000000001", b"P 0000000000000002"), "order"),
+        (wire.replace(b"0000000080000004 00000000FFFFFFFF", b"0000000080000008 00000000FFFFFFFF"),
+         rtltrace.CONTINUITY),
+        (wire.replace(b"E 3 11", b"E 4 11"), "trailer"),
+        (wire.replace(b"E 3 11", b"E 3 10"), "trailer"),
+        (wire.replace(b"E 3 11", b"E 3 18446744073709551616"), "field"),
+        (b"".join(rows[:-1]), "partial"),
+        (wire + b"\n", "after-trailer"),
+    )
+    for malformed, expected in cases:
+        ensure(malformed != wire, f"unmodified {expected} fixture")
+        try:
+            rtltrace.decode_v2(malformed)
+        except rtltrace.FrameError as error:
+            ensure(error.kind == expected, f"expected {expected}: {error}")
+        else:
+            raise AssertionError(f"accepted malformed {expected} fixture")
+
+
+def _v2_observes_effect_changes() -> None:
+    wire, golden = _v2_fixture()
+    changes = (
+        (b"X 4 0", b"X 6 0"),
+        (b"X 5 1", b"X 5 0"),
+        (b"FFFF0400", b"FFFF0408"),
+        (b"S 31 1", b"S 30 1"),
+        (b"C 343", b"C 341"),
+        (b"00000000000001B3", b"00000000000001B4"),
+        (b"R 080001000", b"R 080001008"),
+        (b"R 080001000 8 1", b"R 080001000 8 0"),
+        (b"R 080003000 2 0 CAFE", b"R 080003000 1 0 CA"),
+        (b"W 080004000", b"W 080004008"),
+        (b"1A\n", b"1B\n"),
+        (b"T 0 28", b"T 1 28"),
+        (b"T 0 28", b"T 0 27"),
+    )
+    for old, new in changes:
+        mutated = wire.replace(old, new, 1)
+        ensure(mutated != wire, f"mutation anchor missing: {old!r}")
+        result = rtltrace.compare(golden, mutated)
+        ensure(result.verdict.divergence is not None, f"effect mutation survived: {old!r}, {result.line()}")
+    first, trap, last = _V2_GROUPS
+    for groups in ((first, trap[:2] + trap[3:], last),
+                   (first, trap, ()),
+                   ((first[1], first[0], *first[2:]), trap, last)):
+        changed, _ = _v2_fixture(groups)
+        result = rtltrace.compare(golden, changed)
+        ensure(not result.complete, "complete verdict for an omitted or reordered effect")
+
+
 def _adapt_command() -> None:
     with tempfile.TemporaryDirectory(prefix="vos-test-") as td:
         scratch = Path(td)
         reference = scratch / "golden.trace"
         reference.write_text("\n".join(_GOLDEN) + "\n", encoding="utf-8", newline="")
-        cases = {
-            "whole": (rtltrace.encode(_retires()), 0, "TOTAL"),
-            "torn": (rtltrace.encode(_retires())[:-5], 1, "FAIL protocol"),
-            "short": (rtltrace.encode(_retires()[:-1]), 1, "not a corpus-green"),
-        }
-        for name, (text, want, marker) in cases.items():
+        v1 = rtltrace.encode(_retires()).encode()
+        v2, v2_golden = _v2_fixture()
+        full_reference = scratch / "golden-v2.trace"
+        full_reference.write_text("\n".join(v2_golden) + "\n", encoding="utf-8")
+        cases = (
+            ("whole", v1, reference, 0, "TOTAL"),
+            ("torn", v1[:-5], reference, 1, "FAIL protocol"),
+            ("short", rtltrace.encode(_retires()[:-1]).encode(), reference, 1, "not a corpus-green"),
+            ("whole-v2", v2, full_reference, 0, "14 complete commit records"),
+            ("torn-v2", v2[:-1], full_reference, 1, "FAIL protocol"),
+            ("divergent-v2", v2.replace(b"T 0 28", b"T 0 27"), full_reference, 1, "disagree"),
+        )
+        for name, content, golden_file, want, marker in cases:
             frame = scratch / f"{name}.frame"
-            frame.write_text(text, encoding="utf-8", newline="")
+            frame.write_bytes(content)
             out, err = io.StringIO(), io.StringIO()
             with redirect_stdout(out), redirect_stderr(err):
-                code = testrig.main(["adapt", str(frame), str(reference)])
+                code = testrig.main(["adapt", str(frame), str(golden_file)])
             said = out.getvalue() + err.getvalue()
             ensure(code == want and marker in said,
                    f"`testrig adapt` on the {name} frame exits {want} saying {marker!r}, "
@@ -544,6 +664,9 @@ def cases() -> list[Case]:
         Case("carry-names-what-no-line-holds", _carry_names_what_no_line_holds),
         Case("carry-totals-name-their-members", _carry_totals_name_their_members),
         Case("writer-mutants-are-seeded", _writer_mutants_are_seeded),
+        Case("v2-carries-full-records", _v2_carries_full_records),
+        Case("v2-refuses-malformed-groups", _v2_refuses_malformed_groups),
+        Case("v2-observes-effect-changes", _v2_observes_effect_changes),
         Case("adapt-command", _adapt_command),
         Case("stimulus-matches-its-bench", _stimulus_matches_its_bench),
         Case("stimulus-places-each-field", _stimulus_places_each_field),

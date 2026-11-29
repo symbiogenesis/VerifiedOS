@@ -356,24 +356,27 @@ def cmd_bridge(args: argparse.Namespace) -> int:
 def cmd_adapt(args: argparse.Namespace) -> int:
     """Compare an RTL trace frame file against a golden commit trace file."""
     try:
-        frame = args.frame.read_text(encoding="utf-8", newline="")
+        frame = args.frame.read_bytes()
         reference = args.reference.read_text(encoding="utf-8").splitlines()
+        result = rtltrace.compare(reference, frame, context=args.context)
     except (OSError, UnicodeDecodeError) as exc:
         print(f"cannot read an input: {exc}", file=sys.stderr)
         return 1
-    try:
-        result = rtltrace.compare(reference, frame, context=args.context)
     except rtltrace.FrameError as exc:
         print(f"FAIL protocol: {args.frame}: {exc}")
         print("  a frame that breaks its protocol is not adjudicated, so this is no "
               "statement about either executor's behaviour")
         return 1
 
-    print(f"frame            {args.frame} ({rtltrace.HEADER})")
+    header = rtltrace.HEADER if result.hart is None else f"{rtltrace.HEADER_V2} {result.hart:016X}"
+    print(f"frame            {args.frame} ({header})")
     print(f"retirements      {result.retired}")
-    print(f"reference        {result.reference} comparable records after removing "
-          f"{result.elided.total}")
-    print(f"elided           {result.elided.line()}")
+    if result.hart is None:
+        print(f"reference        {result.reference} comparable records after removing "
+              f"{result.elided.total}")
+        print(f"elided           {result.elided.line()}")
+    else:
+        print(f"reference        {result.reference} complete commit records")
     print(f"candidate        {result.candidate} records")
     print(f"verdict          {result.line()}")
 

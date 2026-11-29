@@ -93,7 +93,9 @@ Read at `core/cva6_rvfi.sv`, `core/cva6_rvfi_probes.sv` and `core/include/rvfi_t
 
 ## 4. What a frame compares, and what it cannot carry
 
-The golden trace is cut to what a frame can say by `rvfi.packet_view`, told that this executor carries the cause: the `T` record is kept, the `S` and `C` records are elided and counted, and a second read or write under one instruction is elided and counted. That is the same cut the RVFI-DII rig makes, less the trap, and the default view that K-85 holds is unchanged.
+For version 1, `rvfi.packet_view` keeps the `T` record and counts the omitted
+`S` and `C` records and the second or later read or write under one instruction.
+The RVFI-DII rig also omits the trap in the default view that K-85 holds.
 
 **Two consequences follow, and both narrow what a green comparison says.** The CSR and special-register writes a trap makes (`mepc`, `mcause`, `mtval`, `MEPCC`) are not compared; the cause is. And an instruction whose golden records hold more than one access compares the first access the golden trace records and no other, so the harness must report that same access for it; the port states nothing about which access it reports for such an instruction.
 
@@ -131,6 +133,47 @@ comparisons. R1b owns faithful probe values under section 3, and R2 owns their
 framing and comparison. The schema can be fixed and current scalar probes
 qualified without a multi-hart composition. Device monitoring and ordered replay
 across harts remain the later qualification of section 8.
+
+#### 4.1.1 Version-2 wire format
+
+Each file is an ASCII byte stream for one hart. Lines end with LF. Fields use one
+ASCII space and no leading or trailing whitespace. Hexadecimal is uppercase with
+no prefix. Decimal fields use `0` or a nonzero digit followed by digits and fit in
+an unsigned 64-bit value unless a smaller bound is stated.
+
+| Line | Meaning |
+| --- | --- |
+| `vos-rtl-rvfi 2 <hart>` | One header. `hart` is a 16-digit hexadecimal hart identity. |
+| `P <order> <pc> <next-pc> <insn> <trap> <effects>` | One retirement. `order`, `pc` and `next-pc` have 16 hex digits, and `insn` has eight. `trap` is `0` or `1`. `effects` is the decimal continuation count. |
+| `D <order> <index> <effect>` | One continuation carrying a complete commit effect. `order` repeats the retirement's 16-digit hexadecimal order. Decimal `index` counts from zero inside that retirement. |
+| `E <retirements> <effects>` | One final trailer with decimal counts of all retirements and continuations in the file. |
+
+A retirement's declared continuations immediately follow its `P` line in
+execution order. `effect` is one exact `X`, `S`, `C`, `R`, `W` or `T`
+[commit-trace record](differential-corpus.md#4-the-commit-trace-schema-version-1).
+Register numbers in `X` and `S` fit in five bits. A memory address has one to
+sixteen hexadecimal digits and retains its producer's padding. The memory
+value has exactly twice its positive byte width in hex digits. A memory access
+tag of `1` applies only to an eight-byte granule. A trap cause fits in 63 bits.
+The trap flag is set exactly when a `T` continuation is present, and that
+continuation is the last effect of its retirement.
+
+The first `P` has order zero and each later order increments by one. After a
+non-trapping retirement the next `P` must start at the preceding `next-pc`. On
+a trapping retirement `next-pc` is carried but supplies no continuity check.
+The decoder refuses unattached, repeated, reordered or missing continuations,
+count mismatches, malformed fields and any bytes after the trailer. A producer
+that omits whole effects and changes its counts still fails full trace
+comparison when the golden stream has those effects. A comparison projects each
+`P` to one `I` and uses the original continuation payloads in their wire order.
+The common normalizer removes the `I` order before adjudication.
+
+`testrig adapt` selects the decoder from the header. Its version-2 result reports
+the hart and compares the complete records. Focused host controls cover
+multi-effect groups, block-width accesses, trap effects, malformed framing and
+changes to carried fields. The checked-in SystemVerilog writer and `testrig carry`
+still emit version 1. The version-2 writer and real-core scalar probes remain
+required for R2.
 
 ## 5. The corpus-green predicate
 
