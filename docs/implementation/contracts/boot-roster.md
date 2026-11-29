@@ -466,6 +466,13 @@ The adapter reuses the streaming observer, process/timeout, console, HTIF,
 first-entry and expected-digest checks above. Input drift discovered at the final
 binding check refuses a clean verdict or expected-value refresh.
 
+The emulator opens privately staged copies of the exact configuration and ELF
+bytes bound before launch. The staging population is compared with those bytes
+before and after execution, and the declared inputs still undergo the final
+binding check. A launch control replaces and restores both declared files across
+the process invocation and checks that the process receives the validated bytes.
+A staged-byte substitution refuses without changing reviewed expectations.
+
 The result binds observation-recipe, fixed-composition, configuration and image
 bytes, the package entries and object identities, simulator identity and measured
 digests. `--refresh` writes expected values only after a clean run and unchanged
