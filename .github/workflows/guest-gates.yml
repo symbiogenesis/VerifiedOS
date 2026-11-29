@@ -280,7 +280,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.GUEST_DOWNLOAD_PATHS }}
-          key: guest-downloads-v2-${{ matrix.lane }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/opam/sail.lock', 'tools/opam/rocq.lock', 'tools/ci/bootstrap_guest.py', 'tools/vos/opam_client.py', 'tools/vos/cli/rtl.py', 'tools/vos/receipts.py') }}
+          key: guest-downloads-v2-${{ matrix.lane }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/opam/sail.lock', 'tools/opam/proof-gate.lock', 'tools/ci/bootstrap_guest.py', 'tools/vos/opam_client.py', 'tools/vos/cli/rtl.py', 'tools/vos/receipts.py') }}
           restore-keys: guest-downloads-v2-${{ matrix.lane }}-${{ runner.os }}-${{ runner.arch }}-
 
       - name: Identify the runner image

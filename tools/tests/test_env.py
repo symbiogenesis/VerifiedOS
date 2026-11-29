@@ -455,7 +455,7 @@ def _install_recipes_compose() -> None:
            f"the recipe opens by creating the switch, said {line!r}")
     ensure(" && " in line, "two steps compose into one line a person can paste")
     for recipe, lock, package in (
-            (env.ROCQ_INSTALL, "rocq.lock", f"rocq-core.{env.ROCQ_VERSION}"),
+            (env.ROCQ_INSTALL, "proof-gate.lock", f"rocq-core.{env.ROCQ_VERSION}"),
             (env.SAIL_INSTALL, "sail.lock", f"sail.{env.SAIL_VERSION}")):
         ensure("--no-switch" in recipe[0], "provisioning must preserve the active switch")
         ensure(recipe[1][:3] == ("opam", "switch", "import"),
@@ -469,7 +469,7 @@ def _install_recipes_compose() -> None:
         ensure(f'"ocaml-base-compiler.{env.OCAML_VERSION}"' in snapshot,
                f"{lock} must contain the configured compiler pin")
     ensure(env.install_line(()) == "", "no steps compose to no sentence")
-    spaced = ("opam", "switch", "import", "/a checkout/rocq.lock", "--switch=proofs")
+    spaced = ("opam", "switch", "import", "/a checkout/proof-gate.lock", "--switch=proofs")
     ensure(tuple(shlex.split(env.install_line((spaced,)))) == spaced,
            "a printed install recipe must preserve a checkout path containing spaces")
 

@@ -445,7 +445,7 @@ def _recipe_identity_follows_its_owners() -> None:
            and model != proofs and identities() == (model, proofs),
            f"each selection has one stable SHA-256 identity, got {model} and {proofs}")
     text = json.dumps(bootstrap.recipe(bootstrap.TOOLCHAINS))
-    ensure('"tools/opam/sail.lock"' in text and '"tools/opam/rocq.lock"' in text
+    ensure('"tools/opam/sail.lock"' in text and '"tools/opam/proof-gate.lock"' in text
            and json.dumps(str(bootstrap.TOOLS.parent))[1:-1] not in text,
            f"the recipe names checkout files relative to the checkout: {text}")
     digest = bootstrap.receipts.digest
@@ -457,7 +457,7 @@ def _recipe_identity_follows_its_owners() -> None:
 
     with patch.object(bootstrap.receipts, "digest", side_effect=reading):
         identities()
-    ensure(read == ["sail.lock", "rocq.lock"],
+    ensure(read == ["sail.lock", "proof-gate.lock"],
            f"each selection reads its own switch's snapshot and no source file, read {read}")
 
     def changed(name: str) -> AbstractContextManager[object]:
@@ -470,7 +470,7 @@ def _recipe_identity_follows_its_owners() -> None:
     pins = bootstrap.opam_client.FROZEN_REPOSITORIES
     moved: dict[str, tuple[AbstractContextManager[object], tuple[bool, bool]]] = {
         "sail.lock's bytes": (changed("sail.lock"), (True, False)),
-        "rocq.lock's bytes": (changed("rocq.lock"), (False, True)),
+        "proof-gate.lock's bytes": (changed("proof-gate.lock"), (False, True)),
         "the prover's packages": (patch.dict(bootstrap.PACKAGES, {
             "rocq": (*bootstrap.SWITCH_PACKAGES, "another-package")}), (False, True)),
         "every selection's packages": (patch.object(bootstrap, "BASE_PACKAGES", more_packages),

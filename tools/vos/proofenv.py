@@ -37,7 +37,7 @@ ROCQ_SWITCH = f"verifiedos-rocq-{ROCQ_VERSION}-ocaml-{OCAML_VERSION}"
 ROCQ_INSTALL: tuple[tuple[str, ...], ...] = (
     ("opam", "switch", "create", ROCQ_SWITCH, "--repos=rocq-released,default",
      "--empty", "--no-switch", "-y"),
-    ("opam", "switch", "import", str(OPAM_LOCKS / "rocq.lock"),
+    ("opam", "switch", "import", str(OPAM_LOCKS / "proof-gate.lock"),
      f"--switch={ROCQ_SWITCH}", "-y"),
 )
 

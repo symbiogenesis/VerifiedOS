@@ -1341,8 +1341,18 @@
       "owners": [
         {
           "kind": "opam",
+          "path": "tools/opam/proof-gate.lock",
+          "key": "rocq-core"
+        },
+        {
+          "kind": "opam",
           "path": "tools/opam/rocq.lock",
           "key": "rocq-core"
+        },
+        {
+          "kind": "opam",
+          "path": "tools/opam/proof-gate.lock",
+          "key": "rocq-runtime"
         },
         {
           "kind": "opam",
@@ -1453,6 +1463,11 @@
         },
         {
           "kind": "opam",
+          "path": "tools/opam/proof-gate.lock",
+          "key": "ocaml-base-compiler"
+        },
+        {
+          "kind": "opam",
           "path": "tools/opam/rocq.lock",
           "key": "ocaml-base-compiler"
         },
@@ -1519,6 +1534,11 @@
         },
         {
           "kind": "opam",
+          "path": "tools/opam/proof-gate.lock",
+          "key": "ocaml-base-compiler"
+        },
+        {
+          "kind": "opam",
           "path": "tools/opam/rocq.lock",
           "key": "ocaml-base-compiler"
         },
@@ -1555,6 +1575,11 @@
         {
           "kind": "opam",
           "path": "tools/opam/sail.lock",
+          "key": "dune"
+        },
+        {
+          "kind": "opam",
+          "path": "tools/opam/proof-gate.lock",
           "key": "dune"
         },
         {
@@ -1745,6 +1770,11 @@
       "owners": [
         {
           "kind": "opam",
+          "path": "tools/opam/proof-gate.lock",
+          "key": "rocq-stdlib"
+        },
+        {
+          "kind": "opam",
           "path": "tools/opam/rocq.lock",
           "key": "rocq-stdlib"
         }
@@ -1758,6 +1788,11 @@
         "9.2.0"
       ],
       "owners": [
+        {
+          "kind": "opam",
+          "path": "tools/opam/proof-gate.lock",
+          "key": "rocq-stdlib"
+        },
         {
           "kind": "opam",
           "path": "tools/opam/rocq.lock",
@@ -1972,6 +2007,21 @@
           "kind": "assign",
           "path": "tools/ci/shellcheck.py",
           "key": "SHELLCHECK_VERSION"
+        }
+      ]
+    },
+    {
+      "id": "historical_stdpp",
+      "tool": "std++",
+      "subject": "the historical Fiat/Sail qualification snapshot's release",
+      "reviewed": [
+        "1.13.0"
+      ],
+      "owners": [
+        {
+          "kind": "opam",
+          "path": "tools/opam/rocq.lock",
+          "key": "rocq-stdpp"
         }
       ]
     }
@@ -2529,6 +2579,15 @@
       "standing": "Standalone Host CI analyzer for shell entry points and actionlint's workflow script checks. The official `v${shellcheck_0}` release at commit `aac0823e6b58f8a499e856e93738082691cbf212` carries [LICENSE](https://github.com/koalaman/shellcheck/blob/aac0823e6b58f8a499e856e93738082691cbf212/LICENSE), SHA-256 `3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986`, and its Cabal metadata declares `GPL-3`. The pinned archive and executable are verified by [the CI installer](tools/ci/shellcheck.py); the executable is used on hosted runners.",
       "reviews": [
         "shellcheck"
+      ]
+    },
+    {
+      "id": "std++",
+      "tool": "std++",
+      "license": "`BSD-3-Clause`",
+      "standing": "${historical_stdpp_0} remains in the [historical snapshot](tools/opam/rocq.lock) for receipt replay. The source notice is recorded in the Sail Rocq support paragraph. The [default proof gate](tools/opam/proof-gate.lock) installs the tracked proof closure.",
+      "reviews": [
+        "historical_stdpp"
       ]
     }
   ],

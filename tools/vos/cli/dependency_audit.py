@@ -24,7 +24,7 @@ type Inventory = dict[Identity, set[str]]
 
 _OSV = "https://api.osv.dev/v1/querybatch"
 _COMMIT = re.compile(r"[0-9a-f]{40}")
-_OPAM_LOCKS = ("sail", "rocq", "quickchick", "certirocq", "rupicola", "contained-compiler")
+_OPAM_LOCKS = ("sail", "proof-gate", "rocq", "quickchick", "certirocq", "rupicola", "contained-compiler")
 _CARGO_LOCKS = ("tools/sail-isla/driver/Cargo.lock", "tools/sail-isla/isla.Cargo.lock",
                 "tools/memory-planner/idealloc.Cargo.lock")
 _PIP_LOCKS = ("tools/z3-requirements.txt", "tools/ci/model-hooks-constraints.txt",

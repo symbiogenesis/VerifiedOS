@@ -1,11 +1,11 @@
 # OCaml toolchain resolutions
 
-Each `.lock` file records the complete compiler, root-package and installed-package versions of one tested project switch. These are portable `opam switch export` files with no checkout paths, and each source pin or compatibility patch follows the qualification rule below. The current snapshots carry pins only in QuickChick; candidate recipes may advance ahead of their qualified snapshots under the refresh contract below. The package repositories supply release metadata and verify downloaded archives against their checksums. Updating repository metadata does not change the versions an import requests.
+Each `.lock` file records the complete compiler, root-package and installed-package versions of a project switch in the portable `opam switch export` format. Source pins and compatibility patches follow the qualification rule below. The current snapshots carry pins only in QuickChick; candidate recipes may advance ahead of their qualified snapshots under the refresh contract below. The package repositories supply release metadata and verify downloaded archives against their checksums. Updating repository metadata does not change the versions an import requests.
 
 | Snapshot | Project switch | Key tool versions |
 | --- | --- | --- |
 | [sail.lock](sail.lock) | `verifiedos-sail-0.20.3-ocaml-5.4.1` | Sail 0.20.3 |
-| [rocq.lock](rocq.lock) | `verifiedos-rocq-9.3.0-ocaml-5.4.1` | Rocq 9.3.0, Stdlib 9.2.0, stdpp 1.13.0 |
+| [proof-gate.lock](proof-gate.lock) | `verifiedos-rocq-9.3.0-ocaml-5.4.1` | Rocq 9.3.0, Stdlib 9.2.0 |
 | [certirocq.lock](certirocq.lock) | `verifiedos-certirocq-0.9.1-ocaml-4.14.4` | CertiRocq 0.9.1+9.1, Rocq 9.1.1, CompCert 3.18 |
 | [quickchick.lock](quickchick.lock) | `verifiedos-quickchick-9.3.0-ocaml-5.4.1` | QuickChick and `coq-simple-io` at pinned commits, ExtLib 0.13.2, Rocq 9.3.0, Stdlib 9.2.0, dune 3.23.1 |
 | [rupicola.lock](rupicola.lock) | `verifiedos-rupicola-9.2.0-ocaml-5.4.1` | Rupicola 0.0.11, bedrock2 compiler 0.0.9, Rocq 9.2.0 |
@@ -39,6 +39,11 @@ The Sail switch locks Sail 0.20.3, and [Q37's note](../../docs/implementation/co
 The proof switch carries no Sail support library: no proof or tool loads one. `rocq-sail-stdpp` 0.20.2 requires `rocq-core` below 9.3, and built against Rocq 9.3.0 with that bound ignored it fails, because 9.3 rejects a `Proof` command that follows a tactic. The 0.20.3 release archive's 30 `src-stdpp` modules compile at Rocq 9.3.0 unchanged: on 2026-10-03 the locked `rocq c` compiled each with exit 0, after `rocq-stdpp-bitvector` 1.13.0's three, nothing installed. The [paired-release trial](sail-compatibility.md#trial-result) now passes the package's real Dune build and package tests at the locked versions without a source patch. Its published bound prevents ordinary installation; strict-source diagnostics and the five undeclared axioms remain independent carriage obligations. The [bounded compatibility trial](sail-compatibility.md) may qualify the paired release with reviewed metadata and source patches without waiting for another release. Add it back as a root of the proof switch and export the lock again only after that route or a compatible release has passed its complete acceptance predicate. Until then no project switch builds the model's Rocq output, whose [`riscv_extras.v`](../../model/handwritten_support/riscv_extras.v) requires `SailStdpp.Base`. Both releases load five Stdlib axioms into that output. [The canonical-term record](../../docs/assurance/canonical-machine-term.md#routes-that-take-the-five-out) states what carrying Q35g's change to the library, which removes them, would take of this guide.
 
 The default proof snapshot contains the libraries loaded by the tracked proofs. The [specification](../../docs/spec.md#r-05-018b) makes qualified stdlib, stdpp and coqutil imports the first choice for new list, map, word or arithmetic helpers. Q35e's [private qualification switches](c-refinement-qualification-switches.md) keep their own stdpp dependencies. When a qualified Sail support or proof consumer needs stdpp, record its version and assumptions in that switch.
+
+[The historical Rocq snapshot](rocq.lock) retains stdpp 1.13.0 and the exact
+bytes consumed by the [Fiat-Crypto emission receipt](../../docs/implementation/fiat-crypto-emission.md)
+and the standalone [Sail support qualification](sail-support-qualification.json).
+Use the proof gate's snapshot for local provisioning and Guest CI.
 
 The proof switch locks Rocq 9.3.0 (`rocq-core` and `rocq-runtime` 9.3.0 from the default opam repository via [ocaml/opam-repository#30776](https://github.com/ocaml/opam-repository/pull/30776), with `rocq-stdlib` 9.2.0 from `rocq-released`) and pairs it with source and kernel audits for upstream issues:
 
