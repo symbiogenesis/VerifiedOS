@@ -440,8 +440,7 @@ REASONS: Final = {
 }
 
 
-def carry(golden: list[str]) -> tuple[list[Retire], list[Refusal]]:
-    """Re-encode a filtered `golden` commit view into `Retire` records and list any `Refusal`s."""
+def _instruction_groups(golden: list[str]) -> list[list[str]]:
     groups: list[list[str]] = []
     for record in golden:
         if record[0] == "I":
@@ -451,6 +450,33 @@ def carry(golden: list[str]) -> tuple[list[Retire], list[Refusal]]:
         else:
             raise ValueError(f"a golden view opens with an effect and no instruction: "
                              f"{record!r}")
+    return groups
+
+
+def carry_v2(reference: list[str]) -> bytes:
+    """Reframe a golden trace for a transport check with synthesized hart and next PCs."""
+    groups = _instruction_groups(trace.normalize_commit(reference))
+    if not groups:
+        raise ValueError("the golden trace has no instructions")
+    instructions = [group[0].split() for group in groups]
+    lines = [f"{HEADER_V2} {0:016X}"]
+    total_effects = 0
+    for index, group in enumerate(groups):
+        _, pc, insn = instructions[index]
+        next_pc = instructions[index + 1][1] if index + 1 < len(groups) else pc
+        effects = group[1:]
+        trap = int(bool(effects and effects[-1].startswith("T ")))
+        order = f"{index:016X}"
+        lines.append(f"P {order} {pc} {next_pc} {insn} {trap} {len(effects)}")
+        lines.extend(f"D {order} {position} {effect}" for position, effect in enumerate(effects))
+        total_effects += len(effects)
+    lines.append(f"E {len(groups)} {total_effects}")
+    return ("\n".join(lines) + "\n").encode("ascii")
+
+
+def carry(golden: list[str]) -> tuple[list[Retire], list[Refusal]]:
+    """Re-encode a filtered `golden` commit view into `Retire` records and list any `Refusal`s."""
+    groups = _instruction_groups(golden)
 
     pcs = [int(group[0].split()[1], 16) for group in groups]
     retires: list[Retire] = []

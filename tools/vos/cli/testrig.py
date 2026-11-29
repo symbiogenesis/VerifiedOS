@@ -563,8 +563,103 @@ def _carry_member(name: str, lines: list[str], tally: _Carry,
     _seed_member(name, golden, decoded, elided, sites, tally)
 
 
+_V2_EFFECT_FIELDS = {
+    "X": ("register", "tag", "value"), "S": ("register", "tag", "value"),
+    "C": ("csr", "value"),
+    "R": ("address", "width", "tag", "value"), "W": ("address", "width", "tag", "value"),
+    "T": ("interrupt", "cause"),
+}
+
+
+def _change_v2_effect(row: str, field: str, position: int) -> str | None:
+    parts = row.split(" ")
+    kind = parts[3]
+    if kind in ("R", "W"):
+        if field == "width":
+            if parts[6] == "1":
+                return None
+            parts[5] = str(int(parts[5]) + 1)
+            parts[7] += "00"
+            return " ".join(parts)
+        if field == "tag" and parts[5] != "8":
+            return None
+    original = parts[position]
+    if field in ("register", "tag", "interrupt", "cause"):
+        parts[position] = str(int(original) ^ 1)
+    else:
+        parts[position] = original[:-1] + ("1" if original.endswith("0") else "0")
+    return " ".join(parts)
+
+
+def _seed_v2_member(name: str, golden: list[str], frame: bytes, sites: int, tally: _Carry) -> None:
+    rows = frame.decode("ascii").splitlines()
+    witnesses: dict[str, dict[int, str]] = {}
+    for index, row in enumerate(rows):
+        if not row.startswith("D "):
+            continue
+        kind = row.split(" ", 4)[3]
+        for position, effect_field in enumerate(_V2_EFFECT_FIELDS[kind], start=4):
+            if changed := _change_v2_effect(row, effect_field, position):
+                witnesses.setdefault(f"{kind}.{effect_field}", {})[index] = changed
+    for seed_name, changes in witnesses.items():
+        for index in _spread(list(changes), sites):
+            seeded = "\n".join([*rows[:index], changes[index], *rows[index + 1:], ""])
+            try:
+                result = rtltrace.compare(golden, seeded)
+            except rtltrace.FrameError as exc:
+                tally.stillborn[seed_name] = tally.stillborn.get(seed_name, 0) + 1
+                print(f"STILLBORN v2 {seed_name} {name}@{index + 1}: {exc}")
+            else:
+                if result.complete:
+                    tally.survived.setdefault(seed_name, []).append(f"{name}@{index + 1}")
+                else:
+                    tally.killed[seed_name] = tally.killed.get(seed_name, 0) + 1
+
+
+def _carry_v2_member(name: str, lines: list[str], tally: _Carry, sites: int) -> None:
+    try:
+        frame = rtltrace.carry_v2(lines)
+        result = rtltrace.compare(lines, frame)
+    except ValueError as exc:
+        tally.broken.append(name)
+        print(f"BROKEN v2 {name}: {exc}")
+        return
+    if not result.complete:
+        tally.broken.append(name)
+        print(f"BROKEN v2 {name}: {result.line()}")
+        _report_divergence(result.verdict)
+        return
+    tally.whole.append(name)
+    tally.whole_retirements += result.retired
+    tally.whole_records += result.reference
+    print(f"WHOLE v2 {name}: {result.retired} retirements, {result.line()}")
+    _seed_v2_member(name, lines, frame, sites, tally)
+
+
+def _report_carry_v2(tally: _Carry) -> int:
+    killed = sum(tally.killed.values())
+    stillborn = sum(tally.stillborn.values())
+    survived = sum(len(sites) for sites in tally.survived.values())
+    for kind, fields in _V2_EFFECT_FIELDS.items():
+        for effect_field in fields:
+            seed_name = f"{kind}.{effect_field}"
+            survivors = tally.survived.get(seed_name, [])
+            print(f"seed v2 {seed_name:<12} killed {tally.killed.get(seed_name, 0)}, "
+                  f"stillborn {tally.stillborn.get(seed_name, 0)}, survived {len(survivors)}"
+                  f"{': ' + ', '.join(survivors[:5]) if survivors else ''}")
+    failed = tally.golden or tally.broken or stillborn or survived or not tally.whole
+    print(f"{'FAIL' if failed else 'TOTAL'} v2 {len(tally.whole)} of {tally.members} members carried whole, "
+          f"{tally.whole_records} records over {tally.whole_retirements} retirements, "
+          f"{killed} killed, {stillborn} stillborn, {survived} survived, "
+          f"{len(tally.golden)} missing golden runs")
+    return int(bool(failed))
+
+
 def cmd_carry(args: argparse.Namespace) -> int:
     """Re-encode corpus golden traces as RTL frames and verify round-trip and seeded-mutation kills."""
+    if args.sites < 1:
+        print("--sites must be positive", file=sys.stderr)
+        return 2
     e = env.load()
     if (missing := _requirements(e)) is not None:
         print(missing, file=sys.stderr)
@@ -580,7 +675,7 @@ def cmd_carry(args: argparse.Namespace) -> int:
     out_dir.mkdir(parents=True, exist_ok=True)
     lock = env.hold_lock(out_dir / "carry.log", "a frame-carrying run")
     tally = _Carry()
-    rows = family_rows()
+    rows = family_rows() if args.frame_version == 1 else []
     seen: dict[int, str] = {}
     try:
         for member in members:
@@ -590,10 +685,15 @@ def cmd_carry(args: argparse.Namespace) -> int:
                 tally.golden.append(f"{member.name} ({why})")
                 print(f"GOLDEN  {member.name}: {why}")
                 continue
-            _carry_member(member.name, lines, tally, rows, seen, args.sites)
+            if args.frame_version == 2:
+                _carry_v2_member(member.name, lines, tally, args.sites)
+            else:
+                _carry_member(member.name, lines, tally, rows, seen, args.sites)
     finally:
         lock.close()
 
+    if args.frame_version == 2:
+        return _report_carry_v2(tally)
     ran = tally.members - len(tally.golden)
     print(f"members          {tally.members}, {len(tally.whole)} carried whole, "
           f"{len(tally.refused)} refused, {len(tally.broken)} broken, "
@@ -1172,8 +1272,10 @@ def main(argv: list[str] | None = None) -> int:
     carry = sub.add_parser("carry", suggest_on_error=True, help="re-encode the corpus's golden traces as frames "
                            "and hold the adapter to them and to seeded changes")
     carry.add_argument("member", nargs="*", help="corpus members to run (default: all)")
+    carry.add_argument("--frame-version", type=int, choices=(1, 2), default=1,
+                       help="frame format to qualify (default: 1)")
     carry.add_argument("--sites", type=int, default=4,
-                       help="retirements per seed per member to seed at")
+                       help="maximum sites per seed and member")
     carry.add_argument("--timeout", type=int, default=120,
                        help="seconds one member may run on the emulator")
     carry.set_defaults(run=cmd_carry)

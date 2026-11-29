@@ -180,9 +180,15 @@ payloads. The writer checks its configured effect capacity and refuses widths or
 address padding that cannot represent the supplied memory effect. The decoder
 checks wire grammar and per-hart continuity. `testrig framesim` compares the typed
 fixture with the expected commit effects and exercises malformed producer order and
-writer bounds under `--controls`. The `testrig carry` golden-model population still
-uses version 1. Version-2 corpus carrying capacity and real-core scalar probes
-remain required for R2.
+writer bounds under `--controls`. `testrig carry --frame-version 2` checks each
+selected golden trace against its manifest digest, reframes every commit effect
+and requires whole-trace agreement. The transport check synthesizes hart zero
+and fills the next PC from the following trace entry, using the final PC for the
+last retirement. For each continuation field it samples valid substitutions
+from the sites present in the trace. A protocol error in a seeded frame counts
+as a stillborn seed. `cap-memory`, `cap-select`, `cap-reclaim` and `cap-trap`
+exercise the block, multiple-write, reclaim and trap paths. Complete corpus
+transport qualification and real-core scalar probes remain required for R2.
 
 ## 5. The corpus-green predicate
 

@@ -465,6 +465,46 @@ def _v2_carries_full_records() -> None:
     ensure(result.verdict.compared == 14, result.line())
 
 
+def _v2_carry_checks_seeded_effects() -> None:
+    _, golden = _v2_fixture()
+    golden.insert(4, "W 080008000 8 0 C8000000FFFF0400")
+    frame = rtltrace.carry_v2(golden)
+    decoded = rtltrace.decode_v2(frame)
+    ensure(decoded.hart == 0 and decoded.retired == 3, f"unexpected frame: {decoded}")
+    ensure(decoded.records == trace.normalize_commit(golden), "carry must keep every effect in order")
+
+    tally = testrig._Carry(members=1)
+    out = io.StringIO()
+    with redirect_stdout(out):
+        testrig._carry_v2_member("fixture", golden, tally, 1)
+        status = testrig._report_carry_v2(tally)
+    expected = {
+        "X.register", "X.tag", "X.value", "S.register", "S.tag", "S.value", "C.csr", "C.value",
+        "R.address", "R.width", "R.tag", "R.value", "W.address", "W.width", "W.tag", "W.value",
+        "T.interrupt", "T.cause",
+    }
+    ensure(tally.killed == dict.fromkeys(expected, 1), out.getvalue())
+    ensure(status == 0 and tally.whole_records == 15 and "TOTAL v2 1 of 1" in out.getvalue(),
+           out.getvalue())
+
+
+def _v2_carry_refuses_unattached_or_unsound_effects() -> None:
+    _, golden = _v2_fixture()
+    malformed = (
+        ["tohost located at 0x80001000"],
+        ["T 0 28", *golden],
+        ["T 0 28" if line.startswith("C 342 ") else line for line in golden],
+    )
+    for lines in malformed:
+        tally = testrig._Carry(members=1)
+        out = io.StringIO()
+        with redirect_stdout(out):
+            testrig._carry_v2_member("malformed", lines, tally, 1)
+            status = testrig._report_carry_v2(tally)
+        ensure(status == 1 and tally.broken == ["malformed"] and not tally.whole,
+               out.getvalue())
+
+
 def _v2_refuses_malformed_groups() -> None:
     wire, _ = _v2_fixture()
     rows = wire.splitlines(keepends=True)
@@ -665,6 +705,8 @@ def cases() -> list[Case]:
         Case("carry-totals-name-their-members", _carry_totals_name_their_members),
         Case("writer-mutants-are-seeded", _writer_mutants_are_seeded),
         Case("v2-carries-full-records", _v2_carries_full_records),
+        Case("v2-carry-checks-seeded-effects", _v2_carry_checks_seeded_effects),
+        Case("v2-carry-refuses-unattached-or-unsound-effects", _v2_carry_refuses_unattached_or_unsound_effects),
         Case("v2-refuses-malformed-groups", _v2_refuses_malformed_groups),
         Case("v2-observes-effect-changes", _v2_observes_effect_changes),
         Case("adapt-command", _adapt_command),
