@@ -235,10 +235,12 @@ snapshots and wrapper. The prepared image contains the actual copy-service body.
 The account charges the actual backoff-table length and refuses source or snapshot
 drift. Both target observers check initialized manifest bytes at every supervisor
 entry and compare the supervisor's observed loads against the checked layout.
-Each ordinary reaction must read the manifest. A write anywhere in the reserved
-slot after the first entry fails the check, even if a later write restores the
-bytes. The named store through the read-only manifest capability must fault
-before the reaction publishes a request or starts copy work.
+Each ordinary reaction must record a scalar load from the manifest with a width
+matching its instruction encoding. Duplicate load effects, effects after a trap
+and reads from supervisor text without a new reaction entry refuse. A write
+anywhere in the reserved slot after the first entry fails the check, even if a
+later write restores the bytes. The named store through the read-only manifest
+capability must fault before the reaction publishes a request or starts copy work.
 An initial empty publication covers the short-backoff policy's empty boundary.
 
 Host controls exercise source generation, the byte oracle, snapshot refusals and

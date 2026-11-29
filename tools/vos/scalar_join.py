@@ -345,7 +345,7 @@ def observations(log: Path, symbols: dict[str, int], windows: tuple[int, int],
     acknowledgment = bytearray(256)
     tagged: set[int] = set()
     slots: dict[int, tuple[int, int]] = {}
-    manifest = (lifecycle_target.ManifestTrace(symbols["supervisor_manifest"], expected_manifest)
+    manifest = (lifecycle_target.ManifestTrace(symbols, expected_manifest)
                 if expected_manifest is not None else None)
     entries, faults, scrubs, clears, retire_clean, releases = [], [], [], [], [], []
     bitmap_writes, old_tags, fresh_tags, copy_bases = [], [], [], []
@@ -400,6 +400,8 @@ def observations(log: Path, symbols: dict[str, int], windows: tuple[int, int],
                 previous_pc, pc = pc, fields[0]
                 order = int(text.split()[1])
                 no_ecall &= fields[1] != 0x73
+                if manifest is not None:
+                    manifest.instruction(pc, fields[1])
                 if pc == symbols["lifecycle_timer_entry"]:
                     work_start = order
                 if pc == symbols["lifecycle_trap_save_begin"]:
@@ -413,8 +415,6 @@ def observations(log: Path, symbols: dict[str, int], windows: tuple[int, int],
                     scrubs.append(all(registers[r] == (0, 0) for r in range(1, 31)))
                 if pc == symbols["supervisor_entry"]:
                     entries.append(order)
-                    if manifest is not None:
-                        manifest.entry()
                     allowed = {2, 10, 11, 12}
                     fresh_images.append(previous_pc == symbols["vos_restore_dispatch"] and
                         all(tag == int(r in allowed) and (r in allowed or r == 13 or value == 0)
@@ -464,12 +464,14 @@ def observations(log: Path, symbols: dict[str, int], windows: tuple[int, int],
                 mepcc = fields[1:]
             elif kind == "T":
                 last_trap = fields
+                if manifest is not None:
+                    manifest.end_reaction()
                 if fields[0] == 0:
                     faults.append((pc, fields))
                 elif tenant == 1 and symbols["scalar_join_copy_idle"] <= pc <= symbols["scalar_join_copy_idle"] + 4:
                     idle_traps.append(order)
             elif kind == "R":
-                if manifest is not None and symbols["supervisor_text_base"] <= pc < symbols["supervisor_text_end"]:
+                if manifest is not None:
                     manifest.read(*fields)
                 if pc in bitmap_reads:
                     kind = bitmap_reads[pc] if fields[:3] == (bitmap[0], 8, 0) else "invalid"

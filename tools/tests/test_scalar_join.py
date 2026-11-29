@@ -14,7 +14,7 @@ from unittest.mock import patch
 
 from tests import compiler_fixture
 from tests.harness import TOOLS, Case, ensure
-from vos import boot, scalar_join, supervisor, supervisor_context
+from vos import boot, dialect, scalar_join, supervisor, supervisor_context
 
 
 def wire_publication_order() -> None:
@@ -113,28 +113,32 @@ def fixed_table() -> None:
 
 def manifest_trace_bytes() -> None:
     expected = b"\x01\x00\x00\x00\x02\x03\x00\x00"
-    observed = scalar_join.lifecycle_target.ManifestTrace(0x100, expected)
+    symbols, _ = observer_symbols()
+    symbols["supervisor_manifest"] = 0x100
+    entry = symbols["supervisor_entry"]
+    observed = scalar_join.lifecycle_target.ManifestTrace(symbols, expected)
     observed.write(0x100, 4, 0, 1)
     observed.write(0x104, 2, 0, 0x302)
-    observed.entry()
+    observed.instruction(entry, 0x13)
     ensure(not observed.facts(require_reads=False)["exact_generated_manifest_in_target"],
            "unobserved zero initialization counted as exact target bytes")
     observed.write(0x106, 2, 0, 0)
-    observed.entry()
+    observed.instruction(entry, 0x13)
     ensure(not all(observed.facts(require_reads=False).values()),
            "later repair hid wrong bytes at the first supervisor entry")
-    complete = scalar_join.lifecycle_target.ManifestTrace(0x100, expected)
+    complete = scalar_join.lifecycle_target.ManifestTrace(symbols, expected)
     complete.write(0xFE, 8, 0, int.from_bytes(b"xx" + expected[:6], "little"))
     complete.write(0x106, 2, 0, 0)
-    complete.entry()
+    complete.instruction(entry, 0x13)
+    complete.instruction(entry + 4, dialect.encode("lhu", [5, 4, 10], entry + 4))
     complete.read(0x104, 2, 0, 0x302)
     ensure(all(complete.facts(require_reads=True).values()), "exact writes and load were refused")
     complete.write(0x108, 1, 0, 0)
     ensure(not complete.facts(require_reads=True)["manifest_unchanged_after_entry"],
            "post-entry write to manifest slot padding escaped the manifest account")
-    tagged = scalar_join.lifecycle_target.ManifestTrace(0x100, expected)
+    tagged = scalar_join.lifecycle_target.ManifestTrace(symbols, expected)
     tagged.write(0x100, 8, 1, int.from_bytes(expected, "little"))
-    tagged.entry()
+    tagged.instruction(entry, 0x13)
     ensure(not tagged.facts(require_reads=False)["exact_generated_manifest_in_target"],
            "tagged manifest data passed the scalar-layout account")
 
@@ -241,26 +245,35 @@ def manifest_consumer_observations() -> None:
     address = symbols["supervisor_manifest"]
     manifest = b"\x03\x00\x00\x00\x01\x00\x00\x00"
 
-    def instruction(order: int, pc: int) -> str:
-        return f"I {order} {pc:016X} 00000013\n"
+    def instruction(order: int, pc: int, word: int = 0x13) -> str:
+        return f"I {order} {pc:016X} {word:08X}\n"
 
     entry = symbols["supervisor_entry"]
+    load_word = dialect.encode("lwu", [5, 4, 10], entry + 4)
     expected_load = f"R {address + 4:X} 4 0 1\n"
     prefix = [instruction(1, 0x9000), f"W {address:X} 8 0 {int.from_bytes(manifest, 'little'):X}\n",
-              instruction(2, entry), expected_load]
-    for pc, load, stores, reads_match, unchanged in (
-        (entry + 4, expected_load, [], True, True),
-        (entry + 4, "", [], False, True),
-        (0x9000, expected_load, [], False, True),
-        (entry + 4, f"R {address + 4:X} 4 0 2\n", [], False, True),
-        (entry + 4, f"R {address + 4:X} 4 1 1\n", [], False, True),
-        (entry + 4, f"R {address + 4:X} 8 0 1\n", [], False, True),
-        (entry + 4, expected_load, [f"W {address + 4:X} 4 0 2\n", f"W {address + 4:X} 4 0 1\n"], True, False),
+              instruction(2, entry), instruction(3, entry + 4, load_word), expected_load]
+    supervisor_load = instruction(6, entry + 4, load_word)
+    for name, effects, stores, reads_match, unchanged in (
+        ("matching scalar load", [supervisor_load, expected_load], [], True, True),
+        ("missing load", [supervisor_load], [], False, True),
+        ("kernel load", [instruction(6, 0x9000, load_word), expected_load], [], False, True),
+        ("different scalar value", [supervisor_load, f"R {address + 4:X} 4 0 2\n"], [], False, True),
+        ("tagged scalar value", [supervisor_load, f"R {address + 4:X} 4 1 1\n"], [], False, True),
+        ("overlong load", [supervisor_load, f"R {address + 4:X} 8 0 1\n"], [], False, True),
+        ("different width within layout", [supervisor_load, f"R {address + 4:X} 1 0 1\n"], [], False, True),
+        ("non-load instruction", [instruction(6, entry + 4), expected_load], [], False, True),
+        ("two effects from a scalar load", [supervisor_load, expected_load, expected_load], [], False, True),
+        ("effect after trap", [supervisor_load, "T 1 7\n", expected_load], [], False, True),
+        ("load without a new entry", [instruction(6, 0x9000), instruction(7, entry + 4, load_word), expected_load],
+         [], False, True),
+        ("write then restore", [supervisor_load, expected_load],
+         [f"W {address + 4:X} 4 0 2\n", f"W {address + 4:X} 4 0 1\n"], True, False),
     ):
         with tempfile.TemporaryDirectory(prefix="vos-manifest-consumer-") as temporary:
             log = Path(temporary) / "trace"
-            log.write_text("".join([*prefix, instruction(3, 0x9000), *stores,
-                                    instruction(4, entry), instruction(5, pc), load]), encoding="utf-8")
+            log.write_text("".join([*prefix, instruction(4, 0x9000), *stores,
+                                    instruction(5, entry), *effects]), encoding="utf-8")
             bound: dict[str, object] = {"root": str(TOOLS.parent), "longest_path_steps": 1}
             scalar = scalar_join.observations(log, symbols, (0xA000, 0xA008), (0xB000, 1), bound, "stale", manifest)
             component = scalar_join.lifecycle_target.observations(
@@ -270,7 +283,7 @@ def manifest_consumer_observations() -> None:
             ensure(isinstance(facts, dict) and facts["exact_generated_manifest_in_target"] is True and
                    facts["actual_supervisor_manifest_reads"] is reads_match and
                    facts["manifest_unchanged_after_entry"] is unchanged,
-                   f"wrong manifest consumption verdict: {pc:x} {load!r} {stores!r}")
+                   f"wrong manifest consumption verdict for {name}")
 
 
 def generated_pipeline(generated: bool = True, drift: str = "") -> None:
