@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 from tests import test_boot_fixed
 from tests.harness import TOOLS, Case, ensure
-from vos import asm, fixed_boot_fixture, fixed_composition, image, package_artifacts
+from vos import asm, copy_envelope, fixed_boot_fixture, fixed_composition, image, package_artifacts
 
 
 def fixture_sources(root: Path) -> None:
@@ -71,8 +71,9 @@ def _translated_observation_and_missing_peer() -> None:
         with patch.object(asm.Assembler, "assemble", side_effect=AssertionError("producer reran")):
             for layout in cast("list[dict[str, Any]]", record["layouts"]):
                 base, tohost = layout["base"], layout["tohost"]
-                lines = [f"I 0 {base:016x} 00000013",
-                         f"I 1 {base + fixed_boot_fixture.PEER_OFFSET:016x} 00000013",
+                elf = copy_envelope.read_fixed_loads((root / layout["image"]).read_bytes())
+                lines = [test_boot_fixed._entry_line(elf, 0, base),
+                         test_boot_fixed._entry_line(elf, 1, base + fixed_boot_fixture.PEER_OFFSET),
                          f"W {tohost:X} 8 0 0101000000000046",
                          f"W {tohost:X} 8 0 0000000000000001", "SUCCESS"]
                 recipe = layout["observation_recipe"]
@@ -88,6 +89,40 @@ def _translated_observation_and_missing_peer() -> None:
                        "HTIF success concealed the missing worker")
                 ensure(absent["refreshed"] is False and (root / recipe).read_bytes() == before,
                        "missing-worker run replaced reviewed expectations")
+
+
+def _bound_entry_instructions() -> None:
+    with tempfile.TemporaryDirectory(prefix="vos-fixed-boot-bound-entry-") as directory:
+        root = Path(directory)
+        fixture_sources(root)
+        record = fixed_boot_fixture.prepare(root)
+        (root / "simulator.py").write_text(test_boot_fixed.PROGRAM, encoding="utf-8")
+        for layout in cast("list[dict[str, Any]]", record["layouts"]):
+            elf = copy_envelope.read_fixed_loads((root / layout["image"]).read_bytes())
+            entry = test_boot_fixed._entry_line(elf, 0, elf.entry)
+            worker = test_boot_fixed._entry_line(elf, 1, elf.entry + fixed_boot_fixture.PEER_OFFSET)
+            terminal = [f"W {layout['tohost']:X} 8 0 0000000000000001", "SUCCESS"]
+            recipe = layout["observation_recipe"]
+            original = (root / recipe).read_bytes()
+            controls = (
+                ([entry[:-8] + "FFFFFFFF", worker], "fixture-controller entry instruction"),
+                ([entry, worker[:-8] + "FFFFFFFF"], "fixture-worker entry instruction"),
+                ([entry, worker[:-8] + "00000000"], "fixture-worker entry instruction"),
+                ([entry, worker[:-8] + "00000000", "T 1 7"], "member fixture-worker was never entered"),
+            )
+            for trace, finding in controls:
+                result = test_boot_fixed._run(root, refresh=True, recipe_path=recipe,
+                                              plan={"console": "", "lines": [*trace, *terminal]})
+                ensure(any(finding in item for item in result["findings"]),
+                       f"{layout['name']} missed the entry finding {finding}: {result}")
+                ensure(result["htif_exit"] == 0 and result["refreshed"] is False
+                       and (root / recipe).read_bytes() == original,
+                       "inconsistent package entry refreshed expectations")
+            interrupted = [entry, worker[:-8] + "00000000", "T 1 7", worker.replace("I 1 ", "I 2 ", 1)]
+            capture = test_boot_fixed._run(root, refresh=True, recipe_path=recipe,
+                                           plan={"console": "", "lines": [*interrupted, *terminal]})
+            ensure(capture["findings"] == [] and capture["refreshed"] is True,
+                   "an interrupt before the worker's actual entry changed the verdict")
 
 
 def _fresh_output_and_source_drift() -> None:
@@ -133,4 +168,5 @@ def _fresh_output_and_source_drift() -> None:
 def cases() -> list[Case]:
     return [Case("two translated layouts reuse one actual construction per package", _construction_once),
             Case("translated observer recipes replay and refuse a missing peer", _translated_observation_and_missing_peer),
+            Case("both translated layouts require the loaded package entry words", _bound_entry_instructions),
             Case("fixture output and changed source refuse without a success record", _fresh_output_and_source_drift)]

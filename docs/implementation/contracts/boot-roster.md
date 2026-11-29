@@ -451,13 +451,15 @@ and store follow the [fixed-package contract](fixed-packages.md).
 Before launching the emulator, the adapter independently replays the fixed
 composition's artifact/context/placement checks, rehashes every retained object,
 and checks the actual ELF's complete physical load bytes, permissions and selected
-entry. Each observed entry is the placed entry of the corresponding package;
-first-entry order follows the composition recipe's package order. The selected
-entry must therefore belong to its first package. Loaded regions and the aligned
-HTIF doubleword must also fit the selected emulator configuration. The HTIF word
-is an aligned, complete writable initializer export named `tohost`; the actual
-ELF symbol must match it. Missing, duplicate or substituted exports refuse before
-launch. This word may occupy its owning initializer and cannot overlap code.
+entry. Each observed entry matches the address and instruction word of the
+corresponding placed package. An interrupt before the instruction issues leaves
+that entry unobserved until execution reaches it. First-entry order and the
+selected entry follow the composition recipe's package order. Loaded regions and
+the aligned HTIF doubleword must fit the selected emulator configuration. The
+HTIF word is an aligned, complete writable initializer export named `tohost`.
+The actual ELF symbol must match it. Missing, duplicate or substituted exports
+refuse before launch. This word may occupy its owning initializer and cannot
+overlap code.
 The adapter reuses the streaming observer, process/timeout, console, HTIF,
 first-entry and expected-digest checks above. Input drift discovered at the final
 binding check refuses a clean verdict or expected-value refresh.

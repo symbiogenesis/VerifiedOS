@@ -63,9 +63,20 @@ def _memory(snapshot: bytes) -> list[package_artifacts.MemoryRegion]:
     return result
 
 
-def _bindings(root: Path, recipe: Recipe, configuration: bytes) -> dict[str, object]:
+def _bindings(root: Path, recipe: Recipe, configuration: bytes) -> tuple[dict[str, object], dict[int, int]]:
     raw = recipe.document
-    binding = fixed_composition.validate(root, raw["composition"], raw["store"], raw["image"])
+    memory = _memory(configuration)
+    entry_words: dict[int, int] = {}
+
+    def check_members(placements: tuple[package_artifacts.Placement, ...]) -> None:
+        package_artifacts.validate_memory(placements, memory)
+        for placement in placements:
+            code = next(section for section in placement.sections if section.executable
+                        and section.addr <= placement.entry < section.addr + len(section.data))
+            entry_words[placement.entry] = struct.unpack_from("<I", code.data, placement.entry - code.addr)[0]
+
+    binding = fixed_composition.validate(root, raw["composition"], raw["store"], raw["image"],
+                                         check_members=check_members)
     packages = cast("list[dict[str, Any]]", binding["packages"])
     tohost = int(raw["tohost"], 16)
     if tohost % boot.HTIF_BYTES or binding.get("tohost") != tohost:
@@ -75,20 +86,11 @@ def _bindings(root: Path, recipe: Recipe, configuration: bytes) -> dict[str, obj
         raise boot.RefusalError("fixed boot image changed after package validation")
     if struct.unpack_from("<Q", blob, 24)[0] != packages[0]["entry"]:
         raise boot.RefusalError("fixed boot selected entry must start the package observation order")
-    placements = [package_artifacts.place(package_artifacts.load(root / raw["store"], item["artifact"]),
-                                         item["base"]) for item in packages]
-    memory = _memory(configuration)
-    package_artifacts.validate_memory(placements, memory)
-    htif = [section for item in placements for section in item.sections
-            if section.addr <= tohost and tohost + boot.HTIF_BYTES <= section.addr + len(section.data)
-            and section.writable and not section.executable]
-    if len(htif) != 1:
-        raise boot.RefusalError("fixed boot tohost must be a complete writable initializer word")
     if recipe.path.read_bytes() != recipe.snapshot:
         raise boot.RefusalError("fixed boot observation recipe changed during binding")
     if (root / raw["configuration"]).read_bytes() != configuration:
         raise boot.RefusalError("fixed boot configuration changed during binding")
-    return binding
+    return binding, entry_words
 
 
 def _protected_inputs(root: Path, recipe: Recipe, simulator: Path,
@@ -122,7 +124,7 @@ def run(root: Path, recipe: Recipe, out: Path, simulator: Path, *, timeout: floa
         raise boot.RecipeError("fixed boot timeout must be positive and finite")
     raw = recipe.document
     configuration = (root / raw["configuration"]).read_bytes()
-    binding = _bindings(root, recipe, configuration)
+    binding, entry_words = _bindings(root, recipe, configuration)
     protected = _protected_inputs(root, recipe, simulator, binding)
     store = (root / raw["store"]).resolve()
     _outputs(protected, store, out)
@@ -136,10 +138,10 @@ def run(root: Path, recipe: Recipe, out: Path, simulator: Path, *, timeout: floa
             "--terminal-log", str(out / "console.log"), "--inst-limit", str(raw["inst_limit"]),
             str(root / raw["image"])]
     observation = boot.boot_image(argv, out / "console.log", entries, int(raw["tohost"], 16),
-                                  timeout, out / "trace.log" if keep_trace else None)
+                                  timeout, out / "trace.log" if keep_trace else None, entry_words=entry_words)
     findings = boot.run_findings(observation, record)
     try:
-        if _bindings(root, recipe, configuration) != binding:
+        if _bindings(root, recipe, configuration) != (binding, entry_words):
             findings.append("fixed boot composition binding changed during the run")
         if boot.digest_file(simulator) != simulator_sha:
             findings.append("fixed boot simulator changed during the run")
