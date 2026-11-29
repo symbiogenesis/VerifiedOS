@@ -1,0 +1,60 @@
+{
+  "files": {
+    "binding-stale-revision.json": {
+      "bytes": 552,
+      "encoding": "identity",
+      "path": "binding-stale-revision.json",
+      "sha256": "443c31ca69dec6d15af87481e633d0fc9aa7d0c9504eb81ba9d6c3fce45b1a36"
+    },
+    "binding-substitution.json": {
+      "bytes": 886,
+      "encoding": "identity",
+      "path": "binding-substitution.json",
+      "sha256": "52b53e68481f704b92412ffd268436b86c67d5a93a688f00df2a50ec243b16ce"
+    },
+    "bindings.json": {
+      "bytes": 720,
+      "encoding": "identity",
+      "path": "bindings.json",
+      "sha256": "dac343ca03ab4627312eda17dd1e0baa2255f907898e07af9051035fa38ddab6"
+    },
+    "comparison.json": {
+      "bytes": 11361,
+      "encoding": "identity",
+      "path": "comparison.json",
+      "sha256": "6a876b13539e07a21778f7f36184add020bf8c753f43b91a7f096963fa17ca8e"
+    },
+    "qualification.json.gz": {
+      "bytes": 1176243,
+      "encoding": "gzip",
+      "path": "qualification.json.gz",
+      "sha256": "5f57a02003d29dbb8a13dda3405e7b5a79cbb456d1ea5df4cb3a99d0686fa0ad",
+      "stored_bytes": 296130,
+      "stored_sha256": "567c63a39d62a56e4f3ee179c8a4472a3f0a1bc4db8f5bc22147ee7923e6d396"
+    },
+    "test_holdfast_bindings.log": {
+      "bytes": 177,
+      "encoding": "identity",
+      "path": "test_holdfast_bindings.log",
+      "sha256": "4b3870a048de07b4a2a80b10a39cbc6c471511f3d015918342aa7fd6f7d01684"
+    },
+    "test_holdfast_first_slice.log": {
+      "bytes": 232,
+      "encoding": "identity",
+      "path": "test_holdfast_first_slice.log",
+      "sha256": "2a77132ecf044a54c9496f6292349038c1ced50a4b32eb72a99430daa7465336"
+    },
+    "test_holdfast_packet_erasure.log": {
+      "bytes": 183,
+      "encoding": "identity",
+      "path": "test_holdfast_packet_erasure.log",
+      "sha256": "4ccaa2d890a8dd63fbda85ea68e0634566436e4e3c85d57aa2c27bd70d6fd9a2"
+    },
+    "test_holdfast_packet_outcome.log": {
+      "bytes": 183,
+      "encoding": "identity",
+      "path": "test_holdfast_packet_outcome.log",
+      "sha256": "24ecc678195d63b3f8a406902a7616e877056862712ac997b1ef4b737bef0b73"
+    }
+  }
+}
