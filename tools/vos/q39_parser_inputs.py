@@ -15,6 +15,9 @@ from itertools import batched
 from pathlib import Path
 from typing import cast
 
+from vos import env
+from vos.cli.worktree import WorktreeError
+from vos.cli.worktree import verify as verify_worktree
 from vos.compiler_relocation import CATALOG
 from vos.jsonutil import unique_object
 from vos.q39_parser_observation import Capture, DigestLedger, Observation, ReplayError, replay
@@ -131,6 +134,15 @@ def _argv(raw: object) -> tuple[str, ...]:
     return tuple(cast("list[str]", raw))
 
 
+def _read_git(git: FileBinding, repository: Path, *arguments: str, deadline: float) -> bytes:
+    return subprocess.run(
+        [str(git.path), "-c", f"safe.directory={repository}", "-C", str(repository), *arguments],
+        check=True, capture_output=True, timeout=_remaining(deadline),
+        env={"PATH": "/usr/bin:/bin", "LC_ALL": "C", "GIT_NO_LAZY_FETCH": "1",
+             "GIT_NO_REPLACE_OBJECTS": "1", "GIT_OPTIONAL_LOCKS": "0", "GIT_TERMINAL_PROMPT": "0"},
+    ).stdout
+
+
 def _checker_arguments(operation: dict[str, object], checker: Path) -> tuple[str, ...]:
     argv = _argv(operation.get("argv"))
     profile = operation.get("profile_path")
@@ -208,6 +220,26 @@ class RetainedBasis:
     opam_root: Path
     switch: str
     historical_helpers: tuple[tuple[str, str, str], ...]
+
+
+@dataclass(frozen=True)
+class ContinuationLedger:
+    """Review inputs recorded before any single-stop Parser launch."""
+
+    checkout: Path
+    revision: str
+    owner: str
+    lane_root: Path
+    private_source: Path
+    driver: tuple[FileBinding, ...]
+    basis: RetainedBasis
+    invocation: ParserInvocation
+    expected: DigestLedger
+    static_evidence: DigestLedger
+    operation: str = "single stopped Parser observation"
+    build: str = "not_run"
+    query: str = "not_run"
+    capture: str = "not_run"
 
 
 @dataclass(frozen=True)
@@ -325,20 +357,18 @@ class InputSources:
         revision = operation.get("source_revision")
         if not isinstance(revision, str) or not _REVISION.fullmatch(revision):
             raise ReplayError("invalid historical Q39 source revision")
-        if not self.private_repository.is_absolute() or self.private_repository.resolve() != self.private_repository:
-            raise ReplayError("Q39 private source requires an absolute checkout")
+        repository = self.private_repository
+        if not repository.is_absolute() or repository.resolve() != repository or not repository.is_dir():
+            raise ReplayError(f"Q39 private Git source checkout is unavailable at {repository}")
         self.git.verify()
+        root = _read_git(self.git, repository, "rev-parse", "--show-toplevel", deadline=deadline)
+        if root.decode("utf-8").removesuffix("\n") != repository.as_posix():
+            raise ReplayError(f"Q39 private source is not its Git checkout root: {repository}")
         helpers = {}
         for name in _HELPERS:
             historical = _HISTORICAL_HELPER_DIR + name
-            raw = subprocess.run(
-                [str(self.git.path), "-c", f"safe.directory={self.private_repository}",
-                 "-C", str(self.private_repository), "cat-file", "blob",
-                 f"{revision}:test/verifiedos-q39/{name}"],
-                check=True, capture_output=True, timeout=_remaining(deadline),
-                env={"PATH": "/usr/bin:/bin", "LC_ALL": "C", "GIT_NO_LAZY_FETCH": "1",
-                     "GIT_NO_REPLACE_OBJECTS": "1", "GIT_OPTIONAL_LOCKS": "0", "GIT_TERMINAL_PROMPT": "0"},
-            ).stdout
+            raw = _read_git(self.git, repository, "cat-file", "blob",
+                            f"{revision}:test/verifiedos-q39/{name}", deadline=deadline)
             if (actual := _sha256(raw)) != history[historical]:
                 raise ReplayError(f"historical Q39 Git blob changed: {name}")
             helpers[historical] = actual
@@ -386,6 +416,51 @@ class PreparedObservation:
     typeops: FileBinding
     static: StaticEvidence
     basis: RetainedBasis | None = None
+
+    def continuation(self, *, checkout: Path, revision: str, owner: str, lane_root: Path,
+                     cwd: Path, driver: tuple[FileBinding, ...]) -> ContinuationLedger:
+        """Bind a committed controller/replay deployment and the assigned native paths."""
+        if (self.basis is None or not owner.strip() or not _REVISION.fullmatch(revision)
+                or not checkout.is_absolute() or checkout.resolve() != checkout):
+            raise ReplayError("Q39 continuation requires a retained basis, committed checkout and owner")
+        private_source = self.sources.private_repository
+        if private_source.is_relative_to(checkout) or checkout.is_relative_to(private_source):
+            raise ReplayError("Q39 private source must be outside the public checkout")
+        try:
+            assigned = verify_worktree(checkout, checkout, revision, exact=True)
+            filesystem = env.filesystem(lane_root)
+        except (OSError, WorktreeError, subprocess.SubprocessError) as error:
+            raise ReplayError(f"Q39 lane identity could not be verified: {error}") from error
+        if assigned.get("lane_root") != lane_root.as_posix() or filesystem != "ext4":
+            raise ReplayError("Q39 continuation requires its verified native ext4 lane")
+        invocation = self.invocation(lane_root=lane_root, cwd=cwd)
+        measured = dict(self.before)
+        paths = {binding.path for binding in driver}
+        replay_inputs = {checkout / f"tools/vos/{name}.py" for name in (
+            "q39_parser_inputs", "q39_parser_observation", "q39_parser_static",
+        )}
+        if len(paths) != len(driver) or not replay_inputs < paths:
+            raise ReplayError("Q39 continuation requires distinct controller and replay source bindings")
+        deadline = time.monotonic() + _WINDOW
+        try:
+            self.sources.git.verify()
+            for binding in driver:
+                path = binding.path
+                if (not path.is_relative_to(checkout) or path.resolve() != path
+                        or measured.get(path.as_posix()) != binding.sha256):
+                    raise ReplayError(f"unbound Q39 controller or replay source: {path}")
+                raw = _read_git(self.sources.git, checkout, "cat-file", "blob",
+                                f"{revision}:{path.relative_to(checkout).as_posix()}", deadline=deadline)
+                binding.verify(raw)
+                binding.verify()
+        except (OSError, subprocess.SubprocessError) as error:
+            raise ReplayError(f"Q39 controller source could not be verified: {error}") from error
+        static_evidence = tuple((name, _sha256(raw)) for name, raw in (
+            ("disassembly", self.static.disassembly), ("symbols", self.static.symbols),
+            ("source_lines", self.static.source_lines),
+        ))
+        return ContinuationLedger(checkout, revision, owner, lane_root, private_source, driver,
+                                  self.basis, invocation, self.before, static_evidence)
 
     def invocation(self, *, lane_root: Path, cwd: Path) -> ParserInvocation:
         """Plan from measured inputs in a fresh directory owned by the caller's lane."""
