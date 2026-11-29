@@ -37,7 +37,7 @@ import re
 import subprocess
 import threading
 import time
-from collections.abc import Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Final, TextIO, cast
@@ -972,7 +972,7 @@ class Projection:
     verdict: str | None
     htif_exit: int | None
     console: bytes
-    entry_findings: list[str]
+    instruction_findings: list[str]
 
     def event_log(self) -> bytes:
         return "".join(f"{event}\n" for event in self.events).encode("ascii")
@@ -983,7 +983,7 @@ class Projection:
 
 
 def project(lines: Iterable[str], entries: dict[int, str], tohost: int, *,
-            entry_words: dict[int, int] | None = None) -> Projection:
+            image_word: Callable[[int], int | None] | None = None) -> Projection:
     """The event log, the commit-trace fingerprint and the HTIF reading of one run.
 
     `lines` is the emulator's standard output, read once as a stream because a composed
@@ -998,8 +998,8 @@ def project(lines: Iterable[str], entries: dict[int, str], tohost: int, *,
     word at the saved PC and a `T 1` record under it (the reading
     [test_trap_boundary.py](../tests/test_trap_boundary.py) already makes); nothing is
     issued at that PC, so it enters no member, and its `ENTER` is held until the step's
-    own records say whether it was one. When entry words are supplied, an issued step
-    contributes an entry event only if its instruction matches the bound word.
+    own records say whether it was one. With an image lookup, each issued step must
+    match its bound executable word before it can contribute an entry event.
     """
     events: list[str] = []
     running = hashlib.sha256()
@@ -1008,15 +1008,21 @@ def project(lines: Iterable[str], entries: dict[int, str], tohost: int, *,
     htif_exit: int | None = None
     console = bytearray()
     held: tuple[int, int] | None = None
-    entry_findings: dict[int, str] = {}
+    instruction_findings: list[str] = []
 
-    def enter(index: int, pc: int, instruction: int) -> None:
-        if entry_words is not None and entry_words[pc] != instruction:
-            entry_findings.setdefault(
-                pc, f"member {entries[pc]} entry instruction at {pc:#x} differs from fixed image "
-                f"({instruction:#010x}, expected {entry_words[pc]:#010x})")
-        else:
-            events.insert(index, f"ENTER {entries[pc]}")
+    def issue(index: int, pc: int, instruction: int) -> None:
+        member = entries.get(pc)
+        if image_word is not None:
+            expected = image_word(pc)
+            if expected != instruction:
+                if not instruction_findings:
+                    location = "instruction" if member is None else f"member {member} entry instruction"
+                    reason = ("is outside aligned fixed image code" if expected is None else
+                              f"differs from fixed image ({instruction:#010x}, expected {expected:#010x})")
+                    instruction_findings.append(f"{location} at {pc:#x} {reason}")
+                return
+        if member is not None:
+            events.insert(index, f"ENTER {member}")
 
     for raw in lines:
         line = raw.rstrip("\n").rstrip()
@@ -1029,19 +1035,18 @@ def project(lines: Iterable[str], entries: dict[int, str], tohost: int, *,
         records += 1
         kind = record[0]
         if kind == "I" and held is not None:
-            # The previous step issued at its PC after all: its entry goes where it was
-            # held, ahead of the events its own records added.
-            enter(*held, 0)
+            # An issued zero word places its entry ahead of the events it produced.
+            issue(*held, 0)
             held = None
         if kind == "I":
             retired += 1
             pc = int(record[2:18], 16)
-            if pc in entries:
+            if image_word is not None or pc in entries:
                 instruction = int(record[19:27], 16)
                 if instruction == 0:
                     held = len(events), pc
                 else:
-                    enter(len(events), pc, instruction)
+                    issue(len(events), pc, instruction)
         elif kind == "T":
             if record.startswith("T 1 "):
                 held = None
@@ -1059,10 +1064,10 @@ def project(lines: Iterable[str], entries: dict[int, str], tohost: int, *,
                     elif device == 0 and payload & 1:
                         htif_exit = payload >> 1
     if held is not None:
-        enter(*held, 0)
+        issue(*held, 0)
     events.append(f"EXIT {'none' if htif_exit is None else htif_exit}")
     return Projection(events, records, retired, running.hexdigest()[:16], verdict, htif_exit,
-                      bytes(console), list(entry_findings.values()))
+                      bytes(console), instruction_findings)
 
 
 def verdict_code(verdict: str | None) -> int | None:
@@ -1119,7 +1124,7 @@ def _tee(stream: Iterable[str], sink: TextIO) -> Iterator[str]:
 
 def boot_image(argv: list[str], console_path: Path, entries: dict[int, str], tohost: int,
                timeout: float, trace_path: Path | None = None, *,
-               cwd: Path | None = None, entry_words: dict[int, int] | None = None) -> Observation:
+               cwd: Path | None = None, image_word: Callable[[int], int | None] | None = None) -> Observation:
     """Run one image and project its output as it streams past.
 
     `argv` is the whole emulator command line, the console file among its arguments.
@@ -1142,10 +1147,10 @@ def boot_image(argv: list[str], console_path: Path, entries: dict[int, str], toh
             if stream is None:
                 raise RecipeError("the emulator's standard output was not captured")
             if trace_path is None:
-                projection = project(stream, entries, tohost, entry_words=entry_words)
+                projection = project(stream, entries, tohost, image_word=image_word)
             else:
                 with trace_path.open("w", encoding="utf-8", newline="\n") as sink:
-                    projection = project(_tee(stream, sink), entries, tohost, entry_words=entry_words)
+                    projection = project(_tee(stream, sink), entries, tohost, image_word=image_word)
             returncode = proc.wait()
         finally:
             timer.cancel()
@@ -1178,7 +1183,7 @@ def run_findings(observation: Observation, record: dict[str, object]) -> list[st
     if observation.console != projection.console:
         findings.append(f"the console file holds {len(observation.console)} byte(s) and the "
                         f"trace's HTIF writes carry {len(projection.console)} different ones")
-    findings += projection.entry_findings
+    findings += projection.instruction_findings
     findings += boot_order(projection.events, record)
     return findings
 

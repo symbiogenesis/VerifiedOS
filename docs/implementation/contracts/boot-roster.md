@@ -455,8 +455,8 @@ entry. Every traced instruction address must name an aligned word in a placed
 executable region, and the word must equal the validated image bytes there.
 This includes synchronous trapping instructions. A zero-word interrupt record
 represents an unissued step and contributes no instruction or entry observation.
-First-entry order and the
-selected entry follow the composition recipe's package order. Loaded regions and
+First-entry order and the selected entry follow the composition recipe's package
+order. Loaded regions and
 the aligned HTIF doubleword must fit the selected emulator configuration. The
 HTIF word is an aligned, complete writable initializer export named `tohost`.
 The actual ELF symbol must match it. Missing, duplicate or substituted exports

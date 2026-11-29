@@ -10,6 +10,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+from collections.abc import Callable
 from contextlib import redirect_stdout
 from pathlib import Path
 from typing import Any
@@ -169,6 +170,34 @@ def _identity_and_order_refusals() -> None:
         image.write_bytes(original)
 
 
+def _instruction_bindings() -> None:
+    with tempfile.TemporaryDirectory(prefix="vos-boot-fixed-instructions-") as directory:
+        root = Path(directory)
+        fixture(root)
+        elf = copy_envelope.read_fixed_loads((root / "out/image.elf").read_bytes())
+        entry, interior = 0x80000000, 0x80000004
+        writes_and_exit = _lines(root)[1:]
+        steps = [f"I 0 {entry:016X} 00000000", "T 1 7", _entry_line(elf, 1, entry),
+                 _entry_line(elf, 2, interior), "T 0 11", *writes_and_exit]
+        accepted = _run(root, refresh=True, plan={"console": "F", "lines": steps})
+        ensure(accepted["findings"] == [] and accepted["refreshed"], str(accepted))
+        ensure((root / "out/observe/events.log").read_text(encoding="ascii").splitlines()[:3]
+               == ["TRAP", "ENTER observer", "TRAP"], "interrupt and synchronous trap events disagreed")
+        before = (root / "boot.json").read_bytes()
+        for index, address, word, diagnostic in (
+                (2, entry, 0x13, "entry instruction"),
+                (3, interior, 0, "differs from fixed image"),
+                (3, interior + 2, 0x13, "outside aligned fixed image code"),
+                (3, TOHOST, 0x13, "outside aligned fixed image code"),
+                (3, 0x80001000, 0x13, "outside aligned fixed image code")):
+            changed = steps.copy()
+            changed[index] = f"I {index - 1} {address:016X} {word:08X}"
+            result = _run(root, refresh=True, plan={"console": "F", "lines": changed})
+            ensure(not result["refreshed"] and any(diagnostic in finding for finding in result["findings"]),
+                   f"bad instruction at {address:#x} was not refused: {result}")
+            ensure((root / "boot.json").read_bytes() == before, "bad instruction replaced expected values")
+
+
 def _strict_recipe_and_output_refusals() -> None:
     with tempfile.TemporaryDirectory(prefix="vos-boot-fixed-inputs-") as directory:
         root = Path(directory)
@@ -254,10 +283,10 @@ def _changed_inputs_refuse_refresh() -> None:
 
             def changed(argv: list[str], console_path: Path, entries: dict[int, str],
                         tohost: int, timeout: float, trace_path: Path | None = None, *,
-                        cwd: Path | None = None, entry_words: dict[int, int] | None = None,
+                        cwd: Path | None = None, image_word: Callable[[int], int | None] | None = None,
                         changed_path: Path = target, changed_bytes: bytes = before) -> boot.Observation:
                 observation = original(argv, console_path, entries, tohost, timeout, trace_path,
-                                       cwd=cwd, entry_words=entry_words)
+                                       cwd=cwd, image_word=image_word)
                 changed_path.write_bytes(changed_bytes + b" ")
                 return observation
 
@@ -279,6 +308,7 @@ def cases() -> list[Case]:
     return [Case("scripted fixed-image capture and replay never invoke producers", _capture_and_replay),
             Case("process and digest findings preserve reviewed expectations", _process_and_digest_findings),
             Case("fixed image identity and package first-entry order refuse", _identity_and_order_refusals),
+            Case("every issued instruction matches aligned executable image bytes", _instruction_bindings),
             Case("closed recipe and output aliases refuse before launch", _strict_recipe_and_output_refusals),
             Case("retained input hardlinks and ambiguous configuration refuse", _stored_input_aliases_and_configuration),
             Case("final input drift prevents expected-value refresh", _changed_inputs_refuse_refresh),

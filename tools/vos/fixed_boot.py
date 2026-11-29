@@ -4,7 +4,9 @@
 import json
 import math
 import struct
+from bisect import bisect_right
 from dataclasses import dataclass
+from operator import itemgetter
 from pathlib import Path
 from typing import Any, cast
 
@@ -63,17 +65,30 @@ def _memory(snapshot: bytes) -> list[package_artifacts.MemoryRegion]:
     return result
 
 
-def _bindings(root: Path, recipe: Recipe, configuration: bytes) -> tuple[dict[str, object], dict[int, int]]:
+@dataclass(frozen=True)
+class ExecutableImage:
+    regions: tuple[tuple[int, bytes], ...]
+
+    def word(self, pc: int) -> int | None:
+        index = bisect_right(self.regions, pc, key=itemgetter(0))
+        if not index or pc % 4:
+            return None
+        base, data = self.regions[index - 1]
+        offset = pc - base
+        if offset + 4 > len(data):
+            return None
+        return struct.unpack_from("<I", data, offset)[0]
+
+
+def _bindings(root: Path, recipe: Recipe, configuration: bytes) -> tuple[dict[str, object], ExecutableImage]:
     raw = recipe.document
     memory = _memory(configuration)
-    entry_words: dict[int, int] = {}
+    code: list[tuple[int, bytes]] = []
 
     def check_members(placements: tuple[package_artifacts.Placement, ...]) -> None:
         package_artifacts.validate_memory(placements, memory)
-        for placement in placements:
-            code = next(section for section in placement.sections if section.executable
-                        and section.addr <= placement.entry < section.addr + len(section.data))
-            entry_words[placement.entry] = struct.unpack_from("<I", code.data, placement.entry - code.addr)[0]
+        code.extend((section.addr, bytes(section.data))
+                    for placement in placements for section in placement.sections if section.executable)
 
     binding = fixed_composition.validate(root, raw["composition"], raw["store"], raw["image"],
                                          check_members=check_members)
@@ -90,7 +105,7 @@ def _bindings(root: Path, recipe: Recipe, configuration: bytes) -> tuple[dict[st
         raise boot.RefusalError("fixed boot observation recipe changed during binding")
     if (root / raw["configuration"]).read_bytes() != configuration:
         raise boot.RefusalError("fixed boot configuration changed during binding")
-    return binding, entry_words
+    return binding, ExecutableImage(tuple(sorted(code)))
 
 
 def _protected_inputs(root: Path, recipe: Recipe, simulator: Path,
@@ -124,7 +139,7 @@ def run(root: Path, recipe: Recipe, out: Path, simulator: Path, *, timeout: floa
         raise boot.RecipeError("fixed boot timeout must be positive and finite")
     raw = recipe.document
     configuration = (root / raw["configuration"]).read_bytes()
-    binding, entry_words = _bindings(root, recipe, configuration)
+    binding, code = _bindings(root, recipe, configuration)
     protected = _protected_inputs(root, recipe, simulator, binding)
     store = (root / raw["store"]).resolve()
     _outputs(protected, store, out)
@@ -138,10 +153,10 @@ def run(root: Path, recipe: Recipe, out: Path, simulator: Path, *, timeout: floa
             "--terminal-log", str(out / "console.log"), "--inst-limit", str(raw["inst_limit"]),
             str(root / raw["image"])]
     observation = boot.boot_image(argv, out / "console.log", entries, int(raw["tohost"], 16),
-                                  timeout, out / "trace.log" if keep_trace else None, entry_words=entry_words)
+                                  timeout, out / "trace.log" if keep_trace else None, image_word=code.word)
     findings = boot.run_findings(observation, record)
     try:
-        if _bindings(root, recipe, configuration) != (binding, entry_words):
+        if _bindings(root, recipe, configuration) != (binding, code):
             findings.append("fixed boot composition binding changed during the run")
         if boot.digest_file(simulator) != simulator_sha:
             findings.append("fixed boot simulator changed during the run")
