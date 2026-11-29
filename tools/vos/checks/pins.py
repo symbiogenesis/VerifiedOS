@@ -60,7 +60,6 @@ _CAPTURED_GITLINKS: dict[str, str] = {
     "405c6d1d8220a18b2f9196141167a5875422dee4": "ibex",
     "930feb298af5bf7d9aa0baeaa21732ff84a2f066": "cheriot-ibex",
     "755c7eaa8f67328cbe1f1ab9080b70afb1772e84": "libjade",
-    "78a34ba5cdb853ba601a292bcdd4a780e6ae9c64": "cheri-compressed-cap",
     "504c2987452f87fe44bce9b9f12e19d6e051761f": "hacl-star",
     "e6946985c9165b3270eae457c0fae887cd7b7b76": "fiat-crypto",
 }
