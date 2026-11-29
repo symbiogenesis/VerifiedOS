@@ -2,87 +2,59 @@
 
 ## Purpose and scope
 
-This plan tracks all outstanding VerifiedOS work. The linked contracts define
-interfaces and acceptance criteria. The register defines the obligations, the
-specification explains the design, and the completion log records accepted
-results. [Requirements register](docs/requirements-register.md) ·
-[Specification](docs/spec.md) ·
-[Completion log](docs/implementation/completion-log.md)
+This plan owns outstanding work. Contracts define interfaces and acceptance
+criteria. [Requirements register](docs/requirements-register.md) · [Design specification](docs/spec.md) · [Accepted results](docs/implementation/completion-log.md)
 
 The first release targets a general-purpose laptop. Build the executable
-reference, accept composed software at M8a and matching scalar RTL at M8b, then
-complete hardening and physical qualification. Each milestone defines the
-evidence it requires.
+reference, accept composed software at M8a and matching scalar RTL at M8b,
+then harden and qualify the physical machine.
 
 ## Host migration status
 
-The host status records the default WSL toolchain and the recovered distribution
-that holds the Q39 compiler artifacts and Q43 cache metadata. Reusing the
-compiler requires its private helpers and validation of the complete input
-ancestry. Full native census runs use GitHub-hosted Actions runners.
-[Host status](tools/wsl-migration.md#current-host-status) ·
-[Native census follow-up](#native-sail-census-validation)
+The recovered WSL distribution holds Q39 compiler artifacts and Q43 cache
+metadata. Reuse requires the private helpers and validated input ancestry.
+Full native census runs on GitHub-hosted Actions. [Default toolchain and recovery](tools/wsl-migration.md#current-host-status) · [Census follow-up](#native-sail-census-validation)
 
 ## Priorities and milestones
 
-| Planning question | Canonical section |
+| Topic | Section |
 | --- | --- |
-| What exists and how much priced work remains? | [Current summary](#current-summary) |
-| What should start next, and what does it depend on? | [Sequencing](#sequencing) and the [generated dispatch view](#dispatch-view) |
-| What is the reference architecture and delivery approach? | [Component plans](#0-the-discipline-two-languages-two-golden-models) |
-| Which tasks, owners and acceptance predicates are commissioned? | [Build order and execution state](#12-build-order-milestones-and-execution-state) |
-| What could change the delivery order? | [Sequencing risks](#risks-to-the-sequencing) |
-| Which research deliverables remain? | [Static-memory research](#static-memory-research) |
-| Which tooling follow-up remains? | [Coverage-preserving retirement](#coverage-preserving-tooling-retirement) and [native Sail census validation](#native-sail-census-validation) |
-| Which proof and language packages are proposals or unpriced? | [Proof proposals](#proof-and-specification-proposals), [mandatory unpriced work](#mandatory-work-outside-the-priced-total), [language proposals](#language-core-proposals), [compatibility continuation](#machine-logic-compatibility-continuation) |
-| What remains before the security policy can be used by the implementation? | [Security-policy realization and review](#security-policy-realization-and-review) |
-| Which upstream actions remain? | [Contribution and adoption backlog](#upstream-contributions-and-adoption) and [adoption recommendations](#upstream-adoption-recommendations) |
-| Which hardware proof-reuse comparisons remain? | [Hardware proof reuse](#hardware-proof-reuse-follow-through) |
-
-Prioritize the compiler-to-boot path and contracts that release its consumers.
-Independent authoring starts when its own inputs and acceptance predicate are
-available. Software and RTL have separate acceptance gates; optional
-instantiations and deferred hardening keep the entry conditions in their items.
-The detailed sequencing below controls those decisions.
+| Progress and remaining estimates | [Current summary](#current-summary) |
+| Priorities and dependencies | [Sequencing](#sequencing) · [Generated dispatch view](#dispatch-view) · [Sequencing risks](#risks-to-the-sequencing) |
+| Reference architecture and delivery | [Component plans](#0-the-discipline-two-languages-two-golden-models) |
+| Tasks, owners and acceptance | [Build order and execution state](#12-build-order-milestones-and-execution-state) |
+| Research | [Static memory](#static-memory-research) · [Hardware proof reuse](#hardware-proof-reuse-follow-through) |
+| Tooling | [Coverage-preserving retirement](#coverage-preserving-tooling-retirement) · [Native Sail census](#native-sail-census-validation) |
+| Proposals and unpriced work | [Proofs](#proof-and-specification-proposals) · [Mandatory work](#mandatory-work-outside-the-priced-total) · [Languages](#language-core-proposals) · [Compatibility](#machine-logic-compatibility-continuation) |
+| Security policy | [Realization and review](#security-policy-realization-and-review) |
+| Upstream | [Backlog](#upstream-contributions-and-adoption) · [Adoption recommendations](#upstream-adoption-recommendations) |
 
 ## Plan maintenance
 
-Task IDs are permanent. S, Q, M, R, I and U labels retain their identities,
-estimates, dependencies and evidence. Under the
-[checklist conventions](#checklist-conventions), unchecked means open, checked
-means accepted at the stated boundary, and struck work retains its disposition.
-Work-order data separates committed, conditional and unfunded work. Proposals
-and research notes confer no implementation commission, priced-total membership
-or completion credit.
+Keep S, Q, M, R, I and U task IDs permanent and preserve their estimates,
+dependencies and evidence. Unchecked work is open, checked work is accepted
+at the stated boundary, and struck work retains its disposition. Work-order
+data separates committed, conditional and unfunded work. Proposals and research
+notes carry no commission, priced weight or completion credit. [Checklist conventions](#checklist-conventions)
 
-Update tasks here as evidence or decisions change; keep rationale, requirements
-and historical evidence in their linked owners. Supporting documents link here
-for next actions. Generate arithmetic and dispatch views with
-`python tools/run.py check --fix`, and the upstream backlog from its captured
-snapshot with `python docs/implementation/upstream-prs/render.py`. Generated
-statuses describe their recorded inputs and observation time. Follow
-[the validation handoff](AGENTS.md#tool-execution-and-validation) for settled changes.
+Update tasks here and keep rationale, requirements and evidence with their
+owners. Supporting docs link here for next actions. Run `python tools/run.py check --fix`
+for arithmetic and dispatch, and `python docs/implementation/upstream-prs/render.py`
+for the captured upstream snapshot. Generated statuses describe their recorded
+inputs and observation time. [Validation handoff](AGENTS.md#tool-execution-and-validation)
 
 ## Delivery approach
 
-This plan schedules the reference bring-up described in the specification.
-Unlinked section numbers refer to the specification. Sections 0–11 describe the
-milestones. Section 12 defines tasks and tracks their status.
-[Realization specification](docs/spec.md#18-realization) ·
-[Component plans](#0-the-discipline-two-languages-two-golden-models) ·
-[Build order](#12-build-order-milestones-and-execution-state)
+Sections 0–11 describe milestones and §12 tracks tasks. Unlinked section
+numbers refer to the specification. [Realization specification](docs/spec.md#18-realization) · [Component plans](#0-the-discipline-two-languages-two-golden-models) · [Build order](#12-build-order-milestones-and-execution-state)
 
-Generate the fast executable golden model directly from the two verification
-languages before production optimization. Robust CompCert-CHERI preservation,
-on-artifact constant-time verification, RTL ⊑ Sail and WCET certificates remain
-hardening endpoints checked against that reference.
+Generate executable references from Sail and Gallina before optimizing. Check
+robust CompCert-CHERI preservation, on-artifact constant time, RTL ⊑ Sail and
+WCET certificates against those references during hardening.
 
-The Sail-generated **golden emulator** is the daily reference; scalar RTL under
-Verilator is the second implementation ([§10](#10-emulating-the-hardware-reference-execution-and-rtl-comparison)).
-M2 retains the retired QEMU work and reopening criterion. **M8a** accepts composed
-reference software; **M8b** accepts matching scalar RTL co-simulation
-([§11](#11-building-an-fpga-from-it-all)). RTL develops beside software and consumes
-M7.1's image without waiting for M8a's separate measurements.
+The Sail **golden emulator** is the daily reference. Verilated scalar RTL develops
+in parallel and uses M7.1's image independently of M8a's measurements. M2 records
+the retired QEMU path and its reopening criterion. [Reference execution](#10-emulating-the-hardware-reference-execution-and-rtl-comparison) · [M8a and M8b](#11-building-an-fpga-from-it-all)
 
 ## 0. The discipline: two languages, two golden models
 
@@ -349,99 +321,46 @@ Co-simulation exercises **both static memory latencies** and bank-staggered main
 
 ## 12. Build order, milestones, and execution state
 
-Milestone numbers group deliverables and evidence. Authoring starts with its named
-inputs and acceptance predicate; integration waits for its consumed artifacts.
-Software (M) and RTL (R) close at **M8a** and **M8b**. Shared decisions/instruments
-(S) and assessment actions (Q) gate only their explicit consumers. The earliest
-Q items arose from [the critique's product assessment](docs/background/critique.md#the-two-theses);
-later ones compare register obligations with external evidence.
+Milestones group deliverables and evidence. Start authoring with named inputs and a landed acceptance predicate. Integrate against the artifacts the item consumes. Software (M) closes at **M8a** and scalar RTL (R) at **M8b**. Shared decisions and instruments (S) and assessments (Q) gate their explicit consumers. Early Q items address the product critique, and later items compare requirements with external evidence. [Product critique](docs/background/critique.md#the-two-theses)
 
-Realization is **scalar-first**, with V/M/FEC datapaths last (M10), admitted on
-measured need. Capability width instead follows R-15-007d's final frozen profile
-for immutable-image capabilities and sealed blobs. R-15-007's conditional RVY
-review may amend width/format before freeze; a later format break requires an
-approved transition covering stored-authority invalidation or reprovisioning.
+Build scalar first. Add V/M/FEC datapaths last (M10) when measurements justify them. Use R-15-007d's frozen capability width for immutable images and sealed blobs. R-15-007's conditional RVY review can amend width or format before freeze. A later break requires an approved invalidation or reprovisioning transition.
 
-A crown-jewel row entering `authored` immediately enters R-05-150's independent
-specification review at the edition its proofs will use.
+Review each crown jewel independently under R-05-150 as soon as it becomes `authored`, at the edition its proofs consume.
 
-**Read an upstream's own license before incorporation at its milestone.** Pinning
-for inspection differs from vendoring or translating artifacts, whose terms bind
-the result. [THIRD-PARTY.md](THIRD-PARTY.md) records incorporation status;
-[COPYRIGHT.md](COPYRIGHT.md) owns this tree's licenses. Each incorporating item
-names its terms. Non-permissive inputs have decisions at M1.1a (compiler), M6.0a
-(control-plane compiler) and M4.1a (shipped kernel specification); M2.1 instead
-contains the development-only emulator fork. Discovering incompatible terms
-later can require discarding the work.
+Read each upstream's own license before incorporating it. An inspection pin grants no incorporation terms. Each item records the terms covering vendoring or translation. M1.1a, M6.0a and M4.1a decide the non-permissive compiler, control-plane compiler and shipped kernel specification. M2.1 contains the development-only emulator fork. Incompatible terms may require discarding prior work. [Upstream decisions](THIRD-PARTY.md) · [Repository licenses](COPYRIGHT.md)
 
-Pinned Wasm guest semantics (inventory row 25, R-14-013b) is a first-release
-same-session app-host prerequisite. WasmCert/Iris-Wasm's
-[qualified scope](docs/assurance/proof-reuse/parsers.md#wasmcert-coq-type-safety-and-interpreter-refinement-with-concrete-boundaries)
-still requires binary parsing, concrete numeric/SIMD and array operations,
-dependency compatibility and local host-confinement correspondence. Q34g prices
-U-15's curation, U-16's pinned artifact, the interpreter and both theorems; selecting
-sources or reviewing a subset closes none. M1's host-side CertiCoq → Wasm oracle
-is separate build-farm machinery and leaves R-05-085's device claim untouched.
+Pinned Wasm guest semantics (row 25, R-14-013b) gates first-release same-session apps. WasmCert/Iris-Wasm still needs binary parsing, concrete numeric/SIMD and array operations, dependency compatibility and host-confinement correspondence. Q34g prices U-15 curation, the U-16 pin, interpreter and both theorems. Source selection and subset review carry no completion credit. M1's host CertiCoq → Wasm oracle serves build-farm comparisons and supplies no device claim under R-05-085. [Wasm qualification scope](docs/assurance/proof-reuse/parsers.md#wasmcert-coq-type-safety-and-interpreter-refinement-with-concrete-boundaries)
 
-The [crown-jewel inventory](docs/assurance/crown-jewels.md) also has `not authored`
-rows with no authoring item: NoC/island isolation (8), bank/island binding (9),
-wire formats/Narcissus descriptors (10), OPP/mode schedules (11), reset/power
-sequences (12), calibration-manifest schema (13), timing-model latency magnitudes
-(15) and verified HAL hardware contracts (18). Constraint references in other
-items do not retire them; each needs register-based scope and pricing.
-**Q3c authored the protected-sequence fault-model specification (24)**
-([the fault model](docs/hardware/protected-sequence-fault-model.md)); R-05-150
-independent release review remains a release gate, and detection theorems
-and countermeasure construction remain outside that estimate, as recorded after
-M10. Security-policy row 2 has candidates in
-[security-policy-model.md](docs/assurance/security-policy-model.md) and
-[SecurityPolicyModel.v](proofs/SecurityPolicyModel.v); runtime timing release,
-concrete composition/strategy bindings and independent review remain open,
-including the scope consumed by CJ-SECOMP and B-07/P-1.
+Scope and price the unassigned `not authored` crown jewels against the register. These cover NoC/island isolation (8), bank/island binding (9), wire formats and Narcissus descriptors (10), OPP/mode schedules (11), reset/power sequences (12), calibration schema (13), timing-model latencies (15) and verified HAL contracts (18). References from other items do not close them. Q3c authored the protected-sequence model (24). Independent R-05-150 review still gates release, and detection theorems and countermeasure construction stay outside Q3c's estimate. Row 2 has security-policy candidates. Runtime timing release, concrete composition/strategy bindings and independent review remain open, including CJ-SECOMP and B-07/P-1. [Crown jewels](docs/assurance/crown-jewels.md) · [Fault model](docs/hardware/protected-sequence-fault-model.md) · [Policy model](docs/assurance/security-policy-model.md) · [Policy proof](proofs/SecurityPolicyModel.v)
 
-**R-15-108's DSE is deferred in [§1](#1-the-processor-the-fusion-soc-sail) and
-unpriced.** Its pending outputs include M0.8a's `frozen` flag, M0.8c's scratchpad
-size, M0.13's six rows, M0.15's comparison arm, M0.17's six symbols, M6.8's bank
-grant and R1c's per-class pipeline depth. Like route (a)'s closing refinement,
-it lies outside the grand total; `frozen` and `qualified` flags do not close it.
+R-15-108's DSE is deferred and unpriced, like route (a)'s closing refinement. It still owes M0.8a's `frozen` flag, M0.8c's scratchpad size, M0.13's six rows, M0.15's comparison arm, M0.17's six symbols, M6.8's bank grant and R1c's per-class pipeline depth. Component `frozen` and `qualified` flags are insufficient to close it. [Processor DSE](#1-the-processor-the-fusion-soc-sail)
 
-Radio reference rows 19–22 are also outside this milestone clock: 802.11 MLME
-(row 21) belongs to the first-release roster (R-18-004); rows 19, 20 and 22 belong
-to R-02-003b's handset. R-12-043e requires an exact licensed symbolic artifact and
-formal-to-formal review. The [protocol inventory](docs/assurance/proof-reuse/protocols.md)
-covers slices: AKA/NAS, handover/RRC, WPA2–SAE/MLME and pairing/L2CAP–GATT differ
-in scope. Each complete row still needs variant selection, missing procedures
-and timers, transcription and implementation correspondence. The
-[unassigned proof map](docs/assurance/unassigned-proof-map.md) proposes U-17 source
-qualification and U-18's first Bluetooth pairing subset; remaining procedures,
-other models and sequencer refinements need separate scope.
+Radio rows 19–22 fall outside this milestone clock. The 802.11 MLME (21) belongs to the first-release roster (R-18-004), and rows 19, 20 and 22 belong to the handset (R-02-003b). R-12-043e needs an exact licensed symbolic artifact and formal-to-formal review. Existing evidence covers AKA/NAS, handover/RRC, WPA2–SAE/MLME and pairing/L2CAP–GATT at distinct scopes. Each full row needs variant selection, missing procedures and timers, transcription and implementation correspondence. U-17 proposes source qualification and U-18 the first Bluetooth pairing subset. Scope the remaining procedures, models and sequencer refinements separately. [Protocol inventory](docs/assurance/proof-reuse/protocols.md) · [Unassigned proof map](docs/assurance/unassigned-proof-map.md)
 
 ### Checklist conventions
 
-* **Name the accepted artifact.** Completed titles and summaries distinguish specifications, statements, surveys and calculations from implementations and measurements. The latter require executable or measured evidence at their stated boundary. A landed specification names the open implementation owner and predicate; compilation and closed proof assumptions alone do not close it.
-* **Keep landed entries short.** Retain the header, estimate cell, one figure-free result line and a link to [the completion log](docs/implementation/completion-log.md). Open notes stay here. Each landed or struck item has one log heading with its exact label, accepted result, decisive validation/provenance, material limits, findings and landing tier. Omit dispatch plans, progress histories, transcripts, diff sizes, routine gate inventories and incidental counts. K-82 checks item/log correspondence and findings; K-84 checks landing declarations; K-113 checks the summary and own-entry link; K-12 resolves it.
-* **Report item-specific evidence.** State what the gate measured. Keep the standing profile-sweep figure (199 of 199 refusals from M0.6f) and legacy-rig prefix (67 records across all 54 `rv64ui-p-*` members) only where they change. A proof item reports its file's constant count, not the changing global total over [proofs/](proofs/).
-* **One authored estimate cell per priced item.** Open: `· 6 h, range 4–8 · X`; completed: `· 1.9 h actual`. Use attended agent-session hours unless marked otherwise; re-price splits. The midpoint is the mean of range endpoints. Parents whose children carry estimates have none; cells carry no share of the grand total.
-* **Irrecoverable historical timing may retain the last estimate.** Write `· 6 h retained estimate, actual n/a`; preserve the original range, accepted evidence and missing intervals in the log. This is a planning weight, not measured effort; a current review/build cannot replace missing work. Completion requires Tier A and unchanged technical gates. Both calibration columns read `n/a` (K-96 rejects a measured pair); summaries separately derive retained weights and item counts. Completed scope combines actuals and retained weights, not cumulative actual time.
-* **Generate all totals, ranges and progress figures from cells** with `tools/check.py --fix`. Full priced scope includes conditional work and unfunded options. [work-order.json](docs/implementation/work-order.json) assigns every open priced leaf one disposition; new or ambiguous leaves are findings, not implicit gate commitments.
-* **Price proof reuse against the remaining local obligation.** The [proof inventory](docs/assurance/proof-reuse.md) records dated source/license readings, theorem locations and transfer gaps. Cells name reused sources, local qualification and remaining acquisition, adaptation, representation, assumption, implementation and integration work. Existing start-froms receive no second discount; replacing a completed helper changes no actual. Ranges are engineering judgments, not survey-measured productivity. Conditional implementation starts at its checked prerequisites; missing mandatory foundations get owners and separate estimates first.
-* **Class every open estimate:** `I` for repository authority, `X` for external authority. The [schedule basis](#estimate-and-schedule-basis) owns calibration; X uses the attended `X-authored` pool. Calibration records retain historical pools/earliest estimates; cells own actuals. K-86 requires an X upper endpoint at least twice its lower; I has no span floor. Calibration never re-prices midpoints.
-* **Keep execution clocks separate.** `agent-parallel` marks fan-out; its actual sums agent-session wall time across authoring, verification and repair. Attended actuals sum attended intervals. Their fits have no measured conversion and are never pooled. Unmeasured fan-out items retain the label but supply no actual to [the parallel calibration](#the-agent-parallel-series). Execution mode changes neither gates nor tier.
-* **Workers return focused evidence; the integrator validates the stable batch.** Follow [check scheduling](tools/README.md#check-scheduling-during-fan-out): batch document checks, target changed rules/behavior, report tested inputs, drift and deferred checks, and leave `--fix` to integration. A red checker baseline postpones selftesting and supplies no mutation verdict. The integrator settles inputs, repairs derived facts and completes the local [validation handoff](AGENTS.md#tool-execution-and-validation). Full suites run only on GitHub Actions; the user owns publication, dispatch and monitoring. Local completion does not wait for hosted verdicts or supply them; required hosted acceptance, including mutation evidence, stays pending until the user provides it or requests inspection.
-* **Make figures reproducible.** Counts name their counting predicate; figures name their revision. Different patterns can yield different counts on identical bytes, and a moving checkout cannot identify evidence. F-208 records this finding class.
-* **`Wasm-parallel` is a legacy completion label.** Gallina authoring needs its reviewed contract and proof environment; use `run.py proofs` and applicable generated campaigns. Target compilation/image staging belongs to the consumer. Use the Wasm oracle only where the comparison requires it; M1.5 demonstrates the loop and M4.3 its staged IPC client.
-* **Use content-validated incremental proof acceptance.** For changed proof inputs, `python tools/run.py proofs` covers the current corpus, reusing validated unchanged kernel verdicts. Completion alone does not require `proofs --fresh`. Share identical-input evidence while retaining item-specific semantic reviews/campaigns. The [proof evidence contract](tools/README.md#current-evidence-and-generated-documentation) owns invalidation/full rechecks; `proofs status` checks source/output freshness without toolchain reprobes. Run proof acceptance through the hosted validation handoff.
-* **Landing has two tiers.** Tier A requires a full attended read for register, profile, crown-jewel, absence-contract or coverage edits; moved co-read pairs; new normative claims; and decisions. Tier B spot-reads findings only when the checker is green with every mutant killed, no Tier-A edit occurred, the co-read ledger is unchanged, and a rule holds each created fact.
-* **Declare the landing tier in the log:** one `Landed: Tier A` or `Landed: Tier B under` line. Tier B names in bold every rule holding a created fact. Bold rule IDs are holder citations; plain IDs are discussion. Existing holders qualify when extended. K-84 checks citations against [the registry](tools/check-rules.md), allowing retired rules only in historical log evidence, and requires a Tier-B holder. It checks declarations where made, without assigning missing historical tiers. Review still decides whether each cited rule holds the claimed fact.
-* **Land the acceptance predicate before implementation starts.** New items carry it at entry; an unwritable predicate records its refusal and missing input in the same cell. This enables self-checking and Tier B; [S18's log](docs/implementation/completion-log.md#s18-author-the-acceptance-predicates-five-open-items-owe) records the initial application.
-* **Generate validation wherever an oracle exists.** M2.1 demonstrated 21,546 vectors; R1a demonstrated 658,659 with twelve seeded defects killed. A hand-written corpus member where a generator suffices is a finding.
-* **Give each fact one owner; generate every restatement from it.** Re-emit from the model, register or contract during checking. A hand-maintained duplicate merely compared by a rule is a finding.
-* **Separate authoring inputs from integration joins.** Each dispatched leaf's note names **Start** (exact contract/artifact), **Owns** (deliverable/write boundary), **Check** (predicate/focused command), **Join** (required producer outputs) and **Execute** (reuse, work split or early rejection). Point to existing cell detail rather than repeating it; [Sequencing](#sequencing) supplies the shared procedure. A parent may allocate work but cannot replace a leaf's note: M1.2's allocation does not supply M1.2e's representation/slot-plan start. Later milestones remain deliverable-level until entry. Missing leaf notes are gaps, currently judged by reading rather than a label-checking rule. Missing contracts/predicates block affected implementation only; review and independent siblings may proceed. Fixtures permit local checks but cannot replace real producers at joins.
-* **Split by independently checkable output.** One owner lands shared types, schemas or calling conventions before consumers change them in separate modules. Work packages may split an existing estimate, but the parent stays open through every acceptance clause. Independent completion credit requires re-priced child cells and no parent estimate. Concurrency alone changes no estimate or evidence.
-* **`after the M8a gate` defers priority unless an input exists only at that gate.** Spare capacity may prepare independent contracts, host logic and harnesses once their start conditions hold. Delivery/roster membership, scope-cut proofs and scalar-first/measured-need datapath rules stay fixed. Final freezes and measurements require their complete corpus and inputs.
-* **Every fan-out subagent uses a dedicated Git worktree**, including scouts, reviewers, document workers and nested agents. Before dispatch, create a fresh repository lane or verify a dedicated host-provisioned checkout at the intended revision. The brief names absolute path, branch/detached HEAD, base, ownership, checks and integrator; every call targets that checkout. Only the integrator writes integration. Follow [the isolation procedure](tools/README.md#worktree-isolation-during-fan-out) for placement/lifecycle.
-* **`Parallel` follows the item's dispatch conditions, independent of document order.** Its worktree owns its build outputs. Lanes isolate files, build/iterate trees, SMT caches, logs and emulators ([I7](#build-loop-instruments)); a second build in the same lane is refused, while sibling lanes may build concurrently. They still share one twelve-core WSL machine: reserve CPU, review and mutable-toolchain capacity. Document/provenance/checker work need not build the model.
-* **One integrator owns shared files, review and gate scheduling.** Workers return commit/input identities, focused evidence, findings, deferred checks and proposed completion notes. The integrator reconciles checklist, log, arithmetic and shared registrations. **Check** distinguishes lane commands from remaining integration gates. Reserve Tier-A review, prioritize consumer-releasing contracts and M8a repairs, stabilize the batch through validation and reuse unchanged-input evidence. Overlapping edits and shared installs require coordination. `run.py seed properties` owns its checkout exclusively against all readers, writers, gates and staging for its entire mutation run; use isolated checkouts for other work.
+* **Name the accepted artifact.** Distinguish specifications, statements, surveys and calculations from implementations and measurements. Implementation and measurement need executable or measured evidence at the claimed boundary. A landed specification names the remaining implementation owner and predicate. Compilation and closed assumptions alone are insufficient.
+* **Keep landed entries short.** Keep the header, estimate cell, one figure-free result line and a link to its completion record. Keep open notes here. Each landed or struck item has one log heading matching the label, with its result, decisive validation and provenance, material limits, findings and landing tier. Omit dispatch plans, progress histories, transcripts, diff sizes, routine gate inventories and incidental counts. K-82 checks correspondence and findings, K-84 checks tier declarations, K-113 checks the summary and own-entry link, and K-12 resolves the link. [Completion log](docs/implementation/completion-log.md)
+* **Report reproducible, item-specific evidence.** State what the gate measured, the counting predicate and the revision. Keep the M0.6f profile sweep (199 of 199 refusals) and legacy-rig prefix (67 records across all 54 `rv64ui-p-*` members) only where they change. For proofs, count constants in the item's own file. F-208 covers ambiguous counts. [Proofs](proofs/)
+* **Use one estimate cell per priced item.** Write `· 6 h, range 4–8 · X` for open work and `· 1.9 h actual` for completed work. Use attended session hours by default. The estimate is the midpoint of the range. Re-price splits, leave parents with priced children unpriced, and omit grand-total shares from cells.
+* **Keep the last estimate when actual timing is irrecoverable.** Write `· 6 h retained estimate, actual n/a`. The log keeps the original range, accepted evidence and missing intervals. Require Tier A and unchanged technical gates. Current review or build time cannot stand in for missing intervals. Both calibration columns read `n/a` (K-96). Derive retained weights and item counts separately. Completed scope adds actuals and retained weights as planning quantities.
+* **Generate totals, ranges and progress from cells.** Run `tools/check.py --fix`. Full priced scope includes conditional work and unfunded options. Each open priced leaf needs one explicit disposition. [Work-order data](docs/implementation/work-order.json)
+* **Price remaining proof work.** Name reused sources and local acquisition, qualification, adaptation, representation, assumptions, implementation and integration. Keep completed actuals and existing reuse discounts. Ranges are engineering judgments. Give missing mandatory foundations owners and estimates before conditional implementation starts. [Dated source and license readings, theorem locations and transfer gaps](docs/assurance/proof-reuse.md)
+* **Classify open estimates by decision authority.** Use `I` for repository authority and `X` for external authority. X uses the attended `X-authored` pool and requires an upper endpoint at least twice its lower (K-86). I has no span floor. Preserve historical pools and earliest estimates. Cells own actuals and calibration leaves midpoints intact. [Schedule basis](#estimate-and-schedule-basis)
+* **Keep execution clocks separate.** Attended actuals sum attended intervals. `agent-parallel` actuals sum agent-session wall time for authoring, verification and repair. Fit the clocks separately, with no measured conversion. Unmeasured items keep the label and supply no actual. Gates and tier apply to both modes. [Parallel calibration](#the-agent-parallel-series)
+* **Keep local checks focused and hosted acceptance pending.** Workers return tested inputs, drift and deferred checks. A red checker baseline supplies no mutation verdict. The integrator repairs derived facts and validates the stable batch. The user owns publication and hosted execution, including the full suites and required mutation evidence. [Check scheduling](tools/README.md#check-scheduling-during-fan-out) · [Validation handoff](AGENTS.md#tool-execution-and-validation)
+* **Use the Wasm oracle when required.** `Wasm-parallel` is a legacy completion label. Gallina authoring needs its reviewed contract, proof environment and applicable proof or generated checks. Consumers own target compilation and image staging. M1.5 demonstrates the Wasm oracle and M4.3 its staged IPC comparison.
+* **Reuse validated proof verdicts for unchanged inputs.** `python tools/run.py proofs` covers the current corpus. Share identical-input evidence and keep item-specific semantic reviews and campaigns. Use `proofs status` to check source and output freshness without reprobes. Run proof acceptance through the hosted handoff. [Evidence reuse and full rechecks](tools/README.md#current-evidence-and-generated-documentation)
+* **Use Tier A for full attended review.** It covers register, profile, crown-jewel, absence and coverage edits, changed co-read pairs, new normative claims and decisions. Tier B spot-reads findings once the checker passes, every mutant is killed, the ledger is unchanged, every new fact has a holder and Tier A is unnecessary.
+* **Declare the landing tier in the log.** Use one `Landed: Tier A` or `Landed: Tier B under` line. Bold every Tier-B holder rule and use plain IDs for discussion. Extended rules may qualify. K-84 checks registered IDs and requires a Tier-B holder. Retired rules may appear in historical evidence. Historical entries keep their existing declarations. Review checks each holder's adequacy. [Rule registry](tools/check-rules.md)
+* **Land the acceptance predicate before implementation.** Put it in the task cell at entry or record the refusal and missing input there. This enables self-checking and Tier B. [S18's log](docs/implementation/completion-log.md#s18-author-the-acceptance-predicates-five-open-items-owe)
+* **Generate cases where an oracle exists.** M2.1 generated 21,546 vectors. R1a generated 658,659 and killed twelve seeded defects. Hand-written cases are findings where generation suffices.
+* **Give each fact one owner.** Generate cross-artifact restatements from the model, register or contract during checking. A check on hand-copied values is insufficient.
+* **Specify each dispatched leaf's handoff.** Name **Start** (exact artifact or contract), **Owns** (deliverable and write boundary), **Check** (predicate or focused command), **Join** (producer outputs) and **Execute** (reuse, split or early rejection). Cite existing cell detail. Each leaf needs its own note, including M1.2e's representation and slot-plan input. Later milestones stay at deliverable level until entry. Review checks note coverage. Missing inputs block affected implementation only. Use fixtures for local checks and actual producers at joins. [Shared procedure](#sequencing)
+* **Split by independently checkable output.** One owner lands shared types, schemas and calling conventions before consumers edit separate modules. A split preserves every parent acceptance clause. Independent credit requires repriced children and an unpriced parent.
+* **Apply post-M8a priority to its stated work.** Independent contracts, host logic and harnesses can start once their inputs hold. Gate-dependent work still waits. Preserve roster and scope-cut rules and scalar-first, measured-need datapaths. Final freezes and measurements need complete inputs and corpora.
+* **Isolate fan-out and reserve capacity.** Every subagent gets a verified, dedicated checkout with its own outputs. Dispatch by item conditions. Same-lane builds refuse overlap. Reserve CPU on the shared twelve-core WSL host, review time and mutable toolchain capacity. Document, provenance and checker work can proceed without a model build. [Ownership](AGENTS.md#worktree-isolation-and-ownership) · [Isolation procedure](tools/README.md#worktree-isolation-during-fan-out) · [I7](#build-loop-instruments)
+* **Give the integrator shared files, review and gate scheduling.** Workers return commits, input identities, focused evidence, findings, deferred checks and proposed completion notes. The integrator reconciles plan, log, arithmetic and registrations. **Check** names local and integration checks. Reserve Tier A, prioritize consumer-releasing contracts and M8a repairs, coordinate shared edits and installations, and reuse unchanged evidence. `run.py seed properties` needs exclusive checkout access throughout mutation. [Validation handoff](AGENTS.md#tool-execution-and-validation)
 
 ### Current summary
 
@@ -2280,7 +2199,7 @@ These items count toward the grand total, outside milestone subtotals, with one 
   * The first check, emit and FAST tooling, landed before the notes began. ([note](docs/implementation/completion-log.md#initial-checkemitfast-tooling))
 * [x] **I0 · Standardize the tools on one language** · 6 h actual
   * Every tool is Python on the one interpreter both lanes carry, with the shared parses in one package. ([note](docs/implementation/completion-log.md#i0-standardize-the-tools-on-one-language))
-* ~~**I1 · Move sources to WSL ext4 and uncap local parallelism**~~ · struck, and the reason is that the item is not closeable where it stands. Two of its four clauses closed, one was refused on its own measurement, and the two left standing are settings on the human's box rather than in this tree, so no benchmark reaches them. **S9 was its disposition and is no longer**: that item is a provisioner rather than a move, so the lane stays on WSL by choice and these two clauses stay open with it, an accepted cost rather than an owed act. A dedicated host would close all four, and is a choice available per run rather than a scheduled migration. The measurement below stands as the record of what the layout costs.
+* ~~**I1 · Move sources to WSL ext4 and uncap local parallelism**~~ · struck
   * Two clauses closed, the source move was refused on measurement, and host-only settings remain outside this tree. ([note](docs/implementation/completion-log.md#i1-move-sources-to-wsl-ext4-and-uncap-local-parallelism))
 * [x] **I2 · Use one shared content-keyed SMT memo cache** · 0.9 h actual
   * Declined on the pinned compiler's cache format; a lane copies a warm cache instead of sharing one. ([note](docs/implementation/completion-log.md#i2-use-one-shared-content-keyed-smt-memo-cache))

@@ -4,13 +4,11 @@
 
 ## How to read this
 
-Each entry gives the accepted result, decisive validation and material limits. Keep the artifact or contract links, evidence provenance needed to assess acceptance, recorded findings and landing tier. Distinguish a specification from an implementation, bounded checks from general guarantees, and passed checks from failed, skipped, canceled or pending ones.
+Record the accepted artifact, decisive validation, provenance, findings, material limits and landing tier. Distinguish specifications from implementations, bounded checks from general guarantees, and passing checks from failed, skipped, canceled or pending ones. For retained estimates, keep the original range and explain why actual effort is unavailable.
 
-Omit dispatch plans, partial progress histories, command transcripts, diff sizes, repeated routine gate inventories and incidental counts. Detailed mechanisms belong to their owning artifacts; measurements remain tied to their recorded inputs. Retained-estimate entries keep the original range and why actual effort is unavailable.
+Use the exact checklist labels and order, with child headings one level below parents. `tools/check.py` checks membership, findings and tiers. Keep open work in the plan and finding descriptions and dispositions in their register. Omit dispatch plans, progress history, transcripts, diff sizes, routine gate inventories and incidental counts. [Findings register](../assurance/findings-register.md)
 
-Entry headings match checklist labels and follow checklist order, with children one heading level below their parents. `tools/check.py` checks entry membership, findings blocks and landing declarations. The [findings register](../assurance/findings-register.md) owns each finding's description and disposition; this log holds no open obligations.
-
-Evidence links resolve to [retained verbatim records](retained-evidence/README.md) that survive working-storage cleanup. Those records and their identities are unchanged when an entry is shortened.
+Link to retained verbatim evidence that survives working-storage cleanup. Preserve its identity and bind measurements to their recorded inputs. [Retained evidence](retained-evidence/README.md)
 
 ## S · Serial-path decisions and program instruments
 
@@ -3460,7 +3458,7 @@ Landed: Tier A. The read accepts an opening plan with explicit implementation an
 
 ### I1 · Move sources to WSL ext4 and uncap local parallelism
 
-  * Struck the WSL ext4 migration: measurements did not justify the move, and the remaining machine-setting clauses were outside repository control.
+  * Struck the WSL ext4 migration. Measurements favored the current layout, and two machine-setting clauses were outside repository control. S9 provisions the existing layout. A dedicated host can apply its own settings per run. [Filesystem measurements](../../tools/README.md#where-a-file-lives-and-which-lane-touches-it)
 
 <a id="i2-use-one-shared-content-keyed-smt-memo-cache"></a>
 
