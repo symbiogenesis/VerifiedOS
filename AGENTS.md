@@ -79,13 +79,35 @@ complete the local validation handoff, then retire the session's eligible owned
 worktrees and local branches. Preserve another active session's uncommitted work;
 coordinate integration rather than ending with this session's work stranded.
 
-**Every fan-out subagent needs its own dedicated Git worktree**, including read-only scouts, reviewers, document workers, and nested agents. Only the integrator writes the integration checkout. Follow the [isolation procedure](tools/README.md#worktree-isolation-during-fan-out):
+**Put logical changes into individual commits, and inspect hunks before staging by path; never use `git add -A`.** Run `git status --short` and `git diff -- <path>` before staging. Investigate unexpected paths and leave another session's hunks to their owner, even inside a file you edited. The integrator owns shared instructions, arithmetic repair, and the final gate for the settled batch.
 
-Before dispatch, follow that procedure to create or verify isolation and provide the worker's path, revision, ownership, checks and integrator. Every worker call must target its assigned checkout; outputs follow the [filesystem placement rules](tools/README.md#where-a-file-lives-and-which-lane-touches-it). Retire only integrated, batch-owned lanes under the procedure's containment and output-retention checks. Keep host-managed worktrees at their assigned locations and leave their cleanup to the host.
+**Use the Python fan-out workflow for every fan-out.** Run
+`python tools/run.py worktree` for setup and `python tools/run.py fanout` for
+integration and cleanup. On Linux, use `python3`.
+
+1. **Create and verify worktrees before dispatch.** From the host, use
+   `worktree create` for batch-owned worktrees and `worktree verify` for
+   host-provisioned worktrees. Every subagent, including read-only scouts,
+   reviewers, document workers and nested agents, gets a dedicated Git worktree
+   at the intended committed revision. Give each worker its absolute path, base
+   revision, owned files, focused checks and integrator. Every worker call
+   targets its assigned checkout and follows the output placement rules. Only
+   the integrator writes the integration checkout. [Isolation procedure](tools/README.md#worktree-isolation-during-fan-out) · [Filesystem placement](tools/README.md#where-a-file-lives-and-which-lane-touches-it)
+2. **Commit and hand off each lane.** Workers put each logical change into a
+   separate commit, report the handoff revision and check results, and stop
+   using their worktrees before integration.
+3. **Merge into local `main`.** From the checkout holding `main`, the integrator
+   runs `fanout init <batch>`, listing each batch-owned lane with `--worktree`
+   and each host-managed lane to integrate with `--host-worktree`. Run
+   `fanout integrate <batch>` to merge the committed handoffs. The integrator
+   resolves conflicts, shared edits and required co-reads. [Fan-out usage](tools/fanout.md#usage)
+4. **Validate and retire the batch.** Run `fanout finish <batch>` to record the
+   local validation handoff, retain outputs and remove eligible integrated,
+   batch-owned worktrees and their local branches. Keep host-managed worktrees
+   at their assigned locations and leave their cleanup to the host. Use
+   `fanout status <batch>` to read the journal. [Validation handoff](#tool-execution-and-validation) · [Retirement rules](tools/fanout.md#required-behavior)
 
 Implementation starts only after the item's [contract and acceptance predicate](PLAN.md#checklist-conventions) are landed; unrelated work may proceed. Wait for necessary local builds through `run.py model wait` or `run.py rtl wait` and use the command's completion verdict.
-
-**Put logical changes into individual commits, and inspect hunks before staging by path; never use `git add -A`.** Run `git status --short` and `git diff -- <path>` before staging. Investigate unexpected paths and leave another session's hunks to their owner, even inside a file you edited. The integrator owns shared instructions, arithmetic repair, and the final gate for the settled batch.
 
 ## Running and changing tools
 
@@ -138,11 +160,10 @@ own the detailed scope and follow-up.
 
 For the settled batch:
 
-Use [`python tools/run.py fanout`](tools/fanout.md) for the mechanical local
-integration, validation handoff and retirement of explicitly selected lanes.
-The integrator still resolves conflicts, shared edits, co-reads and acceptance
-checks outside the workflows. `fanout finish` completes without publishing,
-dispatching, querying, polling or waiting for either Host CI or Guest CI.
+Use `fanout finish` for the local validation handoff in the
+[worktree workflow](#worktree-isolation-and-ownership). The integrator owns
+acceptance checks outside the CI workflows. `fanout finish` completes without
+publishing, dispatching, querying, polling or waiting for either Host CI or Guest CI.
 
 1. Finish authored and generated changes, track deliverables by path, resolve
    co-reads and known findings, then merge all session work into local `main` and
