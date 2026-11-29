@@ -31,6 +31,7 @@ READING_FILES = ("proof-reading-base.json", "proof-reading-candidate.json",
                  "proof-reading-compare.log")
 # How bootstrap found the lane's toolchains; only a cold run shows that they install.
 TOOLCHAINS: dict[str, str] = {
+    "partial": "partially restored",
     "cold": "installed cold.",
     "restored": "restored from the installed-toolchain cache; not cold-installation evidence.",
 }

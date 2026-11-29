@@ -15,6 +15,7 @@ import time
 import tomllib
 from collections import deque
 from collections.abc import Sequence
+from dataclasses import asdict
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import IO
@@ -45,16 +46,12 @@ MARKER = ".verifiedos-guest-root"
 # Installation order; the Sail entry includes its solver.
 TOOLCHAINS: tuple[str, ...] = ("sail", "rocq", "rtl")
 
-# The Ubuntu packages every selection installs. Bootstrap creates the opam root whatever
-# the selection, and the root's own prerequisites come from the client's owner, which
-# states why `opam init` needs each. Every toolchain compiles C or C++, git records the
-# checkout's revision, and GNU time times every gate command the workflows run.
-BASE_PACKAGES: tuple[str, ...] = (
-    "build-essential", *opam_client.ROOT_PREREQUISITES, "git", "time")
-# What an opam switch's compiler and package builds need: GNU patch, m4 for findlib's
-# configure, and the pkg-config and GMP headers the locks' conf-pkg-config and conf-gmp
-# require.
-SWITCH_PACKAGES: tuple[str, ...] = ("patch", "pkg-config", "m4", "libgmp-dev")
+# Every toolchain compiles native code and the gates use Git and GNU time.
+BASE_PACKAGES: tuple[str, ...] = ("build-essential", "git", "time")
+# Private switches need opam's root prerequisites, rsync for the local metadata source,
+# GNU patch, m4 for findlib, and the locked pkg-config and GMP build inputs.
+SWITCH_PACKAGES: tuple[str, ...] = (
+    *opam_client.ROOT_PREREQUISITES, "rsync", "patch", "pkg-config", "m4", "libgmp-dev")
 # What each toolchain's installation and its gates add. The Sail entry serves the model
 # build and evidence sweep too: cmake and ninja configure and drive the build, clang
 # compiles it through ccache's launchers, and the device-tree check runs dtc. Verilator's
@@ -98,39 +95,33 @@ def _imported(steps: tuple[tuple[str, ...], ...]) -> list[Path]:
     return sorted(path for path in found if path is not None)
 
 
-def recipe(selected: tuple[str, ...]) -> dict[str, object]:
-    """The owner data that decides what an installation of `selected` leaves in Guest
-    CI's installed-toolchain cache: the selection, its Ubuntu packages, the opam client's
-    release, per-architecture SHA-256 values, root format, repositories and root-creation
-    route from the client's owner, each selected switch's steps from its owner with the
-    bytes of every checkout file they import, and for `rtl` the Verilator release, archive
-    URL and SHA-256 from its installer.
+OPAM_ROOTS = {"sail": "opam", "rocq": "opam-rocq"}
+OPAM_METADATA = {"sail": ("default",), "rocq": ("default", "rocq-released")}
 
-    The cache key hashes this rather than this file and the client's owner, so an edit
-    elsewhere in either keeps a restored installation. The solver is no part of it: it
-    installs into its own uncached prefix on every run. Nor is a hand-kept constant: the
-    key's `guest-toolchains-v1` prefix in the workflows is the version a reviewer raises
-    for a change to the installation procedure that none of this data captures, such as
-    another step in the Verilator installer's build or in how bootstrap finishes a root.
-    """
+
+def recipe(selected: tuple[str, ...]) -> dict[str, object]:
+    """The reviewed inputs to each selection's installed-toolchain cache."""
     switches: dict[str, object] = {}
     for name, steps in (("sail", env.SAIL_INSTALL), ("rocq", env.ROCQ_INSTALL)):
         if name in selected:
             switches[name] = {
+                "root": OPAM_ROOTS[name],
                 "steps": [[_portable(argument) for argument in argv] for argv in steps],
                 "snapshots": {_portable(str(path)): receipts.digest(path)
-                              for path in _imported(steps)}}
+                              for path in _imported(steps)},
+                "repositories": {repo: asdict(opam_client.FROZEN_REPOSITORIES[repo])
+                                 for repo in OPAM_METADATA[name]},
+            }
     found: dict[str, object] = {
         "toolchains": list(selected), "packages": list(packages(selected)),
-        "opam": {"version": opam_client.OPAM_VERSION,
-                 "root_format": opam_client.OPAM_ROOT_FORMAT,
-                 "releases": {machine: [opam_client.release_url(suffix), digest]
-                              for machine, (suffix, digest)
-                              in sorted(opam_client.OPAM_HASHES.items())},
-                 "repositories": [list(pair) for pair in opam_client.OPAM_REPOSITORIES],
-                 "route": [list(argv) for argv in opam_client.CREATE_ROOT]},
         "switches": switches,
     }
+    if switches:
+        found["opam"] = {
+            "version": opam_client.OPAM_VERSION, "root_format": opam_client.OPAM_ROOT_FORMAT,
+            "releases": {machine: [opam_client.release_url(suffix), digest]
+                         for machine, (suffix, digest) in sorted(opam_client.OPAM_HASHES.items())},
+        }
     if "rtl" in selected:
         found["verilator"] = {"release": rtl.VERILATOR_PIN, "url": rtl.VERILATOR_URL,
                               "sha256": rtl.VERILATOR_SHA256}
@@ -180,14 +171,16 @@ def claim_root(root: Path) -> Path:
     return root
 
 
-def environment(root: Path, jobs: int) -> dict[str, str]:
+def environment(root: Path, jobs: int, selected: tuple[str, ...] = TOOLCHAINS) -> dict[str, str]:
+    rocq = root / OPAM_ROOTS["rocq"] / env.ROCQ_SWITCH / "bin"
+    primary = OPAM_ROOTS["rocq"] if "rocq" in selected and "sail" not in selected else OPAM_ROOTS["sail"]
     return {
         "VOS_GUEST_ROOT": str(root), "VOS_LANE": "",
         "VOS_ROOT": str(TOOLS.parent), "VOS_MODEL": str(TOOLS.parent / "model"),
         "VOS_BUILD_DIR": str(root / "build" / env.MODEL_TREE),
-        "VOS_ROCQ": str(root / "opam" / env.ROCQ_SWITCH / "bin" / "rocq"),
-        "VOS_ROCQCHK": str(root / "opam" / env.ROCQ_SWITCH / "bin" / "rocqchk"),
-        "OPAMROOT": str(root / "opam"), "OPAMJOBS": str(jobs),
+        "VOS_ROCQ": str(rocq / "rocq"),
+        "VOS_ROCQCHK": str(rocq / "rocqchk"),
+        "OPAMROOT": str(root / primary), "OPAMJOBS": str(jobs),
         "VOS_BUILD_ROOT": str(root / "build"), "VOS_LOG_DIR": str(root / "logs"),
         "VOS_Z3_BIN": str(root / "z3" / "bin"), "CCACHE_DIR": str(root / "ccache"),
         "VOS_JOBS": str(jobs), "VOS_TEST_JOBS": str(jobs), "TMPDIR": str(root / "tmp"),
@@ -266,36 +259,25 @@ def install_switch(steps: tuple[tuple[str, ...], ...], log: IO[str]) -> None:
         run(argv, log)
 
 
-def initialize_repositories(opam: Path, log: IO[str]) -> str:
-    """Leave the private root at `opam` standing on the opam client owner's repositories,
-    and say how: `created` by the owner's one route, `CREATE_ROOT`, where no root stands,
-    initialized on its default repository with the rest added unselected, each switch
-    naming the repositories it resolves from; `finished` by the route's remaining steps,
-    `opam_client.remaining_route`, never `opam init` over it, where `root_resumable`
-    reads a root in the shape the route's leading steps leave, one whose last addition
-    was stopped during its fetch among them; and `kept` where
-    a root stands complete, the reviewed client's format with exactly the owner's
-    repositories at their URLs and every stamp read, as one the route made.
-
-    The route is not run over a complete root, such as the one Guest CI restores with
-    its installed switches: the reviewed client's `repository add` of a repository the
-    root already carries at that URL fetches it again, so the root would carry a stamp
-    the restored switches were not resolved against, and removes that repository where
-    the fetch fails. Any other standing root is refused and left as it is, and the
-    refusal names, beside the first check the root fails, each further gap
-    `opam_client.root_gaps` reads that the failure does not already state, such as an
-    unread stamp of the first repository behind a missing later one.
-    """
+def initialize_repositories(opam: Path, log: IO[str],
+                            sources: Path, names: tuple[str, ...]) -> str:
+    """Create, resume or verify one reviewed opam root before a switch import."""
+    expected = opam_client.frozen_urls(sources, names)
+    if opam.is_symlink() or (opam / "repo").is_symlink():
+        raise ValueError(f"{opam}: refusing an indirect opam root")
     if not opam_client.root_exists(opam):
         how = "created"
-    elif opam_client.root_resumable(opam):
+    elif opam_client.root_resumable(opam, expected):
         how = "finished"
+        fetched = [repo for repo in opam_client.repositories(opam) if repo["stamp"]]
+        opam_client.verified_frozen_repositories(opam, fetched)
     else:
         try:
             opam_client.initialized_format(opam)
-            opam_client.initialized_repositories(opam)
+            found = opam_client.initialized_repositories(opam, expected)
+            opam_client.verified_frozen_repositories(opam, found)
         except ValueError as error:
-            gaps = [gap for gap in opam_client.root_gaps(opam) if gap not in str(error)]
+            gaps = [gap for gap in opam_client.root_gaps(opam, expected) if gap not in str(error)]
             further = f"; the root {' and '.join(gaps)}" if gaps else ""
             raise ValueError(f"{error}{further}; bootstrap creates a root where none stands "
                              "and finishes one only in the shape the root-creation route "
@@ -306,9 +288,46 @@ def initialize_repositories(opam: Path, log: IO[str]) -> str:
         log.write(f"\n== {kept}\n")
         log.flush()
         return "kept"
-    for argv in opam_client.remaining_route(opam):
+
+    route = opam_client.remaining_route(opam, expected)
+    downloads = sources.parent / "downloads" / "opam-repositories"
+    for argv in route:
+        name, _ = argv[-2:] if argv[1] == "init" else argv[3:5]
+        opam_client.prepare_frozen_repository(sources, downloads, name)
         run(argv, log)
     return how
+
+
+def install_layers(root: Path, jobs: int, log: IO[str], selected: tuple[str, ...],
+                   record: dict[str, object]) -> None:
+    """Keep each switch in its cache layer's stable private opam root."""
+    roots: dict[str, object] = {}
+    record["opam_roots"] = roots
+    active = os.environ["OPAMROOT"]
+    sources = root / "opam-repositories"
+    if any(name in OPAM_ROOTS for name in selected):
+        opam_client.install(root / "bin" / "opam", platform.machine())
+    try:
+        for name in selected:
+            if name in OPAM_ROOTS:
+                opam = root / OPAM_ROOTS[name]
+                os.environ["OPAMROOT"] = str(opam)
+                names = OPAM_METADATA[name]
+                how = initialize_repositories(opam, log, sources, names)
+                fmt = opam_client.initialized_format(opam)
+                found = opam_client.initialized_repositories(
+                    opam, opam_client.frozen_urls(sources, names))
+                if how != "kept":
+                    opam_client.verified_frozen_repositories(opam, found)
+                roots[name] = {"action": how, "format": fmt, "repositories": found}
+                # Resolve from the definitions just verified, including after a resume.
+                for cache in (opam / "repo").glob("state-*.cache"):
+                    cache.unlink()
+            install_toolchains(root, jobs, log, (name,))
+            if name == "sail":
+                record["solver_sha256"] = receipts.digest(root / "z3" / "bin" / "z3")
+    finally:
+        os.environ["OPAMROOT"] = active
 
 
 def install_toolchains(root: Path, jobs: int, log: IO[str],
@@ -327,7 +346,7 @@ def install_toolchains(root: Path, jobs: int, log: IO[str],
              "--", "sail", "--version"), log, declining=True)
     if "rocq" in selected:
         install_switch(env.ROCQ_INSTALL, log)
-        run((str(root / "opam" / env.ROCQ_SWITCH / "bin" / "rocq"), "--version"), log)
+        run((str(root / OPAM_ROOTS["rocq"] / env.ROCQ_SWITCH / "bin" / "rocq"), "--version"), log)
     if "rtl" in selected:
         run(tuple(cli.entry("rtl", "install", "--jobs", str(jobs))), log)
 
@@ -364,10 +383,14 @@ def retain_logs(root: Path) -> None:
     verilator = root / "build" / f"verilator-{rtl.VERILATOR_PIN}-source" / "build.log"
     if verilator.is_file():
         shutil.copyfile(verilator, destination / "verilator-install.log")
-    (destination / "opam").mkdir(exist_ok=True)
-    for path in (root / "opam" / "log").glob("*"):
-        if path.suffix in {".out", ".info"} and path.is_file():
-            shutil.copyfile(path, destination / "opam" / path.name)
+    for name, directory in OPAM_ROOTS.items():
+        files = [path for path in (root / directory / "log").glob("*")
+                 if path.suffix in {".out", ".info"} and path.is_file()]
+        if files:
+            logs = destination / "opam" / name
+            logs.mkdir(parents=True, exist_ok=True)
+            for path in files:
+                shutil.copyfile(path, logs / path.name)
 
 
 def bootstrap(args: argparse.Namespace) -> int:
@@ -390,7 +413,7 @@ def install(args: argparse.Namespace, root: Path, uv_version: str) -> int:
     """Mutate an owned root only while the caller holds its bootstrap lock."""
     jobs = args.jobs if args.jobs is not None else env.worker_jobs(2048, label="toolchain")
     selected = selection(args.toolchains)
-    values = environment(root, jobs)
+    values = environment(root, jobs, selected)
     paths = (root / "z3" / "bin", root / "bin")
     validate_environment(values, paths)
     for name in ("VOS_BUILD_ROOT", "VOS_LOG_DIR", "TMPDIR", "CCACHE_DIR", "UV_CACHE_DIR"):
@@ -426,13 +449,7 @@ def install(args: argparse.Namespace, root: Path, uv_version: str) -> int:
                 ("git", "-C", str(TOOLS.parent), "rev-parse", "HEAD"), capture_output=True,
                 text=True, check=True, timeout=60,
                 env=os.environ | env.git_env(TOOLS.parent)).stdout.strip()
-            opam_client.install(binary_dir / "opam", platform.machine())
-            record["opam_root_action"] = initialize_repositories(root / "opam", log)
-            # The metadata the snapshots are resolved against, which the locks do not fix,
-            # refused rather than recorded where the root's own files cannot say it.
-            record["opam_repositories"] = opam_client.initialized_repositories(root / "opam")
-            record["opam_root_format"] = opam_client.initialized_format(root / "opam")
-            install_toolchains(root, jobs, log, selected)
+            install_layers(root, jobs, log, selected, record)
             (root / "environment.sh").write_text(activation(values, paths),
                                                   encoding="utf-8", newline="")
             export_environment(values, paths, args.github_env, args.github_path)

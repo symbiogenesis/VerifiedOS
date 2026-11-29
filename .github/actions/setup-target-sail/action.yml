@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 name: Set up target Sail
-description: Restore Guest CI model caches read-only and bootstrap the target Sail toolchain
+description: Restore Guest CI Sail caches read-only and bootstrap the target Sail toolchain
 runs:
   using: composite
   steps:
@@ -11,20 +11,18 @@ runs:
 
       - name: Identify the toolchain recipe
         id: recipe
-        # The model lane's selection, Sail, Verilator and Rocq, though this job bootstraps Sail
-        # alone: the identity names the installation the restored cache holds.
         shell: bash
         run: |
           identity=$(python3 tools/ci/bootstrap_guest.py --print-recipe-identity \
-            --toolchain sail --toolchain rtl --toolchain rocq)
+            --toolchain sail)
           if [[ ! "$identity" =~ ^[0-9a-f]{64}$ ]]; then
             echo "::error::bootstrap printed no toolchain recipe identity: $identity"
             exit 1
           fi
           echo "identity=$identity" >> "$GITHUB_OUTPUT"
 
-      - name: Restore installed toolchains
-        # Guest CI's model-lane installation, restored read-only: the key and the path
+      - name: Restore the Sail toolchain
+        # Guest CI's Sail installation, restored read-only: the key and the path
         # list must equal guest-gates.yml's for its saved cache to match.
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -33,8 +31,8 @@ runs:
             ~/verifiedos-guest/opam
             !~/verifiedos-guest/opam/download-cache
             !~/verifiedos-guest/opam/log
-            ~/verifiedos-guest/build/toolchains
-          key: guest-toolchains-v1-model-${{ runner.os }}-${{ runner.arch }}-${{ steps.image.outputs.version }}-${{ steps.recipe.outputs.identity }}
+            !~/verifiedos-guest/opam/repo/state-*.cache
+          key: guest-toolchains-v2-sail-${{ runner.os }}-${{ runner.arch }}-${{ steps.image.outputs.version }}-${{ steps.recipe.outputs.identity }}
 
       - name: Bootstrap the Sail toolchain
         id: bootstrap
@@ -59,7 +57,7 @@ runs:
           from pathlib import Path
 
           record = json.loads((Path(os.environ["VOS_LOG_DIR"]) / "bootstrap.json").read_text(encoding="utf-8"))
-          print(f"identity=sail-{record['sail']}-z3-{record['z3']}-{record['snapshots']['sail'][:16]}")
+          print(f"identity=sail-{record['sail']}-z3-{record['solver_sha256']}-{record['snapshots']['sail'][:16]}")
           PY
 
       - name: Restore the Sail memo
@@ -67,7 +65,9 @@ runs:
         # guest-gates.yml's memo under the same solver identity; misses cost time only.
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ${{ env.VOS_BUILD_DIR }}/model/sail_smt_cache
-          key: guest-sail-memo-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.image.outputs.version }}-${{ steps.solver.outputs.identity }}-${{ hashFiles('model/model/**') }}
-          restore-keys: guest-sail-memo-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.image.outputs.version }}-${{ steps.solver.outputs.identity }}-
+          path: |
+            ${{ env.VOS_BUILD_DIR }}/model/sail_smt_cache
+            ${{ env.VOS_BUILD_DIR }}/model/sail_smt_cache.identity.json
+          key: guest-sail-memo-v2-${{ runner.os }}-${{ runner.arch }}-${{ steps.image.outputs.version }}-${{ steps.solver.outputs.identity }}-${{ hashFiles('model/model/**') }}
+          restore-keys: guest-sail-memo-v2-${{ runner.os }}-${{ runner.arch }}-${{ steps.image.outputs.version }}-${{ steps.solver.outputs.identity }}-
 
