@@ -222,21 +222,21 @@ def _compiled_controls() -> None:
                            _block(3, 3, [5, 5], [0, 2, 1], branch=True)]
     # Each tuple names a compiled defect and a witness it specifically spoils.
     mutants: list[tuple[str, str, str, list[bytes], list[int], int, int, ReadOptions, int | None]] = [
-        ("separator-equality-route", "node.keys[route] <= walk->key", "node.keys[route] < walk->key",
+        ("separator-equality-route", "node->keys[route] <= walk->key", "node->keys[route] < walk->key",
          blocks, generations, 2, 5, {}, 50),
-        ("duplicate-leaf-key", "node.keys[i - 1u] >= node.keys[i]", "node.keys[i - 1u] > node.keys[i]",
+        ("duplicate-leaf-key", "node->keys[i - 1u] >= node->keys[i]", "node->keys[i - 1u] > node->keys[i]",
          duplicate_left, generations, 2, 1, {}, None),
-        ("exclusive-upper-bound", "key < range.upper", "key <= range.upper",
+        ("exclusive-upper-bound", "key < range->upper", "key <= range->upper",
          upper_key, generations, 2, 1, {}, None),
-        ("strict-separator", "within(separators, node.keys[i], 1)", "within(separators, node.keys[i], 0)",
+        ("strict-separator", "within(&separators, node->keys[i], 1)", "within(&separators, node->keys[i], 0)",
          duplicate_separator, [0, 1, 2, 3], 3, 1, {}, None),
-        ("off-route-admission", "if (!walk_node(walk,", "if ((selected && i == route) && !walk_node(walk,",
+        ("off-route-admission", "walk.path_only = path_only;", "(void)path_only; walk.path_only = 1;",
          reversed_right, generations, 2, 1, {}, None),
         ("exact-leaf-depth", "if (height != 0u)", "if (height > 1u)",
          [_block(0, 0, [1], [10])], [0], 0, 1, {"height": 1}, None),
         ("visit-consumption", "--walk->remaining;", "(void)walk->remaining;",
          blocks, generations, 2, 1, {"visits": 2}, None),
-        ("path-only-pruning", "if (walk->path_only && i != route)", "if (0 && i != route)",
+        ("path-only-pruning", "walk.path_only = path_only;", "(void)path_only; walk.path_only = 0;",
          blocks, generations, 2, 1, {"visits": 2, "path_only": True}, 10),
     ]
     work = toolenv.environment(ROOT, sys.platform).parent / "storage-tree-tests"
