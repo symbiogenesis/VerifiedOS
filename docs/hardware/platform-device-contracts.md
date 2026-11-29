@@ -1,9 +1,9 @@
 # Platform device wrapper contracts
 
-This contract selects the device-facing R1c-ii simulation boundary before its
-implementation. The core-facing SoC top remains dependent on R1b's remaining
-port and functional-unit work. No whole-SoC or production-device acceptance is
-claimed by standalone wrapper tests.
+This contract defines the R1c-ii simulation interfaces for the standalone UART,
+block device and route wrappers. R1c-ii integrates them into the SoC after R1b
+supplies the core ports and functional units. Whole-SoC and production-device
+acceptance require the integration checks below.
 
 ## Unclaimed IO and the attested device tree
 
@@ -29,9 +29,9 @@ Requests carry an aperture-relative 64-bit offset, complete byte width, ordinary
 access flag, direction and 64-bit data. Capability/PMA checks precede this
 boundary. A valid request receives a combinational response and commits at the
 next rising edge; holding valid over several edges makes several requests.
-Every malformed width, alignment, kind, direction or reserved offset returns an
-error with no slave state effect. Read data is zero on error and every returned
-tag is clear. No slave initiates a memory transaction or interrupt.
+A request with an invalid width, alignment, kind or direction, or a reserved
+offset, returns an error and leaves slave state unchanged. Error reads return
+zero. Every response has a clear tag. Slaves have no DMA or interrupt output.
 
 Reset is synchronous and wins over all requests and progress. The block-device
 harness orders bus requests and explicit step events separately; a coincident

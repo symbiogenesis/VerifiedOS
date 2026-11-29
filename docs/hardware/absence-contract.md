@@ -1,18 +1,21 @@
 # The Microarchitectural Absence Contract
 
-*Normative as a **view**. This document is the artifact **R-15-100a** mandates and R-15-021, R-15-100, and R-15-107 depend on: the enumerated register of microarchitectural absences with a discharge recorded against each. It is **derived from** [requirements-register.md](../requirements-register.md), which remains the audited artifact per R-05-152.*
-
-> **Precedence.** [The register's rules for derived views](../requirements-register.md#how-to-read-this) apply. Every row cites its governing requirement.
+R-15-100a requires this list of microarchitectural absences and the evidence
+needed to establish each one. R-15-021, R-15-100 and R-15-107 cite it. Each row
+links to its governing requirement, and R-05-152 places the audit on the
+requirements register. [Rules for derived views](../requirements-register.md#how-to-read-this)
 
 ## Why this document exists
 
-R-15-100's acceptance criterion reads *"each appears in the **absence-contract register** with a discharge."* R-15-021 requires that predictor absence *"appears in the absence-contract register, not among the refinement obligations."* R-15-107 requires that *"both entries exist."* This document is the register all three quantify over; without it none of them is decidable.
-
-R-18-012 calls the absence contract *"buildable on day one and cheap"* and *"the one part of the least-built layer that does not need the layer to exist first"*: the sole part of the Sail ⋈ RTL seam (R-17-039, the least-built layer of the stack) that can be discharged before any RTL of record exists. R-18-003b(ii) makes it day-one deliverable number two. This document is that deliverable's checklist, and [§8](#8-running-it-on-day-one) is the procedure that runs it.
+R-18-003b(ii) requires this audit checklist during bring-up. Reviewers can
+check the declared absences before the project has release RTL. The checklist
+then guides the structural audit of each build. [Audit procedure](#8-running-it-on-day-one)
 
 ## 1. What the contract is, and why it is a separate register
 
-Sail models **architectural** state. RTL ⊑ Sail therefore cannot state, let alone discharge, *there is no branch predictor*: the proposition is not expressible in the model the refinement is against. The two registers are separated for that reason (R-15-098).
+The Sail refinement checks architectural behavior. The absence audit checks
+microarchitectural structure, including whether a build contains a dynamic
+branch predictor (R-15-098).
 
 The semantic content of the host microarchitectural removals in this document is **one hyperproperty** (R-15-101):
 

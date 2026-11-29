@@ -2,7 +2,7 @@
 
 *Q23e's completed static calculation covers layer-wise and tensor-wise sharding of the declared model over two, four and eight members: bytes per token per link, serial exchanges, frame demand and a symbolic rate formula. Every byte is derived from the declared tensor sizes; no figure is a device measurement and no host time from [the inference demand report](inference-demand.md) enters the calculation. Open Q23h in [the implementation checklist](../../PLAN.md) owns measured crypto costs and admission of a concrete rate against the qualified composition.*
 
-**What this report decides is the ordering of the two terms and not the bandwidth question.** At the floor's rate the busiest shape below moves 6.45 MB/s on its busiest link, and **at any line rate above that figure the exchange count and not the byte count is the binding term**: what separates the shapes by two orders of magnitude is the number of serial exchanges one decode step contains, because R-11-017a charges each of them a slot period plus a guard band and R-12-015d charges each frame of it to the crypto core. Whether a link clears 6.45 MB/s is not decided here and is not decidable here: R-12-015d bounds the line rate above by the crypto core's authenticated-encryption throughput, which section 1 records that no artifact in this tree declares, and Q23b's link contract owes the line-rate bound itself. So the traffic tables below are read as slot-table demands rather than as bandwidth demands, which is what R-15-171a means by *the frames per step fixed by those tables and never by the tokens*.
+At the reference rate, the busiest link in the sweep carries 6.45 MB/s. Above that bandwidth the slot period, guard band and authenticated-encryption cost can still limit the rate. R-11-017a charges the slot period and guard band for each serial exchange, and R-12-015d charges every frame to the crypto core. Q23d supplies the schedule and Q23h measures the crypto costs before admitting a concrete rate.
 
 Every figure is taken on [traffic.json](ensemble-sharding-traffic/traffic.json), which is [shard.py](ensemble-sharding-traffic/shard.py)'s output whole over the tracked [static-Q4_K_M.json](inference-demand/static-Q4_K_M.json), at revision `59ac376`, which is the revision of that static file as the arithmetic reads it and the argument the invocation supplies. Each figure's predicate is stated where it is derived and carried in that file's `predicate` field. Two inputs come from outside the static file, its `n_head_kv` of 8 and its `n_embd_head` of 128, which the file does not carry: they are read from [the inference demand report](inference-demand.md)'s section 3, are named as that section's in `traffic.json`'s `head_counts_owner`, and feed only the cache columns of section 8.
 
@@ -17,7 +17,7 @@ Not derived, each because no artifact in this tree states it, and each recorded 
 - **The crypto core's authenticated-encryption throughput.** R-12-015d bounds the link's line rate above by it as a composition constant the slot tables respect, *stated as a cost and never absorbed*. No artifact in this tree gives it a value. So the crypto core's share is stated below as the inequality each shape must satisfy and never as a fraction.
 - **The per-island bank grant.** R-15-247p makes the token rate a composition-time constant of it; M6.8 has not run and R-15-108's exploration has no cell, which [the inference demand report](inference-demand.md) already records.
 - **The slot period, the slot count per major frame and the guard band.** R-11-017a's fourth output, owed by Q23d over Q23b's constants.
-- **The floor's own model's shape.** R-18-004a(vii) fixes a parameter count, a quantization, a rate and a context and declares no hidden width and no layer count. Link traffic is a function of both, so **no per-token link byte figure for the floor's own model is stated here**, exactly as the inference demand report declines to state that model's own tensor sizes. One quantity does carry across unchanged: the layer-wise serial exchange count is the member count and is a function of neither.
+- **The former release floor's model geometry.** The retired R-18-004a(vii) named a parameter count, quantization, rate and context. It left hidden width and layer count unspecified, so the byte counts below use the measured Qwen model. The layer-wise serial exchange count depends on member count alone.
 
 ## 2. The declared parameters
 
@@ -30,7 +30,7 @@ Each is a parameter of this report rather than a choice taken by it, and each na
 | Topology | a cycle of point-to-point links, two endpoints per member above two members and one at two | R-02-003a joins members pairwise, carries each link's two endpoints in the attested devicetree, and declares no count per member |
 | Collective | reduce-and-broadcast at two members, ring reduce-scatter plus all-gather above two | No entry declares a collective algorithm |
 | Embedding placement | replicated in residency and column-sharded in the per-token read under tensor-wise sharding, so the input lookup needs no exchange and the head costs each member one column slice; resident on the first member under layer-wise | R-15-171a names the member a shard sits on; R-08-012a places the object once the composition has named it |
-| The rate the arithmetic is read at | R-18-004a(vii)'s five tokens per second over its 8,192-token context, read on one member | No entry states a token rate an ensemble owes; the reading is this report's, on R-02-003a |
+| Reference generation rate | Five tokens per second at a context of 8,192 tokens, from retired R-18-004a(vii) | Optional benchmark input. R-15-171a derives the admitted rate from the composed bank grants, schedule and crypto budget |
 
 **Three of those six deserve their reason rather than only their owner.**
 
@@ -38,7 +38,7 @@ Each is a parameter of this report rather than a choice taken by it, and each na
 
 **The collective is declared rather than read out of R-15-171a**: that entry's *declared ring exchanges* are R-15-223a's ring-buffer IPC layout, each exchange sized and phased to complete within one granted slot of its window's TDM grant, and reading the phrase as a ring **topology** would be a claim the register does not make.
 
-**The floor's rate is read across to a member, and that reading is this report's.** R-02-003a says in terms that the ensemble is a later instantiation than the first release R-18-004a fixes and that no member of that floor depends on a second machine, so R-18-004a(vii) places no obligation on an ensemble; what licenses reading its rate and context on one member is the same entry's *every member of an ensemble meets every entry of this register alone*. Every figure in sections 6 through 9 rests on that reading, and there is no rate an ensemble owes to read instead.
+The calculation applies the historical benchmark rate to each sharding shape. The first release targets one laptop, and R-02-003a defers the ensemble. Use §9 to derive an admitted rate once the actual grants, schedule and crypto costs are available.
 
 ## 3. The model, its geometry and its partition
 

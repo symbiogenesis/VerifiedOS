@@ -1,10 +1,10 @@
 # VerifiedOS
 
-VerifiedOS is a design and implementation in progress for an end-to-end formally verified computer. It combines an in-order CHERI-enabled RV64IMV-inspired system-on-chip with a seL4-inspired multikernel OS. The intended proof chain connects the abstract specification, source, binary and ISA to the modeled hardware.
+VerifiedOS is building an end-to-end formally verified computer. The design combines an in-order CHERI system-on-chip based on RISC-V with a seL4-inspired multikernel OS. The planned proof chain connects the abstract specification to software source, machine code, the Sail ISA model and RTL.
 
-Engineering effort is treated as free and trust as the scarce resource, so security comes ahead of performance and ahead of compatibility with existing hardware and software.
+The project prioritizes security over performance and compatibility with existing hardware and software.
 
-The first release targets a [general-purpose laptop](docs/spec.md#r-18-004a). The [release scope](docs/spec.md#r-18-004) defers the browser, handset and server ensemble. The design [prefers open standards wherever its guarantees permit](docs/spec.md#r-04-001a); the [compute and graphics compatibility plan](docs/implementation/compute-compatibility.md) records the proposed OpenCL, SPIR-V and HIP surfaces and assesses Vulkan and Vulkan SC frontends over shared native execution.
+The first release targets a general-purpose laptop and defers the browser, handset and server ensemble. The design favors open standards where it can preserve its guarantees. The compatibility plan proposes OpenCL, SPIR-V and HIP and assesses Vulkan and Vulkan SC frontends. [Laptop requirements](docs/spec.md#r-18-004a) · [Release scope](docs/spec.md#r-18-004) · [Open standards policy](docs/spec.md#r-04-001a) · [Compute and graphics compatibility](docs/implementation/compute-compatibility.md)
 
 The [project plan](PLAN.md) records completed artifacts, remaining work, priorities and milestones.
 
@@ -57,11 +57,11 @@ The [project plan](PLAN.md) records completed artifacts, remaining work, priorit
 
 ### Bespoke seL4-inspired multikernel
 
-One minimal capability kernel runs per core; other services run in confined compartments. The [kernel design](docs/spec.md#r-07-001) takes seL4's endpoints and non-interference goal, with a static object graph and CHERI capabilities replacing its dynamic object machinery.
+One minimal capability kernel runs per core. Other services run in confined compartments. The kernel adopts seL4's endpoints and non-interference goal and uses a static object graph with CHERI capabilities. [Kernel design](docs/spec.md#r-07-001)
 
 ### Deterministic where a guarantee needs it, elastic where the desktop does
 
-The [fixed tier](docs/spec.md#r-07-037f) reserves time and memory for trusted services and deadlines. Desktop applications launch, close and share resources inside a fixed [elastic-domain envelope](docs/spec.md#r-07-037e); its contract defines dispatch, bounded yields and the isolation boundary.
+The fixed tier reserves time and memory for trusted services and deadlines. Desktop apps can launch, close and share resources within the time and memory assigned to their elastic domain. [Fixed tier](docs/spec.md#r-07-037f) · [Elastic domains](docs/spec.md#r-07-037e)
 
 ### Fixed-latency on-die memory with end-to-end ECC
 
@@ -73,7 +73,7 @@ A [machine occupies one die](docs/spec.md#r-15-162). A later [server ensemble](d
 
 ### CHERI in place of the usual protection hardware
 
-Pointers carry hardware-checked bounds and permissions. The [ISA profile's exclusions](docs/hardware/isa-profile.md#6-exclusions) record the resulting removal of address translation and parallel protection mechanisms.
+CHERI capabilities carry hardware-checked bounds and permissions for CPU and DMA access. The ISA uses physical addresses and a single capability protection model. [ISA exclusions](docs/hardware/isa-profile.md#6-exclusions)
 
 ### Temporal safety and no uninitialized reads
 
@@ -97,32 +97,27 @@ The [root of trust](docs/spec.md#r-09-001) handles measured boot, key custody an
 
 ### The device holder owns the root
 
-The holder controls the [generation-signing root set](docs/spec.md#r-09-036a), including removal of the vendor's key. That contract distinguishes generation admission from immutable firmware roots, production debug restrictions and the rollback floor.
+The holder controls which signing keys can authorize system generations and can remove the vendor's generation key. Immutable firmware verification keys remain in mask ROM. [Generation signing roots](docs/spec.md#r-09-036a)
 
 ### The device builds its own software
 
-A [resident certifying toolchain](docs/spec.md#r-13-027) lets the holder build and prove software locally. Its output follows the same admission rules as any producer's: [native code enters a successor generation; Wasm app bundles run as interpreted data in the current session](docs/spec.md#r-02-008).
+The resident certifying toolchain lets the holder build and prove software locally. Native builds become executable in a successor generation. A precomposed host can validate and interpret a Wasm app bundle in the current session. [Resident toolchain](docs/spec.md#r-13-027) · [Application admission](docs/spec.md#r-02-008)
 
 ### Memory planned before boot, with elastic pools for the desktop
 
-Fixed-tier storage is assigned before boot. Within its fixed envelope, the desktop uses [runtime allocation from reserved pools](docs/spec.md#r-08-047a), with [verified chunk isolation and safe reuse](docs/spec.md#r-08-047b). The pool contract owns exhaustion, fragmentation and quarantine costs. Ordinary apps share one pool; an app [declared isolated](docs/spec.md#r-14-011c), such as a credential manager, gets a domain, label and pool of its own.
+Composition assigns fixed-tier memory and reserves pools for the desktop. Desktop apps allocate from their domain's pool for the memory class and island they use. An app declared isolated, such as a credential manager, gets its own domain, label and pools. [Pool placement](docs/spec.md#r-08-047a) · [Allocation and reuse](docs/spec.md#r-08-047b) · [Isolated apps](docs/spec.md#r-14-011c)
 
 ## 🧱 Bug classes removed by construction <a id="bug-classes-removed-by-construction"></a>
 
-This inventory describes the guarantees targeted by the **full specified stack**. Implementation and proofs remain incomplete. Each row labels how the design addresses a bug class. Native binary guarantees cover native apps and interpreter hosts. Interpreted guests have [arena confinement and the stated guest-semantic limits](docs/spec.md#r-14-013a); their linear memory does not inherit native object-level safety.
+This inventory describes the guarantees the design targets. Implementation and proofs remain incomplete. Native binary guarantees cover native apps and interpreter hosts. Guest guarantees apply at the arena boundary and depend on the guest semantics. [Wasm guest guarantees](docs/spec.md#r-14-013a)
 
-Four modes target prevention:
-
-- 🕳️ **Absent**: the bug's enabling mechanism is deleted.
-- 🛡️ **Enforced** means the running system provides the stated protection, for example through CHERI access checks, fixed-latency execution or authenticated storage reads.
-- ✋ **Rejected** means a mechanical gate refuses an artifact that fails admission or release checks.
-- ✅ **Proved**: the shipped artifact must carry a machine-checked theorem and pass the [proof-artifact gates](#the-proof-artifacts-themselves). The [crown-jewel inventory](docs/assurance/crown-jewels.md) records which specifications and theorems exist today.
-
-Three modes describe detection or remaining obligations:
-
-- 🔔 **Detected**: a fault within the detector's coverage is corrected or causes a fail-stop response.
-- 🤝 **Transferred**: the named party must meet the obligation; naming that party does not discharge it.
-- 🚩 **Residual**: the obligation remains open in the specification's [residual-risks section](docs/spec.md#17-residual-risks-the-honest-ceiling).
+- 🕳️ **Absent** means the design omits the mechanism that enables the bug.
+- 🛡️ **Enforced** means the running system provides the protection, such as a CHERI access check or an authenticated storage read.
+- ✋ **Rejected** means an admission or release gate refuses the artifact.
+- ✅ **Proved** means release requires a machine-checked theorem. [Proof-artifact gates](#the-proof-artifacts-themselves) · [Theorem inventory](docs/assurance/crown-jewels.md)
+- 🔔 **Detected** means a fault within the detector's coverage is corrected or triggers a fail-stop response.
+- 🤝 **Transferred** means the named party must meet the obligation.
+- 🚩 **Residual** means the obligation remains open. [Residual risks](docs/spec.md#17-residual-risks-the-honest-ceiling)
 
 ### RISC-V and microarchitectural omissions
 
@@ -137,7 +132,7 @@ Three modes describe detection or remaining obligations:
 | Privilege-ring confusion and S/U transition bugs | Machine mode is the only mode; privileged operations require an unforgeable CHERI permission on PCC | **🕳️&nbsp;Absent**<br>**🛡️&nbsp;Enforced** |
 | Configuration gaps and inconsistent views across parallel protection hardware | PMP, IOMMU, and IOPMP are deleted; one capability model governs CPU and DMA access | **🕳️&nbsp;Absent** |
 | LR/SC livelock and spurious-failure retry loops | `Zalrsc` is excluded, and admitted code has no such retry loop | **🕳️&nbsp;Absent**<br>**✋&nbsp;Rejected** |
-| CAS retry and capability-sized ABA machinery | `Zacas` is excluded, so no compare-and-swap exists to retry or to hand a recycled value | **🕳️&nbsp;Absent** |
+| Compare-and-swap retries and ABA | The ISA excludes `Zacas` compare-and-swap | **🕳️&nbsp;Absent** |
 | Self-modifying-code and instruction-stream synchronization bugs | Runtime emission into executable memory, writable executable memory, `fence.i`, and writable-to-executable promotion are absent; same-session Wasm apps are interpreted data | **🕳️&nbsp;Absent** |
 | DRAM read-disturbance bit flips on the fast class | An SRAM latch gives Rowhammer and RowPress no leaking capacitor or refresh cycle to disturb; SRAM's far weaker disturb modes are detected faults below | **🕳️&nbsp;Absent** |
 | Read-disturbance on the bulk class | The capacitorless gain cell's disturb behaviour must be measured before qualification. Cell margin, ECC and fixed refresh address the measured faults; an uncorrectable event stops the machine. No access-reactive counter is used | **🔔&nbsp;Detected**<br>**🚩&nbsp;Residual** |
@@ -145,7 +140,7 @@ Three modes describe detection or remaining obligations:
 | Memory-bus probing and DIMM or module interposition | On-die memory has no external memory bus, module, or die-to-die link to probe; an ensemble link joins two whole machines and carries scheduled frames, never a load or store, so it is not a memory bus either | **🕳️&nbsp;Absent** |
 | Cold-boot remanence | Both memory classes and key storage need construction-specific power-loss qualification. Completed zeroization and authority discharge do not establish erasure after abrupt loss; the [physical residuals](docs/spec.md#r-17-058) remain explicit | **🚩&nbsp;Residual** |
 | History-dependent prefetch channels | Prefetchers are absent | **🕳️&nbsp;Absent** |
-| DVFS and reactive power-control channels | Frequency control and activity-driven control loops are absent | **🕳️&nbsp;Absent** |
+| Reactive DVFS and power-control channels | Composition fixes each partition's operating point. Switches select its assigned clock-divider ratio and rail set-point without consulting workload or temperature | **🕳️&nbsp;Absent** |
 | Interconnect and quality-of-service contention channels | The design requires a static time-division fabric schedule with no best-effort arbitration. The isolation model and proof remain open | **🕳️&nbsp;Absent**<br>**🚩&nbsp;Residual** |
 | Contention between high-assurance memory islands | A high-assurance island hosts one domain and occupies a whole SRAM macro or tier. Each island has its own path, arbiter and revocation array. The isolation proof remains open | **🕳️&nbsp;Absent**<br>**🚩&nbsp;Residual** |
 | Contention between low-sensitivity islands sharing an SRAM macro, or domains sharing an island | Static arbitration assigns island slots and core sub-slots. Islands on the same macro share periphery, power delivery and thermal mass. Domains within an island also share bank ports and the atomic stage | **🚩&nbsp;Residual** |
@@ -329,7 +324,7 @@ Every **Proved** claim must pass the checks below. They guard against undeclared
 
 | Potential bug class | Construction | Mode |
 | --- | --- | --- |
-| A shipped theorem resting on more than its declared assumptions | The proof term enumerates each theorem's axioms and assumptions for exact comparison with the requirements-register declaration; any extra or missing member fails the build | **✋&nbsp;Rejected** |
+| A shipped theorem resting on more than its declared assumptions | The gate extracts each theorem's axioms and assumptions from its proof dependencies and checks for exact agreement with the requirements register | **✋&nbsp;Rejected** |
 | A vacuous theorem: an impossible premise or an empty quantified domain | The build rejects quantified records without constructed witnesses and reports witnesses beside constants. Review must still establish that each witness satisfies the theorem's hypotheses. General vacuity is undecidable; the remaining obligation is a [recorded residual](docs/spec.md#17-residual-risks-the-honest-ceiling) | **✋&nbsp;Rejected**<br>**🚩&nbsp;Residual** |
 | A specification so weak that anything refines it | Every refinement and policy claim carries an instance its specification rejects. Review judges whether that instance meaningfully tests the specification; no build check decides this. That judgment remains a [recorded residual](docs/spec.md#17-residual-risks-the-honest-ceiling) | **✅&nbsp;Proved**<br>**🚩&nbsp;Residual** |
 
@@ -342,7 +337,7 @@ The [coverage matrix](docs/assurance/coverage-matrix.md) traces every registered
 
 ## 📐 Specification <a id="specification"></a>
 
-The [documentation index](docs/README.md) groups the companions by subject: languages, hardware, assurance, implementation, performance, and background.
+The documentation index links to the design, requirements, evidence and implementation guides. [Documentation index](docs/README.md)
 
 ## ⚖️ License <a id="license"></a>
 

@@ -1,8 +1,8 @@
 # The Per-Class Bank Count: What Decides It, and What It Is Waiting On
 
-> A derived view, governed by [R-15-247p](../requirements-register.md).
-> It decides nothing. It states the candidate set the second class's bank count is searched over, the one constraint that prunes it and the two objectives that rank it, which coefficient each of the three is waiting on and who owes it, and what makes a reported answer inadmissible.
-> Where this document and [the register](../requirements-register.md) disagree, the register wins and this document is defective.
+> This view defines the candidate set, admission checks, ranking objectives and
+> outstanding measurements for choosing the second-class bank count.
+> [Governing requirement](../requirements-register.md#15-hardware-platform)
 
 ## How to read this
 
