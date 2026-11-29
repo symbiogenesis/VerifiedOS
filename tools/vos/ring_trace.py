@@ -4,6 +4,7 @@
 import hashlib
 from collections.abc import Iterable
 from dataclasses import dataclass
+from itertools import pairwise
 
 from vos import trace
 from vos.kernelrun import parse_record
@@ -67,7 +68,7 @@ def observe_copy_ring(lines: Iterable[str], layout: CopyRingLayout, *, capacity:
     output_widths = {layout.length_output: 8, layout.request_output: 4}
     extents = sorted([(layout.ring_base, 2), (layout.send_address, 8), (layout.tohost, 8),
                       (layout.length_output, 8), (layout.request_output, 4)])
-    if any(base + width > following for (base, width), (following, _) in zip(extents, extents[1:])):
+    if any(base + width > following for (base, width), (following, _) in pairwise(extents)):
         raise ValueError("overlapping copy observation addresses")
 
     digest = hashlib.sha256()
