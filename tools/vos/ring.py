@@ -33,7 +33,7 @@ from vos.register import Register, read_register
 from vos.schema import strict_integer_validator
 
 if TYPE_CHECKING:
-    from jsonschema.protocols import Validator
+    from vos.schema import Validator
 
 DECLARATION = "interfaces/ring-reference.json"
 ARTIFACT = "proofs/RingContract.v"
