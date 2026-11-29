@@ -177,16 +177,21 @@ Observed maxima and cadence describe only the supplied finite capture.
 The [copy-ring trace reader](../../../tools/vos/ring_trace.py#observe_copy_ring)
 reads every committed head and tail byte store for one initialized scalar copy
 ring. The layout identifies the initialization and publication code, the ring
-bytes, the interrupt-file send word, the recipient identity and the instruction
-after the observed drain. It also identifies the fixed caller's length and
-request outputs and the compiled take snapshot's instruction range. A completed
-take requires one untagged 64-bit length store and one untagged 32-bit request
-store from that snapshot before the adapter publishes the tail. The reader records
-the request and payload length for each completed take, queue high water, and
-send writes to the recipient, including repeated posts that the interrupt file
-can coalesce. It refuses unmatched or duplicate output stores, out-of-order or
-invalid index updates, missing initialization, an incomplete trace and a failed
-HTIF exit.
+bytes, the interrupt-file send word, the recipient identity and a drain
+checkpoint. It also identifies the two index load sites in the take adapter,
+the fixed caller's length and request outputs and the compiled take snapshot's
+instruction range. The adapter reads the head and tail in order as untagged
+bytes. The reader checks the two reads against the preceding index stores and
+records every take's entry, epilogue and sampled indices. Equal indices
+identify an empty sampled queue. A take with unequal indices can reach the
+epilogue without publishing, and a checkpoint can cover a window with no take.
+A completed take requires a nonempty snapshot, one untagged 64-bit length
+store and one untagged 32-bit request store before the adapter publishes the
+tail. The reader records the request and payload length for each completion,
+queue high water and send writes to the recipient, including repeated posts
+that the interrupt file can coalesce. It refuses missing or invalid index
+reads, unmatched or duplicate output stores, invalid index updates, missing
+initialization, an incomplete trace and a failed HTIF exit.
 
 The [image-bound reader](../../../tools/vos/ring_trace.py#observe_bound_copy_ring)
 accepts the exact scalar ELF and raw trace against independent expected digests.
@@ -194,15 +199,19 @@ The descriptor supplies the scoped routine and checkpoint addresses, writable
 ring and output addresses, notification MMIO and queue bounds. The reader checks
 these extents against the loaded image, requires the trace to enter at the ELF
 entry and checks every retired word against loaded code before reporting the
-drains. Its focused controls include changed instruction words with recomputed
-raw trace digests, shifted entries, and code, data and device placement refusals.
+drains. Its focused controls include changed instruction words and changed
+index reads with recomputed raw trace digests, shifted entries, and code, data
+and device placement refusals.
 
 The [focused replay](../../../tools/tests/test_ring_trace.py) checks the reader
 against the [retained standalone notification run](../retained-evidence/holdfast-q25bb-standalone-runtime-20261125/manifest.json).
-That run supplies instruction-order coordinates and one copy-ring drain. The
-observer derives the completed request and payload length from memory effects at
-the caller's assembled output addresses. The image-bound replay reproduces the
-same drain and terminal observations on both archived ELF replicas listed in the
-run's report. The roster measurement still requires accepted composition
-identities, actual activation boundaries and clock ticks, complete per-request
-charge observations and workload captures across the roster.
+That run supplies instruction-order coordinates for the adapter's entry and
+epilogue and a nonempty sampled queue. The observer derives the completed
+request and payload length from memory effects at the caller's assembled output
+addresses. The image-bound reader reproduces the take, drain and terminal
+observations for both development ELF replicas, using the image and trace
+digests in the [notification report](../retained-evidence/holdfast-q25bb-standalone-runtime-20261125/report.json)
+and the [archived image envelope](../retained-evidence/holdfast-q25bb-target-envelope-20261126/archived-notification-envelope.json).
+The roster measurement still requires accepted composition identities, actual
+activation boundaries and clock ticks, complete per-request charge observations
+and workload captures across the roster.
