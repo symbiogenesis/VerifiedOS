@@ -619,6 +619,13 @@ inferior environments with a fresh lane-local temporary path. Focused controls
 exercise malformed load maps, changed worker settings, missing bindings and
 occupied output paths.
 
+The [retained-basis check](../../../tools/vos/q39_parser_inputs.py#InputSources.retained_basis)
+joins the measured compilation catalog, original build receipt and copied seal
+with the original configuration, copied configuration, switch lock and
+historical Git helper identities. A read-only replay in the restored AArch64
+guest confirms the `vm-clean-rebuild-1` binding, equal input readings and the
+exact Parser-only invocation.
+
 The live controller still owes the complete continuation ledger, the chosen
 invocation, command and console capture, stopped process and frames, and
 cleanup. The observation stays open until the actual stopped capture can replay.
