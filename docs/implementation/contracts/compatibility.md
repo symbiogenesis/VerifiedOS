@@ -1,12 +1,12 @@
 # Compatibility contract for an editor-driven native test cycle
 
-Status: **workflow and authority contract authored; target execution open**.
-Q9 selects the reference Zed editor's edit, build and native-test cycle,
-already named in [the porting guide](../userspace-porting.md#zed-the-reference-editor).
-The blocked step is running the newly built native test program immediately
-inside the generation that built it. R-02-008 excludes that step. The supported
-replacement is edit, build, prove, admit, consent to signing, boot the successor
-generation, then run its already admitted test compartment.
+Q9-i supplies the [bounded C job service](../../../compat-workflow/README.md)
+and the [workflow proof model](../../../proofs/CompatibilityWorkflow.v).
+Q9-ii retains the live two-generation run and turnaround measurements. The
+reference Zed workflow edits, builds and proves the candidate, admits it,
+obtains consent to sign, boots the successor generation and runs the admitted
+test compartment. R-02-008 requires that successor boot before executing the
+new native test program. [Zed porting target](../userspace-porting.md#zed-the-reference-editor)
 
 For an application using standard Core 3.0 and available host imports, R-14-013e provides a
 same-session loop: edit, build a hash-identified bundle, validate its module,
