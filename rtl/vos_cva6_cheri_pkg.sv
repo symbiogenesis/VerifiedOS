@@ -1,72 +1,31 @@
 // SPDX-License-Identifier: Apache-2.0
 //
-// The imported datapath's capability package, re-pointed at the frozen format.
+// The CHERI-CVA6 datapath uses this adapter under its cva6_cheri_pkg API.
+// Qualified references in core/ and wildcard imports in cheri_unit.sv and
+// csr_regfile.sv resolve here. [RTL substitutions](../tools/vos/cli/rtl.py#SUBSTITUTIONS)
 //
-// This file declares `cva6_cheri_pkg`, which is the name the imported CHERI-CVA6
-// datapath reaches its capability format through, by qualified reference across
-// `core/` and by wildcard import in `cheri_unit.sv` and `csr_regfile.sv`. It is
-// the first row of [rtl.py's SUBSTITUTIONS](../tools/vos/cli/rtl.py#SUBSTITUTIONS):
-// `run.py rtl` places
-// it where the imported manifest names `core/include/cva6_cheri_pkg.sv`, so the
-// datapath compiles against this package and the imported one stays behind its
-// gitlink. Nothing is copied out of it.
+// Package and API names follow core/include/cva6_cheri_pkg.sv at 0c7b3adf.
+// Solderpad v0.51 permits the recorded Apache-2.0 election. The wrapper bodies
+// implement the Sail model through vos_cheri_pkg. [Upstream licenses](../THIRD-PARTY.md)
 //
-// **What is the imported tree's and what is not.** The package name and the API
-// identifiers below (`cap_reg_t`, `set_cap_reg_bounds`, `cap_reg_to_cap_mem` and
-// the rest) are those of `core/include/cva6_cheri_pkg.sv` at `0c7b3adf`, a file
-// governed by Solderpad v0.51 at its tree's root, which permits the licensee to
-// elect Apache-2.0 and is the election THIRD-PARTY.md records for the whole
-// datapath. Every *body* here is written against `vos_cheri_pkg` and the Sail
-// model, on the precedent `vos_c_class_config_pkg.sv` takes: what is authored is
-// the wrapper and not the record it fills. Where a name here and the model
-// disagree the model wins and this file is defective.
+// cap_reg_t aliases the model's decoded capability. Reads expand the five-bit
+// permission code and writes narrow it. The imported build_config_pkg.sv
+// derives PCLEN = $bits(cap_reg_t). R1b records both lanes' compiled widths.
 //
-// **The register form is the model's `capability_t` verbatim**, permissions as
-// the five-bit code with `perms_expand` on read and narrowing on every write, so
-// `cap_reg_t` is a typedef of it and no third format exists between the datapath
-// and the model. Its width is the sum of the decoded form's fields, which the
-// imported `build_config_pkg.sv` reads as `PCLEN = $bits(cap_reg_t)`; the
-// figure is measured by compiling the package rather than stated here, and
-// R1b's evidence quotes it beside the imported register form's.
+// Every deletion in the [format delta](../docs/hardware/rtl-reparameterization-delta.md#21-the-format-package)
+// stays out of this API. Bounds decode replaces cap_meta_data_t, cap_tval_t
+// replaces cap_tval2_t, and perms_expand supplies the former report bitmap.
+// Elaboration exposes stale references in parser order: missing types first,
+// then removed members. Unmapped sites require a row in the width, permission
+// or mode delta.
 //
-// **Every deletion row of docs/hardware/rtl-reparameterization-delta.md §2.1 is a member
-// this package does not have.** No software-defined permission field, no reserved
-// field, no exponent half, no guest cause, no `int_mode` flag, no `EF` format bit,
-// no compressed-bounds union, no implied or embedded packing, no
-// `legalize_arch_perms`, no `is_offset_in_range`, no `bot3z` or `add_b1000`, no
-// representable-alignment mask, and no single `SENTRY_CAP`. Three names the
-// rewrite and structure rows replace are absent too: `cap_meta_data_t`, whose
-// quantities the decode derives inside itself, and `cap_tval2_t` and
-// `cap_report_perms_t`, whose places `cap_tval_t` below and the expanded bitmap
-// `perms_expand` returns take. A datapath site that names any of them does not
-// compile against this package, and that failure is the measurement the first
-// seam takes: the compile names each site by file and line, one layer at a time,
-// the parser stopping at a type name it cannot resolve before the elaborator
-// reaches a member read behind it, and a named site on no row of the delta's
-// §2.2 or §2.3 is a site the delta owes rather than one it books.
+// Section 5 carries the ISAv9 causes, the register index (PCC outside the
+// merged file), mtval = zero_extend(regnum @ code), and EXC_CHERI in mcause.
+// K-104 checks the generated block. tools/run.py check --fix regenerates it.
+// [Cause generator](../tools/vos/capcauses.py)
 //
-// **What is carried from the model that the format package left behind.** The
-// capability cause set of `model/model/core/cap_causes.sail`: the ISAv9
-// cause codes, their field width and the register index a fault reports with
-// `PCC` outside the merged file's index space, and the `mtval` payload
-// `zero_extend(regnum @ code)`; and the one `mcause` code a capability violation
-// raises, `EXC_CHERI`, from `model/model/core/types_ext.sail`. Section 5 is
-// generated from those owners by `tools/vos/capcauses.py`; K-104 regenerates it
-// at the host gate and `tools/run.py check --fix` repairs its delimited region.
-//
-// **Two wrappers change what their imported namesakes did, on the model's
-// ground.** `set_cap_reg_addr` was the unchecked address set and is the checked
-// one here, because the model has no unchecked `setCapAddr` and the frozen one
-// additionally clears the tag above 2^36 (delta §2.1, lines 506 to 525).
-// `cap_mem_to_cap_reg` applies the null exclusive-or on the load side, which the
-// imported tree applied on the store side only (delta §2.5, item 1).
-//
-// Nothing here is verified. The package lints alone against `vos_cheri_pkg`, and
-// what the datapath does with it is what an elaboration reports.
-//
-// The file is named as this repository's and the package as the imported API's,
-// which is the one mismatch Verilator's DECLFILENAME reads; it is the point of
-// the file rather than a slip, so the warning is answered here and nowhere else.
+// The adapter lints against vos_cheri_pkg. Elaboration checks datapath use.
+// Verilator's scoped DECLFILENAME waiver preserves the imported package name.
 
 /* verilator lint_off DECLFILENAME */
 package cva6_cheri_pkg;
@@ -75,32 +34,23 @@ package cva6_cheri_pkg;
   import vos_cheri_pkg::*;
   export vos_cheri_pkg::*;
 
-  // ---------------------------------------------------------------------------
-  // 1. Widths. Each follows the format package's parameter, which is the site
-  //    rule K-79 holds against the model; none is a digit of this file's own
-  //    (delta §2.1, the width and literal rows at lines 25 to 38).
-  // ---------------------------------------------------------------------------
+  // 1. Widths. All aliases follow the K-79-checked format package.
 
   localparam int unsigned XLEN = Xlen;
-  // `CLEN = 2 * XLEN` collapses onto `XLEN`: a capability and an integer occupy
-  // one register and one memory word.
+  // CLEN = XLEN. Capabilities and integers each occupy one register or word.
   localparam int unsigned CLEN = Xlen;
   localparam int unsigned CTLEN = Xlen + 1;
   localparam int unsigned CAP_ADDR_WIDTH = CapAddrWidth;
   localparam int unsigned CAP_M_WIDTH = CapMantissaWidth;
   localparam int unsigned CAP_E_WIDTH = CapEWidth;
   localparam int unsigned CAP_OTYPE_WIDTH = CapOTypeWidth;
-  // The reset exponent is the maximal one, so every comparison against it
-  // inverts sense relative to the imported tree, where it was zero.
+  // The reset exponent is now maximal, reversing upstream zero-based tests.
   localparam int unsigned CAP_RESET_EXP = CapMaxE;
   localparam int unsigned CAP_MAX_EXP = CapMaxE;
   localparam cap_mant_t CAP_RESET_TOP = CapResetT;
 
-  // ---------------------------------------------------------------------------
-  // 2. Types. The register form is the model's decoded capability and the memory
-  //    form is the tag beside the model's packed bits; the address types are the
-  //    36-bit field and the 37-bit length the format package declares.
-  // ---------------------------------------------------------------------------
+  // 2. Types. Registers use decoded capabilities. Memory carries the tag
+  // beside the packed bits. Address and length widths are 36 and 37 bits.
 
   typedef logic bool_t;
   typedef capability_t cap_reg_t;
@@ -116,53 +66,35 @@ package cva6_cheri_pkg;
   typedef cap_mant_t mw_t;
   typedef cap_stored_t_t cmw_t;
 
-  // The bounds construction's two answers, the capability and whether the
-  // narrowing was exact. The imported shape carried a representable-alignment
-  // mask beside them, and it is not here: `CRAM`, `CRRL` and `CSetBoundsExact`
-  // are excluded at the architecture (R-15-007k, R-08-011).
+  // Narrowing returns the capability and exactness. The ISA excludes
+  // CRAM, CRRL, CSetBoundsExact and the alignment mask (R-15-007k, R-08-011).
   typedef struct packed {
     cap_reg_t cap;
     bool_t    exact;
   } cap_reg_set_bounds_ret_t;
 
-  // ---------------------------------------------------------------------------
-  // 3. Object types. The polarity inverts, unsealed being all ones, and the one
-  //    sentry becomes a pair the branch unit must distinguish by edge (R-15-071):
-  //    a forward-edge sentry is a call target and a backward-edge one a return
-  //    address. There is deliberately no single `SENTRY_CAP`, because an alias
-  //    would let a site that cannot tell the edges apart compile.
-  // ---------------------------------------------------------------------------
+  // 3. Object types. Unsealed is all ones. Distinct forward-call and
+  // backward-return sentries force the branch unit to select an edge
+  // (R-15-071). A single SENTRY_CAP alias would hide that choice.
 
   localparam otypew_t UNSEALED_CAP = OTypeUnsealed;
   localparam otypew_t SENTRY_FWD_CAP = OTypeSentryFwd;
   localparam otypew_t SENTRY_BWD_CAP = OTypeSentryBwd;
 
-  // ---------------------------------------------------------------------------
-  // 4. The reset capabilities. One root becomes two: no admitted permission set
-  //    holds both store and execute, so a single almighty `REG_ROOT_CAP` is
-  //    inexpressible (R-15-007l, R-15-007p) and composition hands each core an
-  //    execute-side and a store-side authority. The memory-form null is all
-  //    zeroes by construction, the null transform being what makes an all-zeroes
-  //    granule read back as canonical NULL.
-  // ---------------------------------------------------------------------------
+  // 4. Reset capabilities. Composition grants separate execute and store
+  // roots because their permissions cannot coexist (R-15-007l, R-15-007p).
+  // The null transform makes an all-zero memory granule canonical NULL.
 
   localparam cap_reg_t REG_ROOT_CODE_CAP = RootCodeCap;
   localparam cap_reg_t REG_ROOT_DATA_CAP = RootDataCap;
-  // The object-type bootstrap pair reset grants beside them (R-15-007p). Which
-  // register takes each root is the imported package's reset file to state and
-  // not this one's.
+  // The datapath's reset assigns these object-type roots (R-15-007p).
   localparam cap_reg_t REG_ROOT_SEAL_CAP = RootSealCap;
   localparam cap_reg_t REG_ROOT_UNSEAL_CAP = RootUnsealCap;
   localparam cap_reg_t REG_NULL_CAP = NullCap;
   localparam cap_mem_t MEM_NULL_CAP = '{tag: 1'b0, bits: capability_to_mem_bits(NullCap)};
   localparam bool_t MemNullCapIsZero = (MEM_NULL_CAP == '0);
 
-  // ---------------------------------------------------------------------------
-  // 5. The capability cause set and the `mtval` payload (cap_causes.sail).
-  //
-  //    The generator preserves the owner's cause enumeration and encodings,
-  //    its register index and the packing into the existing trap-value CSR.
-  // ---------------------------------------------------------------------------
+  // 5. Generated causes, register index and trap-value packing
 
   // BEGIN GENERATED CAPABILITY EXCEPTIONS
   // Generated from model/model/core/cap_causes.sail and
@@ -216,9 +148,7 @@ package cva6_cheri_pkg;
   localparam logic [XLEN-1:0] CAP_EXCEPTION = 28;
   // END GENERATED CAPABILITY EXCEPTIONS
 
-  // ---------------------------------------------------------------------------
-  // 6. The register interface, each a call on the format package.
-  // ---------------------------------------------------------------------------
+  // 6. Register interface over the format package
 
   function automatic bool_t is_cap_reg_valid(cap_reg_t cap);
     return cap.tag;
@@ -242,24 +172,18 @@ package cva6_cheri_pkg;
     return seal_cap(cap, otype);
   endfunction
 
-  // The bounds are valid where the decode does not put the top below the base,
-  // which is the whole of the frozen malformed predicate; the imported case
-  // analysis on the exponent has no reading at these widths (delta §2.1, lines
-  // 427 to 430).
+  // Bounds are valid exactly when decoded top >= base at the frozen widths.
   function automatic bool_t are_cap_reg_bounds_valid(cap_reg_t cap);
     return ~cap_bounds_malformed(cap);
   endfunction
 
-  // The root bounds are the ones at the reset exponent, which is the maximal
-  // one here rather than zero (delta §2.1, line 447).
+  // Root bounds use the maximal (reset) exponent.
   function automatic bool_t are_cap_reg_bounds_root(cap_reg_t cap);
     return are_cap_reg_bounds_valid(cap) && (cap.e == CapResetE);
   endfunction
 
-  // The decoded bounds are read off the capability alone: the representable
-  // limit the imported tree carried as a separate meta-data record is derived
-  // inside the decode from the top three mantissa bits (delta §2.1, lines 196 to
-  // 203), so no `cap_meta_data_t` exists to pass.
+  // Decode derives the representable limit from the top three mantissa bits,
+  // eliminating the upstream cap_meta_data_t argument.
   function automatic logic [XLEN-1:0] get_cap_reg_base(cap_reg_t cap);
     return get_cap_base_bits(cap);
   endfunction
@@ -268,15 +192,13 @@ package cva6_cheri_pkg;
     return get_cap_top_bits(cap);
   endfunction
 
-  // A wrapping quantity, as the model states it, and not the saturating one the
-  // imported tree computed (delta §2.1, line 493).
+  // The Sail length wraps. Upstream saturated it.
   function automatic addrwe_t get_cap_reg_length(cap_reg_t cap);
     return get_cap_length(cap);
   endfunction
 
-  // Both address setters are the checked one: the result is untagged where the
-  // move is unrepresentable, where the input was sealed, or where the address
-  // lies above the implemented space.
+  // Both setters check the move. They clear the tag for unrepresentable
+  // moves, sealed inputs and addresses beyond the implemented space.
   function automatic cap_reg_t set_cap_reg_address(cap_reg_t cap, logic [XLEN-1:0] address);
     return set_cap_addr_checked(cap, address);
   endfunction
@@ -285,19 +207,16 @@ package cva6_cheri_pkg;
     return set_cap_addr_checked(cap, address);
   endfunction
 
-  // The imported interface states the bounds as a base and a length and the
-  // model states them as a base and a top; the top is the sum, in the length's
-  // own width.
+  // Convert the API's base and length to Sail's base and top by adding
+  // in the length's width.
   function automatic cap_reg_set_bounds_ret_t set_cap_reg_bounds(cap_reg_t cap, addrw_t base,
                                                                  addrwe_t lengthfull);
     cap_result_t r = set_cap_bounds(cap, base, lengthfull + {1'b0, base});
     return '{cap: r.cap, exact: r.ok};
   endfunction
 
-  // ---------------------------------------------------------------------------
-  // 7. The memory interface. The null exclusive-or runs in both directions, so
-  //    the load side gains it here (delta §2.5, item 1).
-  // ---------------------------------------------------------------------------
+  // 7. Memory interface. Apply the null XOR on stores and loads.
+  // [Load path delta](../docs/hardware/rtl-reparameterization-delta.md#25-behaviour-the-frozen-format-requires-and-the-imported-tree-does-not-have)
 
   function automatic capw_t cap_reg_to_cap_mem(cap_reg_t cap);
     return {cap.tag, capability_to_mem_bits(cap)};

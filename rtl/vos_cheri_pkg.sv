@@ -1,97 +1,59 @@
 // SPDX-License-Identifier: Apache-2.0
 //
-// The frozen 64+1-bit capability format, in SystemVerilog.
+// The frozen 64+1-bit capability format and algebra. Sail governs the format
+// and its behavior. [cap_format.sail](../model/model/core/cap_format.sail)
+// [cap_common.sail](../model/model/core/cap_common.sail)
 //
-// This package is authored against [cap_format.sail](../model/model/core/cap_format.sail)
-// and [cap_common.sail](../model/model/core/cap_common.sail), which are the definition.
-// It is not derived from the imported CHERI-CVA6 datapath's own capability package:
-// that one implements the
-// ISAv8/v9 128-bit lineage, and the delta between the two is enumerated in
-// [RTL reparameterization delta](../docs/hardware/rtl-reparameterization-delta.md).
-// Where this file and the Sail model disagree the model wins and this file is defective.
+// The imported CHERI-CVA6 package implements the 128-bit ISAv8/v9 lineage.
+// [Format delta](../docs/hardware/rtl-reparameterization-delta.md#21-the-format-package)
 //
-// **What has been checked and what has not.** The widths and the packed field
-// positions below are held against the model on the host by rule K-79, which
-// reads them out of `cap_format.sail` and `cap_common.sail` and holds every
-// restatement of them against that. The *functions* are held by
-// [run.py rtl crosscheck](../tools/vos/cli/rtl.py#cmd_crosscheck), which compiles
-// the model with a generator that calls the same functions, prints what they return,
-// and requires this package to
-// reproduce every line; the package lints clean and is executed there behind a
-// testbench, and nothing in a design instantiates it yet.
+// K-79 checks widths and packing against Sail. The lint-clean package runs
+// in a testbench that replays Sail's exact function outputs.
+// [RTL cross-check](../tools/vos/cli/rtl.py#cmd_crosscheck)
+// R2 separately compares capability-aware commit traces. Refinement is open.
 //
-// What a cross-check decides is agreement over the vectors it ran, which is a
-// measurement and not a proof, and it is not the co-simulation gate either: the
-// capability-widened commit trace of a running core is R2's instrument and this
-// is a function-level cross-check ahead of it. Nothing below is verified.
-//
-// **What is carried.** The packed form, the permission lattice, the object-type
-// space, the encode and decode of a capability including the exponent's
-// normalized case and the top mantissa's derived high bits, the null transform
-// across the memory interface, the bounds decode, the bounds construction
-// `csetbounds` performs, the representable-limit comparison and the fast
-// representability check, the address and offset setters that rest on it, the
-// length, and the malformed predicate.
-//
-// **What is not.** No instruction, no datapath and no register file: this is the
-// format and its algebra, and the unit that decodes an opcode into a call on it
-// is R1's remaining curation. `CRAM`, `CRRL` and `CSetBoundsExact` are excluded
-// at the architecture rather than owed here (R-15-007k, R-08-011), so no
-// representable-alignment mask is computed and none is returned.
+// R1 owns instruction decode, the datapath and the register file. The ISA
+// excludes CRAM, CRRL and CSetBoundsExact (R-15-007k, R-08-011), including
+// their representable-alignment mask.
 
 package vos_cheri_pkg;
 
-  // ---------------------------------------------------------------------------
-  // 1. Field widths. Each is the model's and not this file's: the packed fields'
-  //    widths are cap_format.sail's, the permission bitmap's and the reserved
-  //    object-type count are cap_common.sail's, and the register width is
-  //    core/xlen.sail's. Rule K-79 reads them out of those three and holds every
-  //    site below against them.
-  //
-  //    The six packed fields spend 64 bits exactly, which is why no reserved
-  //    field, no software-defined permission field, no capability-mode flag and no
-  //    revocation colour appears: each would need a bit the table has already
-  //    spent. That sum is arithmetic rather than a claim, and K-79 recomputes it
-  //    at this packing and at the model's.
-  // ---------------------------------------------------------------------------
+  // 1. Field widths. K-79 checks the six packed fields against cap_format.sail,
+  // the expanded bitmap and reserved type count against cap_common.sail, and
+  // XLEN against xlen.sail. The fields use all 64 bits, leaving none for
+  // reserved bits, software permissions, mode or revocation colour.
 
-  // The capability, excluding its validity tag. Also the tag plane's granule:
-  // one tag per 64-bit granule.
+  // One validity tag per capability-sized 64-bit granule.
   localparam int unsigned CapSize = 8;
   localparam int unsigned Log2CapSize = 3;
   localparam int unsigned CapWidth = 8 * CapSize;
 
-  // The granule group four instructions share: the CBO block `cbo.zero`
-  // allocates, whose tags `cloadtags` reports.
+  // Shared granule group for the four block operations, including allocation
+  // by cbo.zero and tag reporting by cloadtags.
   localparam int unsigned Log2CapBlockSize = 6;
   localparam int unsigned CapsPerBlock = 2 ** (Log2CapBlockSize - Log2CapSize);
 
-  // Five bits naming one of 32 enumerated permission sets, not one bit per
-  // permission. The expansion is in section 4.
+  // Index into the 32 permission sets (section 4).
   localparam int unsigned CapPermsCodeWidth = 5;
   localparam int unsigned CapPermsWidth = 12;
 
-  // Sixteen sealed-capability classes. Three are reserved by the architecture,
-  // the unsealed codepoint and the two sentry edges; the other thirteen are
-  // allocated at composition.
+  // Composition allocates thirteen of sixteen object types. The architecture
+  // reserves the unsealed codepoint and both sentry edges.
   localparam int unsigned CapOTypeWidth = 4;
   localparam int unsigned ReservedOTypes = 3;
 
-  // A five-bit exponent, an eight-bit base mantissa, and a top mantissa stored
-  // in six bits with its high two derived.
+  // The encoding derives the top mantissa's high two bits.
   localparam int unsigned CapMantissaWidth = 8;
   localparam int unsigned CapEWidth = 5;
   localparam int unsigned CapStoredTWidth = CapMantissaWidth - 2;
 
-  // The address space is 36 bits, so the address field is 36 bits and no access
-  // above 2^36 is representable. An effective address stays XLEN wide and reaches
-  // memory only through a capability.
+  // A 36-bit address field bounds the physical space. XLEN-wide effective
+  // addresses reach memory only after capability checks.
   localparam int unsigned CapAddrWidth = 36;
   localparam int unsigned CapLenWidth = CapAddrWidth + 1;
   localparam int unsigned Xlen = 64;
 
-  // The maximum effective exponent, chosen so that the reset capability's top is
-  // 2^CapAddrWidth.
+  // The maximum effective exponent sets the reset top to 2^CapAddrWidth.
   localparam int unsigned CapMaxE = CapLenWidth - CapMantissaWidth + 1;
 
   typedef logic [CapWidth-1:0]         cap_bits_t;
@@ -104,13 +66,10 @@ package vos_cheri_pkg;
   typedef logic [CapStoredTWidth-1:0]  cap_stored_t_t;
   typedef logic [CapEWidth-1:0]        cap_e_t;
 
-  // ---------------------------------------------------------------------------
-  // 2. The packed form and the decoded form.
-  // ---------------------------------------------------------------------------
+  // 2. Packed and decoded forms
 
-  // The address occupies the low 36 bits, which is what lets the merged register
-  // file's integer reading and its capability reading agree over every value that
-  // is an address.
+  // Low address bits give integer and capability views the same address in
+  // the merged register file.
   typedef struct packed {
     cap_perms_code_t perms;
     cap_otype_t      otype;
@@ -120,9 +79,8 @@ package vos_cheri_pkg;
     cap_addr_t       address;
   } enc_capability_t;
 
-  // A partially decompressed capability. `e` is the *effective* exponent and
-  // `normalized` is the case flag the exponent field carries with it; `t` is the
-  // full mantissa, whose high two bits the encoding derives.
+  // e is the effective exponent, normalized is its case flag, and t includes
+  // the derived high bits.
   typedef struct packed {
     logic            tag;
     cap_perms_code_t perms;
@@ -134,13 +92,8 @@ package vos_cheri_pkg;
     cap_addr_t       address;
   } capability_t;
 
-  // ---------------------------------------------------------------------------
-  // 3. Sealing.
-  //
-  // The sentry pair is the forward/backward-edge split, which is the platform's
-  // coarse-grained CFI: a forward-edge sentry is a call target and a backward-edge
-  // sentry is a return address, and `cjalr` admits each only in its own role.
-  // ---------------------------------------------------------------------------
+  // 3. Sealing. For coarse-grained CFI, cjalr accepts forward-edge sentries
+  // at calls and backward-edge sentries at returns.
 
   localparam cap_otype_t OTypeUnsealed  = 4'b1111;
   localparam cap_otype_t OTypeSentryFwd = 4'b1110;
@@ -151,8 +104,7 @@ package vos_cheri_pkg;
     return cap.otype != OTypeUnsealed;
   endfunction
 
-  // Tests whether the capability has a reserved otype, which includes both the
-  // sealed sentry edges and the unsealed all-ones codepoint.
+  // Reserved types include both sentries and the all-ones unsealed codepoint.
   function automatic logic has_reserved_otype(capability_t cap);
     return {1'b0, cap.otype} > (CapOTypeWidth + 1)'(CapMaxOType);
   endfunction
@@ -173,20 +125,9 @@ package vos_cheri_pkg;
     return ret;
   endfunction
 
-  // ---------------------------------------------------------------------------
-  // 4. Permissions.
-  //
-  // The five-bit field is not one flag per permission: the admitted sets are
-  // enumerated at freeze time, the enumeration is total over all 32 codepoints,
-  // and the residue is the bottom element, so the field has no illegal encoding
-  // to reject and its decode is a total function. That totality stands in place
-  // of the legal-permissions invariant a one-bit-per-permission field needs.
-  //
-  // Two combinations are excluded at the lattice rather than downstream of it: no
-  // admitted set holds both Permit_Seal and Permit_Unseal, and none holds both
-  // Permit_Store and Permit_Execute, which makes W+X unrepresentable rather than
-  // merely underivable.
-  // ---------------------------------------------------------------------------
+  // 4. Permissions. Every codepoint decodes to a frozen set. This total
+  // enumeration supplies the legality invariant. No set combines seal
+  // with unseal or store with execute.
 
   // Bit positions in the expanded bitmap, least significant first:
   //
@@ -207,9 +148,8 @@ package vos_cheri_pkg;
   localparam int unsigned PermUnseal    = 10;
   localparam int unsigned PermAsr       = 11;
 
-  // The sixteen authority shapes, which bit 4 of the field crosses with
-  // local/global to give the 32 codepoints. Local versus global is orthogonal to
-  // the shape: it bounds where a capability may be stored, not what it authorises.
+  // Bit 4 gives each of sixteen authority shapes local and global forms.
+  // Global controls where the capability can be stored.
   localparam cap_perms_code_t PermsNone        = 5'b00000; // the bottom element
   localparam cap_perms_code_t PermsR           = 5'b00001;
   localparam cap_perms_code_t PermsRW          = 5'b00010;
@@ -228,10 +168,7 @@ package vos_cheri_pkg;
   localparam cap_perms_code_t PermsUnseal      = 5'b01111;
   localparam cap_perms_code_t PermsGlobalBit   = 5'b10000;
 
-  // The architectural permission set a codepoint names, as the expanded bitmap.
-  // Total: every one of the 32 codepoints names a set. The shape occupies bits
-  // 11 down to 1 and the global bit is bit 0, so the literals below read in the
-  // order ASR US SE X LM LG SL SC LC W R.
+  // Bits 11 to 1 encode ASR US SE X LM LG SL SC LC W R, above global at bit 0.
   function automatic cap_perms_t perms_expand(cap_perms_code_t code);
     logic [10:0] shape;
     unique case (code[3:0])
@@ -256,15 +193,10 @@ package vos_cheri_pkg;
     return {shape, code[4]};
   endfunction
 
-  // The codepoint of the largest admitted permission set contained in `want`,
-  // which is how a mask reaches a non-orthogonal field: the result is a subset of
-  // the input, so `candperm` can only ever remove authority whatever mask it is
-  // handed. Where two admitted sets of equal size both fit, the lower codepoint
-  // wins; the order of the table above is part of the freeze.
-  //
-  // Every shape has both local and global forms. Adding an allowed global bit
-  // increases every candidate's size equally, so it cannot change shape ranking
-  // or ties. Search the nonempty local shapes once, then restore that bit.
+  // Choose the largest admitted subset of want. Equal-sized sets tie on
+  // the lower codepoint, so table order is part of the freeze.
+  // The global bit changes every candidate's size equally. Search nonempty
+  // local shapes once, then restore that bit.
   function automatic cap_perms_code_t perms_narrow(cap_perms_t want);
     cap_perms_code_t best;
     int signed best_n;
@@ -288,11 +220,8 @@ package vos_cheri_pkg;
     return perms_expand(cap.perms);
   endfunction
 
-  // The permission accessors. The struct carries the codepoint rather than a field
-  // per permission, so the only reachable permission sets are the admitted ones and
-  // no derivation can construct a set outside the enumeration. Each accessor indexes
-  // the expanded bitmap at the position section 4 states, so the layout is written
-  // once and read off here.
+  // Accessors index the expanded bitmap. The stored code confines every
+  // derivation to the enumerated permission sets.
   function automatic logic cap_global(capability_t c);
     return get_cap_perms(c)[PermGlobal];
   endfunction
@@ -330,40 +259,25 @@ package vos_cheri_pkg;
     return get_cap_perms(c)[PermAsr];
   endfunction
 
-  // Narrows to the largest admitted set contained in `want`. **The caller
-  // intersects first**, and that is a precondition rather than a nicety: what
-  // makes `candperm` unable to widen is `want` already being the capability's own
-  // set masked, so a caller handing this an unrelated mask gets the largest
-  // admitted set inside that mask and not a subset of what the input held. The
-  // model states the same obligation at `setCapPerms` and has a caller that meets
-  // it; here there is no caller yet, so this is the only place it can be written.
+  // Intersect the requested mask with cap's permissions before calling.
+  // The search returns a subset of want, which preserves monotonicity only
+  // when want is already a subset of cap's permissions.
+  // [setCapPerms](../model/model/core/cap_common.sail#setCapPerms)
   function automatic capability_t set_cap_perms(capability_t cap, cap_perms_t want);
     capability_t ret = cap;
     ret.perms = perms_narrow(want);
     return ret;
   endfunction
 
-  // ---------------------------------------------------------------------------
-  // 5. Encode and decode.
+  // 5. Encode and decode. The explicit exponent field replaces the upstream
+  // internal-exponent flag and mantissa bits. A zero field gives the denormal
+  // case (effective exponent zero, length mantissa below half). Field k+1
+  // gives the normalized case at exponent k.
   //
-  // One packing decision is the dialect's rather than the imported lineage's, and
-  // it carries the same information. Upstream spends a bit flagging whether the
-  // exponent is stored internally, in bits stolen from the two mantissas; the
-  // frozen format has an explicit five-bit exponent field with no bit to spare
-  // beside it, so the flag rides the field itself, IEEE-754 fashion: a zero
-  // exponent field is the denormal case (effective exponent zero, length mantissa
-  // below its own half), and a field of k+1 is the normalized case at effective
-  // exponent k.
-  //
-  // The model's own account of that adds "the effective exponent runs to
-  // cap_max_E, so k+1 runs to 31 and the five bits are spent exactly", and that
-  // sentence is true of a requested top at or below 2^CapAddrWidth and not above
-  // it: `set_cap_bounds` reaches an internal exponent of 31 there, which
-  // `capability_to_enc` below writes as 31 + 1 in five bits, so the field reads
-  // back as the denormal case and section 8's clamp catches it. It is not
-  // restated as this file's claim for that reason. Which requested tops the
-  // sentence covers is part of what R-15-007a owes and is not decided here.
-  // ---------------------------------------------------------------------------
+  // With requested top <= 2^CapAddrWidth, the encoded exponent fits. Past
+  // that top, set_cap_bounds can return 31 and the five-bit encoding of
+  // 31 + 1 reads back as denormal. Section 8 clamps the bounds decode.
+  // R-15-007a owns the requested-top domain.
 
   function automatic enc_capability_t cap_bits_to_enc(cap_bits_t c);
     enc_capability_t ret;
@@ -388,9 +302,8 @@ package vos_cheri_pkg;
     logic [1:0]  t_top2;
     normalized = c.e_field != '0;
     len_msbs = normalized ? 2'b01 : 2'b00;
-    // Reconstruct the top two bits of T from the top two bits of B, the length
-    // MSBs implied by the case above, and the carry out of B + len that is
-    // implied when T's low bits are below B's.
+    // Recover T's high bits from B's high bits, the case's implied length
+    // bits and the B + len carry (T's low bits are below B's).
     carry_out = (c.t < c.b[CapStoredTWidth-1:0]) ? 2'b01 : 2'b00;
     t_top2 = c.b[CapMantissaWidth-1:CapMantissaWidth-2] + len_msbs + carry_out;
     ret.tag        = tag;
@@ -423,18 +336,9 @@ package vos_cheri_pkg;
     return enc_to_capability(tag, cap_bits_to_enc(c));
   endfunction
 
-  // ---------------------------------------------------------------------------
-  // 6. The reset capabilities.
-  //
-  // The machine comes out of reset holding a split root set rather than one
-  // almighty capability: no admitted permission set holds both store and execute,
-  // so a single partition-bounded root is inexpressible and composition hands each
-  // core an execute-side and a store-side authority instead. `RootCodeCap` is the
-  // execute-side one, which is what PCC and the trap capabilities reset to;
-  // `RootDataCap` is the store-side one, and it carries store-local because
-  // narrowing can only remove, so a stack capability is derivable only from a root
-  // that already holds it.
-  // ---------------------------------------------------------------------------
+  // 6. Reset capabilities. The permission lattice requires separate execute
+  // and store roots. RootCodeCap resets PCC and the trap capabilities.
+  // RootDataCap includes store-local so narrowing can derive stack authority.
 
   localparam cap_e_t   CapResetE = cap_e_t'(CapMaxE);
   localparam cap_mant_t CapResetT = {2'b01, {(CapMantissaWidth - 2){1'b0}}};
@@ -472,11 +376,9 @@ package vos_cheri_pkg;
       address:    '0
   };
 
-  // The two object-type bootstrap authorities, `root_seal_cap` and
-  // `root_unseal_cap` in `cap_common.sail`. They authorize object-type names
-  // and not memory: global, in the denormal case at exponent zero, bounded to
-  // the nonreserved types [0, CapMaxOType + 1) with the cursor at zero
-  // (R-15-007p). Reset grants them in `c2` and `c3`.
+  // Reset grants the seal and unseal roots in c2 and c3. These global
+  // denormal capabilities at exponent zero name object types only, with
+  // bounds [0, CapMaxOType + 1) and cursor zero (R-15-007p).
   localparam capability_t RootSealCap = '{
       tag:        1'b1,
       perms:      PermsSeal | PermsGlobalBit,
@@ -499,26 +401,15 @@ package vos_cheri_pkg;
       address:    '0
   };
 
-  // ---------------------------------------------------------------------------
-  // 7. The memory interface.
-  //
-  // Capabilities are exclusive-ored with the bits of the null capability when
-  // they cross the memory interface, so that an all-zeroes granule reads back as
-  // canonical NULL even though NULL has bits set logically. The null capability's
-  // address is zero, so the transform leaves the low 36 bits alone: an address
-  // reads back as itself through it, which is what makes the merged file's integer
-  // reading agree with its capability reading over every value that is an address.
-  //
-  // The transform runs in **both** directions. The imported datapath applies it on
-  // the store path only, so the load path is where a curator most easily leaves it
-  // out and the resulting NULL is not the one the zeroize discipline reads back.
-  // ---------------------------------------------------------------------------
+  // 7. Memory interface. XOR with NULL in both directions makes an all-zero
+  // granule read as canonical NULL. NULL's zero address leaves the low 36 bits
+  // unchanged, preserving both views of an address in the merged file.
+  // Curation must add this XOR to the imported load path for zeroization.
+  // [Load path delta](../docs/hardware/rtl-reparameterization-delta.md#25-behaviour-the-frozen-format-requires-and-the-imported-tree-does-not-have)
 
-  // Derived from the null capability rather than written out beside it, which is
-  // what `cap_common.sail`'s `let null_cap_bits : CapBits = capToBits(null_cap)`
-  // does: the exponent field this packs is the reset exponent plus one, so a
-  // spelled-out literal would be a second statement of the reset bounds that an
-  // edit to `CapResetE` could not reach.
+  // Pack NULL directly so the mask follows CapResetE, whose encoded value
+  // is the reset exponent plus one.
+  // [null_cap_bits](../model/model/core/cap_common.sail#null_cap_bits)
   localparam cap_bits_t NullCapBits = capability_to_bits(NullCap);
 
   function automatic cap_bits_t capability_to_mem_bits(capability_t cap);
@@ -529,45 +420,31 @@ package vos_cheri_pkg;
     return cap_bits_to_capability(tag, b ^ NullCapBits);
   endfunction
 
-  // An integer at an address, carrying no authority. This is what an integer write
-  // into the merged register file produces: the register's 64 data bits are the
-  // integer, and the low 36 of them are the address field a capability reading
-  // takes.
+  // An integer write fills the 64 data bits without authority. The capability
+  // view takes its address from the low 36 bits.
   function automatic capability_t int_to_cap(logic [Xlen-1:0] v);
     return mem_bits_to_capability(1'b0, v[CapWidth-1:0]);
   endfunction
 
-  // An address above the implemented space is unrepresentable rather than
-  // truncated into it: the result is untagged and faults at its next dereference.
+  // Tag-clearing address derivations use this physical-range predicate.
   function automatic logic addr_in_range(logic [Xlen-1:0] addr);
     return addr[Xlen-1:CapAddrWidth] == '0;
   endfunction
 
-  // ---------------------------------------------------------------------------
-  // 8. The bounds decode.
+  // 8. Bounds decode. CHERI Concentrate uses three-bit representable-limit
+  // comparisons at these widths. R-15-007a owes correspondence with the
+  // imported full-mantissa formulation.
   //
-  // CHERI Concentrate's decode at the frozen widths. The representable limit is
-  // derived from the top three mantissa bits and the comparisons are three bits
-  // wide, which is the model's formulation; the imported datapath states the same
-  // quantity over the whole mantissa, and the correspondence between the two is
-  // part of what the representation-correctness proof owes.
-  //
-  // **`get_cap_bounds` is the model's `getCapBoundsBits` and not its
-  // `getCapBounds`**, which is the one place a name in this file does not
-  // transliterate its Sail counterpart. Sail has an unbounded integer type and
-  // states the pair twice, once over bits and once over integers; SystemVerilog
-  // has only the first, so there is one function here and it is the bits-valued
-  // one. The same holds for `get_cap_top_bits` and `get_cap_offset_bits`.
-  // ---------------------------------------------------------------------------
+  // get_cap_bounds implements Sail's getCapBoundsBits. SystemVerilog
+  // also uses the bits-valued versions of the top and offset getters
+  // because Sail's unbounded integers have no SystemVerilog counterpart.
 
   // Wide enough to hold `(a_top + correction) << (CapMantissaWidth + E)` before
   // the truncation to CapLenWidth discards its overflow.
   localparam int unsigned BoundsWide = 96;
 
-  // One of the two concatenations `(a_top + correction) @ mantissa @ zeros(E)`,
-  // as a shift-and-or: the shifted correction term's low `CapMantissaWidth + E`
-  // bits are zero, and the mantissa term occupies exactly that window, so the two
-  // never overlap and the disjunction is the concatenation.
+  // Compute (a_top + correction) @ mantissa @ zeros(E) with shift and OR.
+  // The mantissa fits within the shifted correction term's zero low bits.
   function automatic cap_len_t bounds_term(cap_addr_t a_top, logic [1:0] corr,
                                            cap_mant_t mant, cap_e_t e);
     logic [BoundsWide-1:0] corrected;
@@ -630,8 +507,8 @@ package vos_cheri_pkg;
     base_full = bounds_term(a_top, corr_base, c.b, e);
     top_full  = bounds_term(a_top, corr_top,  c.t, e);
 
-    // If base and top are more than an address space apart, invert the MSB of
-    // top: that corrects the case where the representable space wraps.
+    // Below CapMaxE - 1, flip the top MSB when base and top span more than
+    // one address space to correct representable-space wrap.
     base2 = {1'b0, base_full[CapAddrWidth-1]};
     top2  = top_full[CapAddrWidth:CapAddrWidth-1];
     if ((e < cap_e_t'(CapMaxE - 1)) && ((top2 - base2) > 2'd1)) begin
@@ -643,9 +520,7 @@ package vos_cheri_pkg;
     return ret;
   endfunction
 
-  // The bounds check is stated over the effective address, which is wider than
-  // the address field, so an out-of-range integer fails it rather than aliasing
-  // into range: no path runs from an integer above 2^36 to an access.
+  // Check XLEN-wide effective addresses to prevent out-of-range aliasing.
   function automatic logic in_cap_bounds(capability_t cap, logic [Xlen-1:0] addr,
                                          logic [Xlen-1:0] size);
     cap_bounds_t bounds;
@@ -675,20 +550,11 @@ package vos_cheri_pkg;
     return clear_tag_if(cap, is_cap_sealed(cap));
   endfunction
 
-  // ---------------------------------------------------------------------------
-  // 9. The quantities read off the decoded bounds.
-  //
-  // Each is one line over section 8's decode and each is stated here rather than
-  // open-coded at a caller, because the model states them and the caller that
-  // recomputes one is the caller that will recompute it differently. The offset
-  // is a modular quantity in the address space's own width, so it wraps at 2^36
-  // and not at 2^64 (`cap_common.sail`, `getCapOffsetBits`).
-  // ---------------------------------------------------------------------------
+  // 9. Decoded quantities. Bounds, length and offset share the decoder.
+  // The offset wraps at 2^36 before widening to XLEN.
+  // [getCapOffsetBits](../model/model/core/cap_common.sail#getCapOffsetBits)
 
-  // The address as an *effective* address, which is XLEN wide where the field is
-  // 36 (R-15-002a): the widening is a reading of the field and never a path to an
-  // access above 2^36, the bounds check in section 8 being stated over the wide
-  // value.
+  // Widen the 36-bit address to XLEN for the effective-address check (R-15-002a).
   function automatic logic [Xlen-1:0] cap_addr_bits(capability_t c);
     return {{(Xlen - CapAddrWidth){1'b0}}, c.address};
   endfunction
@@ -717,30 +583,18 @@ package vos_cheri_pkg;
     return c.address;
   endfunction
 
-  // The length, as the model states it: a **wrapping** quantity and not the
-  // saturating one the imported datapath computes, whose own comment there calls
-  // that saturation short of being correct (docs/hardware/rtl-reparameterization-delta.md
-  // §2.1, line 493). For a tagged capability top is at or above base and this is
-  // the plain difference; the representation admits top below base for some
-  // untagged ones, and there the difference wraps at 2^cap_len_width, which is
-  // what the 37-bit subtraction below does.
+  // Tagged capabilities have top >= base. For the untagged encodings with
+  // top < base, subtraction wraps at 2^CapLenWidth (37 bits).
+  // [getCapLength](../model/model/core/cap_common.sail#getCapLength)
   function automatic cap_len_t get_cap_length(capability_t c);
     cap_bounds_t bounds = get_cap_bounds(c);
     return bounds.top - {1'b0, bounds.base};
   endfunction
 
-  // The malformed predicate, and the whole of it: an encoding is malformed when
-  // its own decode puts the top below the base. The imported datapath states this
-  // as a case analysis on `exp == 0` and `exp == 1` over the ISAv8/v9 widths,
-  // which has no reading at 8 and 6 bits; the frozen definition has no explicit
-  // predicate at all and states the same fact as an assertion inside
-  // `getCapLength` (`cap_common.sail`, `assert(not(c.tag) | top >= base)`), so
-  // this is that assertion made computable rather than a behaviour invented here.
-  //
-  // Which encodings satisfy it is a property of the algorithm at these widths and
-  // is R-15-007a's to characterize; `tools/rtl.py crosscheck` decides the two
-  // implementations agree on it over the whole 19-bit bounds encoding, which is a
-  // measurement and not that characterization.
+  // A malformed encoding decodes to top < base, violating the invariant
+  // that [getCapLength](../model/model/core/cap_common.sail#getCapLength) asserts for tagged values.
+  // The cross-check covers all 19-bit bounds encodings. R-15-007a still owes
+  // the characterization of malformed encodings at these widths.
   function automatic logic cap_bounds_malformed(capability_t c);
     cap_bounds_t bounds = get_cap_bounds(c);
     return bounds.top < {1'b0, bounds.base};
@@ -752,63 +606,34 @@ package vos_cheri_pkg;
     return (a.base == b.base) && (a.top == b.top);
   endfunction
 
-  // ---------------------------------------------------------------------------
-  // 10. The bounds construction.
+  // 10. Bounds construction. This is CHERI Concentrate's ideal narrowing
+  // with explicit exponent bits and intact mantissas.
+  // [setCapBounds](../model/model/core/cap_common.sail#setCapBounds)
+  // [Format delta](../docs/hardware/rtl-reparameterization-delta.md#21-the-format-package)
   //
-  // `setCapBounds` of `cap_common.sail`, which is the CHERI Concentrate paper's
-  // ideal narrowing at the frozen widths. It is authored against that statement
-  // rather than re-parameterized from the imported `set_cap_reg_bounds`, for the
-  // reason [docs/hardware/rtl-reparameterization-delta.md] §2.1 gives at that row: the
-  // frozen format has no internal-exponent flag and steals no mantissa bits, so
-  // the imported function's `int_exp`, `lmask_lo`, `lmask_lo_ovflw`,
-  // `len_carry_in`, `len_max` and `len_max_less_1` family has nothing to compute
-  // and its shape is not this one's.
+  // Ordering matters for the exactness verdict:
+  // - Preserve norm from before any exponent increment, even in the denormal case.
+  // - On increment, read B's lost bit before recomputing B and T's lost bit
+  //   after the earlier rounding of T. Round recomputed T using that updated flag.
+  // - An increment can return CapMaxE + 1. The encoder truncates 32 to zero
+  //   and the bounds decode applies its clamp. R-15-007a owns reachability.
   //
-  // Three orderings inside it read like defects and are the definition's, so they
-  // are reproduced and not repaired (the delta document's precedence note: where
-  // this file and the model disagree the model wins).
-  //
-  //   * `norm` is decided from the exponent chosen *before* any increment and is
-  //     never recomputed, so an incremented exponent can sit beside a denormal
-  //     case flag.
-  //   * Inside the increment branch the base's lost-significance flag reads bit 0
-  //     of the mantissa as it stood *before* the recompute, the top's reads bit 0
-  //     of the mantissa as it stands *after* the +1 above, and the recomputed top
-  //     mantissa's own +1 reads the flag that line has just updated. Reorder any
-  //     two and the exactness verdict is wrong on a subset of inputs that still
-  //     elaborates and still decodes.
-  //   * The exponent the increment produces can be CapMaxE + 1, which this
-  //     function returns as it stands and which section 5's encode then writes as
-  //     32 truncated into five bits, so the field reads back as the denormal case
-  //     and section 8's clamp catches it on the way back. The truncation is the
-  //     encoder's and not this function's, which matters to a reader looking for
-  //     where the value goes. Whether the case is reachable at all is a question
-  //     about the requested top's domain and is part of what R-15-007a owes;
-  //     nothing here decides it.
-  //
-  // The result carries the exactness verdict beside the capability because the
-  // caller needs both: `csetbounds` narrows whether or not the narrowing was
-  // exact, the region only ever growing, and `CSetBoundsExact` is excluded at the
-  // architecture (R-15-007k, R-08-011) so no third answer is returned.
-  // ---------------------------------------------------------------------------
+  // The csetbounds helper returns the new capability and exactness. Rounding
+  // encloses the requested interval. The ISA excludes CSetBoundsExact (R-15-007k, R-08-011).
 
-  // A derivation's two answers: whether it was exact or representable, and the
-  // capability it produced. Four functions return this shape and the model
-  // returns a pair at each of them.
+  // Four derivations return the resulting capability and a status
+  // (exactness or representability), matching the model's pairs.
   typedef struct packed {
     logic        ok;
     capability_t cap;
   } cap_result_t;
 
-  // The leading-zero count the exponent choice is made from, over the slice
-  // `length[cap_addr_width .. cap_mantissa_width - 1]`. That slice is CapMaxE
-  // bits wide at these parameters, which is why the count and the exponent share
-  // a range: an all-zero length answers CapMaxE and gives exponent zero.
+  // Count leading zeros over length[cap_addr_width .. cap_mantissa_width - 1].
+  // A zero slice returns CapMaxE, selecting exponent zero.
   function automatic int unsigned count_leading_zeros_len(logic [CapMaxE-1:0] v);
     int unsigned n;
     n = CapMaxE;
-    // Ascending, so the last index at which a bit is set is the most significant
-    // one and its answer is the one left standing.
+    // Ascending order leaves the highest set bit's answer.
     for (int unsigned i = 0; i < CapMaxE; i++) begin
       if (v[i]) begin
         n = (CapMaxE - 1) - i;
@@ -835,12 +660,10 @@ package vos_cheri_pkg;
     ext_base = {1'b0, base};
     length   = top - ext_base;
 
-    // The exponent that puts the length's most significant bit second from the
-    // top of the mantissa, which is what decoding assumes.
+    // Place the length's highest bit second from the mantissa top.
     e = CapMaxE - count_leading_zeros_len(length[CapLenWidth-1:CapMantissaWidth-1]);
 
-    // The denormal case is an exponent of zero whose length does not reach the
-    // mantissa's half, which is the one case decoding cannot infer 0b01 for.
+    // A denormal has exponent zero and length below half the mantissa range.
     norm = (e != 0) || (length[CapMantissaWidth-2] == 1'b1);
 
     b_bits  = cap_mant_t'(base >> e);
@@ -852,16 +675,12 @@ package vos_cheri_pkg;
     lost_top  = |(top & mask_lo);
     inc_e     = 1'b0;
 
-    // The top mantissa must be incremented to stay above the requested top with
-    // the lost bits. It may wrap, and decoding compensates where that makes the
-    // base mantissa exceed it.
+    // Round T up for lost bits. The decode handles wrap where B exceeds T.
     if (lost_top) begin
       t_bits = t_bits + 8'd1;
     end
 
-    // Has the length overflowed? The exponent was chosen so that the length
-    // mantissa's top two bits would be 0b01, and incrementing the top can grow it
-    // past that.
+    // Check if rounding T grew the expected 0b01 length prefix.
     len_mant = t_bits - b_bits;
     if (len_mant[CapMantissaWidth-1] == 1'b1) begin
       inc_e     = 1'b1;
@@ -881,30 +700,16 @@ package vos_cheri_pkg;
     return ret;
   endfunction
 
-  // ---------------------------------------------------------------------------
-  // 11. Representability, and the setters that rest on it.
-  //
-  // A derivation that moves the address outside the region the encoding can
-  // represent yields an **untagged result and not a trap** (R-15-007h): the
-  // failure is a data value that faults at its next dereference, so the check
-  // below decides a tag and never an exception.
-  //
-  // Two checks, and they are not interchangeable. `setCapAddr` decides
-  // representability by decoding the bounds on both sides and requiring them
-  // equal, which is exact and costs two decodes. `fastRepCheck` decides the same
-  // question about an *increment* from the representable limit alone, which is
-  // the comparison the datapath can afford, and the offset setters take it. The
-  // imported datapath's `is_offset_in_range` is not the counterpart of either: it
-  // assigns its result and then overwrites it with zero unconditionally, which is
-  // why the delta document books that row as a deletion rather than a rewrite.
-  // ---------------------------------------------------------------------------
+  // 11. Representability. An unrepresentable move clears the tag, deferring
+  // the fault to dereference (R-15-007h).
+  // [setCapAddr](../model/model/core/cap_common.sail#setCapAddr) compares two
+  // decoded bounds exactly. Offset setters use a representable-limit check
+  // on the increment. The imported is_offset_in_range always returns zero.
+  // [Format delta](../docs/hardware/rtl-reparameterization-delta.md#21-the-format-package)
 
-  // The fast representability check of `cap_common.sail`. `i` is the increment,
-  // read as a signed quantity in the address field's own width.
-  //
-  // It reads the exponent raw, without the `min(cap_max_E, ...)` clamp the decode
-  // in section 8 applies, and answers true outright at and above `cap_max_E - 2`
-  // because there the representable region is the whole address space.
+  // Interpret i as a signed address-width increment. This fast check
+  // uses the raw exponent. E >= CapMaxE - 2 covers the whole address space.
+  // [fastRepCheck](../model/model/core/cap_common.sail#fastRepCheck)
   function automatic logic fast_rep_check(capability_t c, cap_addr_t i);
     logic        ret;
     int unsigned e;
@@ -921,9 +726,7 @@ package vos_cheri_pkg;
     if (e >= (CapMaxE - 2)) begin
       ret = 1'b1;
     end else begin
-      // The increment's own top decides both whether it is inside the
-      // representable region, which is 2^(E+MW) wide, and its sign, so the only
-      // cases of interest are an i_top of 0 and of -1.
+      // i_top encodes sign and range relative to 2^(E+MW). Only 0 and -1 fit.
       i_top  = cap_addr_t'($signed(i) >>> (e + CapMantissaWidth));
       i_mid  = cap_mant_t'(i >> e);
       a_mid  = cap_mant_t'(c.address >> e);
@@ -951,18 +754,15 @@ package vos_cheri_pkg;
     return ret;
   endfunction
 
-  // The tag is cleared where the move is unrepresentable **or** the input was
-  // sealed, a sealed capability's address being immovable.
+  // Clear the tag for an unrepresentable move or an immovable sealed input.
   function automatic capability_t set_cap_addr_checked(capability_t c,
                                                        logic [Xlen-1:0] addr);
     cap_result_t moved = set_cap_addr(c, addr);
     return clear_tag_if(moved.cap, ~moved.ok | is_cap_sealed(c));
   endfunction
 
-  // The offset is measured from the decoded base, and the range test is on the
-  // *offset* rather than on the address it produces, which is the model's own
-  // asymmetry and not a slip: an offset above 2^36 is refused before the wrapped
-  // address it would give is ever examined.
+  // Check the offset's range separately from representability of the wrapped
+  // address it produces relative to base.
   function automatic cap_result_t set_cap_offset(capability_t c,
                                                  logic [Xlen-1:0] offset);
     cap_result_t ret;
@@ -983,9 +783,7 @@ package vos_cheri_pkg;
     return clear_tag_if(moved.cap, ~moved.ok | is_cap_sealed(c));
   endfunction
 
-  // The increment form, which carries no range test at all: the delta is taken
-  // modulo the address field's width and the representability check is the whole
-  // of the answer.
+  // Wrap the delta at address width and check only representability.
   function automatic cap_result_t inc_cap_offset(capability_t c,
                                                  logic [Xlen-1:0] delta);
     cap_result_t ret;
@@ -997,8 +795,7 @@ package vos_cheri_pkg;
     return ret;
   endfunction
 
-  // With PCC relocation folded out, the integer program counter of a capability
-  // is its address field widened to an effective address (R-15-001c).
+  // PCC relocation is absent. The integer PC is the widened address (R-15-001c).
   function automatic logic [Xlen-1:0] cap_to_integer_pc(capability_t cap);
     return cap_addr_bits(cap);
   endfunction

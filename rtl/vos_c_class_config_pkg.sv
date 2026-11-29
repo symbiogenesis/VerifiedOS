@@ -1,23 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 //
-// The curated C-class synthesis configuration.
+// Values required by the profile and absence contract for the imported
+// CHERI-CVA6 config_pkg::cva6_user_cfg_t. Keep each audited value literal
+// so K-76 can compare it directly to the provenance record.
+// [Synthesis provenance](synthesis-provenance.md)
+// [Absence register](../docs/hardware/absence-contract.md#3-the-register)
 //
-// This package fills in the `config_pkg::cva6_user_cfg_t` record the imported
-// CHERI-CVA6 core declares, at the values the profile and the absence contract
-// require. Every field the provenance record names is written as a literal at
-// the field rather than through a named parameter above it, so that the record
-// and this package agree by reading rather than by indirection: rule K-76 holds
-// the two against each other, and a value reached through a chain of localparams
-// would put a hop between the claim and the setting.
-//
-// The record shape is the imported tree's, declared in its `config_pkg.sv` under
-// Solderpad v2.0, which permits the licensee to elect Apache-2.0 and is the
-// election this repository takes. What is authored here is the configuration and
-// not the record it fills, and nothing imported is copied into this tree.
-//
-// This package elaborates. It is not verified: what it says about the netlist is
-// what an elaborator reports, and whether the resulting core refines the Sail
-// model is the co-simulation gate's to decide and not this file's to claim.
+// The imported config_pkg.sv declares the record under Solderpad v2.0.
+// The repository elects Apache-2.0. [Upstream licenses](../THIRD-PARTY.md)
+// Elaboration supplies structural evidence. Core co-simulation compares
+// against Sail. Refinement remains open.
 
 package cva6_config_pkg;
 
@@ -37,8 +29,7 @@ package cva6_config_pkg;
       MemTidWidth: unsigned'(2),
       NrLoadBufEntries: unsigned'(2),
 
-      // A-15: the scalar floating-point register file and every extended float
-      // width with it. The rounding mode goes with them, being dynamic state.
+      // A-15. Disable the scalar FP file, dynamic rounding and extended formats.
       RVF: bit'(0),
       RVD: bit'(0),
       XF16: bit'(0),
@@ -46,19 +37,19 @@ package cva6_config_pkg;
       XF8: bit'(0),
       XFVec: bit'(0),
 
-      // A-13: the reservation register, which goes with the extension that has one.
+      // A-13. Disable LR/SC and its reservation register.
       RVA: bit'(0),
 
       RVB: bit'(1),
       ZKN: bit'(0),
 
-      // Not C-class: the vector and hypervisor extensions and the coprocessor.
+      // Exclude vector, hypervisor and coprocessor paths from C-class.
       RVV: bit'(0),
       RVH: bit'(0),
       CvxifEn: bit'(0),
       CoproType: config_pkg::COPRO_NONE,
 
-      // The compressed extension and its three companions.
+      // Disable compressed instructions and their companion extensions.
       RVC: bit'(0),
       RVZCB: bit'(0),
       RVZCMT: bit'(0),
@@ -66,19 +57,18 @@ package cva6_config_pkg;
 
       RVZiCond: bit'(1),
 
-      // The cycle and performance counters the profile deletes.
+      // Disable cycle and performance counters.
       RVZicntr: bit'(0),
       RVZihpm: bit'(0),
       PerfCounterEn: bit'(0),
 
-      // Purecap only: one mode, so the hybrid decode has nothing to select.
+      // Select the single purecap mode.
       RVZcheripurecap: bit'(1),
       RVZcherihybrid: bit'(0),
 
       NrScoreboardEntries: unsigned'(8),
 
-      // A-14: the MMU, its walker, both TLBs and the shared one, and the two
-      // rings whose existence is what a walker would serve.
+      // A-14. Disable the MMU, walker, all TLBs, and the S/U rings.
       MmuPresent: bit'(0),
       RVS: bit'(0),
       RVU: bit'(0),
@@ -87,14 +77,13 @@ package cva6_config_pkg;
       UseSharedTlb: bit'(0),
       SharedTlbDepth: int'(0),
 
-      // The one asynchronous trap this machine has is the slot-boundary timer.
+      // The slot-boundary timer is the only asynchronous trap.
       SoftwareInterruptEn: bit'(0),
 
       HaltAddress: 64'h800,
       ExceptionAddress: 64'h808,
 
-      // A-06, A-05 and A-04: every predictor array, and so every mutable
-      // predictor state element on the fetch path.
+      // A-04 through A-06. Remove all mutable predictor state.
       RASDepth: unsigned'(0),
       BTBEntries: unsigned'(0),
       BPType: config_pkg::BHT,
@@ -105,7 +94,7 @@ package cva6_config_pkg;
       TvalEn: bit'(1),
       DirectVecOnly: bit'(0),
 
-      // PMP, whose authority path is the one capabilities replace.
+      // Capabilities replace PMP authority checks.
       NrPMPEntries: unsigned'(0),
       PMPCfgRstVal: {64{64'h0}},
       PMPAddrRstVal: {64{64'h0}},
@@ -124,8 +113,7 @@ package cva6_config_pkg;
       CachedRegionLength: 1024'({64'h40000000, 64'h1_0000}),
       MaxOutstandingStores: unsigned'(7),
 
-      // The debug module is not imported and the trigger module is deleted in
-      // every lifecycle state rather than fused off in one.
+      // Omit debug and trigger modules in every lifecycle state.
       DebugEn: bit'(0),
       SDTRIG: bit'(0),
       Mcontrol6: bit'(0),
@@ -135,9 +123,8 @@ package cva6_config_pkg;
 
       AxiBurstWriteEn: bit'(1),
 
-      // A-09 and A-10 have no field here. The caches elaborate at every
-      // configuration this record admits, so their sizes are stated as the
-      // imported tree's defaults and their deletion is authoring work.
+      // A-09 and A-10. Every configuration elaborates the caches.
+      // Keep upstream sizes until the authored SRAM replacement lands.
       IcacheByteSize: unsigned'(16384),
       IcacheSetAssoc: unsigned'(4),
       IcacheLineWidth: unsigned'(128),
@@ -156,19 +143,14 @@ package cva6_config_pkg;
       NrStorePipeRegs: int'(0),
       DcacheIdWidth: int'(1),
 
-      // A-16: one tag plane and not two, stated rather than defaulted.
+      // A-16. Bind one tag plane explicitly.
       CheriCapTagWidth: int'(1),
 
       RVFI_DII: int'(0)
   };
 
-  // Four names the imported tree reads out of this package directly rather than
-  // through the record above, so a configuration that declares only the record
-  // does not elaborate. Each is **derived from** the field that already states
-  // it, so the value is written once and this block cannot come to disagree with
-  // the record it re-exports. `CVA6ConfigRvfiTrace` is the one with no field
-  // behind it: it gates a tracer the imported tree instantiates outside the
-  // record's reach, and nothing here wants that tracer.
+  // The imported tree reads these names directly. Derive the first three
+  // from the record. The tracer sits outside the record and stays disabled.
   localparam CVA6ConfigXlen = cva6_cfg.XLEN;
   localparam CVA6ConfigDataUserWidth = cva6_cfg.CheriCapTagWidth;
   localparam CVA6ConfigRVZcheripurecap = cva6_cfg.RVZcheripurecap;
