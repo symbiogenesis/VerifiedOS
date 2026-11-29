@@ -97,7 +97,7 @@ def collect(root: Path, *, runner_packages: bool = False) -> tuple[Inventory, di
             version("GIT", f"https://github.com/{tag[1]}.git", tag[2] or tag[3], owner)
 
     owner = "tools/wasm-oracle/node.sh"
-    node = re.search(r"^node_version=([0-9.]+)$", (root / owner).read_text(encoding="utf-8"), re.M)
+    node = re.search(r"^node_version=([0-9.]+)$", (root / owner).read_text(encoding="utf-8"), re.MULTILINE)
     if node is None:
         raise ValueError(f"{owner}: unable to identify the pinned Node release")
     version("GIT", "https://github.com/nodejs/node.git", f"v{node[1]}", owner)
@@ -122,7 +122,8 @@ def _ubuntu_packages() -> tuple[Inventory, dict[str, str]]:
         distro = platform.freedesktop_os_release()
     except OSError:
         distro = {}
-    if distro.get("ID") != "ubuntu" or not (release := distro.get("VERSION_ID")):
+    release = distro.get("VERSION_ID")
+    if distro.get("ID") != "ubuntu" or release is None or not release:
         return {}, {"runner packages": "requires an identifiable Ubuntu runner"}
     names = bootstrap_guest.packages(bootstrap_guest.TOOLCHAINS)
     done = subprocess.run(["dpkg-query", "-W", "-f=${Package}\t${source:Package}\t${source:Version}\t${Status}\n",
@@ -130,7 +131,7 @@ def _ubuntu_packages() -> tuple[Inventory, dict[str, str]]:
     if done.returncode not in {0, 1}:
         raise ValueError(f"unable to inventory Ubuntu runner packages: dpkg-query exited {done.returncode}")
     found: Inventory = defaultdict(set)
-    missing = {name: "build dependency absent from this audit runner" for name in names}
+    missing = dict.fromkeys(names, "build dependency absent from this audit runner")
     for line in done.stdout.splitlines():
         parts = line.split("\t")
         if len(parts) != 4 or parts[0] not in names:
@@ -165,12 +166,12 @@ def advisories(identities: Iterable[Identity], query: Callable[[list[dict[str, A
         batch, pending = pending[:100], pending[100:]
         response = query([request for _, request in batch])
         if not isinstance(response, dict) or not isinstance(results := response.get("results"), list):
-            raise ValueError("OSV did not return a results list")
+            raise TypeError("OSV did not return a results list")
         if len(results) != len(batch):
             raise ValueError("OSV result population differs from its query")
         for (identity, request), result in zip(batch, results, strict=True):
             if not isinstance(result, dict) or not isinstance(rows := result.get("vulns", []), list):
-                raise ValueError("malformed OSV result")
+                raise TypeError("malformed OSV result")
             for row in rows:
                 if not isinstance(row, dict) or not isinstance(vulnerability := row.get("id"), str) or not vulnerability:
                     raise ValueError("OSV result has no advisory ID")
@@ -184,6 +185,22 @@ def advisories(identities: Iterable[Identity], query: Callable[[list[dict[str, A
     return {identity: sorted(set(items)) for identity, items in found.items()}
 
 
+def _report(root: Path, args: argparse.Namespace) -> tuple[int, int, int]:
+    selected, gaps = collect(root, runner_packages=args.runner_packages)
+    revision = subprocess.check_output(["git", "-C", str(root), "rev-parse", "HEAD"],
+                                       timeout=30, text=True).strip()
+    if not _COMMIT.fullmatch(revision):
+        raise ValueError("cannot bind advisory report to the checkout revision")
+    results = advisories(selected, query_osv) if args.query else {}
+    rows = [{"ecosystem": ecosystem, "name": name, "version_or_commit": value,
+             "owners": sorted(owners), "advisories": results.get((ecosystem, name, value))}
+            for (ecosystem, name, value), owners in sorted(selected.items())]
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    receipts.write(args.out, {"schema": 1, "status": "queried" if args.query else "inventory_only",
+                              "revision": revision, "identities": rows, "coverage_gaps": gaps})
+    return len(rows), sum(bool(items) for items in results.values()), len(gaps)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", required=True, type=Path, help="report JSON path")
@@ -191,23 +208,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--runner-packages", action="store_true", help="include selected installed Ubuntu packages")
     args = parser.parse_args(argv)
     try:
-        root = corpus.find_root()
-        selected, gaps = collect(root, runner_packages=args.runner_packages)
-        revision = subprocess.check_output(["git", "-C", str(root), "rev-parse", "HEAD"],
-                                           timeout=30, text=True).strip()
-        if not _COMMIT.fullmatch(revision):
-            raise ValueError("cannot bind advisory report to the checkout revision")
-        results = advisories(selected, query_osv) if args.query else {}
-        rows = [{"ecosystem": ecosystem, "name": name, "version_or_commit": value,
-                 "owners": sorted(owners), "advisories": results.get((ecosystem, name, value))}
-                for (ecosystem, name, value), owners in sorted(selected.items())]
-        args.out.parent.mkdir(parents=True, exist_ok=True)
-        receipts.write(args.out, {"schema": 1, "status": "queried" if args.query else "inventory_only",
-                                  "revision": revision, "identities": rows, "coverage_gaps": gaps})
+        rows, affected, gaps = _report(corpus.find_root(), args)
     except (OSError, ValueError, subprocess.SubprocessError, KeyError, TypeError) as exc:
         print(f"dependency audit failed: {exc}", file=sys.stderr)
         return 1
-    verdict = (f"{sum(bool(items) for items in results.values())} with reported advisories"
-               if args.query else "inventory only")
-    print(f"{len(rows)} identities, {verdict}, {len(gaps)} coverage gaps; see {args.out}")
+    verdict = f"{affected} with reported advisories" if args.query else "inventory only"
+    print(f"{rows} identities, {verdict}, {gaps} coverage gaps; see {args.out}")
     return 0

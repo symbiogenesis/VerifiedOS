@@ -139,6 +139,24 @@ def render(root: Path, inventory: object) -> tuple[dict[str, Any], dict[str, Any
     return sbom, manifest
 
 
+def _release(stage: Path, inventory_path: Path, *, emit: bool) -> dict[str, Any]:
+    root = stage.resolve(strict=True)
+    if not root.is_dir() or inventory_path.resolve(strict=True).is_relative_to(root):
+        raise ValueError("requires a release directory and a producer inventory outside it")
+    with FileLock(str(root.with_name(f".{root.name}.release.lock")), timeout=30):
+        inventory = json.loads(inventory_path.read_text(encoding="utf-8"), object_pairs_hook=unique_object)
+        sbom, manifest = render(root, inventory)
+        if emit:
+            receipts.write(root / SBOM, sbom)
+            if render(root, inventory) != (sbom, manifest):
+                raise ValueError("release changed while writing the SBOM")
+            receipts.write(root / MANIFEST, manifest)
+        for output, expected in ((SBOM, sbom), (MANIFEST, manifest)):
+            if (root / output).read_bytes() != _json_bytes(expected):
+                raise ValueError(f"release metadata differs: {output}")
+    return manifest
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=("emit", "check"))
@@ -146,20 +164,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--inventory", type=Path, required=True, help="producer inventory JSON outside staging")
     args = parser.parse_args(argv)
     try:
-        root = args.stage.resolve(strict=True)
-        if not root.is_dir() or args.inventory.resolve(strict=True).is_relative_to(root):
-            raise ValueError("requires a release directory and a producer inventory outside it")
-        with FileLock(str(root.with_name(f".{root.name}.release.lock")), timeout=30):
-            inventory = json.loads(args.inventory.read_text(encoding="utf-8"), object_pairs_hook=unique_object)
-            sbom, manifest = render(root, inventory)
-            if args.action == "emit":
-                receipts.write(root / SBOM, sbom)
-                if render(root, inventory) != (sbom, manifest):
-                    raise ValueError("release changed while writing the SBOM")
-                receipts.write(root / MANIFEST, manifest)
-            for output, expected in ((SBOM, sbom), (MANIFEST, manifest)):
-                if (root / output).read_bytes() != _json_bytes(expected):
-                    raise ValueError(f"release metadata differs: {output}")
+        manifest = _release(args.stage, args.inventory, emit=args.action == "emit")
     except (OSError, Timeout, ValueError) as exc:
         print(f"release {args.action} failed: {exc}", file=sys.stderr)
         return 1

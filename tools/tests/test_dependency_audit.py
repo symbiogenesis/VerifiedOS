@@ -22,8 +22,8 @@ def query_population() -> None:
            and calls[1] == [{**calls[0][0], "page_token": "more"}], "lost advisory or continuation")
     for response in ({}, {"results": []}, {"results": [{"vulns": [{"id": ""}]}, {}]}):
         try:
-            dependency_audit.advisories(identities, lambda _batch: response)
-        except ValueError:
+            dependency_audit.advisories(identities, lambda _batch, response=response: response)
+        except (TypeError, ValueError):
             continue
         raise AssertionError(f"an incomplete advisory response was accepted: {response}")
 
