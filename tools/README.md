@@ -1,17 +1,15 @@
 # The Tools
 
-The tools use Python on the Windows host and in the WSL guest. Use
-`python tools/run.py <command>` on Windows and `python3 tools/run.py <command>`
-on Linux; the dispatcher sends guest commands to WSL when needed.
+From the checkout root, use `python tools/run.py <command>` on Windows or
+`python3 tools/run.py <command>` on Linux. On Windows, the dispatcher runs
+guest commands in WSL.
 
 ## Python environment
 
-Python spans both execution environments. Command modules use the supported version
-declared by [pyproject.toml](pyproject.toml) and the checker targets. The bootstrap,
-host, guest, CI and standalone scripts require that same Python minor version,
-as [the shared rule](../AGENTS.md#tool-execution-and-validation) requires. The
-bootstrap selects the locked project environment through uv after checking its
-own interpreter against the manifest.
+The bootstrap, host, guest, CI and standalone scripts use the Python minor version
+declared in [pyproject.toml](pyproject.toml)'s `requires-python`. The bootstrap
+checks its own interpreter against that declaration before using uv to start the
+locked project environment. See the [shared toolchain rule](../AGENTS.md#tool-execution-and-validation).
 
 Annotations use Python's lazy evaluation, with cross-module type-only imports under
 `TYPE_CHECKING`; do not add `from __future__ import annotations` or evaluate those
@@ -20,11 +18,11 @@ to size jobs within the process's available CPU allocation.
 
 ## One entry point, and the commands under it
 
-[run.py](run.py) dispatches commands by name; `run.py <command> --help` describes
-their arguments. A bare `run.py` selects the complete host gate, which runs only
-on GitHub Actions. Use the [check schedule](#check-scheduling-during-fan-out) for
-local builds and focused checks, and the
-[validation handoff](../AGENTS.md#tool-execution-and-validation) for settled inputs.
+Use `run.py help` to list commands and `run.py <command> --help` to see a
+command's arguments. A bare `run.py` selects the complete host gate, reserved for
+GitHub Actions. For local builds, focused checks and completion, follow the
+[check schedule](#check-scheduling-during-fan-out) and
+[validation handoff](../AGENTS.md#tool-execution-and-validation).
 
 [Host CI](../.github/workflows/host-gates.yml) runs on Windows and Ubuntu for pushes
 and pull requests to `main`, or through manual dispatch from `main`, without
@@ -520,11 +518,10 @@ worktrees keep their own settings. These are editor defaults, not validation:
 exceptions, [Git ignore rules](../.gitignore) own untracked-output exclusion, and
 the Python generators and acceptance checks still own their output bytes and verdicts.
 
-Install Python within the project's supported range and [uv](https://docs.astral.sh/uv/getting-started/installation/)
-at the version declared by [pyproject.toml](pyproject.toml)'s
-`tool.uv.required-version`. Both must be available in each OS where commands run;
-Windows installations do not supply WSL's prerequisites. No activation, global
-package installation, or separate checker installation is needed.
+Install the supported Python minor and the exact uv version declared in
+[pyproject.toml](pyproject.toml). Windows and WSL each need a native installation.
+The runner manages environment activation and project packages.
+[uv installation guide](https://docs.astral.sh/uv/getting-started/installation/)
 
 `required-version` is an exact pin, not a floor. A uv patch release can change how
 the lockfile is written, CI's `setup-uv` would resolve a range in the manifest to
@@ -567,12 +564,6 @@ date, and any other change then follows from it; when that package keeps its ver
 any other `[[package]]` change is index drift from the re-resolution and is reviewed
 on its own.
 
-The supported interpreter remains Python 3.14. Python 3.15.0 is released, and
-replacing `PyYAML` 6.0.3 with the pure-Python `ruamel.yaml` 0.19.1 wheel closes
-the all-groups, wheels-only resolution under `no-build = true`; upgrading the
-universal `requires-python` floor to 3.15 remains a separate coordinated step
-across bootstrap, host, guest, and CI.
-
 When a compatible Python is absent, install it explicitly with your platform's
 installer or `uv python install --no-config <supported-minor>`, taking the minor
 from [pyproject.toml](pyproject.toml)'s `requires-python`. That command bypasses project
@@ -596,12 +587,11 @@ settled environment. Read-only gates may populate ignored environments and cache
 but do not modify tracked dependencies or documents. [check.py](check.py)'s direct
 entry point uses the same bootstrap.
 
-From anywhere, and from either lane. Every tool finds the repository root from its own
-location rather than from the working directory, and `run.py` sends a guest command
-into WSL itself, so there is neither a wrong directory nor a wrong lane to be in. The
-hop carries the checkout as the guest's working directory, and
-[where a file lives](#where-a-file-lives-and-which-lane-touches-it) states what the
-guest then reads across the OS boundary and what it never writes back across.
+The examples below use paths relative to the checkout root. To invoke a script
+from elsewhere, give Python the path to that checkout's script. The runner resolves
+the repository from its own location and starts WSL commands with that checkout as
+their working directory. See [file placement](#where-a-file-lives-and-which-lane-touches-it)
+for host and guest input and output paths.
 
 ```console
 $ python tools/run.py help                       # every command, and the lane it runs in
@@ -628,13 +618,11 @@ $ python tools/run.py ring emit                  # the ring contract's generated
 $ python tools/run.py ring check                 # and the tracked one held against it
 ```
 
-The following commands need the toolchain, so asked for on the host they are
-re-launched in the guest and say so. Inside the guest they are
-`python3 tools/run.py <command>`. Select checks for the issue being investigated;
-the examples are not a local acceptance suite. The [Guest CI contract](ci/README.md)
-lists the complete hosted campaigns, including the proof gate. `model build` also
-runs the full bundled CTest suite, so that command is CI-only. QuickChick switch
-checks run only on the [instrument switch route](ci/README.md#instrument-switch-route).
+On Windows the runner announces when it launches a command in WSL. Within WSL,
+use `python3 tools/run.py <command>`. Choose focused commands for local feedback.
+`model build` runs the full bundled CTest suite and is reserved for
+[Guest CI](ci/README.md). QuickChick switch checks run on the
+[hosted instrument route](ci/README.md#instrument-switch-route).
 
 ```console
 $ python tools/run.py provision --check          # report the state of every prerequisite
@@ -746,13 +734,15 @@ its build root, `/root/build/lane-<name>/`. The primary checkout keeps its own b
 paths. Lanes share the installed toolchains and the M0.4 oracle tree. The oracle
 uses pinned stock upstream sources and a separate build lock.
 
-The bounded distribution keepalive runs from its native pidfile directory. It
-does not inherit a checkout directory whose handle would prevent Windows from
-retiring that worktree. The lease still has its existing duration and identity;
-the [failure-prevention contract](ci/failure-prevention.md) records this launch
-requirement beside the other preparation controls.
+The bounded WSL keepalive uses its native pidfile directory as its working
+directory so Windows can retire a checkout while the lease is active. The
+[failure-prevention contract](ci/failure-prevention.md) defines the launch
+requirement.
 
-Sharing a build tree causes three failures: CMake refuses a cache configured for another source directory; one build can truncate another's log; and consumers can silently read the wrong simulator. `sweep`, `corpus`, `trace-diff`, `devicetree` and `reference` all depend on lane separation.
+Separate build trees keep each CMake cache tied to its source directory and
+prevent one checkout from overwriting another's logs or using its simulator.
+`sweep`, `corpus`, `trace-diff`, `devicetree` and `reference` use the current
+checkout's lane.
 
 A build holds a `flock` lock for its lifetime and refuses a concurrent build in the same lane. Background builds inherit the lock; the kernel releases it when the build exits or dies. `run.py model wait` waits for release, then checks the log and, if its stages passed, the build receipt. A missing, malformed, unsuccessful or incomplete receipt fails the wait, with its recorded refusal reason when available. Changes to bound sources, tools, options, artifacts or logs make the receipt stale and also fail the wait.
 
@@ -770,11 +760,15 @@ The model command selects donors and records build evidence using that library.
 
 ## Where a file lives, and which lane touches it
 
-**A file sits on the side of the OS boundary whose tools read it most; explicit evidence exports and tracked generated artifacts may land in the checkout.** WSL mounts Windows drives under `/mnt/<drive>` and exposes the guest filesystem to Windows at `\\wsl.localhost\<distribution>`. Crossing that boundary pays a high per-file cost ([Microsoft's WSL filesystem guidance](https://learn.microsoft.com/en-us/windows/wsl/filesystems#file-storage-and-performance-across-file-systems)). Because the host edits and checks documents while the guest builds the model, elaborates RTL, and runs provers, the layout splits files across both filesystems; `run.py model lane` prints each lane path alongside its underlying filesystem.
+Keep files on the filesystem native to the tools that use them most. The Windows
+checkout holds sources and explicit evidence exports. WSL reads the checkout under
+`/mnt/<drive>` and keeps build outputs on its own filesystem. This limits the
+per-file cost of crossing the OS boundary. Use `run.py model lane` to inspect the
+paths and their filesystems. [Microsoft's WSL filesystem guidance](https://learn.microsoft.com/en-us/windows/wsl/filesystems#file-storage-and-performance-across-file-systems)
 
 | What | Where it sits | Who touches it, and from which side |
 | --- | --- | --- |
-| The checkout, and every lane under `.worktrees/` | The Windows filesystem, at the path the editor opens | The editor and the host gates, natively; the guest reads it across `/mnt/<drive>`, once per build, which is the one crossing the layout keeps |
+| The checkout and worktrees under `.worktrees/` | The Windows filesystem, at the path the editor opens | The editor and host gates use native paths. WSL reads sources across `/mnt/<drive>` |
 | The Python environment | Windows: `out/venv-win32`; native Linux checkout: `out/venv-linux`; WSL reading a Windows checkout: `<lane_root>/venv-linux` (and `<lane_root>/pycache` via `PYTHONPYCACHEPREFIX`) | That checkout's `run.py` bootstrap, on the filesystem native to its interpreter |
 | Build trees, fast trees, SMT memo caches, and the work directories of the bundle, oracle, seed, QuickChick, RTL and evidence loops | `/root/build`, in a `lane-<name>` directory per linked worktree | Guest loops only; no host tool opens them |
 | Logs | `/root/logs`, the lane in the file name | Guest loops write them; a person reads them through `run.py model wait`, `run.py rtl wait` or `wsl -e cat`, never through a host tool pointed at the share |
@@ -789,8 +783,9 @@ Preserve inherited system and profile environment variables; isolate only child
 `TEMP` and `TMP` when needed. For COM activation, set both the PowerShell location
 and `[Environment]::CurrentDirectory` to the temporary directory and restore both
 in `finally`. Resolve output paths before launching and reject relative paths or
-unexpanded `%NAME%` tokens. A literal `%SystemDrive%` or `ProgramData/Microsoft/Windows/Caches`
-tree in a checkout is a launch error to correct, not an artifact to ignore.
+unexpanded `%NAME%` tokens. If a launch creates a literal `%SystemDrive%` or
+`ProgramData/Microsoft/Windows/Caches` tree in the checkout, correct the launch
+configuration.
 
 The per-file crossing costs recorded in [vos/env.py](vos/env.py) explain the split: CMake configure over `/mnt/c` takes ~17 s versus ~1 s on ext4; `git status` from the guest takes ~3.2 s versus ~0.14 s on the host; and `tools/check.py` on the host takes ~1 s over NTFS versus 11–18 s over `\\wsl.localhost` (which is why I1 declined moving the checkout to ext4). Only a developer working entirely inside the guest (`Remote-WSL`) would place the checkout on ext4 as well.
 

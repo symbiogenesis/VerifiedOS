@@ -17,11 +17,11 @@ codes, and entry points, linking against
   missing nodes, hash mismatches, unlinked children, wrong targets, cycles, and
   depth exhaustion (`walk_depth`), without reading or requiring unrelated sibling
   subtrees.
-- **`vos_tx_select_root`**: Fixed-location dual-copy root selector (`R-10-001a`,
-  `R-09-036a`). Scans all `>= 2` copies, ignores any untrusted slot pointer,
-  verifies each candidate's `VOSTXRT1` SHA-256 checksum, enrolled key ID, and
-  HMAC-SHA-256 signature on its own bytes, and selects the verifying candidate
-  with the highest `version`.
+- **`vos_tx_select_root`** selects the highest-version root that passes
+  verification among the fixed-location copies (`R-10-001a`, `R-09-036a`).
+  It requires between `VOS_TX_COPIES_PER_SLOT` and `VOS_TX_MAX_COPIES`
+  copies. It ignores untrusted slot pointers and checks the `VOSTXRT1`
+  SHA-256 checksum, enrolled key ID and HMAC-SHA-256 tag on each candidate.
 - **`vos_tx_stage`**: Writes a candidate `SignedRoot` into the inactive A/B slot
   only, keeping the running generation immutable (`R-11-001`) while clearing any
   stale admission verdict and invalidating any retained predecessor.
@@ -41,8 +41,8 @@ codes, and entry points, linking against
 
 ## Validation
 
-Run `python tools/run.py test --only test_transactor` on Windows (pure-Python
-oracle/model checks) and `python3 tools/run.py test --only test_transactor` in
-WSL Linux (also compiling `src/transactor.c`, `../storage/src/crypto_core.c`,
-and `test/test_transactor.c` with Clang C17 + ASan/UBSan and running the
-compiled behavioral mutation controls).
+Use `python tools/run.py test --only test_transactor` on Windows and
+`python3 tools/run.py test --only test_transactor` on Linux. Both run Python
+oracle and model checks. Linux also runs the C17 and mutation controls with
+a compiler that supports ASan/UBSan, preferring Clang.
+[Test driver](../tools/tests/test_transactor.py)

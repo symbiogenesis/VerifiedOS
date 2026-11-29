@@ -35,8 +35,8 @@ codes, state-machine phases, and entry points, linking against
 
 ## Validation
 
-Run `python tools/run.py test --only test_backup_service` on Windows (pure-Python
-oracle/model checks) and `python3 tools/run.py test --only test_backup_service` in
-WSL Linux (also compiling `src/backup.c`, `../storage/src/crypto_core.c`, and
-`test/test_backup.c` with Clang C17 strict and GCC C17 ASan/UBSan, and running
-12 compiled behavioral mutation controls including `backup-export-reads-fresh`).
+Use `python tools/run.py test --only test_backup_service` on Windows and
+`python3 tools/run.py test --only test_backup_service` on Linux. Both run
+Python oracle and model checks. Linux also runs C17 controls and compiled
+mutants under ASan/UBSan, preferring GCC, plus a strict C17 build when Clang
+is available. [Test driver](../tools/tests/test_backup_service.py)

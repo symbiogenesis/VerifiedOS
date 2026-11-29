@@ -1,9 +1,9 @@
 # Fan-out completion contract
 
-`python tools/run.py fanout` owns mechanical local batch completion from explicit
-worker handoffs to safe retirement. The integrator owns judgments, conflict
-resolution, co-reads and acceptance checks outside the workflows. The user owns
-all publication and hosted CI.
+`python tools/run.py fanout` merges selected worktrees into local `main`,
+records recommended validation and retires eligible worktrees. The integrator
+resolves merge conflicts, co-reads and any acceptance checks outside the CI
+workflows. The user owns publication and hosted CI.
 
 ## Publication and completion invariant
 
@@ -37,13 +37,10 @@ remote need not be configured or reachable. No command updates that ref.
 requires it. `--cold` additionally records the need for cold guest installation and
 fresh proofs. Use `--defer` repeatedly to retain other acceptance checks.
 
-`init --reading-base COMMIT` names a commit, by its full lowercase SHA, that `main`'s
-head descends from at init, such as a revision before the batch's changes. It records
-the proof comparison the user should request through Guest CI's `reading_base`
-input, as [the Guest CI contract](ci/README.md#inputs-and-execution) describes.
-The option is fixed at init. `init` refuses any other value, and `finish` refuses
-to settle the reading base itself, since Guest CI accepts only a proper ancestor.
-A journal without the field names no reading base.
+`init --reading-base COMMIT` records the full lowercase SHA of `main`'s
+current commit or an ancestor. At completion, the base must be a proper ancestor
+of the settled commit. The option is fixed at initialization and supplies the
+user's `reading_base` input for [Guest CI](ci/README.md#inputs-and-execution).
 
 `integrate` makes ordinary merges so worker ancestry remains decidable. Each merge
 subject names the lane branch and its latest non-merge commit subject. Resolve
@@ -54,12 +51,11 @@ against the locally stored `refs/remotes/<remote>/main`, including work committe
 before initialization. This ref may be stale; an unavailable comparison selects
 full validation. An unchanged resume reuses the frozen selection.
 
-For executable changes, local preparation runs `typecheck`,
-`test --only test_lanes` and `test --only test_retained_evidence`, each with a
-five-minute limit. Prose-only changes omit those preparation commands. A finding,
-crash, timeout or changed checkout stops completion before retirement. The checkout
-and revision are rechecked after preparation. These focused checks do not run a
-full local suite or replace hosted acceptance.
+When the frozen selection calls for full Host CI, local preparation runs
+`typecheck`, `test --only test_lanes` and `test --only test_retained_evidence`,
+each with a five-minute limit. The tool also rechecks the checkout and revision.
+A finding, crash, timeout or changed checkout stops completion before retirement.
+Hosted acceptance remains deferred.
 
 To commit integrator edits through the tool, pass repeatable `--path <file>` with
 `--message <message>` to `finish`. It prints status and selected diffs, stages only
@@ -70,14 +66,11 @@ changes another file, a required co-read is unresolved, or the index already has
 staged changes, resolve that explicitly before resuming. No command performs
 co-read blessing or decides that an external acceptance check passed.
 
-`finish` records the settled local revision, retires eligible lanes and returns
-success without a hosted verdict. Its output identifies pushes and both CI
-workflows as the user's responsibility. `--wait-host` is not supported. `status`
-reads only the local journal. Legacy journals retain historical CI records as
-read-only evidence; neither pending dispatch intents nor completed records trigger
-remote checks or CI actions. A completed legacy journal is bound to its recorded
-revision. An unchanged completed batch returns without repeating preparation or
-retirement; changed inputs require a new batch.
+`finish` records the settled local revision and retires eligible lanes.
+`status` reads the local journal. Legacy journals retain recorded CI outcomes for
+their tested revisions. An unchanged completed batch returns without repeating
+preparation or retirement. Initialize a new batch if the integration revision
+changes.
 
 The journal is `out/fanout/<batch>/state.json`. Retained checkout outputs live under
 that batch's `retained/` directory; native guest outputs stay on their native
@@ -89,7 +82,6 @@ uses same-filesystem renames and refuses cross-volume moves. Failed retention or
 unsafe cleanup leaves a resumable refusal.
 Keep the worker stopped throughout integration and retirement. Host-managed lanes,
 dirty or unintegrated work, unexpected branch changes and unrelated lanes survive.
-When a completed batch's integration revision changes, initialize a new batch.
 
 ## Required behavior
 

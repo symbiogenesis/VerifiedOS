@@ -1,12 +1,15 @@
 # The CertiCoq → Wasm host-side oracle
 
-This is the inner loop of the three-loop discipline ([PLAN.md §0/§10](../../PLAN.md)): Gallina components run at native-ish speed on a stock Wasm engine with no cross-toolchain, no image, and no machine model in the loop. It is the functional spec-oracle the on-device GC-free lowerings are differentially tested against; capability *enforcement* is never tested here.
+The inner validation loop compiles Gallina components to Wasm and runs them on
+a stock Wasm engine. The component comparison uses those functional results as
+the oracle for the GC-free target implementation. Capability enforcement is part
+of the target loop. [Project plan](../../PLAN.md)
 
 ## Pinned environment
 
 The [bounded Rocq 9.3 qualification](../opam/certirocq-compatibility.md#native-trial-verdict)
 stops at a WasmCert executable-definition adaptation. Its contract owns the next
-candidate and adoption checks. The environment below is the qualified production
+candidate and adoption checks. The environment below is the qualified oracle
 snapshot.
 
 * **Compiler**: CertiRocq **0.9.1 for Rocq 9.1** (`rocq-certirocq.0.9.1+9.1` from the `rocq-released` opam repository, MIT). The released package includes both the merged CertiCoq-Wasm backend (`theories/CodegenWasm`, mechanized against WasmCert-Coq, CPP 2025) and released `rocq-metarocq-erasure-plugin` / `rocq-metarocq-safechecker-plugin` (`>= 1.5.1`), with the erasure inlining toggle already placed in `unsafe_passes`, so no git pin or compatibility patch is needed.
@@ -107,7 +110,11 @@ cd "$work"
 sh node.sh --stack-size=10000000 run_demo.mjs ipc_oracle.ipc_oracle.wasm
 ```
 
-The two `Compute` lines are the check count and the answer *inside* the kernel, so a run reports the same verdict twice, once by conversion and once through the compiled pipeline, and a disagreement between them is the finding this staging exists to produce. **A green line is only worth having if a red one is reachable**, so the run is repeated over a source seeded to answer `false`: `sed 's/(upto 31)./(upto 32)./' ipc_oracle.v` widens one mask family past the one mask that is the frozen surface, and the emitted module prints `false` and exits non-zero. No `run.py` command reaches any of this, which is what the [checklist's conventions](../../PLAN.md) mean by the label naming a validator the entry point does not carry.
+The two `Compute` lines report the check count and answer from Rocq conversion.
+Compare that answer with the one printed by the compiled Wasm. The negative
+control uses `sed 's/(upto 31)./(upto 32)./' ipc_oracle.v` to widen one mask
+family beyond the frozen range. The emitted Wasm then prints `false` and exits
+nonzero. This recipe runs directly from the shell.
 
 ## The purecap counterpart: `ipc_oracle.c` (M1.2f)
 

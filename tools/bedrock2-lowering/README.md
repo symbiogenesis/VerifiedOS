@@ -1,18 +1,18 @@
 # The Bedrock2 lowering loop, on one wire parser
 
-This directory holds Q2a's host-only Gallina-to-C lowering experiment in a dedicated
-Rupicola switch. The primary component is a wire-parser header check over the ring
-descriptor defined by the [generated interface artifact](../../proofs/RingContract.v):
-Rupicola derives imperative bedrock2 code from the Gallina source with its functional
-refinement closed at `Qed`, and bedrock2's printer emits C from that code verbatim.
-Device lowering stops at M1.2's contained `ccomp`, which emits plain RV64 assembly under
-`-S` or stubbed capability pseudo-instructions under `-S -dcapasm` (measured in M1.6 and
-scheduled for closure in Q2b after M1.2f). No theorem here reaches the Sail model,
-constant-time behavior, resource bounds, or hardware refinement. The directory also
-includes the frame-kernel pair in [the measurements below](#measurements)—two derivations
-of a pure value kernel that differ only in how many buffers they keep live, used as a
-proxy figure for [the static-memory research](../../docs/implementation/static-memory/census.md)
-rather than Q2a's exit.
+Q2a uses a dedicated Rupicola switch to lower a ring-descriptor header check
+from Gallina to Bedrock2. Its functional refinement ends at Bedrock2, whose
+printer emits the C. The recorded device-side comparison stops at M1.2's
+contained `ccomp` output, using plain RV64 assembly from `-S` and
+capability stubs from `-S -dcapasm`. Q2b owns the device route and its
+Sail execution and measurements. The experiment's checked relation ends
+before target timing, resource and hardware refinement claims.
+[Ring descriptor](../../proofs/RingContract.v)
+
+The measured frame-kernel pair derives the same value kernel with different
+numbers of live buffers. It supplies a proxy measurement for static-memory
+research. [Measurements](#measurements) ·
+[Static-memory census](../../docs/implementation/static-memory/census.md)
 
 ## What is here
 

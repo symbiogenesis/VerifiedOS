@@ -1,11 +1,10 @@
 # Native census provenance wire contract
 
 [census-schema.json](census-schema.json) describes `verifiedos-sail-support-census/1`
-using JSON Schema Draft 2020-12. This is a new, unqualified native provenance format;
-it neither changes `verifiedos-rocq-native-metadata/1` nor supplies an acceptance
-verdict. The [owner contract](../../docs/implementation/contracts/sail-support-census.md)
-owns qualification. Unsupported, ambiguous or incomplete native shapes refuse the
-producer process explicitly; they never yield a successful truncated census.
+using JSON Schema Draft 2020-12. The census uses its own format for native
+provenance. The producer refuses unsupported, ambiguous or incomplete native
+shapes in full. Qualification follows the
+[support census contract](../../docs/implementation/contracts/sail-support-census.md).
 
 ## Invocation and ownership
 

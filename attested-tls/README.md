@@ -1,15 +1,13 @@
 # Bounded C17 attested TLS application protocol
 
-[attested_tls.c](src/attested_tls.c) implements the bounded, GC-free C17
-canonical wire codecs, protected local broker issuance (`vos_atls_issue_local`),
-and single-attempt appraiser state machine (`FRESH -> WAITING -> OPEN -> CLOSED`)
-modeled in [AttestedSession.v](../proofs/AttestedSession.v),
-[CredentialHandles.v](../proofs/CredentialHandles.v), and
-[attested-tls-protocol.md](../docs/implementation/attested-tls-protocol.md).
-[The public header](include/vos_attested_tls.h) declares the fixed capacities,
-status codes, and entry points, linking against
-[crypto_core.c](../storage/src/crypto_core.c) (`vos_sha256` and
-`vos_hmac_sha256`) declared in [vos_crypto_core.h](../storage/include/vos_crypto_core.h).
+The bounded, GC-free C17 application protocol implements canonical wire
+codecs, local evidence issuance and a single-attempt appraiser. It consumes a
+protected session-context record. The production connection to a qualified TLS
+stack remains part of M6.9. [Implementation](src/attested_tls.c),
+[public API](include/vos_attested_tls.h),
+[attested session model](../proofs/AttestedSession.v),
+[credential model](../proofs/CredentialHandles.v),
+[protocol contract](../docs/implementation/attested-tls-protocol.md).
 
 ## Protocol surfaces
 
@@ -32,9 +30,8 @@ status codes, and entry points, linking against
 
 ## Validation
 
-Run `python tools/run.py test --only test_attested_tls_c` on Windows (pure-Python
-oracle and structural checks) and `python3 tools/run.py test --only test_attested_tls_c`
-in WSL Linux (also compiling `src/attested_tls.c`, `../storage/src/crypto_core.c`,
-and `test/test_attested_tls.c` with Clang C17 strict and GCC ASan/UBSan and
-killing all compiled behavioral mutants), as orchestrated by
-[test_attested_tls_c.py](../tools/tests/test_attested_tls_c.py).
+Use `python tools/run.py test --only test_attested_tls_c` on Windows and
+`python3 tools/run.py test --only test_attested_tls_c` on Linux. Both run the
+Python oracle and structural checks. Linux also runs strict Clang C17, GCC
+ASan/UBSan and compiled mutation controls.
+[Test driver](../tools/tests/test_attested_tls_c.py)

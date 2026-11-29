@@ -1,11 +1,9 @@
 # Restore the retained WSL environment on another computer
 
-The Q39/Q43 catalogs are metadata, not backups. Their native compiler objects,
-sealed inputs, original helpers, installed libraries, switches and logs lived in
-the old distribution. Preserve the whole distribution before trying to rebuild
-anything. The contained compiler checkout also lived on Windows at
-`C:\Users\symbi\source\repos\verifiedos-cheri-compcert`; a WSL export does not
-copy that mounted Windows directory.
+Preserve the old WSL distribution before rebuilding. It contains Q39 and Q43's
+compiler objects, sealed inputs, helpers, installed libraries, switches and logs.
+Back up the Windows contained-compiler checkout separately at
+`C:\Users\symbi\source\repos\verifiedos-cheri-compcert`.
 
 ## Current host status
 
@@ -37,11 +35,11 @@ Full native Sail census generation, validation and replay remain
 
 ## Restore procedure for another computer
 
-The commands below run in **PowerShell**. Replace `Ubuntu` with the old
-distribution's exact name and `E:` with a transfer drive that has enough free
-space. Finish active builds and stop applications using that distribution first.
-Keep transfer archives and private compiler data unpublished and outside the
-public Git index.
+Run the commands below in PowerShell. Use the exact old distribution name for
+`$oldDistro` and the new distribution name in commands that inspect or extract
+into it. Adjust `E:` and `/mnt/e` to your transfer drive. Finish active builds and
+close applications using the old distribution before exporting it. Keep transfer
+archives and private compiler data outside the public Git index.
 
 ## 1. Export on the old computer
 
@@ -108,10 +106,9 @@ wsl --list --verbose
 wsl --distribution Ubuntu --user root -- uname -m
 ```
 
-The new laptop inspected on 2026-10-29 reports `aarch64`. If the old machine also
-reports `aarch64`, use the whole-distribution restore below. If it reports
-`x86_64`, use the separate archive extraction instead: copying the filesystem
-does not translate the old Linux executables into ARM64 executables.
+If both distributions report the same architecture, use the whole-distribution
+restore. If the architectures differ, use the separate archive extraction and
+rebuild the tools for the new architecture.
 
 ## 3a. Matching architectures: restore the whole distribution
 
@@ -143,8 +140,8 @@ wsl --import VerifiedOS-Restored C:\WSL\VerifiedOS-Restored E:\VerifiedOS-transf
 
 ## 3b. Different architectures: retain old files separately
 
-Keep the current ARM64 Ubuntu distribution. Extract the export into a fresh
-archive directory inside it, preserving the native environment:
+Keep the new distribution and extract the old export into a fresh directory
+inside it. The example uses a distribution named `Ubuntu`.
 
 ```powershell
 wsl --distribution Ubuntu --user root -- mkdir /root/old-wsl-snapshot
@@ -155,20 +152,18 @@ wsl --distribution Ubuntu --user root -- ls -ld /root/old-wsl-snapshot/root/buil
 ```
 
 Adjust `/mnt/e/VerifiedOS-transfer/Ubuntu.tar` when the transfer drive differs.
-Do not overlay the old `/usr`, `/lib`, `/bin` or opam switch onto the ARM64
-distribution. Retain the tar as the original backup. Toolchains must be rebuilt
-for ARM64 under their locks, and compiled output must be regenerated where its
-identity changes. Historical seals remain historical; the relocated snapshot
-does not satisfy their original absolute-path and executable-identity checks.
-No copied cache supplies a new Q39 qualification or a resumable checker state.
+Keep the old `/usr`, `/lib`, `/bin` and opam switches inside the archive
+directory. Retain the tar as the original backup. Rebuild the pinned toolchains for
+the new architecture and regenerate compiled outputs whose identities change.
+Historical seals bind the original paths and executable identities. A new Q39
+qualification requires a fresh audit on validated inputs.
 The repository's hosted-only installation and acceptance rules still apply.
 
 ## 4. Restore the private Windows source and preserve the old public checkout
 
-Run this after copying the transfer drive to the new computer. To preserve the
-historical absolute-path bindings during a future restore, restore the contained
-compiler to its original path with all its Git metadata. Refuse an existing
-destination so a different checkout cannot be overwritten.
+Run this with the transfer drive available on the new computer. Restore the
+contained compiler and its Git metadata to their original path to preserve
+historical absolute-path bindings. Use fresh destinations for both copies.
 
 ```powershell
 $privateRepo = 'C:\Users\symbi\source\repos\verifiedos-cheri-compcert'

@@ -1,6 +1,7 @@
 # The Quarantine
 
-*Two instruments whose decisions are deferred, the two rules that hold them, and the command that runs them.*
+This directory holds the deferred profile-freeze and bank-count instruments
+and their checks.
 
 ## What is here
 
@@ -9,7 +10,7 @@
 | [freeze.py](freeze.py) | The profile-freeze measurement instrument: corpus, recipe, region classes, refusal reasons, report renderings, and the thirteen CI predicates of [§9](../../docs/implementation/contracts/freeze-measurement.md#9-the-freeze-gate) |
 | [freeze-report.py](freeze-report.py) | CLI entry point running [freeze.py](freeze.py) against [the freeze measurement contract](../../docs/implementation/contracts/freeze-measurement.md) |
 | [banks.py](banks.py) | Second-class bank-grant reader over the shipped composition and [the exploration contract](../../docs/hardware/bank-count-dse-contract.md) |
-| [bank-dse.py](bank-dse.py) | CLI entry point scoring candidate bank counts against the currently available arithmetic |
+| [bank-dse.py](bank-dse.py) | CLI entry point that scores candidate bank counts using available inputs |
 | [checks/](checks/) | K-77 and K-58, holding each instrument against its contract |
 | [check-rules.md](check-rules.md) | This directory's rule registry, checked in both directions against [checks/](checks/) |
 | [tests/](tests/) | Unit tests discovered by `gate.py`, including one seeded defect per freeze CI predicate |
@@ -29,7 +30,9 @@ $ python tools/quarantine/freeze-report.py --markdown  # Markdown report for rev
 
 `gate.py` runs K-58 and K-77, their enumeration floors, one seeded mutant per rule, the local registry check, and every test module under [tests/](tests/). It is not invoked by [tools/run.py](../run.py) during ordinary landings; run it when editing files in this directory or the two contracts, and when un-quarantining an instrument.
 
-Every script resolves the repository root from its own file location and can be run from any working directory.
+The examples use paths relative to the checkout root. To run a script from
+another directory, give Python its absolute path. The script locates the checkout
+from that path.
 
 ## Why they are not in the landing loop
 
