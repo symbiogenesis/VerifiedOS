@@ -2,26 +2,21 @@
 
 This contract extends the finite phase-service model of the
 [store-buffer comparison](../comparisons/store-buffer.md) from one periodic
-table to a declared set of global modes and the transitions between them. The
-zero-wait predicate ranges over startup, frame wrap and mode transitions, which
-the v1 readers of the [prerequisite contract](prerequisite-contract.md) refuse
-as a `modes` or `transitions` field, so only a `phase-schedule-v2` declaration
-yields a receipt that covers a transition.
-R-11-018 makes each global mode an independently admission-proved schedule and
-gives every permitted directed transition a certificate fixing its guard, entry
-phase and carry-in work; R-11-014d permits a mode change to re-phase and defers
-its transition interval to R-11-018. No register entry fixes the instant of the
-source schedule at which an edge may fire (a slot boundary, a major-frame
-boundary or a declared point): R-11-018 fixes the entry phase and presupposes
-the old schedule's last service without naming the instant that produces it,
-and R-11-023 and R-11-024 fix a major-frame boundary for the population axis
-that R-11-019 separates from this one. The gap is R-11-018's to close, by an
-Accept clause stating that each edge certificate also fixes the exit instant of
-the source schedule, as a named slot boundary, the major-frame boundary or a
-composition-declared point of the source table. Until it closes, this contract
-takes the transition points as declared input and records the gap as a finding
-for that entry's owner. Nothing here authors the R-11-017 artifact or an edge
-certificate.
+table to a declared set of global modes and the transitions between them.
+Use `phase-schedule-v2` to check the declared transitions along with startup
+and frame wrap. The [v1 reader](prerequisite-contract.md) rejects `modes` and
+`transitions` fields.
+
+R-11-018 requires admission of each global mode schedule and a certificate for
+each permitted transition. The certificate fixes the guard, entry phase and
+carry-in work. R-11-014d permits re-phasing and assigns the transition interval
+to R-11-018. The source schedule's exit instant remains a gap for R-11-018.
+R-11-023 and R-11-024 fix a major-frame boundary for population changes, which
+R-11-019 treats separately. The model takes the exit instant as declared input.
+The open register decision is whether to require each certificate to fix that
+instant as a named slot boundary, the major-frame boundary or another
+composition-declared point in the source table. The R-11-017 schedule artifact
+and edge certificates remain open.
 
 ## Input format
 

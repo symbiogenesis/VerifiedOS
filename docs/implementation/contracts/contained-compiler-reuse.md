@@ -2,12 +2,11 @@
 
 ## Delivery contract
 
-Q43 implements the user's 12 October 2026 request to make validated reuse the
-normal build policy while preserving the four running Q39 producers. The private
-compiler repository owns compilation and qualification semantics. VerifiedOS owns
-the `compiler-build` front door, request framing and its lane-local cache index.
-No compiler source, proof object or executable is incorporated into this public
-repository. The existing containment and licensing rules remain applicable.
+Q43 makes validated reuse the default build policy. The private compiler
+repository owns compilation and qualification. VerifiedOS owns the
+`compiler-build` command, request framing and lane-local cache index. Contained
+compiler source, proof objects and executables stay in the private repository
+and its build lanes. [Compiler incorporation policy](../../../THIRD-PARTY.md#compcert-and-secomp)
 
 The first delivery implements whole-set audit reuse, authenticated compilation
 reuse, explicit cold operation, bounded scheduling controls and future profiling.

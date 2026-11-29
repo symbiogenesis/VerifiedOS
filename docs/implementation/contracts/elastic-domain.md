@@ -1,8 +1,15 @@
 # Elastic-domain contract
 
-Q34a defines the contract for later kernel-dispatch and pool-service refinements. Its Gallina statement is [ElasticDomain.v](../../../proofs/ElasticDomain.v), listed as row 31 (`CJ-ELASTIC`) in the [crown-jewel inventory](../../assurance/crown-jewels.md). The [register](../../requirements-register.md) remains authoritative: R-07-037e through R-07-037i, R-08-047a through R-08-047c, R-11-006c and R-15-007k define the main properties. R-07-031b defines invocation (iii)'s tentative flag, R-07-027a places dispatch state in partition-context fields, and R-07-032 limits runtime choices.
+Q34a's [ElasticDomain.v](../../../proofs/ElasticDomain.v) states the contract for
+kernel dispatch and pool-service refinement. The [crown-jewel inventory](../../assurance/crown-jewels.md)
+records current proof coverage under `CJ-ELASTIC`. R-07-037e through R-07-037i,
+R-08-047a through R-08-047c, R-11-006c and R-15-007k define the main properties.
+R-07-031b defines invocation (iii)'s tentative flag, R-07-027a places dispatch
+state in partition-context fields, and R-07-032 limits runtime choices. [Requirements register](../../requirements-register.md)
 
-Three related obligations are outside this statement: R-08-047d's exhaustion ladder, R-11-006c's focus dispatch bound, and the minimum-share admission required by R-07-037g and R-11-006c. The latter two need admission arithmetic over R-11-006c's admissible load and Q34e's composed constants. This contract adds no obligations. It states the register's properties and records open questions or conforming counterexamples as findings.
+Q34e handles R-08-047d's exhaustion ladder, R-11-006c's focus dispatch bound
+and the minimum-share admission under R-07-037g and R-11-006c. The dispatch
+and share checks use the admissible load and composition constants.
 
 The artifact extends the existing vocabularies by `Require` rather than copying them. [PartitionContext.v](../../../proofs/PartitionContext.v)'s `Rotation`, `Action` and `constants_paid` define and price the intra-slot step. [CyclicExecutive.v](../../../proofs/CyclicExecutive.v)'s `Slot`, `Frame` and `slot_index_at` are the envelope's geometry. [MemoryPlan.v](../../../proofs/MemoryPlan.v)'s `MemClass` indexes the pool extents and its `representable_granule` decides whether a size class narrows exactly.
 
@@ -15,16 +22,19 @@ A statement is a definition that a later proof must meet. A proved result is a t
 | The envelope | R-07-037e, R-07-037f, R-08-047a | `Domain`, `Manifest`, `envelope_admits`, `EveryMemberCarriesTheLabel`, `NoMemberIsFixedTier`, for one island | an admitted envelope has one label and no fixed-tier member | Q34e composes a domain that `envelope_admits` accepts |
 | Launch by activation | R-07-037i | `launch_ok`, `ActivatesOnlyPlaced` | `launch_ok` activates only placed dormant contexts | Q34b's launch, close and focus request cell |
 | Confinement of the runtime choices | R-07-037e, R-07-037g, R-07-032 | `Global`, `ReadsOnlyItsLabel`, `MovesNothingOutside` | `select` reads only the domain's own state | Q34b's label-internal unwinding case |
-| The dispatch rule | R-07-037g, R-07-027a, R-07-031b | `PcFields`, `DState`, `Decl`, `Selects`, `select`, `reply`, `charge`, `rebalance`, `Run`, `RunConforms` | `select` chooses exactly the earliest eligible virtual deadline and idles only when nothing is eligible | Q34b refines `select` and `reply` over partition-context fields, and `charge` and `rebalance` once the register answers F3 |
+| The dispatch rule | R-07-037g, R-07-027a, R-07-031b | `PcFields`, `DState`, `Decl`, `Selects`, `select`, `reply`, `charge`, `rebalance`, `Run`, `RunConforms` | `select` chooses exactly the earliest eligible virtual deadline and idles only when nothing is eligible | Q34b refines `select` and `reply` over partition-context fields and proves the revised accounting rules |
 | The boundary rule | R-07-037g, R-11-006c | `boundary_need`, `boundary_ok`, `NeverCuts`, `decl_admits` | a conforming dispatch ends, sink and step included, before the slot boundary; the backstop alone bounds an unchecked sink | Q34b's intra-slot step; Q34e's admission |
 | The intra-slot step | R-07-037g, R-07-037d, R-07-014c | `ElasticStep`, `elastic_performs`, `step_between`, `decl_enumerates` | a step between members of different applications clears the zeroize class, leaves no residue and costs one `vmclear`; a step inside one application is the rotation; the clearing step is satisfiable at every machine | Q34b's inter-application `vmclear` |
-| The share bound | R-07-037g | `Stint` (served, step and idle), `lag`, `LagBounded`, `ShortfallBounded`, `ShareBound`, `register_lag_bound` | the instant half implies the interval half, so Q34b owes the instant half alone | Q34b's share-bound theorem, blocked on finding F1 |
+| The share bound | R-07-037g | `Stint` (served, step and idle), `lag`, `LagBounded`, `ShortfallBounded`, `ShareBound`, `register_lag_bound` | an instant lag bound implies the interval shortfall bound | Q34b proves the revised share bound in `ElasticDispatch.v` |
 | The yield-bound obligation | R-07-037h | `Cfg`, `Reaction`, `ExitReaction`, `ReactionsWithin`, `SinksYieldWithinOneReaction`, `YieldBoundAdmits`, `invocation_gaps` | the counter protocol keeps every path between invocations within the call bound | Q34d's yield-point pass, sink lowering and cost check |
 | The pool service's guarantees | R-08-047b, R-08-006, R-08-007a, R-15-007k | `Arena`, `AllocEvent`, `LiveChunksDisjoint`, `BoundedExactly`, `ZeroedAtHandoff`, `ReusedOnlyAfterTheSweep`, `PoolGuarantees`, `class_exact` | each guarantee's meaning over bytes, bounds and positions, and that an exact grant needs no rounding | Q34c's chunk service refinement and size-class table |
 | The heap library's narrowing | R-08-047b, R-15-007k | `HeapNarrows` over a member's chunk as the arena | n/a (stated, with witnesses) | Q34c's heap library refinement |
 | Capability confinement | R-08-047c, R-12-007 | `EdgeKind`, `carries`, `leaves`, `edges_confine`, `PoolConfined`, `Transfer`, `Reach` | no sequence of transfers along the declared edges puts a pool-derived capability outside the domain when no edge leaving it carries one | Q34c, and the composition's check of its capability distribution |
 
-The generated proof ledger binds R-07-037g to the selection, the confinement of the choice, the boundary rule and the clearing step between applications. None of those constants answers the share-bound acceptance, which F1 refutes as stated, and no discharge claim is bound to the share bound.
+The [proof ledger](../../../tools/generated/proof-ledger.md) records the declared
+R-07-037g claims. `ElasticDomain.v` states the contract and exhibits the limits of
+the original share-bound reading. [ElasticDispatch.v](../../../proofs/ElasticDispatch.v)
+proves the revised cooperative share bound.
 
 ## Refutations
 
@@ -72,7 +82,7 @@ The artifact's header states each reading in full. In summary:
 - The fixed tie order is the member enumeration order, and every fixed order is some enumeration order.
 - A request lasts while the service since the dispatch is below the effective request. The kernel answers at the virtual time that service has reached. "An earlier virtual deadline" is strictly earlier, so a tie does not end the running member's request.
 - A run is one dispatch: invocations at most one call bound apart, each answered continue until the last, which is either the member's own real yield or a switch-requested reply followed by the sink.
-- Lag is service lag. A member accrues entitlement only while it competes, and the bound is taken over every enumerated member. `charge` and `rebalance` apply no virtual-time adjustment at a leave, join or reweight. This departs from EEVDF's published leave rule, which R-07-037g names. It is taken so that a competing member's accounting lag stays its service lag; F3 records the question.
+- The original model uses service lag and accumulates entitlement only while a member competes. Its `charge` and `rebalance` omit virtual-time adjustment at a leave, join or reweight. The current R-07-037g bound uses accounting lag and the published EEVDF rules, as proved in `ElasticDispatch.v`.
 - The share bound's time base is a parameter. `ServedTime` counts only served stretches. `SlotTime` counts all of the domain's slot time: served stretches, intra-slot steps and idle tails.
 - The zeroize class is PartitionContext.v's zeroized CSR class.
 - A poll site on a back-edge sits at the edge's target. A reaction ending at a poll site excludes that block, and one ending at an exit includes the exit block. A real yield is a marked poll site, and a switch-requested return enters a marked sink block along an edge from the invoking poll site.
@@ -81,19 +91,36 @@ The artifact's header states each reading in full. In summary:
 
 ## Findings
 
-Each finding is a register question the owner decides. The artifact exhibits the first three as computed facts and states the fourth as the reading it takes.
+R-07-037g resolves these original Q34a findings, and Q34b proves its revised
+bound. The [findings register](../../assurance/findings-register.md) records
+the dispositions under F-430 through F-433.
 
-- **F1. The lag bound omits the sink.** R-07-037g's second acceptance bounds every live member's lag by the largest declared request plus one call bound. After its last continue, a conforming member runs up to one call bound to its next invocation and then up to one yield bound for its sink, which the boundary rule itself budgets. `the_register_s_lag_bound_is_refuted` exhibits a two-member trace in which every step is the rule's. Both members end with a served-time lag of magnitude 22/5 against a bound of 4, so at that declaration `ShareBound` at the register's bound is false and not a theorem Q34b can prove. The same trace stays inside the request plus a call bound plus a yield bound (`sink_inclusive_lag_bound`), which is named and not adopted.
-- **F2. The share bound's time base is unstated.** Read over the domain's slot time, the intra-slot steps and the idle tails the boundary rule leaves accrue shortfall in every slot. `the_slot_time_reading_is_refuted` exhibits a single member at lag 18 against a bound of 4 after two slots of 12, of which it was served 6. Read over served time, the bound holds of that trace, and it cannot see the idling F3 exhibits. R-11-006c's third acceptance charges the idle tail to the domain and books it at R-17-007b. That places the tail in the domain's time without saying whether a member's share is measured over it.
-- **F3. Which lag the share bound quantifies is unstated, and with it whether the dispatch applies EEVDF's published leave rule.** The published rule advances virtual time by the leaving member's lag over the remaining weight. Without that adjustment, `a_leave_without_the_published_adjustment_is_not_work_conserving` exhibits a member with work pending that never becomes eligible again: the core idles slot after slot while that member's served-time lag stays inside the register's bound. With the adjustment, `the_published_leave_separates_accounting_from_service_lag` shows the same member selected at once, its accounting lag at 0 while its service lag is -13/2. The register must say whether the bound quantifies the accounting lag the published rules preserve or the service shortfall its interval half is worded in; `charge` and `rebalance` follow its answer.
-- **F4. Which members are live for the share bound is unstated.** A launched member with nothing pending would accrue entitlement it never uses, which no dispatch can bound. The artifact takes the bound over every enumerated member, each accruing entitlement only while it competes: live with work pending.
+- **F1 (F-430), sink cost.** `the_register_s_lag_bound_is_refuted` exhibits two
+  members with served-time lag magnitude 22/5 against the original bound of 4.
+  The current bound includes the maximum request, the call bound and one yield
+  bound for the sink.
+- **F2 (F-431), time base.** `the_slot_time_reading_is_refuted` exhibits a member
+  at lag 18 against a bound of 4 after receiving 6 units of service across two
+  12-unit slots. The current share bound uses served time. The domain still
+  pays for its intra-slot steps and idle tails under R-11-006c and R-17-007b.
+- **F3 (F-432), leave accounting.** Omitting EEVDF's published virtual-time leave
+  adjustment can starve a member whose service lag remains within the original
+  bound. The current rule preserves zero-sum accounting lag with the published
+  adjustment and bounds service shortfall over intervals.
+- **F4 (F-433), competing members.** The current rule counts an enumerated
+  member while it is live with work pending.
 
 ## What each successor consumes
 
-- **Q34b** refines `select`, `reply` and `step_between` over PartitionContext.v's contexts and the fields R-07-027a places, and adds the request cell and the label-internal unwinding case. It refines `charge` and `rebalance` and proves `LagBounded` once the register settles F1 and F3, and preferably F2 and F4. Until then the register's own bound is refuted and the leave accounting is open.
+- **Q34b** refines `select`, `reply` and the intra-slot step over R-07-027a's
+  partition-context fields. It proves the request-cell restriction,
+  label-internal unwinding and the revised accounting-lag and service-shortfall
+  bounds. [Elastic dispatch proof](../elastic-dispatch-proof.md)
 - **Q34c** refines `PoolGuarantees` for the chunk service and `HeapNarrows` for the default heap library. It discharges `class_exact` with the composition's size-class table, states per-island pools and the quarantine's shape, and runs the generated campaigns its Check names over allocation, release and reuse histories of the kind `good_history` shows.
 - **Q34d** produces the control-flow graphs, sink and yield markings and counters that `YieldBoundAdmits` and `invocation_gaps` read. It lowers the sink before the real yield on *switch-requested*, and adds the per-function cost triple for a reaction crossing a call.
-- **Q34e** composes a domain that `envelope_admits` and `decl_admits` accept. It derives the focus dispatch bound and the minimum-share check over the admissible load, and measures what admission leaves unbounded.
+- **Q34e-i** proves the exhaustion ladder, focus dispatch bound and minimum-share
+  admission over the bounded model. Q34e-ii still owes the composed-target
+  measurements and live exhaustion campaign. [Desktop admission proof](../../../proofs/DesktopAdmission.v)
 
 ## Evidence and its limits
 
@@ -121,4 +148,8 @@ allocator or change to fixed-tier backing is selected here.
 
 ### Existing statement evidence
 
-The artifact's decisions are held by the proof gate: its compile, its exact assumption audit, its witness scan and the kernel recheck. Every record the file declares has a named `witness_<Record>` definition. The gate's witness scan detects only the records that type-ascribed binders quantify, a subset of them, so its count is a floor. Nothing here executes, and no witness value is a composition claim. Row 31 moves to `authored` only after independent review under R-05-150, for which the findings above are inputs.
+The proof gate compiles the contract and runs the exact assumption audit,
+witness scan and kernel recheck. Each declared record has a named
+`witness_<Record>` definition. The automated scan counts records quantified by
+type-ascribed binders, so its count is a lower bound on the witnesses in the
+file. Composition qualification and independent R-05-150 review remain open. [Current `CJ-ELASTIC` status](../../assurance/crown-jewels.md)

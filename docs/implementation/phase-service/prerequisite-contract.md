@@ -112,8 +112,9 @@ therefore names this narrower scope and leaves the target comparison open.
 Tests exercise a complete synthetic join, a stale or mismatched schedule, an
 understated drain and an arithmetic success with a service refutation.
 
-Each instrument has focused behavioral tests through `tools/run.py`. The
-integrator registers commands, updates the comparison and tool guide, reviews
-source receipts and runs `python tools/run.py --check --tests` on the settled
-tree. Synthetic examples must remain visibly synthetic. This preparation leaves
-Q22e and the physical and proof prerequisites open.
+Run `python tools/run.py test --only test_phase_` for focused behavioral
+coverage. The integrator registers commands, updates the comparison and tool
+guide, reviews source receipts and records hosted checks under the
+[validation handoff](../../../AGENTS.md#tool-execution-and-validation).
+Label synthetic examples explicitly. Q22e's physical and proof prerequisites
+remain open.

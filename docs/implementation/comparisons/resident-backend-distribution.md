@@ -1,6 +1,6 @@
 # Resident backend distribution screening
 
-Status: **M1.10 remains open after the M8a gate; no resident backend is commissioned here.** This screening records the pre-selection comparison required by [M1.10](../../../PLAN.md) (`Screen distribution routes before choosing the resident backend`), pins the HoldFast reference to [`f594585fed3430e7c385f661ff73e3d70a6b4762`](https://github.com/symbiogenesis/HoldFast/tree/f594585fed3430e7c385f661ff73e3d70a6b4762), preserves [Q25ba](https://github.com/symbiogenesis/HoldFast/blob/f594585fed3430e7c385f661ff73e3d70a6b4762/PLAN.md#q25ba) and [Q25bb](https://github.com/symbiogenesis/HoldFast/blob/f594585fed3430e7c385f661ff73e3d70a6b4762/PLAN.md#q25bb) evaluation on the contained CHERI-CompCert/Sail route, and commissions no new backend implementation.
+This screening compares the distribution routes for [M1.10](../../../PLAN.md), which selects a resident backend after the M8a gate. The comparison uses HoldFast revision [`f594585f`](https://github.com/symbiogenesis/HoldFast/tree/f594585fed3430e7c385f661ff73e3d70a6b4762). HoldFast's [Q25ba](https://github.com/symbiogenesis/HoldFast/blob/f594585fed3430e7c385f661ff73e3d70a6b4762/PLAN.md#q25ba) and [Q25bb](https://github.com/symbiogenesis/HoldFast/blob/f594585fed3430e7c385f661ff73e3d70a6b4762/PLAN.md#q25bb) evaluations use the contained CHERI-CompCert/Sail route.
 
 ## 1. Routes screened
 
@@ -15,9 +15,9 @@ Three distribution routes are screened for delivering the certifying C/HoldFast 
 | Primary compiler deliverable | HoldFast-owned direct native IRs, target passes (`Q25dd`–`Q25dj`), and self-hosted compiler (`Q25dk`) | Contained `M1.2` purecap backend (`riscV/` + `M1.2b`–`M1.2g-ii`) + `M1.4′` assembler/composer | Dual-licensed frontend/support (`lib/`, `common/`, enumerated `cfrontend/`, `Cminor`, `runtime/`) without CompCert backend passes |
 | Meets `R-13-027` / `R-18-004e` alone | Only after `Q25dd`–`Q25dk` land | Only with commercial/product grant and `M1.2`/`Q39`/`M1.10` closure | No; lacks a resident purecap backend unless paired with a separate verified backend |
 | Primary license posture | `Apache-2.0` on HoldFast `tools/**` and `examples/**` (`REUSE.toml`); external `Rocq` (`LGPL-2.1-or-later`), `Menhir`, and seed dependencies audited at `Q25dj`/`Q25dk` | INRIA Non-Commercial License Agreement replaced/augmented by AbsInt commercial agreement and SECOMP rightsholder grant | `LGPL-2.1-or-later`, `LGPL-3.0-or-later` (`flocq/`, `MenhirLib/`), `BSD-3-Clause` (`runtime/`) |
-| Priced backend/bootstrap effort | `5,280` h class-X HoldFast estimate (`Q25dd`–`Q25dk`, range `2,640–7,920` h), uncommissioned | `M1.2` open on `F-520` / `F-521` (`Q39`); `M1.3` `12` h (`8–16` h); `M1.10` `40` h (`24–56` h) | Unpriced; an independent verified backend over `Cminor`/dual-licensed files is omitted from `M1.2` and `M1.10` |
+| Priced backend/bootstrap effort | HoldFast's pinned `Q25dd`–`Q25dk` estimates below | `F-520`, `Q39`, `M1.3` and `M1.10` in the [project plan](../../../PLAN.md) | An independent verified backend over `Cminor` and dual-licensed files needs a separate estimate |
 | `R-06-014` De Bruijn root | Relocated, not closed (`Q25dk` + `DDC` + RoT) | Relocated, not closed (`Q39` + `DDC` + RoT) | Relocated, not closed (`DDC` + RoT) |
-| Current readiness at `f594585f` | Metatheory/elaboration checked and host parser/Rocq replay accelerated; `Q25dd`–`Q25dk` and `Q25am`–`Q25ba` open | Contained `M1.2a`–`M1.2g-ii` landed; `Q25ba`/`Q25bb` development replays running; no commercial grant or `M1.10` port | Subset list known; no backend implementation exists under it |
+| Readiness | At `f594585f`, metatheory and elaboration checks and host parser/Rocq replay improvements had landed. `Q25dd`–`Q25dk` and `Q25am`–`Q25ba` remained open | Contained `M1.2a`–`M1.2g-ii` landed. `Q25ba` and `Q25bb` have bounded development replays. Commercial redistribution and resident target porting remain open | The dual-licensed file list is known. A verified backend still needs an implementation |
 
 ## 2. Deliverable and proof scope
 
@@ -26,7 +26,7 @@ Under [R-18-004e](../../spec.md#r-18-004e) and [R-13-027](../../spec.md#r-13-027
 - **Route A** delivers HoldFast-authored IRs, optimization passes, instruction selection, register/stack allocation, assembly, linkage, image formation (`Q25dd`–`Q25dj`), and verified self-hosting (`Q25dk`) over the [native verified compiler and self-hosting contract](https://github.com/symbiogenesis/HoldFast/blob/f594585fed3430e7c385f661ff73e3d70a6b4762/docs/extensions/unified-source-contract.md#native-verified-compiler-and-self-hosting). Proofs must bind directly to the generation's canonical Sail/machine semantics (`R-05-019b`), transport contextual security, relational leakage, and hard resource bounds, and satisfy `R-05-023a`/`R-05-026` final-byte admission without depending on CompCert or LLVM. Self-compilation under `Q25dk` requires connecting the proved compiler definition, reviewed seed, and successive compiler images; reproducibility alone proves no soundness.
 - **Route B** delivers the purecap backend authored in the contained `verifiedos-cheri-compcert` tree (`M1.2a`–`M1.2g-ii` over `upstream/SECOMP` at `cbef9c33`'s stock `riscV/`, paired with `M1.4′`'s in-tree assembler and composer).
   Parent `M1.2` still carries two open findings recorded in [the project plan](../../../PLAN.md): `F-520` (`upstream/SECOMP` lacks a checked robust-preservation theorem because `RSC.v` fails to build on `ccs-main`, `recomposition`/`link_compatible` axioms imply `False`, and `BacktranslationProof2.v` is excluded / `step_fix_fix` is admitted in `ccs-backtranslation`; see [SECOMP proof reuse](../../assurance/proof-reuse/languages.md#secomp-robust-preservation-components-with-an-unfinished-join)),
-  and `F-521` (contained builds currently use unlocked Coq 8.20.1, OCaml 5.4.0, and Menhir 20260209 pending `Q39`'s locked-switch build).
+  and `F-521` (`Q39` still owes locked-switch qualification and binding accepted toolchain identities to target consumers).
 - **Route C** delivers only the enumerated dual-licensed subset of `upstream/SECOMP` ([CompCert and SECOMP](../../../THIRD-PARTY.md#compcert-and-secomp)): `lib/`, `common/`, specified `cfrontend/` files, `backend/Cminor.v`, `backend/PrintCminor.ml`, `cparser/`, `export/`, specified architecture files, `extraction/extraction.v`, build files, `flocq/`, `MenhirLib/`, and `runtime/`. Because all verified backend passes, `riscV/`, `cheririscV/`, and `clightgen` (`CLIGHTGEN-LICENSE`, recorded under [VST](../../../THIRD-PARTY.md#vst)) fall outside that dual-licensed subset, Route C yields no resident purecap compiler without commissioning an independent verified backend behind the dual-licensed front end.
 
 ## 3. Attended engineering work and recurring maintenance
@@ -48,7 +48,12 @@ HoldFast [`PLAN.md`](https://github.com/symbiogenesis/HoldFast/blob/f594585fed34
 
 These HoldFast totals are upstream estimates from `f594585f` and exclude prerequisite HoldFast items (`Q25am`–`Q25aq`, `Q25as`–`Q25bd`, `Q25da`–`Q25dc`) that must close before `Q25dd` starts.
 
-Within VerifiedOS, [M1.10](../../../PLAN.md) (`40` h, range `24–56` h, class `X`, after the M8a gate) prices only resident admission: reading component licenses before porting, auditing dependency closures (`unsafe`, ambient authority, filesystem, subprocess, and allocator dependencies), reshaping passes into resumable bounded-pool activations (`R-08-046`, `R-13-027a`), recording per-pass peak memory, and closing one host-vs-device bootstrap comparison. `M1.10` assumes an already accepted backend (`M1.2`) and assembler/composer (`M1.4′`) and requires charging any new backend implementation at its own owner rather than absorbing it into `M1.10`. On the Route B side, `M1.2a`–`M1.2g-ii` have landed in the contained external fork, while parent `M1.2` remains open on `F-520` and `F-521` (`Q39`, `6.5` h, range `3–10` h) and `M1.3` (`12` h, range `8–16` h, class `X`) remains open after M8a for bound-directed lowering and target support. Route C carries no VerifiedOS estimate for authoring a replacement verified backend; constructing one behind CompCert's dual-licensed front end would require its own backend and proof estimates before commitment.
+M1.10 prices resident admission. It covers license review, dependency-closure
+audits, resumable bounded-pool passes under R-08-046 and R-13-027a, per-pass peak
+memory, and the host-to-device bootstrap comparison. It requires an accepted
+backend and assembler/composer. Route B retains its `F-520` and `Q39` obligations
+and `M1.3`'s bound-directed lowering and target support. Route C needs a separate
+implementation and proof estimate for its replacement backend. [Project plan](../../../PLAN.md)
 
 Recurring maintenance differs across the three routes:
 
@@ -91,6 +96,7 @@ The following prerequisites remain open before `Q25dd`–`Q25dk` can start or su
 
 ## 7. Non-commissioning disposition
 
-- **M1.10 remains open after the M8a gate:** This document screens Routes A, B, and C without selecting a resident backend or closing `M1.10`.
-- **Q25ba/Q25bb continue on the contained route:** First-slice and copy-service evaluations remain on the contained CHERI-CompCert/Sail route governed by [the sequencing plan](../../../PLAN.md#sequencing).
-- **No new backend is commissioned or credited:** Neither HoldFast's `Q25dd`–`Q25dk` native compiler/self-hosting path nor an independent Route C backend is commissioned, scheduled, or credited here. Committing to any distribution route requires explicitly assigning its full backend/proof/bootstrap or commercial-licensing obligations to their owning items before porting begins.
+M1.10 still owns backend selection. Before porting, assign the selected route's
+backend, proof and bootstrap work or commercial-licensing obligations to their
+owning items. The [sequencing plan](../../../PLAN.md#sequencing) governs the
+contained first-slice and copy-service evaluations.

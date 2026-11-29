@@ -1,11 +1,12 @@
 # Same-session application host
 
-Status: **contract authored; implementation, proofs and target measurements open**.
-The normative owners are R-14-013e through R-14-013h in the
-[requirements register](../../requirements-register.md). Q34f owns the host and
-qualification; Q34g owns the interpreter and its refinement, and Q34h owns
-the resident guest compiler and bundle producer. Native builds use
-the [editor compatibility contract](compatibility.md) and successor generations.
+Q34f-i supplies the [bounded C host](../../../wasm-host/README.md) and its
+[lifecycle model](../../../proofs/WasmAppHost.v). Q34f-ii retains live interpreter
+and producer integration, native yields, adapter refinement and target measurements.
+Q34g owns interpreter refinement, and Q34h owns the resident guest compiler and
+bundle producer. R-14-013e through R-14-013h govern the host in the
+[requirements register](../../requirements-register.md). Native builds follow
+the [editor compatibility contract](compatibility.md) and use successor generations.
 
 ## Execution and guarantee boundary
 

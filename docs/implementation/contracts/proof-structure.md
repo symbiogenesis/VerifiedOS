@@ -144,10 +144,9 @@ cycles, unknown entry points and changed inputs without running a prover. Source
 inventories include the staging helper wherever their producer imports it.
 
 Review the integrated diff for preserved statements, definitions, assumptions
-and non-vacuity evidence. Record focused compilation scope and verdicts; they
-are not hosted acceptance. Run the ordinary source and derived-artifact checks
-after the inputs settle. Use [fanout](../../../tools/fanout.md#usage) to integrate,
-publish only main, require Host CI on Windows and Ubuntu, dispatch every Guest CI
-lane with `cold: true`, and retire only the batch-owned worktrees. Record revision
-and run identifiers and finish without waiting for Guest CI. Its pending verdict
-is not a passing proof result.
+and non-vacuity evidence. Record focused compilation scope and verdicts, then
+check sources and derived artifacts once the inputs settle. Use
+[fanout](../../../tools/fanout.md#usage) to integrate on local `main` and retire
+eligible batch-owned worktrees. The handoff recommends Host CI on Windows and
+Ubuntu and every Guest CI lane with `cold: true`. The user owns publication and
+hosted CI under the [validation handoff](../../../AGENTS.md#tool-execution-and-validation).

@@ -1,6 +1,11 @@
 # Scalar compiler source-value contract
 
-This contract resolves the source-value choices in [the kind handoff](compiler-kind-handoff.md#2-source-and-intermediate-value-decisions) for M1.2g-ii and its d/e/f consumers. It specifies an implementation interface and its acceptance obligations; it supplies no implemented source semantics, compiler simulation or target acceptance. [The prerequisite qualification](compiler-prerequisites.md) supplies the existing diagnostic and inhabited block-memory evidence. [The scalar ABI](purecap-abi.md) governs locations and calls.
+This contract defines the source-value interface and acceptance criteria for
+M1.2g-ii and its M1.2d/e/f consumers. The [compiler checkpoint](../compiler-foundation-checkpoint.md)
+records the implemented source semantics and retained execution evidence. The
+[prerequisite qualification](compiler-prerequisites.md) records the diagnostic
+and inhabited block-memory evidence. The [scalar ABI](purecap-abi.md) governs
+locations and calls. [Kind handoff](compiler-kind-handoff.md#2-source-and-intermediate-value-decisions)
 
 The [requirements register](../../requirements-register.md) and its [representation and provenance prose](../../spec.md#r-05-136) take precedence. R-05-136 and R-05-137 exclude integer-to-capability provenance and exposed-address state from verified C; R-05-139 and R-05-140 exclude type punning outside the declared codec routes. This is the platform's admitted CHERI-C profile, not an assertion that all programs accepted by stock CompCert remain admissible. The [CompCert C manual](https://compcert.org/man/manual005.html) documents pointer/integer round trips and broader representation access that this profile does not admit. The contained compiler's measured cast behavior is therefore a compatibility finding to reject explicitly, not a semantic rule to preserve by losing tags.
 
@@ -73,7 +78,11 @@ The selected copy rules are:
 
 A target mutation that replaces a pointer spill with an integer store has an explicit sequence: the write clears the tag; a later capability reload supplies an untagged value; its attempted authority use has the Sail-defined failure. The write itself does not have to trap. A destructive byte write followed by scalar restoration of the original bytes does not restore the tag. An independent surviving capability may be stored later by a genuine capability store if its destination permits that operation; this is replacement from held authority, not bit-pattern reconstruction.
 
-The source abstract-memory result after a prohibited overwrite may be invalid or undefined under the selected model. It is not equated to every target untagged value and supplies no theorem that malformed memory loads return source null. M1.2g-i's fragment/overlap tests and their reported `Vundef`/integer-zero distinctions remain logical-memory evidence. M1.2g-ii owes the physical tag-clear connection and M1.2f its actual emitted target controls.
+A prohibited overwrite can yield an invalid or undefined result in source
+abstract memory. Keep `Vundef` and integer zero in M1.2g-i's fragment and overlap
+tests distinct from the target's untagged capability result. M1.2g-ii supplies
+the physical tag-clear connection, and M1.2f exercises the emitted target
+controls in the bounded scalar campaign. [Compiler checkpoint](../compiler-foundation-checkpoint.md#source-values)
 
 ## 5. Refusal boundaries and acceptance
 
