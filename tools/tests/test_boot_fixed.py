@@ -315,11 +315,15 @@ def _staged_simulator_inputs() -> None:
                 "input_digests": [package_artifacts.digest(snapshot) for snapshot in snapshots]}
         observe = boot.boot_image
 
-        def substituted(argv: list[str], *args: Any, **kwargs: Any) -> boot.Observation:
+        def substituted(argv: list[str], console_path: Path, entries: dict[int, str],
+                        tohost: int, timeout: float, trace_path: Path | None = None, *,
+                        cwd: Path | None = None,
+                        image_word: Callable[[int], int | None] | None = None) -> boot.Observation:
             for path in declared:
                 path.write_bytes(b"different bytes during the process invocation")
             try:
-                return observe(argv, *args, **kwargs)
+                return observe(argv, console_path, entries, tohost, timeout, trace_path,
+                               cwd=cwd, image_word=image_word)
             finally:
                 for path, snapshot in zip(declared, snapshots, strict=True):
                     path.write_bytes(snapshot)
@@ -329,8 +333,12 @@ def _staged_simulator_inputs() -> None:
         ensure(accepted["findings"] == [] and accepted["refreshed"], str(accepted))
         checked = (root / "boot.json").read_bytes()
 
-        def changed(argv: list[str], *args: Any, **kwargs: Any) -> boot.Observation:
-            observation = observe(argv, *args, **kwargs)
+        def changed(argv: list[str], console_path: Path, entries: dict[int, str],
+                    tohost: int, timeout: float, trace_path: Path | None = None, *,
+                    cwd: Path | None = None,
+                    image_word: Callable[[int], int | None] | None = None) -> boot.Observation:
+            observation = observe(argv, console_path, entries, tohost, timeout, trace_path,
+                                  cwd=cwd, image_word=image_word)
             Path(argv[-1]).write_bytes(b"different staged image")
             return observation
 
