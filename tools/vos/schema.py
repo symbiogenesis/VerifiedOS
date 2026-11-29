@@ -13,7 +13,7 @@ from vos.jsonutil import unique_object
 
 if TYPE_CHECKING:
     from jsonschema.exceptions import ValidationError
-    from jsonschema.protocols import Validator as PythonValidator
+    from jsonschema.protocols import Validator
     from jsonschema_rs import Validator as CompiledValidator
 
 
@@ -89,7 +89,7 @@ def _compiled_validator(schema: Mapping[str, Any] | bool) -> CompiledValidator |
 
 
 @cache
-def _validator_class() -> type[PythonValidator]:
+def _validator_class() -> type[Validator]:
     from jsonschema import Draft202012Validator, validators  # noqa: PLC0415
 
     checker = Draft202012Validator.TYPE_CHECKER.redefine("integer", _is_integer)
@@ -97,10 +97,10 @@ def _validator_class() -> type[PythonValidator]:
 
 
 @dataclass(frozen=True, slots=True)
-class Validator:
-    """A bound schema with compiled acceptance and Python diagnostic paths."""
+class _AuthoredValidator:
+    """Compiled acceptance and Python diagnostics for one owned schema snapshot."""
 
-    _python: PythonValidator
+    _python: Validator
     _compiled: CompiledValidator | None
 
     def iter_errors(self, instance: object) -> Iterator[ValidationError]:
@@ -113,9 +113,6 @@ class Validator:
                 pass
         return iter(self._python.iter_errors(instance))
 
-    def is_valid(self, instance: object) -> bool:
-        return next(self.iter_errors(instance), None) is None
-
 
 def strict_integer_validator(schema: Mapping[str, Any] | bool, *,
                              check_schema: bool = False) -> Validator:
@@ -125,13 +122,14 @@ def strict_integer_validator(schema: Mapping[str, Any] | bool, *,
     validator = _validator_class()
     if check_schema:
         validator.check_schema(schema)
-    return Validator(validator(schema, registry=Registry()), _compiled_validator(schema))
+    return validator(schema, registry=Registry())
 
 
 @lru_cache(maxsize=64)
-def _compiled_authored_schema(raw_text: str) -> Validator:
+def _compiled_authored_schema(raw_text: str) -> _AuthoredValidator:
     schema = json.loads(raw_text, object_pairs_hook=unique_object)
-    return strict_integer_validator(schema, check_schema=True)
+    return _AuthoredValidator(strict_integer_validator(schema, check_schema=True),
+                              _compiled_validator(schema))
 
 
 def validate(schema_path: Path, value: object) -> None:

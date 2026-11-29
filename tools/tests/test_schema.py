@@ -8,13 +8,11 @@ import sys
 import tempfile
 from pathlib import Path
 
-from jsonschema import Draft202012Validator, validators
 from jsonschema.exceptions import SchemaError
-from jsonschema_rs import Draft202012Validator as CompiledValidator
-from referencing import Registry
+from referencing.exceptions import Unresolvable
 
 from tests.harness import Case, ensure
-from vos.schema import strict_integer_validator, validate
+from vos.schema import _compiled_authored_schema, strict_integer_validator, validate
 
 
 def _integer_values() -> None:
@@ -40,8 +38,9 @@ def _integer_values() -> None:
 
 
 def _caller_schema_policy() -> None:
-    invalid = {"type": "invented-type"}
-    strict_integer_validator(invalid)
+    invalid = {"properties": {"unused": {"type": "invented-type"}}}
+    ensure(strict_integer_validator(invalid).is_valid({}),
+           "an unused subschema was checked without the caller requesting it")
     try:
         strict_integer_validator(invalid, check_schema=True)
     except SchemaError:
@@ -56,54 +55,94 @@ def _caller_schema_policy() -> None:
     errors = list(strict_integer_validator({
         "properties": {"second": {"type": "integer"}, "first": {"type": "integer"}}
     }).iter_errors({"first": False, "second": 1.0}))
-    ensure([error.json_path for error in errors] == ["$.second", "$.first"],
-           "caller schema diagnostic order changed")
+    ensure([(error.json_path, error.message) for error in errors] == [
+        ("$.second", "1.0 is not of type 'integer'"),
+        ("$.first", "False is not of type 'integer'"),
+    ], "caller schema diagnostics or order changed")
 
 
 def _lazy_import() -> None:
     done = subprocess.run(
         [sys.executable, "-c", "import sys; import vos.schema; "
-         "raise SystemExit(any(n.partition('.')[0] in {'jsonschema', 'jsonschema_rs'} "
+         "raise SystemExit(any(n.partition('.')[0] in {'jsonschema', 'referencing'} "
          "for n in sys.modules))"], capture_output=True, text=True, check=False,
         env={**os.environ, "PYTHONPATH": str(Path(__file__).resolve().parents[1])})
     ensure(done.returncode == 0, f"schema helper eagerly loads jsonschema: {done.stderr}")
 
 
-def _engine_boundaries() -> None:
-    def is_integer(checker: object, value: object) -> bool:
-        return type(value) is int
+def _python_values_and_patterns() -> None:
+    class Integer(int):
+        pass
 
-    authority = validators.extend(
-        Draft202012Validator,
-        type_checker=Draft202012Validator.TYPE_CHECKER.redefine("integer", is_integer))
-    fixtures: list[tuple[dict[str, object], object]] = [
-        ({"type": "integer"}, 1.0),
-        ({"type": "integer"}, True),
-        ({"type": "integer", "minimum": 2**128}, 2**128),
-        ({"type": "integer", "minimum": 2**128 + 1}, 2**128),
-        ({"multipleOf": 0.1}, 0.3),
-        ({"type": "array"}, ()),
-        ({"pattern": "a$"}, "a\n"),
-        ({"pattern": r"^\w+$"}, "\u00e9"),
-        ({"not": {"pattern": r"^\w+$"}}, "\u00e9"),
-        ({"propertyNames": {"pattern": r"^\w+$"}}, {"\u00e9": 42}),
-        ({"patternProperties": {r"^\w+$": False}}, {"\u00e9": 42}),
-        ({"if": {"const": "resolve"}, "then": {"$ref": "https://example.invalid/outside"}},
-          "branch is dormant"),
+    shared: list[object] = []
+    fixtures: list[tuple[dict[str, object], object, bool]] = [
+        ({"type": "integer", "minimum": 2**128}, 2**128, True),
+        ({"type": "integer", "minimum": 2**128 + 1}, 2**128, False),
+        ({"type": "integer"}, Integer(1), False),
+        ({"multipleOf": 0.1}, 0.3, False),
+        ({"multipleOf": 0.1}, 0.5, True),
+        ({"type": "number"}, float("nan"), True),
+        ({"type": "number"}, float("inf"), True),
+        ({"type": "array"}, (), False),
+        ({"type": "array", "items": {"type": "array"}}, [shared, shared], True),
+        ({"type": "object"}, {1: 2}, True),
+        ({"type": "string"}, "\ud800", True),
+        ({"pattern": "a$"}, "a\n", True),
+        ({"not": {"pattern": r"^\w+$"}}, "\u00e9", False),
+        ({"propertyNames": {"pattern": r"^\w+$"}}, {"\u00e9": 42}, True),
+        ({"patternProperties": {r"^\w+$": False}}, {"\u00e9": 42}, False),
+        ({"patternProperties": {r"^\w+$": True}, "additionalProperties": False},
+         {"\u00e9": 42}, True),
     ]
-    unadapted = CompiledValidator({"type": "integer"}, offline=True)
-    ensure(unadapted.is_valid(1.0), "strict integer probe no longer distinguishes the engines")
-    compiled = strict_integer_validator({"pattern": r"^\w+$"})._compiled
-    ensure(compiled is not None and compiled.is_valid("\u00e9"),
-           "ordinary schema patterns must retain accelerated Python-compatible acceptance")
-    for schema, value in fixtures:
-        expected = authority(schema, registry=Registry())
-        actual = strict_integer_validator(schema)
-        expected_errors = [(e.json_path, e.message) for e in expected.iter_errors(value)]
-        actual_errors = [(e.json_path, e.message) for e in actual.iter_errors(value)]
-        ensure(actual_errors == expected_errors
-               and actual.is_valid(value) == (not expected_errors),
-               f"compiled/Python decisions or diagnostics disagree for {schema!r} on {value!r}")
+    for schema, value, expected in fixtures:
+        validator = strict_integer_validator(schema)
+        ensure(validator.is_valid(value) == expected
+               and bool(list(validator.iter_errors(value))) == (not expected),
+               f"incorrect verdict for {schema!r} on {value!r}")
+
+
+def _reference_policy() -> None:
+    for branch, active in (("then", True), ("else", False)):
+        external = {"$ref": "https://example.invalid/outside"}
+        ensure(strict_integer_validator({branch: external}).is_valid("resolve"),
+               f"{branch} without if attempted retrieval")
+        condition = {"const": "resolve"} if active else {"not": {"const": "resolve"}}
+        validator = strict_integer_validator({"if": condition, branch: external})
+        ensure(validator.is_valid("dormant"), f"dormant {branch} attempted retrieval")
+        try:
+            validator.is_valid("resolve")
+        except Unresolvable:
+            pass
+        else:
+            raise AssertionError(f"active {branch} allowed external retrieval")
+
+    local = strict_integer_validator({
+        "$defs": {"fields": {"properties": {"count": {"type": "integer"}}}},
+        "$ref": "#/$defs/fields", "unevaluatedProperties": False,
+    })
+    ensure(local.is_valid({"count": 1}) and not local.is_valid({"count": 1, "extra": 0}),
+           "local references lost evaluated properties")
+    array = strict_integer_validator({"contains": {"type": "integer"}, "unevaluatedItems": False})
+    ensure(array.is_valid([1, 2]) and not array.is_valid([1, 2.0]),
+           "contains lost strict integers or evaluated items")
+    recursive = strict_integer_validator({
+        "$dynamicAnchor": "node", "type": "object", "properties": {
+            "count": {"type": "integer"}, "child": {"$dynamicRef": "#node"}},
+    })
+    ensure(recursive.is_valid({"child": {"count": 1}})
+           and not recursive.is_valid({"child": {"count": 1.0}}),
+           "local dynamic reference lost the integer constraint")
+
+
+def _edited_subschema() -> None:
+    properties: dict[str, object] = {"count": {}}
+    validator = strict_integer_validator({"properties": properties})
+    value = {"count": "text"}
+    ensure(validator.is_valid(value), "initial property should accept text")
+    properties["count"] = {"type": "integer"}
+    errors = list(validator.iter_errors(value))
+    ensure(not validator.is_valid(value) and [e.json_path for e in errors] == ["$.count"],
+           "a stale bound schema hid an edited property constraint")
 
 
 def _authored_schema() -> None:
@@ -124,6 +163,7 @@ def _authored_schema() -> None:
             else:
                 raise AssertionError(f"authored schema admitted {value!r}")
         for contents in (None, "{", '{"type":"object","type":"array"}',
+                         r'{"properties":{"count":{"type":"string","\u0074ype":"integer"}}}',
                          '{"type":"unknown"}', "null", "[]", "\ufffd",
                          '{"$ref":"#/$defs/missing"}',
                          '{"$ref":"https://example.invalid/unavailable.schema.json"}',
@@ -152,10 +192,41 @@ def _authored_schema() -> None:
                         '"$ref":"#/$defs/count"}', encoding="utf-8")
         validate(path, 1)
 
+        external = path.with_name("external.schema.json")
+        external.write_text("true", encoding="utf-8")
+        validator = strict_integer_validator({"$ref": external.as_uri()})
+        try:
+            validator.is_valid({})
+        except Unresolvable:
+            pass
+        else:
+            raise AssertionError("schema resolution read a local file")
+
+
+def _authored_acceleration() -> None:
+    schema = {
+        "$defs": {"fields": {"properties": {"count": {"type": "integer", "minimum": 2**128},
+                                             "name": {"pattern": r"^\w+$"}}}},
+        "$ref": "#/$defs/fields", "unevaluatedProperties": False,
+    }
+    validator = _compiled_authored_schema(json.dumps(schema))
+    compiled = validator._compiled
+    if compiled is None:
+        raise AssertionError("an eligible authored schema did not compile")
+    good = {"count": 2**128, "name": "\u00e9"}
+    ensure(compiled.is_valid(good) and not list(validator.iter_errors(good)),
+           "native acceptance lost an eligible authored schema")
+    for value in (good | {"count": 2**128 - 1}, good | {"name": "-"}, good | {"extra": 0}):
+        ensure(not compiled.is_valid(value) and bool(list(validator.iter_errors(value))),
+               f"native acceptance skipped an authored constraint for {value!r}")
+
 
 def cases() -> list[Case]:
     return [Case("generated-strict-integer-values", _integer_values),
             Case("caller-schema-policy-and-diagnostics", _caller_schema_policy),
-            Case("compiled-and-python-engine-boundaries", _engine_boundaries),
+            Case("python-values-and-patterns", _python_values_and_patterns),
+            Case("offline-and-local-schema-references", _reference_policy),
+            Case("edited-subschema-has-no-stale-acceptance", _edited_subschema),
             Case("authored-schema-refusals", _authored_schema),
+            Case("authored-native-validation-retains-constraints", _authored_acceleration),
             Case("lazy-jsonschema-import", _lazy_import)]

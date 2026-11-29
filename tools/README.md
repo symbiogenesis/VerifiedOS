@@ -760,10 +760,11 @@ and [the common verdicts](vos/seeded.py).
 
 ## JSON Schema validation
 
-[The shared validator](vos/schema.py) uses `jsonschema-rs` for successful checks
-of eligible plain JSON against Draft 2020-12 schemas. It uses the existing
-Python validator for strict integer and floating-point semantics outside that
-domain and for complete error paths. Both paths resolve references offline.
+[The shared validator](vos/schema.py) uses `jsonschema-rs` for eligible positive
+checks against schemas loaded and owned by the authored-schema helper. The
+Python validator handles caller-owned schemas, exact integer and floating-point
+semantics outside the native domain, and complete error paths. Both resolve
+references offline.
 The focused controls include integral floats, decimal multiples, large integers
 and regex behavior. Full native census timing stays with its hosted contract.
 [Compatibility findings and reproductions](jsonschema-rs.md) ·
