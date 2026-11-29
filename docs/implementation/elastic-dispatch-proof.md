@@ -42,4 +42,6 @@ Verified in the isolated WSL lane (`verifiedos-rocq-9.3.0-ocaml-5.4.1`) with `-w
 - `rocqchk -silent -o` on `ElasticDispatch` exited `0` (`Axioms: <none>`, predicative `Set`, no rewrite rules, no unsafe cofixpoints or type-in-type).
 - Host header derivation (`python tools/run.py proofs headers --write`) updated the derived SHA256 block on `proofs/ElasticDispatch.v` (`14` `(*| discharges: ... |*)` claims, `0` lexical audit faults).
 
-Full repository host checks, proof receipt export, and Guest CI remain for integrator/user execution.
+The [validation handoff](../../AGENTS.md#tool-execution-and-validation) records
+Host CI and Guest CI for the settled revision. Full proof acceptance and receipt
+export require the complete proof gate.

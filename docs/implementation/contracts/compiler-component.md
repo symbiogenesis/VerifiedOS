@@ -68,8 +68,7 @@ The generated program campaign, actual-local narrowing census, composition-bound
 source populations and complete backend join remain required at their existing
 owners. No component report alone closes M1.2f, M1.7 or a downstream boot item.
 
-Host CI checks the changed tools on Windows and Ubuntu. The integrator dispatches
-every Guest CI lane for the settled revision and records their pending status
-without waiting. This Wasm/compiler/Sail comparison is a separate acceptance
-experiment outside the Guest CI workflow; dispatch cannot substitute for its
-recorded execution.
+The [validation handoff](../../../AGENTS.md#tool-execution-and-validation)
+recommends Host CI on Windows and Ubuntu and every Guest CI lane for the settled
+revision. Record the Wasm/compiler/Sail comparison separately. It is an
+acceptance experiment outside Guest CI.
