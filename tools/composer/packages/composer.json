@@ -44,7 +44,7 @@
     },
     {
       "path": "tools/vos/cli/composer.py",
-      "sha256": "ea30a6da7ad591bb64a7bcc14d8a1ffbd0c6962fddbee1811780f7377f251ed2"
+      "sha256": "7db1052c6b2742b3561aa613c66865a6b593eabc806b39f246ebe37b88f482ec"
     },
     {
       "path": "tools/composer/fixed-package.schema.json",
