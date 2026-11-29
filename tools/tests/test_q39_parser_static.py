@@ -123,8 +123,22 @@ def _refuses_drift_and_malformed_elf() -> None:
             _refused(lambda: static.derive_static_map(**bindings), "input changed")
 
 
+def _replay_checks_retained_evidence() -> None:
+    with TemporaryDirectory() as path:
+        bindings, raw = _fixture(Path(path))
+        evidence = _derive(bindings, raw)
+        kwargs = {name: bindings[name] for name in ("checker", "mod_checking", "typeops")}
+        ensure(static.replay_static_map(**kwargs, evidence=evidence) == evidence.sites,
+               "the retained evidence did not reproduce its phase map")
+        shifted = replace(evidence, sites=replace(evidence.sites, notice_return=0x1228))
+        _refused(lambda: static.replay_static_map(**kwargs, evidence=shifted), "differs from the replayed map")
+        wrong = replace(evidence, source_lines=evidence.source_lines.replace(b"typeops.ml:855", b"typeops.ml:854"))
+        _refused(lambda: static.replay_static_map(**kwargs, evidence=wrong), "debug line evidence")
+
+
 def cases() -> list[Case]:
     return [
+        Case("replay the static site map from retained call and line evidence", _replay_checks_retained_evidence),
         Case("derive linked return addresses and offsets from the bound static inputs", _maps_exact_sites),
         Case("refuse ambiguous symbols and substituted call or source evidence", _refuses_wrong_static_evidence),
         Case("refuse malformed ELF layout and bound input drift", _refuses_drift_and_malformed_elf),

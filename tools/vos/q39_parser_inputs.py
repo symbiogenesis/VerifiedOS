@@ -1,0 +1,264 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Freeze the selected Q39 Parser observation inputs without running a checker."""
+
+import gzip
+import hashlib
+import io
+import json
+import os
+import re
+import subprocess
+import tarfile
+import time
+from dataclasses import dataclass, replace
+from pathlib import Path
+from typing import cast
+
+from vos.jsonutil import unique_object
+from vos.q39_parser_observation import Capture, DigestLedger, Observation, ReplayError, replay
+from vos.q39_parser_static import FileBinding, StaticEvidence, derive_static_map, replay_static_map
+from vos.receipts import digest
+
+_BASIS = Path("/root/build/lane-checklist-20261010-c/q39/vm-qualified-build-1")
+_SWITCH = _BASIS.parent / "opam-root/q39-port"
+_RETIRED = "/root/build/lane-plan-q39-observer-20261129/"
+_PHASE_ROWS = "phase-controls-separated/bindings.json"
+_RETAINED_ROWS = {
+    _RETIRED + name: name for name in (
+        "phase-controls-separated/control.c",
+        "phase-controls-separated/phase_control.ml",
+        "worker-count/one-worker/report.json",
+        "worker-count/opening.c",
+        "worker-count/opening.py",
+    )
+}
+_UNEXPORTED_CONTROLS = frozenset((_RETIRED + name) for name in (
+    "phase-controls-separated/control-c",
+    "phase-controls-separated/control-ocaml",
+    "worker-count/opening",
+))
+_HELPERS = ("audit.py", "build.py", "qualify.py")
+_HISTORICAL_LOCK = (
+    "/mnt/c/Users/symbi/source/repos/VerifiedOS/.worktrees/checklist-20261010-c/"
+    "tools/opam/contained-compiler.lock"
+)
+_HISTORICAL_HELPER_DIR = (
+    "/mnt/c/Users/symbi/source/repos/verifiedos-cheri-compcert/.worktrees/"
+    "checklist-q39-vm-20261011/test/verifiedos-q39/"
+)
+_SHA256 = re.compile(r"[a-f0-9]{64}")
+_REVISION = re.compile(r"[a-f0-9]{40}")
+_WINDOW = 60.0
+
+
+def _sha256(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def _bound_bytes(binding: FileBinding) -> bytes:
+    raw = binding.path.read_bytes()
+    binding.verify(raw)
+    return raw
+
+
+def _object(raw: bytes) -> dict[str, object]:
+    result = cast("object", json.loads(raw, object_pairs_hook=unique_object))
+    if not isinstance(result, dict):
+        raise ReplayError("expected a Q39 input object")
+    return cast("dict[str, object]", result)
+
+
+def _hashes(raw: object) -> dict[str, str]:
+    if not isinstance(raw, dict) or not raw:
+        raise ReplayError("expected a nonempty Q39 input population")
+    rows: dict[str, str] = {}
+    for name, value in cast("dict[object, object]", raw).items():
+        if not isinstance(name, str) or not name or not isinstance(value, str) or not _SHA256.fullmatch(value):
+            raise ReplayError("invalid Q39 path or SHA-256")
+        rows[name] = value
+    return rows
+
+
+def _absolute(name: str) -> Path:
+    path = Path(name)
+    if not path.is_absolute() or ".." in path.parts or path.as_posix() != name:
+        raise ReplayError(f"expected a canonical absolute Q39 path: {name}")
+    return path
+
+
+def _add_file(files: dict[Path, str], path: Path, expected: str) -> None:
+    if files.setdefault(path, expected) != expected:
+        raise ReplayError(f"conflicting Q39 bindings: {path}")
+
+
+def _member(bundle: tarfile.TarFile, name: str) -> bytes:
+    rows = [row for row in bundle.getmembers() if row.name == name]
+    if len(rows) != 1 or not rows[0].isfile():
+        raise ReplayError(f"expected one regular phase control member: {name}")
+    stream = bundle.extractfile(rows[0])
+    if stream is None:
+        raise ReplayError(f"phase control member is unreadable: {name}")
+    with stream:
+        return stream.read()
+
+
+@dataclass(frozen=True)
+class InputSources:
+    """Independently selected source bytes and bindings for the contracted operation."""
+
+    historical_operation: FileBinding
+    historical_bindings: FileBinding
+    phase_archive: FileBinding
+    private_repository: Path
+    git: FileBinding
+    additional: tuple[FileBinding, ...]
+
+    def measure(self) -> DigestLedger:
+        """Rebuild and rehash the selected populations within the input-reading window."""
+        deadline = time.monotonic() + _WINDOW
+        try:
+            return self._measure(deadline)
+        except (OSError, EOFError, KeyError, tarfile.TarError, subprocess.SubprocessError) as error:
+            raise ReplayError(f"Q39 input could not be read: {error}") from error
+
+    def _measure(self, deadline: float) -> DigestLedger:
+        operation = _object(_bound_bytes(self.historical_operation))
+        history_raw = gzip.decompress(_bound_bytes(self.historical_bindings))
+        if _sha256(history_raw) != operation.get("binding_manifest_sha256"):
+            raise ReplayError("historical Q39 operation and input population differ")
+        history = _hashes(_object(history_raw))
+        files, helpers = self._historical_files(history, operation, deadline)
+        archive = _bound_bytes(self.phase_archive)
+        with tarfile.open(fileobj=io.BytesIO(archive), mode="r:gz") as bundle:
+            phase = _hashes(_object(_member(bundle, _PHASE_ROWS)))
+            self._add_phase(files, phase, bundle)
+        for binding in (self.historical_operation, self.historical_bindings, self.phase_archive,
+                        self.git, *self.additional):
+            _add_file(files, _absolute(binding.path.as_posix()), binding.sha256)
+
+        measured = list(helpers.items())
+        for path, expected in files.items():
+            _remaining(deadline)
+            if not path.is_file() or (actual := digest(path)) != expected:
+                raise ReplayError(f"Q39 input bytes changed or are missing: {path}")
+            measured.append((path.as_posix(), actual))
+        _remaining(deadline)
+        return tuple(sorted(measured))
+
+    def _historical_files(self, history: dict[str, str], operation: dict[str, object],
+                          deadline: float) -> tuple[dict[Path, str], dict[str, str]]:
+        revision = operation.get("source_revision")
+        if not isinstance(revision, str) or not _REVISION.fullmatch(revision):
+            raise ReplayError("invalid historical Q39 source revision")
+        if not self.private_repository.is_absolute() or self.private_repository.resolve() != self.private_repository:
+            raise ReplayError("Q39 private source requires an absolute checkout")
+        self.git.verify()
+        helpers = {}
+        for name in _HELPERS:
+            historical = _HISTORICAL_HELPER_DIR + name
+            raw = subprocess.run(
+                [str(self.git.path), "-c", f"safe.directory={self.private_repository}",
+                 "-C", str(self.private_repository), "cat-file", "blob",
+                 f"{revision}:test/verifiedos-q39/{name}"],
+                check=True, capture_output=True, timeout=_remaining(deadline),
+                env={"PATH": "/usr/bin:/bin", "LC_ALL": "C", "GIT_NO_LAZY_FETCH": "1",
+                     "GIT_NO_REPLACE_OBJECTS": "1", "GIT_OPTIONAL_LOCKS": "0", "GIT_TERMINAL_PROMPT": "0"},
+            ).stdout
+            if (actual := _sha256(raw)) != history[historical]:
+                raise ReplayError(f"historical Q39 Git blob changed: {name}")
+            helpers[historical] = actual
+
+        lock = _BASIS / "switch.lock"
+        seal_path = _BASIS / "compile-seal.json"
+        seal = _object(_bound_bytes(FileBinding(seal_path, history[seal_path.as_posix()])))
+        if (seal.get("schema") != "verifiedos-clean-compile-seal/2"
+                or seal.get("kernel_options") != ["-bytecode-compiler", "yes"]
+                or seal.get("lock") != _HISTORICAL_LOCK
+                or seal.get("lock_sha256") != history[_HISTORICAL_LOCK]):
+            raise ReplayError("the selected Q39 seal and historical operation differ")
+
+        files = {_absolute(name): expected for name, expected in history.items()
+                 if name not in helpers and name != _HISTORICAL_LOCK}
+        _add_file(files, lock, history[_HISTORICAL_LOCK])
+        for name, expected in _hashes(seal.get("population")).items():
+            relative = Path(name)
+            if relative.is_absolute() or ".." in relative.parts or relative.as_posix() != name:
+                raise ReplayError(f"invalid sealed Q39 path: {name}")
+            _add_file(files, _BASIS / relative, expected)
+        return files, helpers
+
+    @staticmethod
+    def _add_phase(files: dict[Path, str], phase: dict[str, str], bundle: tarfile.TarFile) -> None:
+        retired = {name for name in phase if name.startswith(_RETIRED)}
+        if retired != _RETAINED_ROWS.keys() | _UNEXPORTED_CONTROLS:
+            raise ReplayError("unexpected retired Q39 phase control population")
+        for name, member in _RETAINED_ROWS.items():
+            if _sha256(_member(bundle, member)) != phase[name]:
+                raise ReplayError(f"retained phase control input changed: {member}")
+        for name, expected in phase.items():
+            if name not in retired:
+                _add_file(files, _absolute(name), expected)
+
+
+@dataclass(frozen=True)
+class PreparedObservation:
+    """The measured sources and static evidence to retain with a single capture."""
+
+    sources: InputSources
+    before: DigestLedger
+    checker: FileBinding
+    mod_checking: FileBinding
+    typeops: FileBinding
+    static: StaticEvidence
+
+    def recheck(self) -> DigestLedger:
+        """Independently rehash inputs and re-resolve the retained phase map."""
+        after = self.sources.measure()
+        if self.before != after:
+            raise ReplayError("Q39 capture inputs changed")
+        replay_static_map(checker=self.checker, mod_checking=self.mod_checking,
+                          typeops=self.typeops, evidence=self.static)
+        return after
+
+    def classify(self, capture: Capture) -> Observation:
+        """Classify only if the recorded input readings match independent measurements."""
+        after = self.recheck()
+        if capture.expected != self.before or capture.before != self.before or capture.after != after:
+            raise ReplayError("Q39 capture does not bind the recorded input readings")
+        checker = self.checker.path.resolve(strict=True)
+        status = checker.stat()
+        process = capture.stopped
+        if (os.name != "posix" or process.executable != checker.as_posix()
+                or process.inode != status.st_ino
+                or process.device != (os.major(status.st_dev), os.minor(status.st_dev))):
+            raise ReplayError("stopped process does not bind the measured Q39 checker file")
+        return replay(capture, self.static.sites)
+
+
+def prepare(sources: InputSources, *, objdump: FileBinding, addr2line: FileBinding) -> PreparedObservation:
+    """Bind the contracted checker and derive its actual static evidence before launch."""
+    sources = replace(sources, additional=(*sources.additional, objdump, addr2line))
+    before = sources.measure()
+    measured = dict(before)
+    checker = _SWITCH / "bin/coqchk"
+    runtime = _SWITCH / "lib/rocq-runtime"
+
+    def bound(path: Path) -> FileBinding:
+        identity = measured.get(path.as_posix())
+        if identity is None:
+            raise ReplayError(f"Q39 static input is absent from the retained ledger: {path}")
+        return FileBinding(path, identity)
+
+    checker_file = bound(checker)
+    mod_checking = bound(runtime / "checklib/mod_checking.ml")
+    typeops = bound(runtime / "kernel/typeops.ml")
+    static = derive_static_map(checker=checker_file, mod_checking=mod_checking, typeops=typeops,
+                               objdump=objdump, addr2line=addr2line)
+    return PreparedObservation(sources, before, checker_file, mod_checking, typeops, static)
+
+
+def _remaining(deadline: float) -> float:
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+        raise ReplayError("Q39 input reading exceeded its 60-second window")
+    return remaining

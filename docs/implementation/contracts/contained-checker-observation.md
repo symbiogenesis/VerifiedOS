@@ -596,6 +596,22 @@ belong with the linked return addresses. The
 check the address translation and refuse inconsistent instructions, symbol
 extents, source lines and input drift.
 
-The live controller still needs to retain the static evidence for its own
-capture, freeze and independently rehash the complete ledger, and supply the
-measured command, console, process and cleanup records.
+The [input reader](../../../tools/vos/q39_parser_inputs.py#InputSources.measure)
+checks the historical digest population, the copied raw seal and every file
+it covers, and the retained phase-control archive and surviving native inputs.
+It reads the historical helper Git blobs in memory and binds the historical
+lock to the retained switch lock. The retired control binaries remain archived
+digest records within the phase manifest. The [prepared observation](../../../tools/vos/q39_parser_inputs.py#PreparedObservation)
+rehashes these inputs independently and replays the static map from its retained
+disassembly, symbols and debug lines. Classification requires the original
+capture ledger to match the independent readings and the stopped
+executable path, device and inode to match the measured checker. The
+[input controls](../../../tools/tests/test_q39_parser_inputs.py#cases) refuse
+substituted inputs, Git blobs and conflicting identities. The read-only restored
+guest replay reproduced the linked return sites and equal ledgers in two
+readings.
+
+The live controller still needs to assemble the complete reviewed invocation
+ledger and record the qualified debugger settings, measured command and console
+streams, the stopped process and frames, and cleanup. The read-only replay
+supplies no observation of a live declaration.
