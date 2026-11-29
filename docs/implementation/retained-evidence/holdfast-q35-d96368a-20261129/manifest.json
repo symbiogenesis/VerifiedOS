@@ -1,0 +1,38 @@
+{
+  "files": {
+    "commands.json.gz": {
+      "bytes": 24924,
+      "encoding": "gzip",
+      "path": "commands.json.gz",
+      "sha256": "587dbf2d755f784d4c99acfdc502b59ecedf211ca138022b7ce49bfc36fa6a82",
+      "stored_bytes": 1641,
+      "stored_sha256": "14a995bcbbabc4b82f1fb4431c5c45f5ae6434764f6bfe8671452b4df1f82370"
+    },
+    "handoff.json": {
+      "bytes": 5612,
+      "encoding": "identity",
+      "path": "handoff.json",
+      "sha256": "703c36512d8a71c463720c85e68ee6f000d75c4f4f099c7debecec797b70e7c8"
+    },
+    "inputs.json.gz": {
+      "bytes": 18974,
+      "encoding": "gzip",
+      "path": "inputs.json.gz",
+      "sha256": "644c29fb47f8f68adbf31f5e2da044d6fa92d185d41756f75681fbf4d645a3bd",
+      "stored_bytes": 9458,
+      "stored_sha256": "d2ee815212f83f60750d3bb5745966409dcfaadb47f2c28f0604517f4d3cc883"
+    },
+    "installed-comparison.json": {
+      "bytes": 58,
+      "encoding": "identity",
+      "path": "installed-comparison.json",
+      "sha256": "a55c4d78e2e61f69d2568bfa540cb137458bed2f7eaae6da0455427da7f2262d"
+    },
+    "kernel-check.json": {
+      "bytes": 9609,
+      "encoding": "identity",
+      "path": "kernel-check.json",
+      "sha256": "bd4e8325fddc284fc12b716127a778ef433a62f2eaddab9279af592de218fa08"
+    }
+  }
+}
