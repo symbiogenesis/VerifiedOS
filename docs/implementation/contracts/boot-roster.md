@@ -512,6 +512,20 @@ SHA-256 `69f70e1cc2689206105ef70c0e3c725383b17b1e8674dda3d584e4685425d351`
 and exported receipt/source identities remain with the local fan-out handoff.
 Bundled model tests and complete model qualification remain pending.
 
+The retained copy-service development product also passes capture and replay in
+two translated fixed-package images. A separate caller runs the existing ring
+payload and interrupt-file notification checks against the same stored service
+artifact at both placements. An independent trace reader checks all 6,873
+retired service instructions in each replay against the retained RX bytes and
+matches the public call sequence and the internal initialization transfer.
+Assembly is disabled during capture and replay. A caller that omits the service
+refuses despite HTIF exit 0, preserving unset expectations. A coherent store
+and recipe containing a changed service byte refuses the retained-byte check.
+The caller uses development reset authority and the archived simulator. The
+qualified producer, installed capability wiring, authenticated handoff and
+full-roster acceptance remain open.
+[Retained copy-service fixed-package replay](../retained-evidence/m71a-retained-copy-fixed-replay-20261129/manifest.json), SHA256 `8f6db668771db2f8bbcb99e2124b2bf46f3f1d9a8a04ac242639c5b7d1900afe`.
+
 ## 7. Exit codes
 
 `0` is a composition or run that met every check. `1` is a refusal this contract names.

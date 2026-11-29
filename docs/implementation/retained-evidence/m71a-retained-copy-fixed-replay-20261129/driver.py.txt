@@ -1,0 +1,283 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Bounded M7.1a development replay over the retained Q25bb RX product."""
+import json
+import re
+import subprocess
+import sys
+from hashlib import sha256
+from pathlib import Path
+from unittest.mock import patch
+
+from vos import (
+    asm, compiler_diff, composition_copy, copy_notification, fixed_boot,
+    fixed_composition, package_artifacts as cas, trace,
+)
+
+ARCHIVE = Path("/root/build/fanout-retained/3acbac6d7f0168c9fa1e/hf-copy-1125e/lane/q25bb")
+SIMULATOR_ROOT = Path("/root/build/q25b-simulator-1125")
+SIMULATOR = SIMULATOR_ROOT / "build/c_emulator/sail_riscv_sim"
+PROFILE = "model/config/verifiedos.json"
+RUNTIME_RECORD = (
+    "docs/implementation/retained-evidence/holdfast-q25bb-standalone-runtime-20261125/report.json"
+)
+LAYOUTS = {"lower": 0x80000000, "upper": 0x81000000}
+DATA_OFFSET = 0x200000
+SERVICE_OFFSET = 0x400000
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def digest(path):
+    return sha256(path.read_bytes()).hexdigest()
+
+
+def write(path, value):
+    path.write_bytes(cas.canonical(value))
+
+
+def reference(data):
+    return {"sha256": cas.digest(data), "bytes": len(data)}
+
+
+def package(root, output, name, context, source, sections, entry, exports):
+    refs = {}
+
+    def obj(data):
+        ref = reference(data)
+        relative = output / "objects" / (ref["sha256"] + ".bin")
+        path = root / relative
+        path.parent.mkdir(exist_ok=True)
+        path.write_bytes(data)
+        refs[ref["sha256"]] = {**ref, "path": relative.as_posix()}
+        return ref
+
+    regions = [
+        {"name": region, "kind": kind, "offset": offset, "alignment": alignment,
+         "memory_class": 0, "object": obj(data)}
+        for region, kind, offset, alignment, data in sections
+    ]
+    manifest = {
+        "schema_version": 1, "package_id": name, "context": context,
+        "source_closure": obj(source), "contract": obj(b"fixed-development notification replay"),
+        "span": max(r["offset"] + r["object"]["bytes"] for r in regions),
+        "alignment": max(r["alignment"] for r in regions),
+        "regions": regions, "entry": entry,
+        "exports": [{"name": n, "offset": pc} for n, pc in sorted(exports.items())],
+        "proofs": {
+            "derivation_template": obj(b"development placeholder derivation"),
+            "correspondence": obj(b"development placeholder correspondence"),
+            "hyperproperties": [],
+        },
+    }
+    request = output / (name + ".json")
+    write(root / request, {"manifest": manifest, "objects": list(refs.values())})
+    return fixed_composition.publish_package(
+        root, request.as_posix(), (output / "store").as_posix()
+    )["artifact"]
+
+
+def caller(root, base, abi, skip):
+    source = copy_notification.controls(root)
+    expected_calls = re.findall(r"^\s+call (vos_copy_\w+)$", source, re.M)
+    if skip:
+        source = ".text\nmain:\n    li x10, 0\n    ret\n"
+    else:
+        source = re.sub(
+            r"^(\s+)call (vos_copy_\w+)$",
+            r"\1la c30, \2\n    cjalr c1, c30, 0",
+            source,
+            flags=re.M,
+        )
+    bindings = "".join(
+        f".equ {name}, {base + SERVICE_OFFSET + offset:#x}\n"
+        for name, offset in sorted(abi.items())
+    )
+    composed = compiler_diff.compose(bindings + source)
+    # Translate local label references in the existing caller to PC-relative addresses.
+    composed = re.sub(
+        r"(?m)^(\s*)li\s+(\w+), (tohost|__vos_stack(?:_top)?|notification_\w+)$",
+        r"\1la \2, \3\n    cgetaddr \2, \2",
+        composed,
+    )
+    assembler = asm.Assembler(
+        composed, "retained copy-service development caller",
+        text_base=base, data_base=base + DATA_OFFSET,
+    )
+    sections, symbols, entry = assembler.assemble()
+    require(entry == base, "caller entry differs from its RX base")
+    return (
+        composed.encode(), bytes(sections[0].data), bytes(sections[1].data),
+        symbols["tohost"][1] - base, expected_calls,
+    )
+
+
+def workspace_binding(root):
+    runtime = json.loads((root / RUNTIME_RECORD).read_bytes())
+    tracked = (root / PROFILE, root / RUNTIME_RECORD)
+    native = tuple(SIMULATOR_ROOT / name for name in (
+        "build/c_emulator/sail_riscv_sim", "simulator-build.json", "q25bb-preflight.json",
+    ))
+    bindings = {str(path): digest(path) for path in (*tracked, *native)}
+    for path in (*tracked[:1], *native):
+        matches = [value for old, value in runtime["input_sha256"].items()
+                   if old.endswith("/" + PROFILE) and path == tracked[0] or old == str(path)]
+        require(matches == [bindings[str(path)]], f"input identity changed: {path}")
+    return bindings
+
+
+def verify_trace(path, code, base, abi, expected_calls):
+    entries = {base + offset: name for name, offset in abi.items()}
+    calls = []
+    internal = []
+    retired = 0
+    last_was_copy = False
+    for record in trace.normalize_commit(path.read_text(encoding="utf-8").splitlines()):
+        fields = record.split()
+        if fields[0] != "I":
+            continue
+        pc, word = (int(field, 16) for field in fields[1:])
+        if not base <= pc < base + len(code):
+            last_was_copy = False
+            continue
+        offset = pc - base
+        require(offset % 4 == 0 and int.from_bytes(code[offset:offset + 4], "little") == word,
+                f"retired copy-service word at {pc:#x} differs from retained RX bytes")
+        retired += 1
+        if pc in entries:
+            (internal if last_was_copy else calls).append(entries[pc])
+        last_was_copy = True
+    require(internal == ["vos_copy_init_generation"], internal)
+    require(retired > 0 and calls == expected_calls, (calls, expected_calls))
+    return {"caller_entries": calls, "internal_entries": internal,
+            "copy_service_retired": retired, "raw_trace_sha256": digest(path)}
+
+
+def main():
+    root = Path.cwd().resolve()
+    output = Path(sys.argv[1])
+    native = Path(sys.argv[2])
+    native.mkdir(parents=True)
+    (root / output).mkdir(parents=True)
+    inputs = workspace_binding(root)
+    translated = [base + SERVICE_OFFSET for base in LAYOUTS.values()]
+    exported = composition_copy.export(root, ARCHIVE, check_placements=translated)
+    code = bytes.fromhex(exported["regions"][0]["hex"])
+    abi = exported["public_entry_offsets"]
+    context = {field: cas.digest(("development-replay/" + field).encode())
+               for field in ("target", "specification", "model", "descriptor", "profile", "decoder", "dictionary")}
+    source_identity = {key: exported[key] for key in (
+        "assembly_receipt", "source_record_sha256", "compiler_stream_sha256", "adapter_sha256",
+    )}
+    code_source = cas.canonical(source_identity)
+
+    def store_copy(data):
+        return package(root, output, "copy-service", context, code_source,
+                       [("text", "code", 0, 4, data)], abi["vos_copy_notify"], abi)
+
+    retained = store_copy(code)
+    original = caller(root, LAYOUTS["lower"], abi, False)
+    artifacts = {}
+
+    def prepare(name, base, controller, artifact):
+        source, text, data, tohost, _ = controller
+        identity = package(
+            root, output, "development-caller", context, source,
+            [("text", "code", 0, 4, text), ("data", "initializer", DATA_OFFSET, 8, data)],
+            0, {"tohost": tohost},
+        )
+        layout = output / (name + "-layout.json")
+        store = (output / "store").as_posix()
+        image = output / (name + ".elf")
+        observation = output / (name + "-observation.json")
+        write(root / layout, {
+            "schema_version": 1, "context": context, "entry": identity,
+            "packages": [{"artifact": identity, "base": base},
+                         {"artifact": artifact, "base": base + SERVICE_OFFSET}],
+            "memory": [{"base": 0x80000000, "size": 0x80000000, "memory_class": 0,
+                        "writable": True, "executable": True}],
+        })
+        fixed_composition.compose(root, layout.as_posix(), store, image.as_posix())
+        write(root / observation, {
+            "schema_version": 1, "name": name, "composition": layout.as_posix(),
+            "store": store, "image": image.as_posix(), "configuration": PROFILE,
+            "inst_limit": 100000, "tohost": hex(base + tohost), "expected": None,
+        })
+        artifacts[name] = {"layout": digest(root / layout), "image": digest(root / image),
+                           "caller_source_sha256": cas.digest(source)}
+        image_input = composition_copy.ComposedImage(layout.as_posix(), store, image.as_posix())
+        return observation.as_posix(), image_input, source, text, data, tohost
+
+    layouts = {}
+    for name, base in LAYOUTS.items():
+        current = caller(root, base, abi, False)
+        require(current[1:] == original[1:], "translated caller bytes or call expectations differ")
+        observation, image_input, *_ = prepare(name, base, current, retained)
+        binding = composition_copy.export(
+            root, ARCHIVE, check_placements=translated, composed_image=image_input,
+        )["composed_image"]
+        layouts[name] = (observation, binding)
+
+    lower = LAYOUTS["lower"]
+    omitted, _, _, _, _, _ = prepare("omitted", lower, caller(root, lower, abi, True), retained)
+    changed_code = bytes([code[0] ^ 1]) + code[1:]
+    _, changed, *_ = prepare("substituted", lower, original, store_copy(changed_code))
+    try:
+        composition_copy.export(root, ARCHIVE, check_placements=translated, composed_image=changed)
+    except ValueError as error:
+        require("differs from retained development bytes" in str(error), str(error))
+        refused_substitution = str(error)
+    else:
+        raise ValueError("accepted a coherent CAS/recipe with substituted member bytes")
+
+    runs = {}
+    with patch.object(asm.Assembler, "assemble", side_effect=AssertionError("unexpected assembly")):
+        for name, (observation, binding) in layouts.items():
+            results = {}
+            for action in ("capture", "replay"):
+                target = native / name / action
+                result = fixed_boot.run(
+                    root, fixed_boot.load_recipe(root, observation), target, SIMULATOR,
+                    timeout=30, refresh=action == "capture", keep_trace=True,
+                )
+                require(not result["findings"] and result["htif_exit"] == 0, result["findings"])
+                independent = verify_trace(
+                    target / "trace.log", code, LAYOUTS[name] + SERVICE_OFFSET, abi, original[-1],
+                )
+                results[action] = {**result, "independent_rx_trace": independent}
+            require(results["capture"]["trace_digest"] == results["replay"]["trace_digest"],
+                    "capture and replay traces differ")
+            runs[name] = {"copy_binding": binding, "runs": results}
+
+        omission = fixed_boot.run(
+            root, fixed_boot.load_recipe(root, omitted), native / "omitted", SIMULATOR,
+            timeout=30, refresh=True, keep_trace=True,
+        )
+        require(omission["htif_exit"] == 0 and not omission["refreshed"]
+                and any("copy-service" in finding for finding in omission["findings"]),
+                omission["findings"])
+        require(fixed_boot.load_recipe(root, omitted).expected is None,
+                "omission changed unset expectations")
+
+    require(workspace_binding(root) == inputs, "replay inputs changed")
+    report = {
+        "scope": "retained-copy fixed-package development replay",
+        "revision": subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
+        "driver_sha256": digest(Path(__file__)),
+        "inputs": inputs, "copy_source": source_identity, "inputs_and_images": artifacts,
+        "results": runs, "omitted": omission, "substituted": refused_substitution,
+        "qualified_producer": False, "production_admission": False, "full_roster": False,
+        "authority": "development caller retains the reset root and uses fixed ABI addresses",
+    }
+    write(root / output / "report.json", report)
+    print(json.dumps({name: {
+        "htif": case["runs"]["replay"]["htif_exit"],
+        "retired": case["runs"]["replay"]["independent_rx_trace"]["copy_service_retired"],
+        "trace": case["runs"]["replay"]["trace_digest"],
+    } for name, case in runs.items()}, indent=2))
+
+
+if __name__ == "__main__":
+    main()
