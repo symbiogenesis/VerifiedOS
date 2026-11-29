@@ -14,7 +14,9 @@ from vos.ring_trace import (
     CompletedTake,
     CopyRingInputs,
     CopyRingLayout,
+    CopySubmitSites,
     DrainObservation,
+    SubmittedRequest,
     TakeObservation,
     observe_bound_copy_ring,
     observe_copy_ring,
@@ -24,6 +26,8 @@ LAYOUT = CopyRingLayout(0x1000, 0x2000, 1, 0x3000,
                         range(0x10, 0x18, 4), range(0x20, 0x24, 4),
                         range(0x30, 0x40, 4), (0x34, 0x38), range(0x50, 0x60, 4),
                         0x4000, 0x4008, 0x48)
+SUBMIT_LAYOUT = replace(LAYOUT, submit=range(0x90, 0xA8, 4),
+                        submit_sites=CopySubmitSites((0x94, 0x98, 0x9C, 0xA0), 0xA4))
 type Effect = tuple[int, str]
 
 
@@ -51,6 +55,70 @@ def _take(head: int, tail: int, request: int, length: int) -> list[Effect]:
     return [*_take_reads(head, tail), (0x50, _store(LAYOUT.length_output, length, 8)),
             (0x54, _store(LAYOUT.request_output, request, 4)),
             (0x3C, _store(LAYOUT.ring_base + 1, (tail + 1) % 4)), (0x40, "")]
+
+
+def _submit(request: int, operation: int, length: int, next_head: int | None) -> list[Effect]:
+    effects = [(0x90, ""), (0x94, _store(0x6020, 1, 4)), (0x98, _store(0x6024, request, 4)),
+               (0x9C, _store(0x6028, operation, 4)), (0xA0, _store(0x6040, length, 8))]
+    if next_head is not None:
+        effects.append((0xA4, _store(LAYOUT.ring_base, next_head)))
+    return [*effects, (0xA8, "")]
+
+
+def _submission_accounting() -> None:
+    checkpoint = (LAYOUT.drain_checkpoint, "")
+    terminal = (0x84, _store(LAYOUT.tohost, 1, 8))
+    effects = [*_reset(), *_submit(7, 0, 5, 1), *_submit(42, 2, 9, None), checkpoint,
+               *_submit(8, 1, 0, 2), *_take(2, 0, 7, 5), checkpoint,
+               *_take(2, 1, 8, 0), *_submit(7, 2, 1, 3), terminal]
+    result = observe_copy_ring(_trace(effects), SUBMIT_LAYOUT, capacity=2, span=4)
+    first = SubmittedRequest(7, 1, 7, 0, 5)
+    second = SubmittedRequest(21, 1, 8, 1, 0)
+    outstanding = SubmittedRequest(43, 1, 7, 2, 1)
+    ensure(result.submissions == (first, second, outstanding),
+           "refused submits must be omitted, and reuse needs a new publication identity")
+    ensure(result.drains[0].completed == ()
+           and result.drains[1].completed == (CompletedTake(7, 5, first),),
+           "queue accounting must preserve FIFO attribution across the first checkpoint")
+    ensure(tuple(take.completion for take in result.trailing_takes) == (CompletedTake(8, 0, second),)
+           and result.trailing_queue_high_water == 1,
+           "completed and outstanding requests must remain distinct in the trailing interval")
+
+
+def _submission_refusals() -> None:
+    start, generation, request, operation, length, publication, returned = _submit(7, 0, 5, 1)
+    terminal = (0x84, _store(LAYOUT.tohost, 1, 8))
+    checkpoint = (LAYOUT.drain_checkpoint, "")
+    call = [start, generation, request, operation, length, publication, returned]
+    controls = [
+        ([start, generation, request, operation, publication, returned], "without one complete argument set"),
+        ([start, generation, request, operation, returned], "without its argument stores"),
+        ([start, generation, request, operation, operation, length, publication, returned],
+         "invalid copy submit argument store"),
+        ([start, generation, (0x98, _store(0x602C, 7, 4)), operation, length, publication, returned],
+         "invalid copy submit argument store"),
+        ([start, generation, request, operation, (0xA0, _store(0x6040, 5, 4)), publication, returned],
+         "invalid copy submit argument store"),
+        ([start, generation, request, operation, length, (0xA4, ""), returned],
+         "head store instruction lacks its ring write"),
+        ([start, generation, request, operation, length, (0xA4, _store(0x6050, 1)), returned],
+         "head store instruction has an invalid ring write"),
+        ([start, generation, request, operation, length, publication,
+          (0xA4, _store(LAYOUT.ring_base, 2)), returned], "without one complete argument set"),
+        ([*call[:-1], *_take_reads(1, 0)], "enters during an active scalar submit"),
+        ([*call, *_take(1, 0, 8, 5)], "outputs differ from the oldest published request"),
+        ([*call, *_take(1, 0, 7, 6)], "outputs differ from the oldest published request"),
+        ([*call, *_submit(8, 1, 3, 2), *_take(2, 0, 8, 3)],
+         "outputs differ from the oldest published request"),
+    ]
+    for effects, refusal in controls:
+        captures = _trace([*_reset(), *effects, checkpoint, terminal])
+        try:
+            observe_copy_ring(captures, SUBMIT_LAYOUT, capacity=2, span=4)
+        except ValueError as error:
+            ensure(refusal in str(error), f"unexpected submit observation refusal {error}")
+            continue
+        raise AssertionError(f"invalid submit observation accepted: {refusal}")
 
 
 def _intervals() -> None:
@@ -139,26 +207,30 @@ def _trailing_interval() -> None:
 
 
 def _bound_inputs() -> None:
-    layout = replace(LAYOUT, send_address=0x5000)
-    sections, symbols, entry = asm.Assembler(".text\n" + "nop\n" * 30 + ".data\n.space 0x3010\n",
+    layout = replace(SUBMIT_LAYOUT, send_address=0x5000)
+    sections, symbols, entry = asm.Assembler(".text\n" + "nop\n" * 40 + ".data\n.space 0x3010\n",
                                                text_base=0x10, data_base=0x1000).assemble()
     with tempfile.TemporaryDirectory(prefix="vos-ring-elf-") as directory:
         path = Path(directory) / "ring.elf"
         image.write_elf(path, sections, symbols, entry)
         elf = path.read_bytes()
 
-    effects = [*_reset(), (0x20, _store(layout.ring_base, 1)), *_take(1, 0, 7, 5),
+    effects = [*_reset(), *_submit(7, 0, 5, 1), *_take(1, 0, 7, 5),
                (0x80, _store(layout.send_address, 1, 8)), (layout.drain_checkpoint, ""),
                (0x84, _store(layout.tohost, 1, 8))]
     raw = "\n".join(_trace(effects)).encode()
     expected = CopyRingInputs(hashlib.sha256(elf).hexdigest(), hashlib.sha256(raw).hexdigest(),
                               layout, capacity=2, span=4)
     result = observe_bound_copy_ring(elf, raw, expected)
-    ensure(result.drains == (DrainObservation(11, 1, (TakeObservation(3, 9, 1, 0, CompletedTake(7, 5)),), (10,)),),
+    submission = SubmittedRequest(7, 1, 7, 0, 5)
+    take = TakeObservation(9, 15, 1, 0, CompletedTake(7, 5, submission))
+    ensure(result.drains == (DrainObservation(17, 1, (take,), (16,)),),
            "image-bound observation disagrees with the assembled control")
 
-    changed_word = raw.replace(b"0000000000000020 00000013", b"0000000000000020 00000093", 1)
+    changed_word = raw.replace(b"0000000000000090 00000013", b"0000000000000090 00000093", 1)
     wrong_index = raw.replace(b"R 0000000000001000 1 0 01", b"R 0000000000001000 1 0 00", 1)
+    wrong_length = raw.replace(b"W 0000000000006040 8 0 0000000000000005",
+                               b"W 0000000000006040 8 0 0000000000000009", 1)
     wrong_entry = raw.replace(b"0000000000000010 00000013", b"0000000000000014 00000013", 1)
     outside_text = raw.replace(b"0000000000000084 00000013", b"0000000000000100 00000013", 1)
     controls = [
@@ -168,6 +240,8 @@ def _bound_inputs() -> None:
          "instruction word differs from ELF text"),
         (elf, wrong_index, replace(expected, raw_trace_sha256=hashlib.sha256(wrong_index).hexdigest()),
          "index read differs from its ordered ring snapshot"),
+        (elf, wrong_length, replace(expected, raw_trace_sha256=hashlib.sha256(wrong_length).hexdigest()),
+         "outputs differ from the oldest published request"),
         (elf, wrong_entry, replace(expected, raw_trace_sha256=hashlib.sha256(wrong_entry).hexdigest()),
          "starts outside the ELF entry"),
         (elf, outside_text, replace(expected, raw_trace_sha256=hashlib.sha256(outside_text).hexdigest()),
@@ -175,6 +249,9 @@ def _bound_inputs() -> None:
         (elf, raw, replace(expected, layout=replace(layout, take_snapshot=layout.submit)),
          "disjoint aligned loaded code"),
         (elf, raw, replace(expected, layout=replace(layout, take_index_loads=(0x38, 0x34))),
+         "require ordered sites within the adapter"),
+        (elf, raw, replace(expected, layout=replace(
+            layout, submit_sites=CopySubmitSites((0xA0, 0x9C, 0x98, 0x94), 0xA4))),
          "require ordered sites within the adapter"),
         (elf, raw, replace(expected, layout=replace(layout, drain_checkpoint=0x1000)),
          "checkpoints require aligned loaded instructions"),
@@ -260,17 +337,20 @@ def _retained_inputs() -> tuple[bytes, CopyRingInputs, str, int]:
     # bound writable segment. Output addresses come from the declared labels.
     data = copy_notification.controls(root).split("\n.data\n", 1)[1]
     _, labels, _ = asm.Assembler(".data\n" + data, data_base=int(stores[0]["address"], 16)).assemble()
+    submit = bounds["vos_copy_submit"]
     take = bounds["vos_copy_take"]
-    # The load pair follows the six-instruction entry and fence sequence in
+    # The load pair follows the entry and fence sequence, and the submit
+    # stores spill the scalar request arguments at their fixed ABI offsets in
     # [the target adapter](../../copy-service/src/atomic_target.s).
     layout = CopyRingLayout(
         labels["notification_ring"][1], send, 1, int(envelope_report["htif_address"], 16),
         range(bounds["vos_copy_init_generation"], bounds["vos_copy_init_refuse"], 4),
-        range(bounds["vos_copy_submit"], bounds["vos_copy_submit_return"], 4),
+        range(submit, bounds["vos_copy_submit_return"], 4),
         range(take, bounds["vos_copy_take_return"], 4), (take + 24, take + 28),
         range(int(compiled["vos_copy_take_snapshot"], 16), int(compiled["vos_copy_target_ring_bytes"], 16), 4),
         labels["notification_length"][1], labels["notification_request"][1],
         bounds["vos_copy_take_return"],
+        CopySubmitSites((submit + 24, submit + 28, submit + 32, submit + 44), submit + 100),
     )
     raw = gzip.decompress((runtime / "standalone-notification.log.gz").read_bytes())
     ensure(hashlib.sha256(raw).hexdigest() == report["raw_log_sha256"], "retained raw trace drift")
@@ -292,7 +372,9 @@ def _retained_notification() -> None:
     result = observe_copy_ring(raw.decode("utf-8").splitlines(), expected.layout,
                                capacity=expected.capacity, span=expected.span)
     ensure(result.normalized_trace_sha256 == normalized_sha, "retained normalized trace drift")
-    take = TakeObservation(6645, 7141, 1, 0, CompletedTake(7, 1))
+    submission = SubmittedRequest(6462, 1, 7, 0, 1)
+    take = TakeObservation(6645, 7141, 1, 0, CompletedTake(7, 1, submission))
+    ensure(result.submissions == (submission,), "retained trace has a different published request")
     ensure(result.drains == (DrainObservation(7141, 1, (take,), (6499, 6541)),),
            "take entry, snapshot, epilogue, drain, or paired sends disagree with the harness")
     ensure((result.trailing_takes, result.trailing_queue_high_water, result.trailing_notification_orders)
@@ -402,6 +484,8 @@ def _take_snapshot_refusals() -> None:
 
 def cases() -> list[Case]:
     return [Case("publication, wrap and interval accounting", _intervals),
+            Case("submit arguments attribute completed requests across checkpoints", _submission_accounting),
+            Case("missing, mixed-frame and reordered submit and take effects are refused", _submission_refusals),
             Case("incomplete and invalid ring traces are refused", _refusals),
             Case("trailing peak, sends and takes remain visible after the last drain", _trailing_interval),
             Case("malformed effects and partial device writes are refused", _malformed_effects),

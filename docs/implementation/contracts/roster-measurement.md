@@ -231,14 +231,33 @@ drains. Its focused controls include changed instruction words and changed
 index reads with recomputed raw trace digests, shifted entries, and code, data
 and device placement refusals.
 
+The submit argument layout enables per-request accounting on the scalar path.
+The reader follows the submit adapter from entry to epilogue and reads its
+generation, request ID, operation number and payload length at the named ABI
+spill instructions. The stores must have the expected widths and positions in
+one stack frame. The named head store instruction must publish the next
+index, giving each accepted submission its publication order. A completed
+take must match the request ID and payload
+length of the oldest outstanding publication. Refused submits supply no
+publication, and outstanding requests remain visible across checkpoints and at
+termination. A request ID reused after completion receives a distinct
+publication order. The operation number describes the submitted ABI argument.
+Interpreting it against the installed declaration and recording the relevant
+charges still require the roster capture producer.
+
 The [focused replay](../../../tools/tests/test_ring_trace.py) checks the reader
 against the [retained standalone notification run](../retained-evidence/holdfast-q25bb-standalone-runtime-20261125/manifest.json).
 That run supplies instruction-order coordinates for the adapter's entry and
 epilogue and a nonempty sampled queue. The observer derives the completed
 request and payload length from memory effects at the caller's assembled output
-addresses. The image-bound reader reproduces the take, drain and terminal
-observations for both standalone development ELF replicas, using the image and trace
-digests in the [notification report](../retained-evidence/holdfast-q25bb-standalone-runtime-20261125/report.json)
+addresses and matches them to the submitted arguments and head publication.
+Focused controls refuse missing spills, mixed frame addresses, repeated head
+publication, a missing write at the head store and a take attributed to another
+request. The image-bound reader
+refuses a submitted payload length that differs from the take even when the
+test supplies the changed trace digest. The take, drain and terminal observations
+also reproduce for both standalone development ELF replicas, using the image and
+trace digests in the [notification report](../retained-evidence/holdfast-q25bb-standalone-runtime-20261125/report.json)
 and the [archived image envelope](../retained-evidence/holdfast-q25bb-target-envelope-20261126/archived-notification-envelope.json).
 The [retained fixed-package replays](boot-roster.md#fixed-package-image-observation)
 supply two translated images with separate caller and copy-service executable
