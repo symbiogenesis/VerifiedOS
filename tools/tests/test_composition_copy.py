@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Controls for exporting the complete standalone copy-service byte map."""
 
+import struct
 import tempfile
 from collections.abc import Callable
 from dataclasses import replace
@@ -10,7 +11,15 @@ from typing import Any
 from unittest.mock import patch
 
 from tests.harness import Case, ensure
-from vos import composer, composition_copy, copy_envelope, image, package_artifacts
+from tests.test_package_artifacts import fixture_artifact, fixture_request
+from vos import (
+    composer,
+    composition_copy,
+    copy_envelope,
+    fixed_composition,
+    image,
+    package_artifacts,
+)
 from vos.copy_package_sources import ADAPTERS
 
 BASE = 0x80000000
@@ -214,6 +223,88 @@ def _raw_code_publication_refusals() -> None:
                    "output alias refusal preserves the original input")
 
 
+def _composed_fixture(root: Path, base: int, code: bytes, offsets: dict[str, int],
+                      *, name: str = "copy-service") -> composition_copy.ComposedImage:
+    request, _ = fixture_request(root, name)
+    manifest = request["manifest"]
+    old_code = manifest["regions"][0]["object"]["sha256"]
+    reference = {"sha256": sha256(code).hexdigest(), "bytes": len(code)}
+    code_path = f"inputs/{reference['sha256']}.bin"
+    (root / code_path).write_bytes(code)
+    request["objects"] = [item for item in request["objects"] if item["sha256"] != old_code]
+    request["objects"].append({**reference, "path": code_path})
+    manifest["regions"][0]["object"] = reference
+    manifest["exports"] = [{"name": key, "offset": value} for key, value in offsets.items()]
+    (root / "member.json").write_bytes(package_artifacts.canonical(request))
+    artifact = package_artifacts.read_request(root, "member.json")
+    caller = fixture_artifact(root, "development-caller")
+    composed = composition_copy.ComposedImage("composition.json", "out/store", "out/image.elf")
+    package_artifacts.store(root / composed.store, caller)
+    package_artifacts.store(root / composed.store, artifact)
+    recipe = {"schema_version": 1, "context": manifest["context"],
+              "packages": [{"artifact": caller.identity, "base": BASE},
+                           {"artifact": artifact.identity, "base": base}],
+              "memory": [{"base": BASE, "size": 0x40000, "memory_class": 0,
+                          "writable": True, "executable": True}], "entry": caller.identity}
+    (root / composed.recipe).write_bytes(package_artifacts.canonical(recipe))
+    fixed_composition.compose(root, composed.recipe, composed.store, composed.path)
+    return composed
+
+
+def _composed_image_binding() -> None:
+    with tempfile.TemporaryDirectory(prefix="vos-copy-composed-") as directory:
+        root = Path(directory).resolve()
+        archive, _compiled, manifest_digest = _archive(root)
+        code = NOP * 9
+        offsets = {name: index * 4 for index, name in enumerate(copy_envelope.PUBLIC_ENTRIES, start=1)}
+        with patch.object(composition_copy, "MANIFEST_SHA256", manifest_digest):
+            for base in (BASE + 0x10000, BASE + 0x20000):
+                composed = _composed_fixture(root, base, code, offsets)
+                elf = (root / composed.path).read_bytes()
+                report = composition_copy.export(root, archive, check_placements=(base,), composed_image=composed)
+                binding = report["composed_image"]
+                ensure(isinstance(binding, dict) and binding["image"]["sha256"] == sha256(elf).hexdigest()
+                       and binding["copy_service"]["code_base"] == base
+                       and binding["copy_service"]["code_sha256"] == sha256(code).hexdigest()
+                       and binding["copy_service"]["public_abi_addresses"] == {
+                           key: base + offset for key, offset in offsets.items()},
+                       "complete code bytes and public ABI bind to the checked composed ELF")
+                ensure(report["installed_entry"] is None and report["qualified_producer"] is False
+                       and report["production_admission"] is False and (root / composed.path).read_bytes() == elf,
+                       "read-only checking preserves the candidate and unresolved acceptance flags")
+                _refused(lambda composed=composed: composition_copy.export(root, archive, composed_image=composed),
+                         "lacks a retained placement replay")
+
+
+def _composed_image_refusals() -> None:
+    with tempfile.TemporaryDirectory(prefix="vos-copy-composed-refusals-") as directory:
+        root = Path(directory).resolve()
+        archive, _compiled, manifest_digest = _archive(root)
+        code, base = NOP * 9, BASE + 0x10000
+        offsets = {name: index * 4 for index, name in enumerate(copy_envelope.PUBLIC_ENTRIES, start=1)}
+        examples = (
+            (b"\0" + code[1:], offsets, "copy-service", "differs from retained development bytes"),
+            (code, {**offsets, "vos_copy_take": 0}, "copy-service", "differ from retained public ABI"),
+            (code, {**offsets, "private-stage": 0}, "copy-service", "differ from retained public ABI"),
+            (code, offsets, "different-service", "requires one named copy-service package"),
+        )
+        with patch.object(composition_copy, "MANIFEST_SHA256", manifest_digest):
+            for changed_code, changed_offsets, name, diagnostic in examples:
+                candidate = _composed_fixture(root, base, changed_code, changed_offsets, name=name)
+                _refused(lambda candidate=candidate: composition_copy.export(
+                    root, archive, check_placements=(base,), composed_image=candidate), diagnostic)
+            candidate = _composed_fixture(root, base, code, offsets)
+            elf_path = root / candidate.path
+            changed_elf = bytearray(elf_path.read_bytes())
+            first_phdr = struct.unpack_from("<Q", changed_elf, 32)[0]
+            member_phdr = first_phdr + 2 * image.PHDR_SIZE
+            struct.pack_into("<I", changed_elf, member_phdr + 4, image.PF_R | image.PF_W | image.PF_X)
+            elf_path.write_bytes(changed_elf)
+            _refused(lambda: composition_copy.export(root, archive, check_placements=(base,),
+                                                     composed_image=candidate), "bytes or permissions differ")
+            ensure(elf_path.read_bytes() == changed_elf, "read-only refusal preserves candidate bytes")
+
+
 def cases() -> list[Case]:
     return [Case("complete-development-member-without-caller", _complete_population),
             Case("changed-omitted-data-and-symbol-refusals", _refuses_stream_changes),
@@ -221,4 +312,6 @@ def cases() -> list[Case]:
             Case("translated-placements-preserve-retained-bytes", _translated_placements),
             Case("translated-placement-refuses-address-sensitive-bytes", _address_sensitive_emission),
             Case("publish-and-replay-development-code-object", _raw_code_handoff),
-            Case("refuse-code-publication-drift-and-alias", _raw_code_publication_refusals)]
+            Case("refuse-code-publication-drift-and-alias", _raw_code_publication_refusals),
+            Case("bind-complete-copy-code-and-abi-to-two-composed-images", _composed_image_binding),
+            Case("refuse-composed-copy-code-exports-permissions-and-member-substitution", _composed_image_refusals)]
