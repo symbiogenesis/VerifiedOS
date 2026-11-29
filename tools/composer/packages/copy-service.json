@@ -292,7 +292,7 @@
     },
     {
       "path": "tools/vos/supervisor.py",
-      "sha256": "3d207da728c40625a3c533d96228245a8ccb35fbc3070b724f387c6cdb743aa1"
+      "sha256": "55c99e16b9adbf256585a8c95f2f3d4db54259c83c2dc1f63deac87482b5fc77"
     },
     {
       "path": "tools/vos/supervisor_context.py",
