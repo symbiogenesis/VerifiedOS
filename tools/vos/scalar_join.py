@@ -61,6 +61,39 @@ class WireTrace:
     later_reads: tuple[int, ...]
 
 
+@dataclass
+class CopyReset:
+    base: int
+    begin_order: int
+    last_store_order: int
+    bytes_cleared: int = 0
+    end_order: int | None = None
+    valid: bool = True
+
+    def store(self, order: int, at_clear_instruction: bool, fields: tuple[int, ...]) -> None:
+        if (not at_clear_instruction or order <= self.last_store_order
+                or self.bytes_cleared == copy_partition.OWNED_BYTES
+                or fields != (self.base + self.bytes_cleared, 8, 0, 0)):
+            self.valid = False
+            return
+        self.bytes_cleared += 8
+        self.last_store_order = order
+
+    def report(self, retirement: dict[str, int | str | None], finish_order: int) -> dict[str, int] | None:
+        bitmap_readback = retirement["bitmap_readback_trace_order"]
+        acknowledgment = retirement["ack_trace_order"]
+        sequence = retirement["sequence"]
+        if (not self.valid or self.bytes_cleared != copy_partition.OWNED_BYTES
+                or self.end_order is None or not isinstance(bitmap_readback, int)
+                or not isinstance(acknowledgment, int) or not isinstance(sequence, int)
+                or not (bitmap_readback < self.begin_order < self.last_store_order < self.end_order
+                        < finish_order < acknowledgment)):
+            return None
+        return {"retirement_sequence": sequence, "span_base": self.base, "cleared_bytes": self.bytes_cleared,
+                "begin_trace_order": self.begin_order, "end_trace_order": self.end_order,
+                "finish_trace_order": finish_order}
+
+
 def wire_trace(lines: Iterable[str], *, request: int, acknowledgment: int,
                request_words: int, acknowledgment_words: int,
                supervisor_entry: int, supervisor_top: int) -> WireTrace:
@@ -347,7 +380,10 @@ def observations(log: Path, symbols: dict[str, int], windows: tuple[int, int],
     slots: dict[int, tuple[int, int]] = {}
     manifest = (lifecycle_target.ManifestTrace(symbols, expected_manifest)
                 if expected_manifest is not None else None)
-    entries, faults, scrubs, clears, retire_clean, releases = [], [], [], [], [], []
+    entries, faults, scrubs, retire_clean, releases = [], [], [], [], []
+    resets: list[CopyReset] = []
+    reset_ends = 0
+    retire_finishes: list[int] = []
     bitmap_writes, old_tags, fresh_tags, copy_bases = [], [], [], []
     bitmap_effects: list[tuple[int, str, int]] = []
     bitmap_reads = {symbols["lifecycle_bitmap_before_publish"]: "before",
@@ -369,7 +405,6 @@ def observations(log: Path, symbols: dict[str, int], windows: tuple[int, int],
     expected_slots = {symbols[name] + offset for name in ("saved_clear", "restore_context")
                       for offset in range(0, 264, 8)}
     mepcc = None
-    clearing: set[int] | None = None
     sample = None
     release = None
     work_start = None
@@ -387,9 +422,9 @@ def observations(log: Path, symbols: dict[str, int], windows: tuple[int, int],
     no_ecall = confined = True
 
     def monitor(lines: Iterable[str]) -> Iterable[str]:
-        nonlocal pc, previous_pc, order, mepcc, clearing, sample, release, work_start, phase
+        nonlocal pc, previous_pc, order, mepcc, sample, release, work_start, phase
         nonlocal no_ecall, confined, save_expected, last_trap, tenant, table, programmed_deadline, refusal_order
-        nonlocal initial_empty
+        nonlocal initial_empty, reset_ends
         for raw in lines:
             text = raw.strip()
             if not trace.COMMIT_RE.fullmatch(text):
@@ -442,11 +477,13 @@ def observations(log: Path, symbols: dict[str, int], windows: tuple[int, int],
                 if pc == symbols["k_vos_kernel_lifecycle_prepare"]:
                     consumer_rows.append(tenant == 0 and last_trap == (1, 7))
                 if pc == symbols["scalar_join_clear_begin"]:
-                    clearing = set()
+                    resets.append(CopyReset(symbols["lifecycle_owned_span"], order, order))
                 if pc == symbols["scalar_join_clear_end"]:
-                    clears.append(clearing)
-                    clearing = None
+                    reset_ends += 1
+                    if resets:
+                        resets[-1].end_order = order
                 if pc == symbols["k_vos_kernel_lifecycle_retire_finish"]:
+                    retire_finishes.append(order)
                     retire_clean.append(mepcc == (0, 0) and set(slots) == expected_slots and
                                         all(value == (0, 0) for value in slots.values()) and
                                         not any(owned) and not tagged)
@@ -483,6 +520,8 @@ def observations(log: Path, symbols: dict[str, int], windows: tuple[int, int],
                         work_steps.append(order - work_start + 44)
             elif kind == "W":
                 address, width, tag, value = fields
+                if resets and resets[-1].end_order is None:
+                    resets[-1].store(order, pc == symbols["scalar_join_clear_word"], fields)
                 if manifest is not None:
                     manifest.write(address, width, tag, value)
                 if address == symbols["kernel_private"] + 56:
@@ -522,8 +561,6 @@ def observations(log: Path, symbols: dict[str, int], windows: tuple[int, int],
                         tagged.discard(slot)
                     if tag:
                         tagged.add(offset // 8)
-                    if clearing is not None and width == 8 and tag == value == 0:
-                        clearing.add(offset)
                 if address == symbols["acknowledgment"] and width == 8 and value != 0:
                     ack_fences.append(previous_pc == symbols["lifecycle_ack_publish"])
                     if value == 2:
@@ -568,7 +605,6 @@ def observations(log: Path, symbols: dict[str, int], windows: tuple[int, int],
         "all_resident_scrubs": bool(scrubs) and all(scrubs),
         "all_33_trap_words_and_tags_saved": bool(saved_captures) and all(saved_captures),
         "fresh_images_exclude_undeclared_roots": bool(fresh_images) and all(fresh_images),
-        "all_owned_words_and_tags_cleared": clears == [set(range(0, copy_partition.OWNED_BYTES, 8))],
         "save_restore_mepcc_before_completion": retire_clean == [True],
         "whole_owned_zero_at_ack": bool(ack_zero) and all(ack_zero),
         "actual_supervisor_cap_checks": bool(entries) and all(len(values) == len(entries) and
@@ -615,9 +651,14 @@ def observations(log: Path, symbols: dict[str, int], windows: tuple[int, int],
         retirement_finding is None and len(retirements) == 1
         and retirements[0]["status"] == ("INCOMPLETE" if defect == "incomplete" else "OK")
         and sum(kind == "publish" for _, kind, _ in bitmap_effects) == len(bitmap_writes))
+    copy_reset = (resets[0].report(retirements[0], retire_finishes[0])
+                  if facts["retirement_publication_and_ack_linked"] and len(resets) == len(retire_finishes) == reset_ends == 1
+                  else None)
+    facts["all_owned_words_and_tags_cleared"] = copy_reset is not None
     return {"ok": all(facts.values()), "facts": facts, "requests": reqs, "acknowledgments": acks,
             "later_ack_reads": wire.later_reads, "release_instants": releases, "handler_steps": work_steps,
-            "retirement_acknowledgments": retirements, "retirement_finding": retirement_finding}
+            "retirement_acknowledgments": retirements, "retirement_finding": retirement_finding,
+            "copy_reset": copy_reset}
 
 
 @dataclass(frozen=True)

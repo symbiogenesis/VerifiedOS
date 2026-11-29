@@ -150,7 +150,8 @@ def observer_symbols() -> tuple[dict[str, int], list[tuple[int, int]]]:
         "lifecycle_trap_save_begin", "lifecycle_trap_save_end", "lifecycle_trap_scrub_end",
         "scalar_join_copy_entry", "scalar_join_copy_idle", "vos_restore_dispatch",
         "scalar_join_restore_image_dispatch", "k_vos_kernel_lifecycle_prepare",
-        "scalar_join_clear_begin", "scalar_join_clear_end", "k_vos_kernel_lifecycle_retire_finish",
+        "scalar_join_clear_begin", "scalar_join_clear_word", "scalar_join_clear_end",
+        "k_vos_kernel_lifecycle_retire_finish",
         "scalar_join_copy_base", "lifecycle_old_root_tag", "lifecycle_fresh_root_tag",
         "lifecycle_padding_sample", "scalar_join_padding_sample", "kernel_private",
         "service_state", "lifecycle_owned_span", "lifecycle_ack_publish", "lifecycle_bitmap_readback",
@@ -207,6 +208,61 @@ def retirement_readback_trace() -> None:
         facts = result["facts"]
         ensure(isinstance(facts, dict) and facts["retirement_publication_and_ack_linked"] is expected,
                f"wrong bitmap linkage verdict: {effect_pc:x} {before_effect!r} {read_pc:x} {effect!r} {unexpected_store!r}")
+
+
+def copy_reset_observer() -> None:
+    with patch.object(scalar_join.copy_partition, "OWNED_BYTES", 32):
+        _copy_reset_observer()
+
+
+def _copy_reset_observer() -> None:
+    symbols, _ = observer_symbols()
+    base = symbols["lifecycle_owned_span"]
+    count = scalar_join.copy_partition.OWNED_BYTES // 8
+    end_order = 6 + count
+
+    def instruction(order: int, name: str) -> str:
+        return f"I {order} {symbols[name]:016X} 00000013\n"
+
+    def publish(name: str, words: tuple[int, ...]) -> list[str]:
+        return [f"W {symbols[name] + 8 * index:X} 8 0 {words[index]:X}\n"
+                for index in (*range(1, len(words)), 0)]
+
+    def observed(directory: Path, *, change: str = "", status: int = 0) -> dict[str, object]:
+        lines = [instruction(1, "supervisor_publish"), *publish("request", (2, 1, 1, 7)),
+                 instruction(2, "lifecycle_bitmap_before_publish"), "R B000 8 0 0\n",
+                 instruction(3, "lifecycle_bitmap_publish"), "W B000 8 0 7\n",
+                 instruction(4, "lifecycle_bitmap_readback"), "R B000 8 0 7\n",
+                 instruction(5, "scalar_join_clear_begin")]
+        for index in range(count):
+            pc = "seed_owned" if change == "instruction" and index == 1 else "scalar_join_clear_word"
+            order = 6 + index - int(change == "same-order" and index == 1)
+            address = base + 8 * index - 8 * int(change == "repeat" and index == 1)
+            lines.append(instruction(order, pc))
+            if change != "omitted" or index != count - 1:
+                tag = int(change == "tagged" and index == 1)
+                lines.append(f"W {address:X} 8 {tag} 0\n")
+        if change != "open":
+            lines.append(instruction(end_order, "scalar_join_clear_end"))
+        finish_order = end_order if change == "finish-order" else end_order + 1
+        lines += [instruction(finish_order, "k_vos_kernel_lifecycle_retire_finish"),
+                  instruction(end_order + 2, "lifecycle_ack_publish"),
+                  *publish("acknowledgment", (2, status, 1, 2, 1, 7, 0))]
+        path = directory / "trace"
+        path.write_text("".join(lines), encoding="utf-8")
+        return scalar_join.observations(path, symbols, (0xA000, 0xA008), (0xB000, 1),
+                                        {"root": str(TOOLS.parent)}, "incomplete" if status else "none")
+
+    with tempfile.TemporaryDirectory(prefix="vos-copy-reset-") as temporary:
+        directory = Path(temporary)
+        expected = {"retirement_sequence": 2, "span_base": base, "cleared_bytes": count * 8,
+                    "begin_trace_order": 5, "end_trace_order": end_order, "finish_trace_order": end_order + 1}
+        for status in (0, 3):
+            result = observed(directory, status=status)
+            ensure(result["copy_reset"] == expected, f"copy reset observation changed with status {status}")
+        for change in ("instruction", "same-order", "repeat", "omitted", "tagged", "open", "finish-order"):
+            ensure(observed(directory, change=change)["copy_reset"] is None,
+                   f"copy reset credited after {change} mutation")
 
 
 def manifest_permission_observer() -> None:
@@ -526,6 +582,7 @@ def cases() -> list[Case]:
     return [Case("joined request publication and later acknowledgment chronology", wire_publication_order),
             Case("scalar retirement bitmap and acknowledgment observations", retirement_acknowledgment_observer),
             Case("scalar retirement reads the exact bitmap at its load instruction", retirement_readback_trace),
+            Case("scalar retirement links the copy reset to exact clear stores", copy_reset_observer),
             Case("joined fixed supervisor/copy table", fixed_table),
             Case("joined independent manifest bytes and entry snapshots", manifest_trace_bytes),
             Case("joined serialized readonly-manifest fault and spoiled traces", manifest_permission_observer),

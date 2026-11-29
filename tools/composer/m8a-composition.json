@@ -686,7 +686,7 @@
         },
         {
           "path": "tools/vos/scalar_join.py",
-          "sha256": "1b56b04a6983aeead83ccb7aefab9e6aa3dd6bbd959a1d1a401b93886ac6a31e"
+          "sha256": "5855fac8e42b09b53c9874e57c05f7a06525636616bc5f48e573bd6bbcfacebd"
         },
         {
           "path": "tools/vos/schema.py",
@@ -711,7 +711,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/copy-service.json",
-        "sha256": "ec9a27e6dc55bac8d84f78ea541abafb5e47ab0bc13d3e668c385bde332bf50d"
+        "sha256": "654eb6ef32f1a5ef300aab19a85f3bfd896e234feffb8899f74935bd82848529"
       },
       "artifact_slot": "copy-service-artifact",
       "entry": null,

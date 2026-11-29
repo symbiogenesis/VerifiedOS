@@ -95,7 +95,14 @@ target capture is required for the new initial-word observation.
 
 The [scalar integration contract](boot-roster.md#2a-scalar-integration-and-producer-joins)
 keeps the private copy-service allocation continuously owned. Its clear loop
-erases data and tags while the abandoned image is retired. The
+erases data and tags while the abandoned image is retired. The scalar observer
+reports the cleared extent and the trace orders of the reset boundaries and
+completion attempt on the same retirement sequence. It requires one untagged
+zero store at the named clear instruction for each consecutive eight-byte
+granule, after the bitmap readback and before the completion attempt and its
+acknowledgment. Its host controls distinguish a fully observed reset followed by
+successful or incomplete retirement from missing, repeated, misplaced and
+misordered stores. A fresh target capture is required for this reading. The
 [kernel's replacement path](../../../kernel/README.md#bounded-scalar-effects-and-fault-restart)
 installs disjoint fresh roots and keeps the retired bitmap bits set. Neither
 observation provides the corresponding retired extent's reuse tick or the
