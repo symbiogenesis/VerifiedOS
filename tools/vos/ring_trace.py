@@ -50,7 +50,11 @@ class DrainObservation:
     trace_order: int
     queue_high_water: int
     takes: tuple[TakeObservation, ...]
-    notification_stores: int
+    notification_orders: tuple[int, ...]
+
+    @property
+    def notification_stores(self) -> int:
+        return len(self.notification_orders)
 
     @property
     def completed(self) -> tuple[CompletedTake, ...]:
@@ -67,6 +71,8 @@ class CopyRingObservation:
     terminal_order: int
     normalized_trace_sha256: str
     trailing_takes: tuple[TakeObservation, ...]
+    trailing_queue_high_water: int
+    trailing_notification_orders: tuple[int, ...]
 
 
 @dataclass(frozen=True)
@@ -128,7 +134,8 @@ def observe_copy_ring(lines: Iterable[str], layout: CopyRingLayout, *, capacity:
     caller's length and request outputs must both be written by the snapshot
     before the adapter publishes a take. Each take's queue snapshot comes from
     the adapter's two index loads and is checked against the preceding stores.
-    Takes after the final checkpoint remain in the trailing observation.
+    Takes, occupancy and sends after the final checkpoint remain visible
+    through the terminal write.
     """
     return _observe_copy_ring(lines, layout, capacity=capacity, span=span, elf=None)
 
@@ -150,10 +157,11 @@ def _observe_copy_ring(lines: Iterable[str], layout: CopyRingLayout, *, capacity
     digest = hashlib.sha256()
     drains: list[DrainObservation] = []
     takes: list[TakeObservation] = []
+    notification_orders: list[int] = []
     indices: list[int] = []
     outputs: dict[int, int] = {}
-    order = pc = -1
-    initialized = head = tail = high_water = notifications = 0
+    order = pc = last_send_order = -1
+    initialized = head = tail = high_water = 0
     take_entry: int | None = None
     completion: CompletedTake | None = None
     terminal = False
@@ -200,9 +208,10 @@ def _observe_copy_ring(lines: Iterable[str], layout: CopyRingLayout, *, capacity
             if pc == layout.drain_checkpoint:
                 if initialized != 2 or take_entry is not None:
                     raise ValueError("drain outside an initialized, quiescent take boundary")
-                drains.append(DrainObservation(order, high_water, tuple(takes), notifications))
+                drains.append(DrainObservation(order, high_water, tuple(takes), tuple(notification_orders)))
                 takes.clear()
-                high_water, notifications = (head - tail) % span, 0
+                notification_orders.clear()
+                high_water = (head - tail) % span
             continue
         if order < 0 or kind == "T":
             raise ValueError("effects before an instruction or trap in scalar trace")
@@ -248,7 +257,11 @@ def _observe_copy_ring(lines: Iterable[str], layout: CopyRingLayout, *, capacity
         elif address < layout.send_address + 8 and layout.send_address < address + width:
             if (address, width, tag) != (layout.send_address, 8, 0):
                 raise ValueError("invalid notification send store")
-            notifications += int(initialized == 2 and value == layout.notification_identity)
+            if order == last_send_order:
+                raise ValueError("multiple notification sends under one scalar instruction")
+            last_send_order = order
+            if initialized == 2 and value == layout.notification_identity:
+                notification_orders.append(order)
         elif address < layout.tohost + 8 and layout.tohost < address + width:
             if (address, width, tag, value) != (layout.tohost, 8, 0, 1):
                 raise ValueError("scalar trace does not terminate with HTIF success")
@@ -261,4 +274,5 @@ def _observe_copy_ring(lines: Iterable[str], layout: CopyRingLayout, *, capacity
 
     if not terminal or not drains or take_entry is not None:
         raise ValueError("scalar trace requires a completed drain and terminal write")
-    return CopyRingObservation(tuple(drains), order, digest.hexdigest(), tuple(takes))
+    return CopyRingObservation(tuple(drains), order, digest.hexdigest(), tuple(takes),
+                               high_water, tuple(notification_orders))

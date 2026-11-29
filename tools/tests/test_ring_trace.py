@@ -67,13 +67,13 @@ def _intervals() -> None:
                       (0x84, _store(LAYOUT.tohost, 1, 8))])
     result = observe_copy_ring(records, LAYOUT, capacity=2, span=4)
     ensure(result.drains == (
-        DrainObservation(14, 2, (TakeObservation(7, 13, 2, 0, CompletedTake(7, 5)),), 2),
+        DrainObservation(14, 2, (TakeObservation(7, 13, 2, 0, CompletedTake(7, 5)),), (4, 5)),
         DrainObservation(26, 1, (TakeObservation(15, 18, 2, 1, None),
-                                 TakeObservation(19, 25, 2, 1, CompletedTake(8, 0))), 0),
-        DrainObservation(31, 0, (TakeObservation(27, 30, 2, 2, None),), 0),
-        DrainObservation(32, 0, (), 0),
+                                 TakeObservation(19, 25, 2, 1, CompletedTake(8, 0))), ()),
+        DrainObservation(31, 0, (TakeObservation(27, 30, 2, 2, None),), ()),
+        DrainObservation(32, 0, (), ()),
         DrainObservation(49, 2, (TakeObservation(35, 41, 0, 2, CompletedTake(9, 1)),
-                                 TakeObservation(42, 48, 0, 3, CompletedTake(7, 3))), 0),
+                                 TakeObservation(42, 48, 0, 3, CompletedTake(7, 3))), ()),
     ), "interval peaks, take snapshots, coalesced sends, or index wrap were misread")
     ensure(not result.drains[1].takes[0].empty and result.drains[2].takes[0].empty,
            "an occupied refusal and an empty observation must remain distinguishable")
@@ -81,6 +81,8 @@ def _intervals() -> None:
            "the completed request view must omit the unpublished attempt")
     ensure(tuple(drain.drained_requests for drain in result.drains) == (1, 1, 0, 0, 2),
            "drain counts must be derived from observed completions")
+    ensure(tuple(drain.notification_stores for drain in result.drains) == (2, 0, 0, 0, 0),
+           "notification counts must be derived from the matching send orders")
     ensure(result.terminal_order == 50, "terminal instruction position was lost")
 
 
@@ -112,18 +114,28 @@ def _refusals() -> None:
         raise AssertionError(f"{name}: invalid observation accepted")
 
 
-def _trailing_take() -> None:
+def _trailing_interval() -> None:
     head = LAYOUT.ring_base
-    records = _trace([*_reset(), (0x20, _store(head, 1)), *_take(1, 0, 7, 5),
-                      (LAYOUT.drain_checkpoint, ""),
-                      (0x20, _store(head, 2)), *_take(2, 1, 8, 6),
+    send = LAYOUT.send_address
+    records = _trace([*_reset(), (0x20, _store(head, 1)), (0x80, _store(send, 1, 8)),
+                      *_take(1, 0, 7, 5), (LAYOUT.drain_checkpoint, ""),
+                      (0x20, _store(head, 2)), (0x20, _store(head, 3)),
+                      (0x80, _store(send, 1, 8)), (0x80, _store(send, 2, 8)),
+                      (0x80, _store(send, 1, 8)), *_take(3, 1, 8, 6),
                       (0x84, _store(LAYOUT.tohost, 1, 8))])
     result = observe_copy_ring(records, LAYOUT, capacity=2, span=4)
-    ensure(result.drains == (DrainObservation(10, 1, (TakeObservation(3, 9, 1, 0, CompletedTake(7, 5)),), 0),),
-           "a take after the checkpoint contributed to the drain")
-    ensure(result.trailing_takes == (TakeObservation(12, 18, 2, 1, CompletedTake(8, 6)),),
+    ensure(result.drains == (DrainObservation(11, 1, (TakeObservation(4, 10, 1, 0, CompletedTake(7, 5)),), (3,)),),
+           "activity after the checkpoint contributed to the drain")
+    ensure(result.trailing_takes == (TakeObservation(17, 23, 3, 1, CompletedTake(8, 6)),),
            "the last drain should leave the trailing take visible")
-    ensure(result.terminal_order == 19, "terminal order did not cover the trailing take")
+    ensure(result.trailing_queue_high_water == 2, "the pre-take occupancy peak was lost")
+    ensure(result.trailing_notification_orders == (14, 16), "the trailing paired sends were lost or misattributed")
+    ensure(result.terminal_order == 24, "terminal order did not cover the trailing interval")
+
+    quiet_tail = _trace([*_reset(), (0x20, _store(head, 1)), (LAYOUT.drain_checkpoint, ""),
+                         (0x84, _store(LAYOUT.tohost, 1, 8))])
+    result = observe_copy_ring(quiet_tail, LAYOUT, capacity=2, span=4)
+    ensure(result.trailing_queue_high_water == 1, "the checkpoint occupancy did not carry into the quiet tail")
 
 
 def _bound_inputs() -> None:
@@ -142,7 +154,7 @@ def _bound_inputs() -> None:
     expected = CopyRingInputs(hashlib.sha256(elf).hexdigest(), hashlib.sha256(raw).hexdigest(),
                               layout, capacity=2, span=4)
     result = observe_bound_copy_ring(elf, raw, expected)
-    ensure(result.drains == (DrainObservation(11, 1, (TakeObservation(3, 9, 1, 0, CompletedTake(7, 5)),), 1),),
+    ensure(result.drains == (DrainObservation(11, 1, (TakeObservation(3, 9, 1, 0, CompletedTake(7, 5)),), (10,)),),
            "image-bound observation disagrees with the assembled control")
 
     changed_word = raw.replace(b"0000000000000020 00000013", b"0000000000000020 00000093", 1)
@@ -236,9 +248,10 @@ def _retained_notification() -> None:
                                capacity=expected.capacity, span=expected.span)
     ensure(result.normalized_trace_sha256 == normalized_sha, "retained normalized trace drift")
     take = TakeObservation(6645, 7141, 1, 0, CompletedTake(7, 1))
-    ensure(result.drains == (DrainObservation(7141, 1, (take,), 2),),
+    ensure(result.drains == (DrainObservation(7141, 1, (take,), (6499, 6541)),),
            "take entry, snapshot, epilogue, drain, or paired sends disagree with the harness")
-    ensure(not result.trailing_takes, "unexpected take after the retained drain")
+    ensure((result.trailing_takes, result.trailing_queue_high_water, result.trailing_notification_orders)
+           == ((), 0, ()), "unexpected activity after the retained drain")
     ensure(result.terminal_order == terminal_order,
            "expected terminal HTIF write was not observed")
 
@@ -269,6 +282,15 @@ def _malformed_effects() -> None:
             ensure(str(error) == refusal, f"{effect!r}: unexpected refusal {error}")
             continue
         raise AssertionError(f"malformed effect disappeared from otherwise valid trace: {effect!r}")
+
+    duplicate_sends = [*valid[:-2], _store(send, 2, 8), _store(send, 1, 8), *valid[-2:]]
+    try:
+        observe_copy_ring(duplicate_sends, LAYOUT, capacity=2, span=4)
+    except ValueError as error:
+        ensure(str(error) == "multiple notification sends under one scalar instruction",
+               f"unexpected duplicate send refusal {error}")
+    else:
+        raise AssertionError("two send effects appeared under the same retired instruction")
 
 
 def _take_output_refusals() -> None:
@@ -336,7 +358,7 @@ def _take_snapshot_refusals() -> None:
 def cases() -> list[Case]:
     return [Case("publication, wrap and interval accounting", _intervals),
             Case("incomplete and invalid ring traces are refused", _refusals),
-            Case("an uncheckpointed take remains visible after the last drain", _trailing_take),
+            Case("trailing peak, sends and takes remain visible after the last drain", _trailing_interval),
             Case("malformed effects and partial device writes are refused", _malformed_effects),
             Case("successful takes require a pair of scoped request and length stores", _take_output_refusals),
             Case("take snapshots require ordered and exact adapter index reads", _take_snapshot_refusals),

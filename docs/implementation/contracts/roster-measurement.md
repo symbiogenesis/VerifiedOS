@@ -188,17 +188,21 @@ bytes. The reader checks the two reads against the preceding index stores and
 records every take's entry, epilogue and sampled indices. Equal indices
 identify an empty sampled queue. A take with unequal indices can reach the
 epilogue without publishing, and a checkpoint can cover a window with no take.
-Each checkpoint closes a drain interval. Takes after the final checkpoint appear
-in the trailing observations through HTIF success.
+Each checkpoint closes a drain interval. The report retains the queue high water,
+takes and matching sends after the final checkpoint through HTIF success as a
+trailing interval. Occupancy at the final checkpoint carries into this interval.
+The terminal write leaves the interval without a drain checkpoint.
 
 A completed take requires a nonempty snapshot, one untagged 64-bit length
 store and one untagged 32-bit request store before the adapter publishes the
 tail. The reader records the request and payload length for each completion,
-queue high water and send writes to the recipient, including repeated posts
-that the interrupt file can coalesce. The scalar take path owns the tail
-publication. The reader refuses a head publication during a take, missing or
-invalid index reads, unmatched or duplicate output stores, invalid index updates,
-missing initialization, an incomplete trace and a failed HTIF exit.
+queue high water and retired-instruction orders of send writes to the recipient.
+Each repeated post has its own order even when the interrupt file coalesces
+the pending bit. The scalar take path owns the tail publication. The reader
+refuses a head publication during a take, missing or invalid index reads,
+unmatched or duplicate output stores, invalid index updates, multiple send effects
+under one instruction, missing initialization, an incomplete trace and a failed
+HTIF exit.
 
 The [image-bound reader](../../../tools/vos/ring_trace.py#observe_bound_copy_ring)
 accepts the exact scalar ELF and raw trace against independent expected digests.
