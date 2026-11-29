@@ -2,43 +2,36 @@
 
 *The [requirements register](requirements-register.md) defines the obligations and takes precedence if the two disagree (R-05-152). After either document changes, rule K-61 reports the affected pairs and `tools/run.py coread` records the review.*
 
-VerifiedOS aims to provide a formally verified capability OS with transactional updates, stateless operation and fault recovery. Compatibility follows open standards where the guarantees permit, and performance is subordinate to security. The design accepts the engineering effort required by that choice. <a id="r-01-006-2"></a>
+VerifiedOS targets a formally verified capability OS with transactional updates, stateless operation and fault recovery. Compatibility follows open standards where guarantees permit, and performance is subordinate to security. Budget the engineering effort that choice requires. <a id="r-01-006-2"></a>
 
-Minimize the trust base and verify it as deeply as possible. The shipped system and its construction path follow different rules:
+- **Shipped trust base.** Minimize it, verify it as deeply as possible and use one proof logic, Coq. Prove the seL4-inspired kernel, VeriBetrFS-inspired storage and cryptographic reductions in Coq. Importing seL4's Isabelle proof or EverParse's F\*/Z3 checker would widen the trust base. [Verification](#5-languages--verification)
+- **Interim anchors.** F\*/Z3 via libcrux/HACL\* and EasyCrypt's Why3/SMT require named Coq replacements and recorded retirement debt. Their claims remain conditional until replacement. [Verification](#5-languages--verification) · [Retirement debt](#17-residual-risks-the-honest-ceiling)
+- **Bring-up tools.** aiT, Binsec/Rel and Cranelift/Crocus's SMT are bring-up gates, cross-checks and reference material that carry no claim.
 
-- **End state:** the shipped trust base is Coq-native wherever the system depends on a proof.
-  The final trust base admits no second proof logic: inheriting seL4's Isabelle proof or EverParse's F\*/Z3 checker would widen it.
-  The kernel (derived from seL4's design), storage stack (from VeriBetrFS's design), and cryptographic reductions are therefore proved or re-homed in Coq ([§5](#5-languages--verification)).
-- **Delivery path:** temporary foreign-prover or analysis scaffolds may speed construction only when explicitly retirable.
-  * **Interim proof anchors:** F\*/Z3 via libcrux/HACL\* and EasyCrypt's Why3/SMT are admissible only with named Coq-native destinations and booked [§17](#17-residual-risks-the-honest-ceiling) retirement debt. Claims resting on them remain conditional until their Coq-native replacements land ([§5](#5-languages--verification), [§17](#17-residual-risks-the-honest-ceiling)).
-  * **Bring-up tools:** aiT, Binsec/Rel and Cranelift/Crocus's SMT are bring-up gates, cross-checks and reference material that carry no claim.
-
-> The background documents record the systems and research that informed the design and the alternatives the project evaluated. [Prior art](background/inspirations.md) · [Architectural alternatives](background/architectural-alternatives.md)
+[Prior art](background/inspirations.md) · [Architectural alternatives](background/architectural-alternatives.md)
 
 ## 1. Goals
 
 - **G1 — Minimal attack surface.** <a id="r-01-001"></a><a id="r-01-006"></a>
 - **G2 — Defense in depth:** compromising any non-TCB component yields only its explicitly granted authority. <a id="r-01-002"></a>
-- **G3 — End-to-end formal verification:** abstract spec → source → binary → ISA → modeled hardware (Sail) → RTL. <a id="r-01-003"></a>
-  The final step (**RTL ⊑ Sail**, showing that RTL implements the Sail model) is verified per hardware block ([§15](#15-hardware-platform), [§18](#18-realization)):
-  * **Authored blocks** (Kami/Kôika DMA fabric, TDM NoC, and fixed-function sequencers): source refinement is a Coq theorem, paired with checked output correspondence for the emitted RTL ([§15](#15-hardware-platform)).
-  * **Imported blocks** (CHERI-CVA6, Ara, Gemmini SystemVerilog): commercial formal equivalence verification (FEV) against Sail-generated SystemVerilog, using riscv-formal/rvfi as the bring-up gate and Isla to bridge proof obligations.
-  * **Fabrication:** whether physical silicon matches the verified RTL remains an irreducible fabrication residual ([§17](#17-residual-risks-the-honest-ceiling)).
+- **G3 — End-to-end formal verification.** Abstract spec → source → binary → ISA → Sail hardware model → RTL. Verify RTL refinement of Sail per block. <a id="r-01-003"></a> [Hardware](#15-hardware-platform) · [Realization](#18-realization)
+  * **Authored blocks.** Coq refinement and checked emitted RTL correspondence for the Kami/Kôika DMA fabric, TDM NoC and fixed-function sequencers.
+  * **Imported blocks.** riscv-formal/rvfi bring-up, commercial formal equivalence verification (FEV) against Sail-generated SystemVerilog, and Isla proof obligations for CHERI-CVA6, Ara and Gemmini.
+  * **Fabrication.** Silicon correspondence to verified RTL remains an irreducible residual. [Residual risks](#17-residual-risks-the-honest-ceiling)
 - **G4 — Transactional:** stateless, atomic, rollback-friendly operation. <a id="r-01-004"></a>
 - **G5 — Reliability:** fault isolation, crash-only components, and health-gated recovery. <a id="r-01-005"></a>
 
-**G2 depends on separate software and hardware premises.** <a id="r-01-002a"></a>
-- **Software premise (from the first unit):** nothing executes without certification ([§13](#13-packaging--supply-chain), [§17](#17-residual-risks-the-honest-ceiling)). The TAL producer and on-device checker must exist before delivery, with no trusted-toolchain fallback ([§18](#18-realization)). Every binary—whether built locally by the resident toolchain or off-device—must pass admission checks before execution ([§2](#2-non-goals-deliberate), [§13](#13-packaging--supply-chain)).
-- **Hardware premise (staged):** every isolation boundary relies on CHERI ([§17](#17-residual-risks-the-honest-ceiling)), while RTL refinement beneath CHERI matures across two tiers ([§18](#18-realization)):
-  * **Evidence tier:** riscv-formal/rvfi conformance, commercial FEV against Sail-generated SystemVerilog, and structural netlist audits for imported-core absences.
-  * **Theorem tier:** unbounded Coq refinement in Kami/Kôika.
+**G2 premises.** <a id="r-01-002a"></a>
 
-**Until unbounded refinement is admitted, each unit asserts G2 at evidence tier. This includes FPGA and early-silicon units, and every [§3](#3-threat-model) defended entry that relies on CHERI containment inherits that tier.** <a id="r-01-002b"></a>
-Each core advances to theorem tier only when its unbounded refinement lands; intermediate rungs of the [§18](#18-realization) ladder do not raise it. Review compares the admitted verification rungs for each core against the claims they support ([§5](#5-languages--verification)). Any attestation, datasheet, or conformance claim that asserts G2 without stating its tier fails the review gate.
+- **Software.** Every binary, built locally or off-device, needs certification and admission before execution. The first unit needs the TAL producer and on-device checker. Trusted-toolchain fallback is forbidden. [Native admission](#2-non-goals-deliberate) · [Supply chain](#13-packaging--supply-chain) · [Realization](#18-realization)
+- **Hardware.** Every isolation boundary relies on CHERI alone. Evidence tier includes riscv-formal/rvfi conformance, commercial FEV against Sail-generated SystemVerilog and Isla obligations. Imported-core absences have a separate structural netlist audit. Theorem tier requires unbounded Coq refinement in Kami/Kôika. [Realization](#18-realization) · [Residual risks](#17-residual-risks-the-honest-ceiling)
+
+**G2 stays at evidence tier per core until its unbounded refinement is admitted.** <a id="r-01-002b"></a>
+This includes FPGA and early silicon and every threat defense that relies on CHERI containment. Review compares claimed tiers against each core's admitted rungs and rejects G2 attestations, datasheets and conformance claims that omit the tier. [Threat model](#3-threat-model) · [Verification](#5-languages--verification) · [Refinement ladder](#18-realization)
 
 ### Reader Map
 
-These diagrams summarize composition policy, runtime containment, the verification chain, and boot/key states. The [requirements register](requirements-register.md) owns the normative rules.
+Composition, verification and boot overview. [Normative requirements](requirements-register.md)
 
 ```mermaid
 flowchart TD
@@ -1735,4 +1728,4 @@ Two requirements never trade: **the verified TCB and capabilities as the sole au
 
 ## 19. Evaluated Architectural Alternatives (non-normative)
 
-This section is **non-normative** and lives in its own document (see **[Evaluated Architectural Alternatives](background/architectural-alternatives.md)**) while remaining part of the living document.
+[Evaluated architectural alternatives](background/architectural-alternatives.md)
