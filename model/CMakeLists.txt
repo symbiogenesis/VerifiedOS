@@ -180,6 +180,9 @@ else()
             message(FATAL_ERROR "GMP not found. Try ${download_gmp}")
         endif()
     endif()
+    if(UNIX AND NOT STATIC AND GMP_C_LIBRARIES MATCHES "[.]a$")
+        message(FATAL_ERROR "Install shared GMP or explicitly select a static development build with -DSTATIC=ON")
+    endif()
 endif()
 
 find_program(SAIL_BIN "sail")
@@ -251,5 +254,5 @@ add_custom_target(check DEPENDS generated_model_rv)
 
 # TODO: Add `interpret` target.
 
-# Release packaging.
+# Notices for local installs. The hosted snapshot owns binary packaging.
 include(cmake/packaging.cmake)
