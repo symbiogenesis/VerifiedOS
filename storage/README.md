@@ -466,6 +466,16 @@ for that product.
 [Numeric updater static stack audit](../docs/implementation/retained-evidence/m53d-numeric-stack-20261129/manifest.json),
 SHA256 `1de76e5b9ae074773a13fbcd199b156369507753198f7c4ad0ccb799ee29f174`.
 
+The typed-entry codec emits independently. The complete typed-entry and typed-tree
+unit stops during preprocessing because the retained compiler cannot use the
+host C library header. A declarations-only header isolates a second refusal at
+by-value key ranges in `within` and `walk_node` and at the aggregate return from
+`prefix_image`. The next source step is to express the bounded byte and element
+copies directly, pass key ranges by pointer and fill caller-owned prefix-image
+storage before checking traversal and frame bounds.
+[Typed tree development source preflight](../docs/implementation/retained-evidence/m53d-typed-tree-source-boundary-20261129/manifest.json),
+SHA256 `e81238f7b7e0fb3c0d36374fba5526000f248253795e240bfb504c7081b0f4aa`.
+
 The storage-wide preflight at `e03f4a58` reproduced the kernel control's assembly
 digest and located the remaining source boundaries. These include aggregate
 globals and by-value aggregates, a pointer-origin operation in the PIO adapter,
