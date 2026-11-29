@@ -336,3 +336,38 @@ corruption refuses before object bytes return. The installed target run still
 owes separate crypto ownership, device authority, qualified compiler provenance,
 both storage domains and the C-to-Gallina refinement.
 [M5.3d-ii](../PLAN.md#dispatch-view) owns these joins.
+
+#### Typed device layout and codec
+
+[The typed device codec](src/storage_typed_device.c) validates two exclusive store
+intervals against a supplied profile and attested geometry. The nonce reservation
+and journal state each occupy one logical block. Arena ciphertext and redo
+frames are packed within their separate block-aligned regions. Each checkpoint
+slot stores the existing authenticated checkpoint serialization followed by its
+MAC, with zero padding and epoch evidence reconstructed against the independent
+seal. Each redo frame stores the existing frame serialization and its MAC.
+The nonce reader reconstructs the nonce MAC's fixed domain-separation prefix.
+Extent backing is supplied separately. Authenticated
+extent descriptors name absolute logical block addresses in the store's
+reserved extent interval.
+
+[The native fixture](host/typed_device.c) checks that both exclusive intervals
+fit exactly, that increasing one reservation by a block refuses and that
+overlapping intervals refuse.
+
+The host callback writes the nonce and staged extent bytes before redo. It
+publishes complete redo and its journal state before the new primary checkpoint.
+The callback applies arena bytes before declaring redo reusable, then mirrors
+the checkpoint. Each cut reopens from the persistent bytes with a fresh volatile
+store. Independent checkpoint slots permit ordinary reset during a multi-block
+rewrite. The typed reader authenticates the selected checkpoint and required
+redo before exposing the store, and authenticates extent ciphertext before
+returning object bytes.
+
+`python3 tools/run.py test --only storage_typed_device` exercises the layout
+and authenticated read, ordinary reset at each changed block in the fixture,
+the independent Fresh seal, reuse of redo during compaction, and malformed
+checkpoints and substituted bytes. The fixture exercises one nonempty extent
+per volume. A target adapter still needs device ownership, admitted persistence
+ordering over PIO, placed non-overwriting extent allocation, qualified purecap
+execution and refinement.
