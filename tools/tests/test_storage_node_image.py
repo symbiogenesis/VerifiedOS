@@ -213,7 +213,8 @@ def _compiled_controls() -> None:
     branch = bytearray(_image(1, 7, MAXIMUM, [9], [1, 18], 112))
     branch[48:56] = struct.pack("<Q", 19)
     mutants = [
-        ("magic", "bytes[i] != magic[i]", "bytes[i] != magic[i] && i != 0u", bytes([0]) + leaf[1:], {}),
+        ("magic", "get_integer(bytes, 8u) != NODE_MAGIC",
+         "(get_integer(bytes, 8u) >> 8u) != (NODE_MAGIC >> 8u)", bytes([0]) + leaf[1:], {}),
         ("node-binding", "decoded.node_id != expected_id",
          "(decoded.node_id != expected_id && decoded.node_id > expected_id)", leaf, {"node_id": 8}),
         ("generation-binding", "decoded.generation != expected_generation",

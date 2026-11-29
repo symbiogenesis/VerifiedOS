@@ -416,16 +416,20 @@ reset and reopen.
 
 ### Target lowering preflight
 
-A typed CHERI-CompCert assembly preflight over the storage translation units at
-`e03f4a58` used the retained development compiler from the
+The [numeric node codec](src/node_image.c) and [typed entry codec](src/typed_entry.c)
+emit typed purecap assembly with the retained development compiler from the
 [executive-clock campaign](../kernel/README.md#executive-clock-horizon). The
-kernel control reproduced that campaign's exact assembly digest. Every storage
-unit stopped before assembly in this separate-unit trial. The compiler refused
-aggregate globals, by-value aggregates, a pointer-origin operation in the PIO
-adapter and an unresolved external call in the tree updater. Other units
-stopped during preprocessing at the target header boundary. Further lowering
-needs an explicit target source closure and placement plan under
-[the scalar source-value contract](../docs/implementation/contracts/compiler-source-values.md).
+repository assembler accepts both streams. Scalar little-endian words encode
+the `VOSNODE1` and `VOSEXT01` magic bytes, and bounded byte copies preserve the
+extent tag and keyed digest. The native byte controls check their wire formats
+and refusal behavior.
+
+The storage-wide preflight at `e03f4a58` reproduced the kernel control's assembly
+digest and located the remaining source boundaries. These include aggregate
+globals and by-value aggregates, a pointer-origin operation in the PIO adapter,
+an unresolved external call in the tree updater and target header dependencies.
+Further lowering requires an explicit target source closure and placement plan
+under [the scalar source-value contract](../docs/implementation/contracts/compiler-source-values.md).
 [Development preflight](../docs/implementation/retained-evidence/m53d-storage-lowering-20261129/manifest.json),
 SHA256 `5bf85dacf7a1ffa68d1c686809b539cbbd6ff83d24434e71366de015e8356d7d`.
 
