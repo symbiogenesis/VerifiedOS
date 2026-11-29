@@ -148,7 +148,10 @@ actual loadable bytes and permissions against each placed package. This does not
 put an ELF reader in the target TCB or turn a host image into production admission.
 Package bytes must be unchanged at two valid translated layouts. The existing
 assembly-based harness remains a bring-up producer rather than the native
-installation policy.
+installation policy. Before image replacement, the composer rechecks the
+recipe and consumed store bytes, refuses a destination aliasing those inputs,
+and compares the staged ELF byte for byte with the checked image. These checks
+preserve an existing output on a short write, substitution or observed drift.
 
 An existing image can be checked against the same recipe, stored objects,
 placement, selected entry and physical load permissions without invoking a

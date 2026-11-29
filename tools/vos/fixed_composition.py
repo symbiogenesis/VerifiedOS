@@ -80,8 +80,8 @@ def publish_package(root: Path, source: str, store: str, *, producer_image: str 
 
 
 def _recipe(path: Path) -> tuple[dict[str, Any], bytes]:
-    if not path.is_file():
-        raise package_artifacts.PackageError("fixed composition recipe must be an ordinary file")
+    if path.resolve() != path or not path.is_file():
+        raise package_artifacts.PackageError("fixed composition recipe must be an ordinary non-redirected file")
     with path.open("rb") as stream:
         contents = stream.read(package_artifacts.MANIFEST_LIMIT + 1)
     if len(contents) > package_artifacts.MANIFEST_LIMIT:
@@ -167,17 +167,27 @@ def validate(
     return _report(inputs, image, blob)
 
 
-def compose(root: Path, source: str, store: str, output: str) -> dict[str, object]:
-    """Place exact CAS snapshots; validate the whole image before atomic publication."""
-    inputs = _inputs(root, source, store)
+def _destination(root: Path, output: str, inputs: _Inputs) -> Path:
     destination = _path(root, output)
-    if (not destination.is_relative_to(root.resolve() / "out")
-            or destination == root.resolve() / "out"
-            or destination.is_dir()
-            or destination.is_relative_to(inputs.directory)
-            or destination == inputs.recipe
-            or (destination.exists() and destination.samefile(inputs.recipe))):
+    output_dir = root.resolve() / "out"
+    if (not destination.is_relative_to(output_dir) or destination == output_dir or destination.is_dir()
+            or destination.is_relative_to(inputs.directory) or destination == inputs.recipe):
         raise package_artifacts.PackageError("fixed composition output must be under out/ and protect its inputs/store")
+    if destination.exists():
+        protected = {inputs.recipe}
+        for item in inputs.placements:
+            protected.add(inputs.directory / "manifests" / f"{item.artifact.identity}.json")
+            protected.update(inputs.directory / "objects" / f"{identity}.bin"
+                             for identity, _ in item.artifact.objects)
+        if any(destination.samefile(path) for path in protected):
+            raise package_artifacts.PackageError("fixed composition output aliases a recipe or stored input")
+    return destination
+
+
+def compose(root: Path, source: str, store: str, output: str) -> dict[str, object]:
+    """Place exact CAS snapshots; validate the staged image and inputs before replacement."""
+    inputs = _inputs(root, source, store)
+    destination = _destination(root, output, inputs)
     sections = [section for item in inputs.placements for section in item.sections]
     with tempfile.TemporaryDirectory(prefix="vos-fixed-image-") as temporary:
         interchange = Path(temporary) / "image.elf"
@@ -190,4 +200,13 @@ def compose(root: Path, source: str, store: str, output: str) -> dict[str, objec
     destination.parent.mkdir(parents=True, exist_ok=True)
     with atomic_path(destination) as pending:
         pending.write_bytes(blob)
+        _stable(inputs)
+        if _destination(root, output, inputs) != destination:
+            raise package_artifacts.PackageError("fixed composition destination changed before publication")
+        try:
+            unchanged = package_artifacts._ordinary_file(pending, size=len(blob)) == blob
+        except (OSError, package_artifacts.PackageError) as error:
+            raise package_artifacts.PackageError("pending fixed composition image differs from the checked ELF") from error
+        if not unchanged:
+            raise package_artifacts.PackageError("pending fixed composition image differs from the checked ELF")
     return _report(inputs, output, blob)

@@ -364,6 +364,96 @@ def _refusals_preserve_output() -> None:
         ensure(code == 1 and "byte limit" in out and destination.read_bytes() == b"old generation", out)
 
 
+def _publication_checks_staged_image_and_input_snapshots() -> None:
+    with tempfile.TemporaryDirectory(prefix="vos-fixed-staging-") as directory:
+        root = Path(directory)
+        source = fixture_recipe(root)
+        recipe = root / source
+        store = root / "out/native-packages"
+        stored_object = next((store / "objects").glob("*.bin"))
+        input_bytes = {path: path.read_bytes() for path in (recipe, stored_object)}
+        destination = root / "out/generation.elf"
+        previous = b"previous generation"
+        destination.write_bytes(previous)
+        args = ["compose-fixed", source, "--output", "out/generation.elf"]
+        write = Path.write_bytes
+        variants = (
+            ("short write", "pending fixed composition image differs"),
+            ("same-size substitution", "pending fixed composition image differs"),
+            ("recipe drift", "recipe changed during construction"),
+            ("store drift", "object digest or byte length differs"),
+        )
+
+        def staged_write(path: Path, data: bytes, variant: str) -> int:
+            if path.name.startswith(f".{destination.name}."):
+                match variant:
+                    case "short write":
+                        data = data[:-1]
+                    case "same-size substitution":
+                        data = data[:-1] + bytes([data[-1] ^ 1])
+                    case "recipe drift":
+                        write(recipe, input_bytes[recipe] + b" ")
+                    case "store drift":
+                        write(stored_object, input_bytes[stored_object] + b" ")
+            return write(path, data)
+
+        for variant, expected in variants:
+            with patch.object(Path, "write_bytes", lambda path, data, variant=variant: staged_write(path, data, variant)):
+                code, report = _run(root, args)
+            ensure(code == 1 and expected in report, f"{variant}: {report}")
+            ensure(destination.read_bytes() == previous, f"{variant} replaced the previous generation")
+            ensure(not list(destination.parent.glob(f".{destination.name}.*.tmp")),
+                   f"{variant} retained an abandoned staged image")
+            drifted = {"recipe drift": recipe, "store drift": stored_object}.get(variant)
+            for path, data in input_bytes.items():
+                expected_input = data + b" " if path == drifted else data
+                ensure(path.read_bytes() == expected_input, f"{variant} unexpectedly modified a consumed input")
+                path.write_bytes(data)
+
+        code, report = _run(root, args)
+        ensure(code == 0, report)
+        checked = fixed_composition.validate(root, source, "out/native-packages", "out/generation.elf")
+        ensure(json.loads(report) == checked, "a successful staged write has the same report as exact replay")
+
+
+def _publication_refuses_output_aliases_to_consumed_files() -> None:
+    with tempfile.TemporaryDirectory(prefix="vos-fixed-output-alias-") as directory:
+        root = Path(directory)
+        source = fixture_recipe(root)
+        store = root / "out/native-packages"
+        manifest = next((store / "manifests").glob("*.json"))
+        stored_object = next((store / "objects").glob("*.bin"))
+        destination = root / "out/generation.elf"
+        args = ["compose-fixed", source, "--output", "out/generation.elf"]
+        for target in (root / source, manifest, stored_object):
+            before = target.read_bytes()
+            destination.hardlink_to(target)
+            code, report = _run(root, args)
+            ensure(code == 1 and "output aliases a recipe or stored input" in report, report)
+            ensure(destination.samefile(target) and target.read_bytes() == before,
+                   "preflight alias refusal preserves the input and at-destination link")
+            destination.unlink()
+
+        destination.write_bytes(stored_object.read_bytes())
+        code, report = _run(root, args)
+        ensure(code == 0, report)
+
+        write = Path.write_bytes
+
+        def alias_after_staging(path: Path, data: bytes) -> int:
+            if path.name.startswith(f".{destination.name}."):
+                destination.unlink()
+                destination.hardlink_to(stored_object)
+            return write(path, data)
+
+        before = stored_object.read_bytes()
+        with patch.object(Path, "write_bytes", alias_after_staging):
+            code, report = _run(root, args)
+        ensure(code == 1 and "output aliases a recipe or stored input" in report, report)
+        ensure(destination.samefile(stored_object) and stored_object.read_bytes() == before,
+               "refusal preserves the original store bytes and leaves an independently substituted link alone")
+
+
 def _selected_entry_substitution_preserves_output() -> None:
     with tempfile.TemporaryDirectory(prefix="vos-fixed-entry-") as directory:
         root = Path(directory)
@@ -620,6 +710,8 @@ def cases() -> list[Case]:
     return [Case("public commands reuse exact stored native bytes at two layouts", _commands_reuse_the_actual_artifact),
             Case("one changed package leaves its unchanged neighbor intact", _replace_only_one_package),
             Case("bad context placement and output aliases preserve the old image", _refusals_preserve_output),
+            Case("staging write or snapshot drift preserves the previous image", _publication_checks_staged_image_and_input_snapshots),
+            Case("output aliases to consumed files refuse before and during publication", _publication_refuses_output_aliases_to_consumed_files),
             Case("another valid package entry refuses before replacing the generation", _selected_entry_substitution_preserves_output),
             Case("checking an existing package image invokes no producer or writer", _checked_images_need_no_producer_or_writes),
             Case("read-only checks refuse substituted images and changed inputs", _read_only_image_and_input_refusals),
