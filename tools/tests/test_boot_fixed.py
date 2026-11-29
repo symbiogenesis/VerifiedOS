@@ -18,7 +18,7 @@ from unittest.mock import patch
 from tests import test_boot
 from tests.harness import TOOLS, Case, ensure
 from tests.test_package_artifacts import fixture_request
-from vos import asm, boot, fixed_boot, fixed_composition, package_artifacts
+from vos import asm, boot, copy_envelope, fixed_boot, fixed_composition, package_artifacts
 from vos.cli import boot as cli
 
 TOHOST = 0x80000100
@@ -77,17 +77,23 @@ def fixture(root: Path, *, peer: bool = False) -> str:
     return "boot.json"
 
 
-def _lines(*, peer: bool = False) -> list[str]:
-    result = ["I 0 0000000080000000 00000013",
-              f"W {TOHOST:X} 8 0 0101000000000046"]
+def _entry_line(elf: copy_envelope.FixedElfLoads, order: int, entry: int) -> str:
+    segment = next(item for item in elf.segments if item.address <= entry < item.address + len(item.data))
+    instruction = struct.unpack_from("<I", segment.data, entry - segment.address)[0]
+    return f"I {order} {entry:016X} {instruction:08X}"
+
+
+def _lines(root: Path, *, peer: bool = False) -> list[str]:
+    elf = copy_envelope.read_fixed_loads((root / "out/image.elf").read_bytes())
+    result = [_entry_line(elf, 0, 0x80000000), f"W {TOHOST:X} 8 0 0101000000000046"]
     if peer:
-        result += ["I 1 0000000080001000 00000013"]
+        result.append(_entry_line(elf, 1, 0x80001000))
     return [*result, f"W {TOHOST:X} 8 0 0000000000000001", "SUCCESS"]
 
 
 def _run(root: Path, *, refresh: bool = False, plan: dict[str, Any] | None = None,
          timeout: float = 10, recipe_path: str = "boot.json") -> dict[str, Any]:
-    (root / "plan.json").write_text(json.dumps(plan or {"console": "F", "lines": _lines()}), encoding="utf-8")
+    (root / "plan.json").write_text(json.dumps(plan or {"console": "F", "lines": _lines(root)}), encoding="utf-8")
     original = boot.subprocess.Popen
 
     def process(argv: list[str], *, stdout: int, stderr: int, text: bool,
@@ -126,14 +132,14 @@ def _process_and_digest_findings() -> None:
         _run(root, refresh=True)
         before = (root / "boot.json").read_bytes()
         for plan, needle, timeout in (
-                ({"console": "F", "lines": _lines(), "exit": 3}, "process exited 3", 10),
+                ({"console": "F", "lines": _lines(root), "exit": 3}, "process exited 3", 10),
                 ({"console": "", "lines": [], "sleep": 10}, "timeout", 0.2),
-                ({"console": "X", "lines": _lines()}, "console file", 10),
-                ({"console": "F", "lines": _lines()[1:]}, "never entered", 10)):
+                ({"console": "X", "lines": _lines(root)}, "console file", 10),
+                ({"console": "F", "lines": _lines(root)[1:]}, "never entered", 10)):
             result = _run(root, refresh=True, plan=plan, timeout=timeout)
             ensure(any(needle in item for item in result["findings"]), f"missing {needle}: {result}")
             ensure((root / "boot.json").read_bytes() == before, "failed capture changed expected values")
-        changed = _lines()
+        changed = _lines(root)
         changed.insert(1, "X 5 0 0000000000000007")
         result = _run(root, plan={"console": "F", "lines": changed})
         ensure(any("commit trace" in item for item in result["findings"]), "trace mismatch was ignored")
@@ -143,9 +149,9 @@ def _identity_and_order_refusals() -> None:
     with tempfile.TemporaryDirectory(prefix="vos-boot-fixed-identities-") as directory:
         root = Path(directory)
         fixture(root, peer=True)
-        positive = _run(root, refresh=True, plan={"console": "F", "lines": _lines(peer=True)})
+        positive = _run(root, refresh=True, plan={"console": "F", "lines": _lines(root, peer=True)})
         ensure(positive["findings"] == [], f"two-package observation refused: {positive}")
-        reordered = _lines(peer=True)
+        reordered = _lines(root, peer=True)
         reordered[0], reordered[2] = reordered[2], reordered[0]
         result = _run(root, plan={"console": "F", "lines": reordered})
         ensure(any("composed order" in item for item in result["findings"]), "first-entry order was ignored")
@@ -155,7 +161,7 @@ def _identity_and_order_refusals() -> None:
             image.write_bytes(replacement)
             with patch.object(boot, "boot_image", side_effect=AssertionError("stale image launched")):
                 try:
-                    _run(root)
+                    _run(root, plan={"console": "", "lines": []})
                 except package_artifacts.PackageError:
                     pass
                 else:
@@ -248,9 +254,10 @@ def _changed_inputs_refuse_refresh() -> None:
 
             def changed(argv: list[str], console_path: Path, entries: dict[int, str],
                         tohost: int, timeout: float, trace_path: Path | None = None, *,
-                        cwd: Path | None = None, changed_path: Path = target,
-                        changed_bytes: bytes = before) -> boot.Observation:
-                observation = original(argv, console_path, entries, tohost, timeout, trace_path, cwd=cwd)
+                        cwd: Path | None = None, entry_words: dict[int, int] | None = None,
+                        changed_path: Path = target, changed_bytes: bytes = before) -> boot.Observation:
+                observation = original(argv, console_path, entries, tohost, timeout, trace_path,
+                                       cwd=cwd, entry_words=entry_words)
                 changed_path.write_bytes(changed_bytes + b" ")
                 return observation
 
