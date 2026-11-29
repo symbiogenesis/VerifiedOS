@@ -170,6 +170,22 @@ def _inspect(tool: Path, *args: str) -> bytes:
     return result.stdout
 
 
+def replay_static_map(*, checker: FileBinding, mod_checking: FileBinding, typeops: FileBinding,
+                      evidence: StaticEvidence) -> SiteMap:
+    """Check the retained static evidence against current bound ELF and source bytes."""
+    elf, mod_source, type_source = (binding.path.read_bytes()
+                                    for binding in (checker, mod_checking, typeops))
+    for binding, raw in zip((checker, mod_checking, typeops), (elf, mod_source, type_source), strict=True):
+        binding.verify(raw)
+    segments = _segments(elf)
+    caller_end, closures, addresses = _call_sites(elf, segments, evidence.disassembly, evidence.symbols)
+    _check_source_lines(evidence.source_lines, addresses, {_MOD_CHECKING: mod_source, _TYPEOPS: type_source})
+    sites = _mapped_sites(segments, caller_end, closures, addresses)
+    if sites != evidence.sites:
+        raise ReplayError("retained static site map differs from the replayed map")
+    return sites
+
+
 def derive_static_map(*, checker: FileBinding, mod_checking: FileBinding, typeops: FileBinding,
                       objdump: FileBinding, addr2line: FileBinding) -> StaticEvidence:
     """Produce linked call returns and raw static evidence from explicitly bound files."""
@@ -188,7 +204,12 @@ def derive_static_map(*, checker: FileBinding, mod_checking: FileBinding, typeop
     for binding in bindings:
         binding.verify()
 
+    return StaticEvidence(_mapped_sites(segments, caller_end, closures, addresses), disassembly, symbols,
+                          source_lines)
+
+
+def _mapped_sites(segments: tuple[TextSegment, ...], caller_end: int,
+                  closures: tuple[tuple[str, int, int], ...], addresses: dict[str, int]) -> SiteMap:
     returns = {site.phase: addresses[site.callee] + _INSTRUCTION_SIZE for site in _SITES}
-    sites = SiteMap(returns[None], caller_end, segments,
-                    tuple((phase, pc) for phase, pc in returns.items() if phase is not None), closures)
-    return StaticEvidence(sites, disassembly, symbols, source_lines)
+    return SiteMap(returns[None], caller_end, segments,
+                   tuple((phase, pc) for phase, pc in returns.items() if phase is not None), closures)
