@@ -192,6 +192,51 @@ def _bound_inputs() -> None:
         raise AssertionError(f"image-bound observation omitted refusal {refusal!r}")
 
 
+def _split_loads() -> None:
+    layout = replace(LAYOUT, send_address=0x5000)
+    nop = bytes.fromhex("13000000")
+    sections = [
+        image.Section(".caller", 0x10, bytearray(nop * 16), executable=True),
+        image.Section(".snapshot", 0x50, bytearray(nop * 4), executable=True),
+        image.Section(".exit", 0x80, bytearray(nop * 2), executable=True),
+        image.Section(".ring", 0x1000, bytearray(2), writable=True),
+        image.Section(".constant", 0x2000, bytearray(8)),
+        image.Section(".terminal", 0x3000, bytearray(8), writable=True),
+        image.Section(".outputs", 0x4000, bytearray(12), writable=True),
+    ]
+    effects = [*_reset(), (0x20, _store(layout.ring_base, 1)), *_take(1, 0, 7, 9),
+               (0x80, _store(layout.send_address, 1, 8)), (layout.drain_checkpoint, ""),
+               (0x84, _store(layout.tohost, 1, 8))]
+    raw = "\n".join(_trace(effects)).encode()
+    with tempfile.TemporaryDirectory(prefix="vos-ring-fixed-elf-") as directory:
+        path = Path(directory) / "ring.elf"
+        image.write_elf(path, list(reversed(sections)), {}, 0x10)
+        elf = path.read_bytes()
+        image.write_elf(path, [*sections, image.Section(".overlap", 0x54, bytearray(nop))], {}, 0x10)
+        overlapping_elf = path.read_bytes()
+
+    expected = CopyRingInputs(hashlib.sha256(elf).hexdigest(), hashlib.sha256(raw).hexdigest(),
+                              layout, capacity=2, span=4)
+    result = observe_bound_copy_ring(elf, raw, expected)
+    ensure(result.drains == (DrainObservation(11, 1, (TakeObservation(3, 9, 1, 0, CompletedTake(7, 9)),), (10,)),),
+           "split executable and writable loads changed the ring observations")
+    controls = [
+        (elf, replace(layout, take_snapshot=range(0x4C, 0x58, 4)), "aligned loaded code extents"),
+        (elf, replace(layout, take_snapshot=range(0x2000, 0x2004, 4)), "aligned loaded code extents"),
+        (elf, replace(layout, request_output=0x2000), "aligned loaded writable extents"),
+        (elf, replace(layout, send_address=0x2000), "MMIO outside loaded extents"),
+        (overlapping_elf, layout, "ELF load segments overlap"),
+    ]
+    for candidate, candidate_layout, refusal in controls:
+        descriptor = replace(expected, elf_sha256=hashlib.sha256(candidate).hexdigest(), layout=candidate_layout)
+        try:
+            observe_bound_copy_ring(candidate, raw, descriptor)
+        except ValueError as error:
+            ensure(refusal in str(error), f"unexpected split-load refusal {error}")
+            continue
+        raise AssertionError(f"split-load observation omitted refusal {refusal!r}")
+
+
 def _retained_inputs() -> tuple[bytes, CopyRingInputs, str, int]:
     root = TOOLS.parent
     retained = root / "docs/implementation/retained-evidence"
@@ -363,4 +408,5 @@ def cases() -> list[Case]:
             Case("successful takes require a pair of scoped request and length stores", _take_output_refusals),
             Case("take snapshots require ordered and exact adapter index reads", _take_snapshot_refusals),
             Case("observations bind exact ELF bytes, layout and retired words", _bound_inputs),
+            Case("split executable and writable loads bind to a fixed-package trace", _split_loads),
             Case("standalone purecap notification trace", _retained_notification)]
