@@ -6,7 +6,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from itertools import pairwise
 
-from vos import trace
+from vos import copy_envelope, trace
 from vos.kernelrun import parse_record
 
 
@@ -50,6 +50,52 @@ class CopyRingObservation:
     normalized_trace_sha256: str
 
 
+@dataclass(frozen=True)
+class CopyRingInputs:
+    elf_sha256: str
+    raw_trace_sha256: str
+    layout: CopyRingLayout
+    capacity: int
+    span: int
+
+
+def observe_bound_copy_ring(elf_bytes: bytes, raw_trace: bytes,
+                            expected: CopyRingInputs) -> CopyRingObservation:
+    """Replay one scalar image and trace against an independently supplied layout."""
+    if hashlib.sha256(elf_bytes).hexdigest() != expected.elf_sha256:
+        raise ValueError("scalar ELF differs from its expected digest")
+    if hashlib.sha256(raw_trace).hexdigest() != expected.raw_trace_sha256:
+        raise ValueError("raw scalar trace differs from its expected digest")
+
+    elf = copy_envelope.read_elf(elf_bytes)
+    layout = expected.layout
+    text_end = elf.text_base + len(elf.text)
+    routines = (layout.initialize, layout.submit, layout.take, layout.take_snapshot)
+    if (any(scope.step != 4 or scope.start % 4 or scope.stop % 4
+            or not elf.text_base <= scope.start < scope.stop <= text_end for scope in routines)
+            or any(left.stop > right.start
+                   for left, right in pairwise(sorted(routines, key=lambda scope: scope.start)))):
+        raise ValueError("copy ring routines require disjoint aligned loaded code extents")
+    if any(pc % 4 or not elf.text_base <= pc <= text_end - 4
+           for pc in (layout.take.stop, layout.drain_checkpoint)):
+        raise ValueError("copy ring checkpoints require aligned loaded instructions")
+
+    data_end = elf.data_base + len(elf.data)
+    objects = ((layout.ring_base, 2), (layout.length_output, 8),
+               (layout.request_output, 4), (layout.tohost, 8))
+    if any(address % width or not elf.data_base <= address <= data_end - width
+           for address, width in objects):
+        raise ValueError("copy ring objects require aligned loaded writable extents")
+    send = layout.send_address
+    if (send < 0 or send % 8 or send + 8 > 1 << 64
+            or any(send < segment.address + len(segment.data) and segment.address < send + 8
+                   for segment in elf.segments)):
+        raise ValueError("copy notification word requires aligned MMIO outside loaded extents")
+
+    return _observe_copy_ring(raw_trace.decode("utf-8").splitlines(), layout,
+                              capacity=expected.capacity, span=expected.span, elf=elf)
+
+
 def observe_copy_ring(lines: Iterable[str], layout: CopyRingLayout, *, capacity: int,
                       span: int) -> CopyRingObservation:
     """Use every index publication up to each drain checkpoint and count send writes.
@@ -63,6 +109,11 @@ def observe_copy_ring(lines: Iterable[str], layout: CopyRingLayout, *, capacity:
     caller's length and request outputs must both be written by the snapshot
     before the adapter publishes a take.
     """
+    return _observe_copy_ring(lines, layout, capacity=capacity, span=span, elf=None)
+
+
+def _observe_copy_ring(lines: Iterable[str], layout: CopyRingLayout, *, capacity: int,
+                       span: int, elf: copy_envelope.ElfImage | None) -> CopyRingObservation:
     if not 0 < capacity < span <= 256:
         raise ValueError("copy ring requires a bounded single-byte index")
     output_widths = {layout.length_output: 8, layout.request_output: 4}
@@ -96,6 +147,14 @@ def observe_copy_ring(lines: Iterable[str], layout: CopyRingLayout, *, capacity:
             if next_order != order + 1:
                 raise ValueError("nonconsecutive scalar trace order")
             order, pc = next_order, fields[0]
+            if elf is not None:
+                if order == 0 and pc != elf.entry:
+                    raise ValueError("scalar trace starts outside the ELF entry")
+                offset = pc - elf.text_base
+                if offset % 4 or not 0 <= offset <= len(elf.text) - 4:
+                    raise ValueError("scalar trace instruction is outside aligned ELF text")
+                if fields[1] != int.from_bytes(elf.text[offset:offset + 4], "little"):
+                    raise ValueError("scalar trace instruction word differs from ELF text")
             if pc == layout.take.start:
                 if take_active:
                     raise ValueError("copy take reenters before its return")

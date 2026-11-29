@@ -188,10 +188,21 @@ can coalesce. It refuses unmatched or duplicate output stores, out-of-order or
 invalid index updates, missing initialization, an incomplete trace and a failed
 HTIF exit.
 
+The [image-bound reader](../../../tools/vos/ring_trace.py#observe_bound_copy_ring)
+accepts the exact scalar ELF and raw trace against independent expected digests.
+The descriptor supplies the scoped routine and checkpoint addresses, writable
+ring and output addresses, notification MMIO and queue bounds. The reader checks
+these extents against the loaded image, requires the trace to enter at the ELF
+entry and checks every retired word against loaded code before reporting the
+drains. Its focused controls include changed instruction words with recomputed
+raw trace digests, shifted entries, and code, data and device placement refusals.
+
 The [focused replay](../../../tools/tests/test_ring_trace.py) checks the reader
 against the [retained standalone notification run](../retained-evidence/holdfast-q25bb-standalone-runtime-20261125/manifest.json).
 That run supplies instruction-order coordinates and one copy-ring drain. The
 observer derives the completed request and payload length from memory effects at
-the caller's assembled output addresses. The roster measurement still requires
-accepted composition identities, actual activation boundaries and clock ticks,
-complete per-request charge observations and workload captures across the roster.
+the caller's assembled output addresses. The image-bound replay reproduces the
+same drain and terminal observations on both archived ELF replicas listed in the
+run's report. The roster measurement still requires accepted composition
+identities, actual activation boundaries and clock ticks, complete per-request
+charge observations and workload captures across the roster.
