@@ -11,7 +11,7 @@ from collections.abc import Callable
 from dataclasses import asdict, replace
 from pathlib import Path
 from typing import cast
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from tests.harness import Case, ensure
 from vos import image
@@ -371,10 +371,51 @@ def _image_and_input_drift_refuses() -> None:
         _refused(lambda: admission.prepare_generation(requests, actual, b"root drift", checks.checkers(), prior=prior), "stale or corrupt")
 
 
+def _final_adapter_input_drift_refuses() -> None:
+    with tempfile.TemporaryDirectory(prefix="vos-package-final-drift-") as directory:
+        root = Path(directory)
+        artifact = _artifact(root, "alpha")
+        context = _context(artifact)
+        requests = _requests((artifact,), (context,))
+        request = requests[0]
+        available_tal = request.tal
+        actual = _image(root, requests)
+        checks = _Checks({artifact.identity: context})
+        first = admission.prepare_generation(requests, actual, b"first", checks.checkers())
+        current = _Current(first.checked_root)
+        prior = admission.restore(first.checked_set, current)
+
+        def context_drift(_artifact: artifacts.Artifact) -> admission.ProofContext:
+            if checks.generations[-1] == b"context drift":
+                object.__setattr__(request, "tal", b"unchecked TAL bytes")
+            return context
+
+        def root_drift() -> str:
+            if checks.generations[-1] == b"root adapter drift":
+                object.__setattr__(request, "tal", b"unchecked TAL bytes")
+            return first.checked_root
+
+        callbacks = replace(checks.checkers(), context=context_drift)
+        try:
+            _refused(lambda: admission.prepare_generation(requests, actual, b"context drift",
+                                                           callbacks, prior=prior), "inputs changed")
+        finally:
+            object.__setattr__(request, "tal", available_tal)
+        try:
+            with patch.object(current, "checked_set_root", side_effect=root_drift):
+                _refused(lambda: admission.prepare_generation(requests, actual, b"root adapter drift",
+                                                               checks.checkers(), prior=prior), "inputs changed")
+        finally:
+            object.__setattr__(request, "tal", available_tal)
+        retry = admission.prepare_generation(requests, actual, b"unchanged retry", checks.checkers(), prior=prior)
+        ensure(retry.reused and not retry.checked, "unchanged retry reuses the authenticated local proof")
+
+
 def cases() -> list[Case]:
     return [Case("persistent prior admission reuses only unchanged package proofs", _reuse_across_reboot_and_change),
             Case("every artifact and proof object change invalidates reuse", _artifact_changes_invalidate),
             Case("trusted current context controls every reuse dimension", _current_context_controls_reuse),
             Case("unanchored corrupt and fabricated checked states refuse", _unanchored_and_forged_state_refuses),
             Case("fresh checks refusals and interruption cannot publish state", _fresh_failures_do_not_publish),
-            Case("physical image and live input drift refuse", _image_and_input_drift_refuses)]
+            Case("physical image and live input drift refuse", _image_and_input_drift_refuses),
+            Case("the final trusted adapters cannot change a checked TAL binding", _final_adapter_input_drift_refuses)]
