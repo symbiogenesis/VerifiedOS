@@ -1,0 +1,34 @@
+{
+  "files": {
+    "controls.json": {
+      "bytes": 9687,
+      "encoding": "identity",
+      "path": "controls.json",
+      "sha256": "fdf1faa21908cbdad55c133023d2d174768276298b37574a000882b1df19f7c2"
+    },
+    "envelope.json": {
+      "bytes": 59573,
+      "encoding": "identity",
+      "path": "envelope.json",
+      "sha256": "6fb67ca689284fa580fe4f9f3fd0226ff13b1c04a4bb26798eb6c795ab23d30d"
+    },
+    "native-parity.json": {
+      "bytes": 4139,
+      "encoding": "identity",
+      "path": "native-parity.json",
+      "sha256": "932c63b9a190c4d223af3695a27a92f65fa27960dde76cb692468962ab14be50"
+    },
+    "report.json": {
+      "bytes": 2273,
+      "encoding": "identity",
+      "path": "report.json",
+      "sha256": "c7253b7c76c4550c337928a9cce5725fdebdfcb8ca9ca07a1d63cb05ac1e5d8b"
+    },
+    "source-record.json": {
+      "bytes": 9144,
+      "encoding": "identity",
+      "path": "source-record.json",
+      "sha256": "16e11db9fbda1907b16e60b96b9aecc961b423329835e0091ca089f00b4fb8e7"
+    }
+  }
+}
