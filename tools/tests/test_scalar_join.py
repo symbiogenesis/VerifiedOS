@@ -60,41 +60,44 @@ def retirement_acknowledgment_observer() -> None:
 
     complete = read(0, 1)
     incomplete = read(3, 3)
-    publication = [(22, 7)]
-    readback = [(24, 7)]
-    observed = scalar_join.retirement_acknowledgments(complete, publication, readback, layout)
+    transition = [(20, "before", 16), (22, "publish", 23), (24, "readback", 23)]
+    observed = scalar_join.retirement_acknowledgments(complete, transition, 7, layout)
     ensure(observed == [{
         "sequence": 2, "members": 7, "request_epoch": 1, "reported_epoch": 2,
-        "request_trace_order": 17, "bitmap_trace_order": 22, "published_bitmap_word": 7,
-        "bitmap_readback_trace_order": 24, "observed_bitmap_word": 7,
+        "request_trace_order": 17, "bitmap_before_trace_order": 20, "previous_bitmap_word": 16,
+        "bitmap_trace_order": 22, "published_bitmap_word": 23, "added_bitmap_mask": 7,
+        "bitmap_readback_trace_order": 24, "observed_bitmap_word": 23,
         "ack_trace_order": 29, "ack_clock_sample": 819, "status": "OK",
     }], "retirement inputs were lost or a repeated acknowledgment created a second event")
-    refused = scalar_join.retirement_acknowledgments(incomplete, publication, readback, layout)
+    refused = scalar_join.retirement_acknowledgments(incomplete, transition, 7, layout)
     ensure(refused == [{**observed[0], "status": "INCOMPLETE"}],
            "advancing the epoch after bitmap readback hid an incomplete retirement")
-    invalid = scalar_join.retirement_acknowledgments(read(1, 3, epoch=1), [], [], layout)
+    invalid = scalar_join.retirement_acknowledgments(read(1, 3, epoch=1), [], 7, layout)
     ensure(invalid[0]["status"] == "INVALID" and invalid[0]["observed_bitmap_word"] is None,
            "early refusal invented a bitmap publication")
 
     controls = [
-        (scalar_join.WireTrace(complete.requests, (), ()), publication, readback, "missing"),
-        (read(0, 1, sequence=3), publication, readback, "invalid"),
-        (read(0, 1, epoch=1), publication, readback, "incomplete"),
-        (read(0, 3), publication, readback, "incomplete"),
-        (read(0, 1, started=1), publication, readback, "incomplete"),
-        (complete, [], [], "incomplete"),
-        (complete, [(30, 7)], readback, "readback"),
-        (complete, publication, [], "readback"),
-        (complete, publication, [(24, 6)], "readback"),
-        (complete, publication, [(21, 7)], "readback"),
-        (complete, publication, [*readback, (25, 7)], "readback"),
-        (complete, [(20, 7), (22, 7)], readback, "ambiguous"),
-        (complete, [*publication, (30, 7)], readback, "unpaired"),
-        (complete, publication, [*readback, (30, 7)], "unpaired"),
+        (scalar_join.WireTrace(complete.requests, (), ()), transition, "missing"),
+        (read(0, 1, sequence=3), transition, "invalid"),
+        (read(0, 1, epoch=1), transition, "incomplete"),
+        (read(0, 3), transition, "incomplete"),
+        (read(0, 1, started=1), transition, "incomplete"),
+        (complete, [], "incomplete"),
+        (complete, transition[1:], "ordered"),
+        (complete, transition[:-1], "ordered"),
+        (complete, [*transition[:-1], (24, "readback", 22)], "readback"),
+        (complete, [*transition[:-1], (21, "readback", 23)], "readback"),
+        (complete, [*transition, (25, "readback", 23)], "ordered"),
+        (complete, [transition[0], (21, "publish", 23), *transition[1:]], "ordered"),
+        (complete, [*transition, (30, "publish", 23)], "unpaired"),
+        (complete, [*transition, (30, "readback", 23)], "unpaired"),
+        (complete, [(20, "before", 17), *transition[1:]], "old grant bits"),
+        (complete, [transition[0], (22, "publish", 7), (24, "readback", 7)], "old grant bits"),
+        (complete, [transition[0], (22, "publish", 31), (24, "readback", 31)], "old grant bits"),
     ]
-    for wire, writes, reads, expected in controls:
+    for wire, effects, expected in controls:
         try:
-            scalar_join.retirement_acknowledgments(wire, writes, reads, layout)
+            scalar_join.retirement_acknowledgments(wire, effects, 7, layout)
         except ValueError as error:
             ensure(expected in str(error), f"unexpected retirement refusal: {error}")
         else:
@@ -142,7 +145,7 @@ def observer_symbols() -> tuple[dict[str, int], list[tuple[int, int]]]:
         "scalar_join_copy_base", "lifecycle_old_root_tag", "lifecycle_fresh_root_tag",
         "lifecycle_padding_sample", "scalar_join_padding_sample", "kernel_private",
         "service_state", "lifecycle_owned_span", "lifecycle_ack_publish", "lifecycle_bitmap_readback",
-        "lifecycle_bitmap_publish", "supervisor_publish", "scalar_join_copy_code",
+        "lifecycle_bitmap_before_publish", "lifecycle_bitmap_publish", "supervisor_publish", "scalar_join_copy_code",
         "vos_copy_partition_fault"))}
     symbols.update(supervisor_text_base=0x10000, supervisor_entry=0x10000,
                    supervisor_text_end=0x20000, supervisor_permission_control=0x10100)
@@ -170,16 +173,21 @@ def retirement_readback_trace() -> None:
         return [f"W {symbols[cell] + 8 * index:X} 8 0 {words[index]:X}\n"
                 for index in (*range(1, len(words)), 0)]
 
-    for read_pc, effect, unexpected_store, expected in (
-        (symbols["lifecycle_bitmap_readback"], "R B000 8 0 7\n", "", True),
-        (symbols["lifecycle_bitmap_readback"] + 4, "R B000 8 0 7\n", "", False),
-        (symbols["lifecycle_bitmap_readback"], "R B000 8 1 7\n", "", False),
-        (symbols["lifecycle_bitmap_readback"], "R B000 4 0 7\n", "", False),
-        (symbols["lifecycle_bitmap_readback"], "R B000 8 0 7\n", "W B001 1 0 0\n", False),
+    before, readback = symbols["lifecycle_bitmap_before_publish"], symbols["lifecycle_bitmap_readback"]
+    for effect_pc, before_effect, read_pc, effect, unexpected_store, expected in (
+        (before, "R B000 8 0 0\n", readback, "R B000 8 0 7\n", "", True),
+        (before + 4, "R B000 8 0 0\n", readback, "R B000 8 0 7\n", "", False),
+        (before, "R B008 8 0 0\n", readback, "R B000 8 0 7\n", "", False),
+        (before, "R B000 8 0 8\n", readback, "R B000 8 0 7\n", "", False),
+        (before, "R B000 8 0 0\n", readback + 4, "R B000 8 0 7\n", "", False),
+        (before, "R B000 8 0 0\n", readback, "R B000 8 1 7\n", "", False),
+        (before, "R B000 8 0 0\n", readback, "R B000 4 0 7\n", "", False),
+        (before, "R B000 8 0 0\n", readback, "R B000 8 0 7\n", "W B001 1 0 0\n", False),
     ):
         lines = [prefix(1, symbols["supervisor_publish"]), *publish("request", (2, 1, 1, 7)),
-                 prefix(2, symbols["lifecycle_bitmap_publish"]), "W B000 8 0 7\n", unexpected_store,
-                 prefix(3, read_pc), effect, prefix(4, symbols["lifecycle_ack_publish"]),
+                 prefix(2, effect_pc), before_effect,
+                 prefix(3, symbols["lifecycle_bitmap_publish"]), "W B000 8 0 7\n", unexpected_store,
+                 prefix(4, read_pc), effect, prefix(5, symbols["lifecycle_ack_publish"]),
                  *publish("acknowledgment", (2, 0, 1, 2, 1, 7, 0))]
         with tempfile.TemporaryDirectory(prefix="vos-retirement-readback-") as temporary:
             log = Path(temporary) / "trace"
@@ -188,7 +196,7 @@ def retirement_readback_trace() -> None:
                                               {"root": str(TOOLS.parent)}, "none")
         facts = result["facts"]
         ensure(isinstance(facts, dict) and facts["retirement_publication_and_ack_linked"] is expected,
-               f"wrong bitmap linkage verdict at {read_pc:x}: {effect.strip()} {unexpected_store.strip()}")
+               f"wrong bitmap linkage verdict: {effect_pc:x} {before_effect!r} {read_pc:x} {effect!r} {unexpected_store!r}")
 
 
 def manifest_permission_observer() -> None:

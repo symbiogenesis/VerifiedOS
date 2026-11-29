@@ -144,10 +144,10 @@ def wire_trace(lines: Iterable[str], *, request: int, acknowledgment: int,
 
 
 def retirement_acknowledgments(
-    wire: WireTrace, bitmap_writes: list[tuple[int, int]], bitmap_readbacks: list[tuple[int, int]],
+    wire: WireTrace, bitmap_effects: list[tuple[int, str, int]], old_mask: int,
     layout: dict[str, int],
 ) -> list[dict[str, int | str | None]]:
-    """Join scalar retirement outcomes to the bitmap store and readback."""
+    """Join scalar retirement outcomes to the bitmap's observed transition."""
     operation = layout["OP_RETIRE"]
     requests = [row for row in wire.requests if row.words[layout["REQ_OPERATION"]] == operation]
     acks = [row for row in wire.acknowledgments if row.words[layout["ACK_OPERATION"]] == operation]
@@ -155,7 +155,7 @@ def retirement_acknowledgments(
         raise ValueError("missing scalar retirement request or acknowledgment")
     observations: list[dict[str, int | str | None]] = []
     last_ack_order = -1
-    matched_writes = matched_readbacks = 0
+    matched_effects = 0
     for request, ack in zip(requests, acks, strict=True):
         sequence = request.words[layout["REQ_SEQUENCE"]]
         members = request.words[layout["REQ_MEMBERS"]]
@@ -166,35 +166,35 @@ def retirement_acknowledgments(
                 or not last_ack_order < request.trace_order < ack.trace_order
                 or not 0 <= status < len(supervisor_context.STATUS)):
             raise ValueError("invalid scalar retirement acknowledgment")
-        writes = [(order, word) for order, word in bitmap_writes
-                  if request.trace_order < order < ack.trace_order]
-        readbacks = [(order, word) for order, word in bitmap_readbacks
-                     if request.trace_order < order < ack.trace_order]
-        if len(writes) > 1:
-            raise ValueError("ambiguous scalar retirement bitmap publication")
-        published_order, published_word = writes[0] if writes else (None, None)
-        readback_order, readback_word = readbacks[0] if readbacks else (None, None)
-        if (writes or readbacks) and (
-            published_order is None or readback_order is None or len(readbacks) != 1
-            or published_order >= readback_order or published_word != readback_word
-        ):
-            raise ValueError("scalar retirement bitmap readback does not match publication")
+        effects = [effect for effect in bitmap_effects if request.trace_order < effect[0] < ack.trace_order]
+        before_order = published_order = readback_order = None
+        before_word = published_word = readback_word = None
+        if effects:
+            if [kind for _, kind, _ in effects] != ["before", "publish", "readback"]:
+                raise ValueError("scalar retirement requires one ordered bitmap read, publication and readback")
+            (before_order, _, before_word), (published_order, _, published_word), (readback_order, _, readback_word) = effects
+            if not before_order < published_order < readback_order or published_word != readback_word:
+                raise ValueError("scalar retirement bitmap readback does not match publication")
+            if before_word & old_mask or published_word != before_word | old_mask:
+                raise ValueError("scalar retirement bitmap publication does not add exactly the old grant bits")
         if status == layout["STATUS_OK"] and (
-            not writes or not members or reported_epoch != request_epoch + 1
+            not effects or not members or reported_epoch != request_epoch + 1
             or ack.words[layout["ACK_PHASE"]] != layout["PHASE_RETIRED"]
             or ack.words[layout["ACK_STARTED"]] & members
         ):
             raise ValueError("successful scalar retirement has incomplete publication evidence")
-        matched_writes += len(writes)
-        matched_readbacks += len(readbacks)
+        matched_effects += len(effects)
         observations.append({
             "sequence": sequence,
             "members": members,
             "request_epoch": request_epoch,
             "reported_epoch": reported_epoch,
             "request_trace_order": request.trace_order,
+            "bitmap_before_trace_order": before_order,
+            "previous_bitmap_word": before_word,
             "bitmap_trace_order": published_order,
             "published_bitmap_word": published_word,
+            "added_bitmap_mask": old_mask if effects else None,
             "bitmap_readback_trace_order": readback_order,
             "observed_bitmap_word": readback_word,
             "ack_trace_order": ack.trace_order,
@@ -202,8 +202,8 @@ def retirement_acknowledgments(
             "status": supervisor_context.STATUS[status],
         })
         last_ack_order = ack.trace_order
-    if matched_writes != len(bitmap_writes) or matched_readbacks != len(bitmap_readbacks):
-        raise ValueError("unpaired scalar retirement bitmap publication")
+    if matched_effects != len(bitmap_effects):
+        raise ValueError("unpaired scalar retirement bitmap effect")
     return observations
 
 
@@ -379,9 +379,10 @@ def observations(log: Path, symbols: dict[str, int], windows: tuple[int, int],
                 if expected_manifest is not None else None)
     entries, faults, scrubs, clears, retire_clean, releases = [], [], [], [], [], []
     bitmap_writes, old_tags, fresh_tags, copy_bases = [], [], [], []
-    bitmap_publications: list[tuple[int, int]] = []
-    bitmap_readbacks: list[tuple[int, int]] = []
-    bitmap_readback_pc = symbols["lifecycle_bitmap_readback"]
+    bitmap_effects: list[tuple[int, str, int]] = []
+    bitmap_reads = {symbols["lifecycle_bitmap_before_publish"]: "before",
+                    symbols["lifecycle_bitmap_readback"]: "readback"}
+    old_mask = bitmap[1] * ((1 << lifecycle_target.GRANTS_PER_GENERATION) - 1)
     generations, payloads, notifications = [], [], []
     saved_captures, fresh_images = [], []
     save_expected: dict[int, tuple[int, int]] | None = None
@@ -497,8 +498,9 @@ def observations(log: Path, symbols: dict[str, int], windows: tuple[int, int],
                 elif tenant == 1 and symbols["scalar_join_copy_idle"] <= pc <= symbols["scalar_join_copy_idle"] + 4:
                     idle_traps.append(order)
             elif kind == "R":
-                if pc == bitmap_readback_pc and fields[:3] == (bitmap[0], 8, 0):
-                    bitmap_readbacks.append((order, fields[3]))
+                if pc in bitmap_reads:
+                    kind = bitmap_reads[pc] if fields[:3] == (bitmap[0], 8, 0) else "invalid"
+                    bitmap_effects.append((order, kind, fields[3]))
                 if (pc in (symbols["lifecycle_padding_sample"], symbols["scalar_join_padding_sample"])
                         and fields[0] == windows[1]):
                     sample = (order, fields[3])
@@ -522,7 +524,7 @@ def observations(log: Path, symbols: dict[str, int], windows: tuple[int, int],
                 if address < bitmap[0] + 8 and bitmap[0] < address + width:
                     bitmap_writes.append(value)
                     if pc == symbols["lifecycle_bitmap_publish"] and (address, width, tag) == (bitmap[0], 8, 0):
-                        bitmap_publications.append((order, value))
+                        bitmap_effects.append((order, "publish", value))
                 if address == send and value == 1:
                     notifications.append(order)
                 if address == symbols["service_state"] + 72 and width == 1 and value == 123:
@@ -603,7 +605,7 @@ def observations(log: Path, symbols: dict[str, int], windows: tuple[int, int],
         "idle_copy_zero_authority": bool(idle_images) and all(idle_images),
         "only_supervisor_rows_consume_requests": bool(consumer_rows) and all(consumer_rows),
         "source_work_account": bool(work_steps) and max(work_steps) <= cast(int, bound["longest_path_steps"]),
-        "bitmap_old_and_fresh": bitmap_writes == [7] and old_tags == [0] and fresh_tags == [1],
+        "bitmap_old_and_fresh": bitmap_writes == [old_mask] and old_tags == [0] and fresh_tags == [1],
     }
     if manifest is None:
         facts["refreshed_start_ack_does_not_redispatch"] = (len(refreshed_initial) == 2 and
@@ -626,7 +628,7 @@ def observations(log: Path, symbols: dict[str, int], windows: tuple[int, int],
     retirement_finding = None
     try:
         retirements = retirement_acknowledgments(
-            wire, bitmap_publications, bitmap_readbacks,
+            wire, bitmap_effects, old_mask,
             supervisor_context.layout(Path(cast(str, bound["root"]))))
     except ValueError as error:
         retirements = []
@@ -634,7 +636,7 @@ def observations(log: Path, symbols: dict[str, int], windows: tuple[int, int],
     facts["retirement_publication_and_ack_linked"] = (
         retirement_finding is None and len(retirements) == 1
         and retirements[0]["status"] == ("INCOMPLETE" if defect == "incomplete" else "OK")
-        and len(bitmap_publications) == len(bitmap_writes))
+        and sum(kind == "publish" for _, kind, _ in bitmap_effects) == len(bitmap_writes))
     return {"ok": all(facts.values()), "facts": facts, "requests": reqs, "acknowledgments": acks,
             "later_ack_reads": wire.later_reads, "release_instants": releases, "handler_steps": work_steps,
             "retirement_acknowledgments": retirements, "retirement_finding": retirement_finding}

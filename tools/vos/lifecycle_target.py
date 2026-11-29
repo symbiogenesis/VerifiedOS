@@ -37,6 +37,7 @@ TEXT_BASE = 0x80200000
 DATA_BASE = 0x80008000
 SLOT = 200000
 STACK = 16384
+GRANTS_PER_GENERATION = 3
 INPUTS = ("supervisor/include", "supervisor/src", "supervisor/test/context_join.c",
           "kernel/include", "kernel/src", "tools/vos/lifecycle_target.py",
           "tools/vos/asm.py", "tools/vos/dialect.py", "tools/vos/image.py",
@@ -153,13 +154,13 @@ def source(kernel_stream: str, supervisor_stream: str,
               "    li x5, supervisor_text_end - supervisor_text_base",
               "    csetbounds c20, c20, x5", "    li x5, 0x1cb", "    candperm c20, c20, x5",
               "    csealentry c20, c20", "    sc c20, 88(c31)"]
-    for i in range(6):
+    for i in range(2 * GRANTS_PER_GENERATION):
         lines += _cap(20, f"grant_slots + {8 * i}", 8, 7)
-        lines += _address(21, "old_roots" if i < 3 else "fresh_roots")
-        lines += [f"    sc c20, {8 * (i % 3)}(c21)"]
-    for label, shift in (("old_masks", 0), ("fresh_masks", 3)):
+        lines += _address(21, "old_roots" if i < GRANTS_PER_GENERATION else "fresh_roots")
+        lines += [f"    sc c20, {8 * (i % GRANTS_PER_GENERATION)}(c21)"]
+    for label, shift in (("old_masks", 0), ("fresh_masks", GRANTS_PER_GENERATION)):
         lines += _address(21, label)
-        for i in range(3):
+        for i in range(GRANTS_PER_GENERATION):
             lines += [f"    li x5, {first_mask << (i + shift)}", f"    sd x5, {8 * i}(c21)"]
     lines += _call("vos_join_manifest", ("supervisor_manifest",))
     lines += _root()
@@ -193,7 +194,8 @@ def source(kernel_stream: str, supervisor_stream: str,
     lines += ["    li x3, 2", "    beqz x10, lifecycle_fail", "    j lifecycle_acknowledge",
               "lifecycle_retire_clear:"]
     lines += _call("vos_kernel_lifecycle_mask", ("lifecycle",))
-    lines += ["    lc c20, 32(c31)", "    ld x6, 0(c20)", "    or x6, x6, x10"]
+    lines += ["    lc c20, 32(c31)", "lifecycle_bitmap_before_publish:",
+              "    ld x6, 0(c20)", "    or x6, x6, x10"]
     lines += _address(21, "old_roots")
     lines += ["    lc c17, 0(c21)", "lifecycle_bitmap_publish:", "    sd x6, 0(c20)",
               "    fence rw, rw", "lifecycle_bitmap_readback:", "    ld x6, 0(c20)",

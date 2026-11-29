@@ -79,16 +79,19 @@ Observed reuse times supply no proof that retired authority is dead.
 ### Scalar retirement observations
 
 The [scalar lifecycle observer](../../../tools/vos/scalar_join.py#observations)
-pairs a supervisor RETIRE request with the kernel's bitmap store, fenced
-readback and sequence-last acknowledgment. Each row records the store and
-readback words and their trace orders alongside the request and acknowledgment
-orders, epochs, member mask, acknowledgment clock sample and status. The reader
-requires a single exact-width untagged readback after the store and before the
-acknowledgment, with the same value. It refuses missing, mismatched or ambiguous
-associations. A successful acknowledgment also advances the epoch once, reports
-the retired phase and removes the selected members from the started set. The
-[retained scalar aggregate](../retained-evidence/root/build/scalar-join/report.json)
-includes a refusal that still advances the epoch after bitmap publication.
+pairs a supervisor RETIRE request with the kernel's initial bitmap load, store,
+fenced readback and sequence-last acknowledgment. It reads one exact-width
+untagged word at each named instruction. The store must preserve every prior
+bit and add exactly the old grant mask selected by the scalar composition. The
+readback must match the store. Each row reports the words and trace orders,
+added grant mask, request and acknowledgment orders, epochs, member mask,
+acknowledgment clock sample and status. A successful acknowledgment advances
+the epoch once, reports the retired phase and removes the selected members from
+the started set. The focused host controls exercise the bitmap transition and
+refuse changed bits, wrong memory effects and incomplete or ambiguous order.
+The earlier [retained scalar aggregate](../retained-evidence/root/build/scalar-join/report.json)
+includes a refusal that advances the epoch after bitmap publication. A fresh
+target capture is required for the new initial-word observation.
 
 The [scalar integration contract](boot-roster.md#2a-scalar-integration-and-producer-joins)
 keeps the private copy-service allocation continuously owned. Its clear loop
