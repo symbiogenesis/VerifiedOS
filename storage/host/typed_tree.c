@@ -24,6 +24,30 @@ enum host_update_mode {
     HOST_MODE_COMPACT = 3
 };
 
+static int unused_fields_zero(const struct vos_typed_node *node)
+{
+    const int leaf = node->kind == VOS_NODE_LEAF;
+    const uint32_t key_count = leaf ? node->count : node->count - 1u;
+    const struct vos_storage_extent clear = {0};
+    uint8_t expected_extent[VOS_STORAGE_EXTENT_BYTES];
+    if (!vos_storage_extent_encode(&clear, expected_extent, sizeof(expected_extent))) return 0;
+    for (uint32_t i = 0u; i < VOS_NODE_MAX_FAN; ++i) {
+        if (i >= key_count) {
+            uint8_t encoded[VOS_STORAGE_TYPED_KEY_BYTES];
+            const uint8_t expected[VOS_STORAGE_TYPED_KEY_BYTES] = {0};
+            if (!vos_storage_typed_key_encode(&node->keys[i], encoded, sizeof(encoded)) ||
+                memcmp(encoded, expected, sizeof(encoded)) != 0) return 0;
+        }
+        if (!leaf || i >= node->count) {
+            uint8_t encoded[VOS_STORAGE_EXTENT_BYTES];
+            if (!vos_storage_extent_encode(&node->extents[i], encoded, sizeof(encoded)) ||
+                memcmp(encoded, expected_extent, sizeof(encoded)) != 0) return 0;
+        }
+        if ((leaf || i >= node->count) && node->children[i] != 0u) return 0;
+    }
+    return 1;
+}
+
 static int run_update(const struct vos_tree_arena *arena, const struct vos_tree_limits *limits,
                       uint64_t root, uint64_t generation, const struct vos_storage_typed_key *key,
                       enum host_update_mode mode, int invalid_extent)
@@ -180,7 +204,8 @@ int main(int argc, char **argv)
         const int decoded = vos_typed_node_decode(&image.geometry, i, generations[i],
                                                     bytes + i * (size_t)size, (size_t)size, &node);
         if (decoded) {
-            if (!vos_typed_node_encode(&image.geometry, &node, encoded, (size_t)size) ||
+            if (!unused_fields_zero(&node) ||
+                !vos_typed_node_encode(&image.geometry, &node, encoded, (size_t)size) ||
                 memcmp(encoded, bytes + i * (size_t)size, (size_t)size) != 0) return 4;
             node.kind = 2u;
             memset(encoded, 0xa5, (size_t)size);
