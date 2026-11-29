@@ -253,3 +253,29 @@ remains necessary for compaction that reuses live coordinates; AEAD, content
 digests, frame MACs, payload manifests and checkpoint MACs bind different objects.
 Fixed-capacity copies and metadata scans remain charged; path-local node
 validation is no claim that the complete transaction has logarithmic cost.
+
+### Modeled device PIO client
+
+[The C PIO client](src/storage_pio.c) binds the serialized storage service to
+the expected version, idle state and attested block geometry from the [modeled
+device contract](../interfaces/block-device-contract.md#register-layout). Its
+[public interface](include/vos_storage_pio.h) accepts a bounded register
+transport or an aligned device capability for direct volatile 64-bit accesses.
+Direct accesses rely on the [ordered device path](../docs/spec.md#r-15-015b).
+The block buffer supports the existing storage bound of 128 bytes in eight-byte
+increments. The service supplies its admitted polling budget after command
+submission.
+
+A write stages every word, waits for durable completion and acknowledges the
+terminal state. A read releases the complete little-endian byte snapshot after
+acknowledgment. A reported device I/O error returns failure, including a possible
+torn write. Timeout, transport and unexpected device states require reset,
+rebinding and recovery before further commands. The driver issues no retries.
+`python3 tools/run.py test --only storage_pio` checks the exact register
+transcripts, refusal paths and direct MMIO adapter in the native guest lane.
+
+Typed authentication and recovery still require a canonical device encoding
+that fits the model's 8192-byte medium. The typed in-memory structures and the
+existing numeric encoding have different bounds. Installed device authority,
+qualified purecap execution and the two-instance target campaign remain under
+[M5.3d-ii](../PLAN.md#m53d-ii).
