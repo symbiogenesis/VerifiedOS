@@ -274,8 +274,65 @@ rebinding and recovery before further commands. The driver issues no retries.
 `python3 tools/run.py test --only storage_pio` checks the exact register
 transcripts, refusal paths and direct MMIO adapter in the native guest lane.
 
-Typed authentication and recovery still require a canonical device encoding
-that fits the model's 8192-byte medium. The typed in-memory structures and the
-existing numeric encoding have different bounds. Installed device authority,
-qualified purecap execution and the two-instance target campaign remain under
-[M5.3d-ii in the dispatch view](../PLAN.md#dispatch-view).
+### Typed device persistence entry
+
+The [typed node format](typed-entry.md#typed-node-and-routing-contract) requires
+`32 + 144 * fan` bytes for a full leaf. Even the minimum admitted fanout of two
+requires 320 bytes, so an encrypted typed node spans multiple blocks at every
+block length supported by the [current PIO client](#modeled-device-pio-client).
+The [numeric medium codec](#authenticated-publication-and-reopen) carries the
+numeric node, frame and checkpoint representations. It cannot carry whole typed
+keys or the typed ciphertext at those same offsets.
+
+The [model's medium bound](../interfaces/block-device-contract.md#review-and-implementation-handoff)
+is an upper limit on the backing bytes. The [checked-in device fixture](../interfaces/block-device-contract.md#composition-input)
+selects smaller geometry. Even at the model's capacity, the arena alone from
+the [native typed crash campaign](host/storage_publish.c) occupies the whole
+medium, and either arena from the native two-instance campaign exceeds it.
+The existing native typed profiles therefore refuse direct reuse as device
+profiles before accounting for redo, checkpoint copies or extent ciphertext.
+
+The target composition must bind the admitted PIO block length `B` and count
+`N`, each store's domain and exclusive block interval, and the workload bounds
+used to size each interval. The bounds cover the typed node length and arena
+capacity, redo frame count, checkpoint capacities for Fresh keys, retained roots,
+dead entries and node authenticators, and the extent ciphertext budget. Size for
+the complete supported workload, including any simultaneous old and new bytes
+required across a crash cut. Space saved by omitting bytes needs a canonical
+encoding and exact reconstruction rule before it can count toward a fit.
+
+Compute each reserved region's length in whole `B`-byte blocks, rounding up
+from its maximum encoded bytes and charging its required alignment. Count the
+nonce reservation, both authenticated checkpoint slots, arena, redo and extent
+regions and every additional durable metadata region. For a region starting at
+block `s` with length `l` in a store interval of length `n`, require `s <= n`
+and `l <= n - s`. Require non-overlapping reserved regions within each interval
+and disjoint store intervals within `[0, N)`. Check sums and products before
+narrowing. Missing bounds, a one-block overflow, an overlap, an attested-geometry
+mismatch or a workload exceeding its declared capacity must refuse. Refuse a
+candidate layout before device writes. If an operation exceeds an admitted bound,
+refuse publication, preserve the acknowledged state and keep any nonce already
+reserved consumed. The selected interval must support its claimed workload and
+recovery predicate at the admitted bounds.
+
+The adapter must preserve the existing authenticated typed checkpoint, frame,
+node and extent meanings. A logical typed node spanning several physical blocks
+has no single durable write. A physical block shared by encoded records needs
+an explicit crash case covering changes to either record. Persist the complete
+ordered redo before the checkpoint that makes it eligible for replay. Checkpoint
+publication and any required independent Fresh seal precede an
+acknowledgment, and reuse must preserve the acknowledged state at every ordinary
+reset. The [recovery policy](../docs/implementation/storage-recovery-policy.md#early-executable-publication-checkpoint)
+owns the authentication and fallback conditions.
+
+The first encoding candidate must show an exactly fitting layout and neighboring
+overflow and overlap refusals with the same size oracle. Its independent byte
+controls must round-trip full typed fields and reject malformed or substituted
+records before returning data. Exercise every changed physical block prefix
+across a transaction, the Fresh seal boundary and journal reuse, reopening
+from the resulting persistent bytes with volatile state discarded. Check that an
+ordinary reset preserves the acknowledged transaction prefix and that declared
+corruption refuses before object bytes return. The installed target run still
+owes separate crypto ownership, device authority, qualified compiler provenance,
+both storage domains and the C-to-Gallina refinement.
+[M5.3d-ii](../PLAN.md#dispatch-view) owns these joins.
