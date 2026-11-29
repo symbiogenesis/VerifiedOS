@@ -102,6 +102,38 @@ def _published_drift() -> None:
         ensure(code == 1 and "substituted binding" in output, output)
 
 
+def _record_publication_control(relative: str | None, phrase: str) -> None:
+    with _products() as root:
+        ensure(_build(root)[0] == 0, "passing control")
+        before = (root / RECORD).read_bytes()
+        write_bytes = Path.write_bytes
+
+        def substitute(path: Path, data: bytes) -> int:
+            if path.parent != (root / RECORD).parent or not path.name.startswith(".build-record.json."):
+                return write_bytes(path, data)
+            if relative is None:
+                return write_bytes(path, data[:-1])
+            changed = root / relative
+            write_bytes(changed, changed.read_bytes() + b"changed")
+            return write_bytes(path, data)
+
+        with patch.object(Path, "write_bytes", substitute):
+            code, output = _build(root)
+        ensure(code == 1 and phrase in output, output)
+        ensure((root / RECORD).read_bytes() == before, "refusal preserves the previous record")
+        ensure(not list((root / RECORD).parent.glob(".build-record.json.*")),
+               "refused pending record is cleaned up")
+
+
+def _record_publication() -> None:
+    for relative, phrase in ((ARTIFACTS, "stale build record input"),
+                             (f"{PROJECT}/manifest.c", "stale build record input"),
+                             (GRAPH, "stale build record input"),
+                             ("products/storage.bin", "stale source binding"),
+                             (None, "pending build record differs")):
+        _record_publication_control(relative, phrase)
+
+
 def _artifact_paths() -> None:
     for content, phrase in ((b"[]", "artifact paths"), (b'{"slot":1}', "string slots and paths"),
                             (b'{"slot":"missing.bin","slot":"missing.bin"}', "duplicate JSON key"),
@@ -180,6 +212,7 @@ def _unresolved_real_input() -> None:
 def cases() -> list[Case]:
     return [Case("file-backed-roundtrip", _roundtrip),
             Case("published-byte-drift", _published_drift),
+            Case("record-publication-rechecks-pending-bytes-and-inputs", _record_publication),
             Case("artifact-slot-path-map", _artifact_paths),
             Case("record-output-containment", _output_containment),
             Case("transitive-source-output-aliases", _bound_source_outputs),
