@@ -81,15 +81,12 @@ interrupted publication. Producing a bundle does not stage it or edit an owning 
 
 ## Command and workflow preparation
 
-Before completing a new settled revision with executable changes, `fanout finish`
-runs the existing static analysis, command-lane fixtures and retained-evidence
-citation tests. The [shared selection](README.md#change-selection) omits these
-preparation commands for prose-only changes. Each command
-has a five-minute limit and a nonzero exit or timeout refuses retirement. A final
-checkout/revision check binds the preparation to the settled local bytes. Unchanged
-retirement resumes do not repeat it. The [fanout contract](../fanout.md)
-owns its refusal and ordering controls; full local suites remain excluded and
-the user owns subsequent publication and hosted acceptance.
+When the frozen selection calls for full Host CI, `fanout finish` runs static
+analysis, command-lane fixtures and retained-evidence citation tests. Each command
+has a five-minute limit. A nonzero exit, timeout or changed checkout or revision
+blocks retirement. An unchanged retirement resume reuses the preparation result.
+See [change selection](README.md#change-selection) and
+[fan-out completion](../fanout.md).
 
 Help-only lane declarations generate their documentation and test enumeration from
 command metadata. Operational commands retain independent handler fixtures; lane

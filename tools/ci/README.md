@@ -57,15 +57,15 @@ required checks pending or inspect only a truncated changed-file list.
 [GitHub's path-filter contract](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#git-diff-comparisons)
 describes those limitations.
 
-Prose-only changes run the corpus checker and Markdown validation on Windows and
-Ubuntu. The corpus checker includes source-comment backlinks to document headings,
-so a heading rename retains its consuming check under this selection. They omit
-Python typechecking, behavioral and mutation shards, and guest
-builds. Model documentation can still require the model's own formatting hooks.
-Markdown used as machine-readable configuration retains its consuming checks;
-for example, ISA tables and boot campaign rosters are inputs. The classifier keeps
-normative specifications, hardware documents, implementation contracts and language
-documents conservative rather than assuming a Markdown extension means prose.
+For prose-only changes, Windows and Ubuntu run the corpus checker and
+Markdown validation. The corpus checker validates links from source comments to
+document headings, including when headings are renamed. This selection omits
+Python typechecking, behavioral and mutation shards, and guest builds. Model
+documentation can also require model formatting hooks. Machine-readable
+Markdown, including ISA tables and boot campaign rosters, retains the checks
+that read it. The classifier also treats normative specifications, hardware
+documents, implementation contracts and language documents as requiring full
+validation.
 
 Executable changes retain the full host suites. Model sources select the model
 and RTL guest lanes, RTL sources select RTL, and proof sources select proofs.
@@ -100,44 +100,32 @@ itself require full Host CI and every guest lane; the user owns their execution.
 
 ## Running it
 
-The [`fanout` completion command](../fanout.md) runs from local `main`, merges the
-selected local worktrees, prepares settled inputs and retires eligible lanes.
-It never pushes, dispatches, queries, polls or waits for Host CI or Guest CI.
-The journal records the recommended lanes, `cold` policy and optional
-`--reading-base` for the user's subsequent CI runs. Historical CI records remain
-read-only evidence. A session finishes with its work committed on local `main`.
+The user publishes the settled revision and controls hosted validation. For
+a manual run, use the local handoff's recorded lanes, cold policy and reading base.
+The `revision` input pins the commit even if `main` advances, and the optional
+`title` labels the run. See the [fan-out completion contract](../fanout.md).
 
-The user publishes the revision and controls hosted validation. When dispatching
-manually, the explicit `revision` input pins checkout to the settled commit even
-if `main` advances. The optional `title` workflow input labels the run. CI results
-remain deferred until supplied by the user or inspected at the user's direction;
-local completion supplies no hosted passing verdict.
+Guest CI runs on Ubuntu 26.04 every Monday and on the first day of each month
+at 04:23 UTC. Use GitHub's **Run workflow** control on `main` for a manual run.
+A manual run accepts a full lowercase commit SHA already on `main` as its
+`revision`. A nonempty `reading_base` must be a full lowercase SHA of a proper
+ancestor. The workflow checks both before installing tools or running repository
+code, including the reporter. A refusal leaves no gate report or logs. Steps
+receive these inputs through environment variables. Run titles include the supplied
+title or the tested revision, and queued handoffs keep separate runs.
+[Guest CI workflow](../../.github/workflows/guest-gates.yml)
 
-[guest-gates.yml](../../.github/workflows/guest-gates.yml) runs on Ubuntu 26.04,
-every Monday at 04:23 UTC, on the first day of each month at 04:23 UTC, or through
-GitHub's **Run workflow** control on `main`. A manual run's optional `revision` input
-names a full lowercase commit already on `main`; the workflow refuses any other ref or
-revision before installing tools. Its optional `reading_base` input, empty by default,
-names a full lowercase commit that is a proper ancestor of that revision; when it is
-nonempty, the same check refuses any other value before checked-out code runs. A
-refused dispatch runs no checked-out code afterwards either: each later step that runs
-commands after a failure, the reporter included, also requires that check not to have
-failed, so such a run records no `results.json` and its upload finds no logs. The
-input reaches each step that reads it only through that step's environment, never
-through text written into a script. Each run title follows the workflow name with the
-`title` input, or else with its checked-out revision, and runs are not serialized, so a
-queued handoff is never replaced. Ordinary runs reuse installed toolchains and
-content-validated native proof results. The monthly run and the manual `cold` input
-force cold toolchain installation and a fresh full proof check. A weekly scheduled
-run first reads the latest completed run on the same branch. It skips the guest
-lanes before allocating their runners or installing tools when that run succeeded
-on the current revision: a scheduled run's head commit, or for a dispatched run,
-which may pin an older revision than its head, the revision named by every lane's
-artifact. New revisions, failed or canceled runs, absent history and failed history
-lookups run all scheduled gates. Monthly cold runs and **Re-run all jobs** always run
-every lane; manual runs execute their selected lanes and default to all.
-The planning/history job alone has `actions: read`; the gate lanes keep `contents: read`.
-They need no repository secrets or initialized submodules. The public repository's standard
+Ordinary runs can reuse installed toolchains and validated native proof results.
+Monthly runs and manual runs with `cold: true` install tools from scratch and
+check proofs afresh. A weekly run skips lane allocation when the latest completed
+run on the branch passed for the same revision. For a prior scheduled run it
+compares the head commit. For a prior manual run it requires artifacts from all
+three lanes naming the current revision, because a dispatch can test an older
+commit. A different revision, failed or canceled run, absent history or failed
+lookup causes the weekly run to execute all lanes.
+
+The planning job has `actions: read` for the history lookup. Gate lanes use
+`contents: read` and run without repository secrets or initialized submodules. The public repository's standard
 [runner](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)
 has 16 GB of RAM; the proof gate isolates `HmacDrbg` under its 10 GiB heavy budget
 (above the whole-set runner peak [vos/proofenv.py](../vos/proofenv.py)'s `proof_jobs`
@@ -213,8 +201,8 @@ Complete guest suites, proof gates and all benchmarks run only on GitHub Actions
 including during a hosted-service outage. For focused local debugging, use the
 affected build or targeted check through `run.py` under the
 [check schedule](../README.md#check-scheduling-during-fan-out), recording its
-reason, scope and verdict. A focused result supplies no complete guest verdict;
-dispatch every hosted lane for the settled revision.
+reason, scope and verdict. The user runs the guest lanes selected for the settled
+revision. See [change selection](#change-selection).
 
 Bootstrap and standalone `rtl install` select workers through [vos/env.py](../vos/env.py).
 `os.process_cpu_count()` supplies usable logical CPUs, including Linux affinity limits;
@@ -240,18 +228,16 @@ retention error is recorded separately without hiding the original installation 
 
 The workflow bounds each command and keeps independent checks running after a gate
 failure. [report_guest.py](report_guest.py) reads its lane from `GUEST_LANE`, retains
-that lane's command outcomes in `results.json` and renders the job summary. The proofs
-lane's outcomes include the reading step's, `skipped` in a run given no reading base,
-and a run given one also records that base. The reporter refuses a base in any other
-lane or in any form but a full lowercase commit SHA. It copies
-the checkout's proof receipt only when the proofs lane's proof gate step succeeded; the
-tracked receipt otherwise predates the run. In the model lane it validates all member
-names, exit codes and durations before rendering the evidence table. Skipped, failed or
-canceled proof gates and evidence records cannot authorize retaining an old proof
-receipt. Diagnostic copies are atomic;
-copy failures appear in the summary without discarding command outcomes or other
-diagnostics. The reporter uses `VOS_LOG_DIR`, with the workflow's default log directory
-as its fallback when bootstrap did not export an environment. Each lane's
+that lane's command outcomes in `results.json` and renders the job summary. The
+proofs lane records the reading verdict and its base when supplied. Without
+a base, the reading is recorded as `skipped`. The reporter accepts a full
+lowercase commit SHA for the base only in the proofs lane. It copies the
+checkout's proof receipt after a successful proof gate. In the model lane, it
+validates member names, exit codes and durations before rendering the evidence
+table. The reporter copies diagnostics atomically and reports copy failures
+while retaining command outcomes and other diagnostics. The reporter uses
+`VOS_LOG_DIR` or the workflow's default log directory when bootstrap did not
+export an environment. Each lane's
 `guest-<lane>-<revision>-<attempt>` artifact, named for the checked-out revision and
 run attempt, retains its logs and receipts for 14 days. A canceled run may
 end before it uploads diagnostics.
@@ -271,30 +257,26 @@ Host CI's smaller download set, saved under Host CI's own suffix, from claiming 
 when both workflows run on one runner image. Each lane's commands stay
 sequential within its runner's memory budget.
 
-Ordinary weekly and manual runs restore a lane's installed
-toolchains: its opam root without downloads or logs, the Verilator prefix and the
-ownership marker. The rtl lane restores the model lane's, under that lane's key, and
-never saves them. Bootstrap then runs unchanged: it keeps the restored root, which
-stands complete, and records the repository stamps its switches were resolved against,
-imports each lock into its restored switch, installs the uncached solver, skips a
-Verilator prefix whose receipt matches and probes every tool. The key includes the
-lane whose installation it holds, runner OS, architecture and that lane's toolchain
-recipe identity, with the image
-version for the model lane and only the image's release (`ImageOS`) for the proofs
-lane. `bootstrap_guest.py --print-recipe-identity`, given the lane's `--toolchain`
-selection, prints that identity: the SHA-256 of the owner data that decides the
-installed bytes, which bootstrap's `recipe` states. That data is the selection's Ubuntu
-packages; the opam client's release, per-architecture SHA-256 values, root format,
-repositories and root-creation route from
-[the opam client's owner](../vos/opam_client.py); each selected switch's steps from
-[its owner](../vos/env.py) with the bytes of the snapshot it imports, so the proofs
-lane's key reads `rocq.lock` alone and the model lane's `sail.lock` alone; and for
-`rtl` the Verilator release, archive URL and SHA-256. Other edits to bootstrap or the
-client's owner keep the key. No constant summarizes that data: the key's
-`guest-toolchains-v1` version is the one a reviewer raises by hand for an
-installation-procedure change none of it captures, such as another step in the
-Verilator installer's build or in how bootstrap finishes a root. Rocq and its checker
-load only the C library, whose ABI a release keeps and whose bytes the proof gate
+Ordinary weekly and manual runs can restore the installed toolchain cache, which
+holds the opam root excluding downloads and logs, the Verilator prefix and the
+ownership marker. The RTL lane restores the model lane's cache. After a restore,
+bootstrap keeps the opam root and records its repository stamps, imports the
+locks, installs the solver, reuses a Verilator prefix with a matching receipt and
+probes every tool.
+
+The exact key includes the owning lane, runner OS and architecture, recipe
+identity and runner image component. The model lane uses the image version and
+the proofs lane uses the image release (`ImageOS`). Given a lane's `--toolchain`
+options, `bootstrap_guest.py --print-recipe-identity` hashes the selected system
+packages, opam client and root-creation inputs, switch recipes and snapshot bytes,
+and the Verilator release, archive URL and digest when included. The model and
+RTL lanes select Sail, Rocq and Verilator, so both `sail.lock` and `rocq.lock`
+enter their shared key. The proofs lane selects Rocq and binds `rocq.lock`.
+Bump the `guest-toolchains-v1` version when an installation procedure changes
+outside these recipe inputs. [Bootstrap recipe](bootstrap_guest.py),
+[opam inputs](../vos/opam_client.py), and [switch recipes](../vos/env.py).
+
+Rocq and its checker load only the C library, whose ABI a release keeps and whose bytes the proof gate
 binds. A rebuilt switch reproduces those executables but not every installed library
 file, so sharing one switch across a release's images is what lets proof evidence
 cross them. Only exact keys restore. A main-branch run of the model or proofs lane that
@@ -474,9 +456,11 @@ used by the tracked artifact. A private opam root therefore does not change the
 comparison, while changed library digests and model contents still fail it.
 Download and installed-toolchain caches accelerate installation, and the Sail memos
 accelerate emission and the property test; native proof reuse requires the proof
-gate's validation, never a cache-action verdict. A cold run must work without any
-cache. Built model outputs remain uncached but for the compiler cache's objects,
-which ccache returns only for an identical compile.
+gate's validation, never a cache-action verdict. Cold runs install toolchains,
+recompile model units, regenerate Sail memos and recheck proofs without restoring
+those caches. Download caches can still supply verified source archives. Cache
+misses must work too. Model build trees are rebuilt, and ordinary runs can reuse
+object files from ccache for identical compilations.
 
 ## Acceptance and handoff
 
