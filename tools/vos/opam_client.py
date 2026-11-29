@@ -1,16 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 """Reviewed opam client release, root format, and repository initialization.
 
-Both [guest bootstrap](../ci/bootstrap_guest.py) and [`run.py provision`](cli/provision.py)
-share this module's pinned release, per-architecture SHA-256 digests, root format, package
-repositories, and initialization commands so that Sail switches (`sail @ opam-v<client>`)
-and opam roots stay identical across CI and developer environments.
+[Guest bootstrap](../ci/bootstrap_guest.py) and [developer provisioning](cli/provision.py)
+share the client release, root format and repository initialization route. Guest installs
+use locally materialized reviewed package metadata revisions.
 """
 
+import hashlib
 import re
 import tarfile
+from dataclasses import dataclass
 from itertools import zip_longest
-from pathlib import Path
+from pathlib import Path, PurePosixPath
+from tempfile import TemporaryDirectory
 
 from vos import receipts
 
@@ -31,12 +33,54 @@ OPAM_REPOSITORIES: tuple[tuple[str, str], ...] = (
     ("rocq-released", "https://rocq-prover.org/opam/released"),
 )
 
-# Commands to initialize a fresh opam root at `OPAMROOT` and register repositories.
-CREATE_ROOT: tuple[tuple[str, ...], ...] = (
-    ("opam", "init", "--bare", "--no-setup", "--no-opamrc", "-y", *OPAM_REPOSITORIES[0]),
-    *(("opam", "repository", "add", name, url, "--dont-select", "-y")
-      for name, url in OPAM_REPOSITORIES[1:]),
-)
+@dataclass(frozen=True)
+class FrozenRepository:
+    project: str
+    revision: str
+    archive_sha256: str
+    metadata_sha256: str
+    subdirectory: str = ""
+
+    @property
+    def url(self) -> str:
+        return f"https://codeload.github.com/{self.project}/tar.gz/{self.revision}"
+
+    @property
+    def prefix(self) -> str:
+        root = f"{self.project.split('/')[1]}-{self.revision}"
+        return f"{root}/{self.subdirectory}" if self.subdirectory else root
+
+
+# Guest CI imports qualified lock versions against the exact metadata reviewed for Q45.
+# The archive and materialized metadata identities bind independent representations.
+FROZEN_REPOSITORIES: dict[str, FrozenRepository] = {
+    "default": FrozenRepository(
+        "ocaml/opam-repository", "f23eddce580789b915c0a29ed3b90a3f8c8e214d",
+        "f07142b967aeb1ea64f010462caf7dfe54d34163edec9f4919ce68311a40aba2",
+        "28dc7535707421bf072eee1de19c1cd5cbf97f34f8312180a30eeccac09db165",
+    ),
+    "rocq-released": FrozenRepository(
+        "rocq-prover/opam", "d8e264789b0dd225a865ea6c923b0f75b82ad93f",
+        "21e68c81b8b10c6b655361dade8535f18eaae4a0caa7559ecb0da1418c2f1544",
+        "78a74908e0884d6c6ceb3f98259c52634b8202725193f6cf95da80556c7a4410",
+        "released",
+    ),
+}
+
+
+type RepositoryURLs = tuple[tuple[str, str], ...]
+
+
+def create_route(repositories: RepositoryURLs) -> tuple[tuple[str, ...], ...]:
+    """The commands that initialize an opam root at OPAMROOT."""
+    return (
+        ("opam", "init", "--bare", "--no-setup", "--no-opamrc", "-y", *repositories[0]),
+        *(("opam", "repository", "add", name, url, "--dont-select", "-y")
+          for name, url in repositories[1:]),
+    )
+
+
+CREATE_ROOT = create_route(OPAM_REPOSITORIES)
 
 # Debian/Ubuntu packages required on PATH/system before running `CREATE_ROOT`.
 ROOT_PREREQUISITES: tuple[str, ...] = ("bubblewrap", "ca-certificates", "curl", "tar", "unzip")
@@ -132,8 +176,9 @@ def older_than_reviewed(fmt: str) -> bool:
     return bool(fmt) and compare_versions(fmt, OPAM_ROOT_FORMAT) < 0
 
 
-def root_gaps(root: Path) -> list[str]:
+def root_gaps(root: Path, expected: RepositoryURLs | None = None) -> list[str]:
     """List format, repository, or metadata-stamp gaps in an existing opam root."""
+    urls = OPAM_REPOSITORIES if expected is None else expected
     fmt = root_format(root)
     gaps: list[str] = []
     if not fmt:
@@ -143,36 +188,36 @@ def root_gaps(root: Path) -> list[str]:
                     f"{OPAM_ROOT_FORMAT}, which refuses to write to it")
     found = repositories(root)
     configured = {(repo["name"], repo["url"]) for repo in found}
-    missing = [f"{name} {url}" for name, url in OPAM_REPOSITORIES
-               if (name, url) not in configured]
+    missing = [f"{name} {url}" for name, url in urls if (name, url) not in configured]
     if missing:
         gaps.append(f"lacks {', '.join(missing)}")
     unstamped = [repo["name"] for repo in found
-                 if (repo["name"], repo["url"]) in OPAM_REPOSITORIES and not repo["stamp"]]
+                 if (repo["name"], repo["url"]) in urls and not repo["stamp"]]
     if unstamped:
         gaps.append(f"records no metadata stamp for {', '.join(unstamped)}")
     return gaps
 
 
-def root_resumable(root: Path) -> bool:
-    """Return True if `root` is a partially initialized `OPAM_ROOT_FORMAT` root that
-    `remaining_route` can complete without running `opam init`."""
+def root_resumable(root: Path, expected: RepositoryURLs | None = None) -> bool:
+    """Return True if the root can finish without running `opam init` again."""
+    urls = OPAM_REPOSITORIES if expected is None else expected
     if not root_exists(root) or root_format(root) != OPAM_ROOT_FORMAT:
         return False
     found = repositories(root)
     configured = {(repo["name"], repo["url"]) for repo in found}
     fetched = {(repo["name"], repo["url"]) for repo in found if repo["stamp"]}
-    return (OPAM_REPOSITORIES[0] in fetched and fetched != set(OPAM_REPOSITORIES)
-            and any(configured == set(OPAM_REPOSITORIES[:count])
-                    for count in range(1, len(OPAM_REPOSITORIES) + 1)))
+    return (urls[0] in fetched and fetched != set(urls)
+            and any(configured == set(urls[:count]) for count in range(1, len(urls) + 1)))
 
 
-def remaining_route(root: Path) -> tuple[tuple[str, ...], ...]:
-    """Return the `CREATE_ROOT` commands still needed to complete `root`."""
+def remaining_route(root: Path, expected: RepositoryURLs | None = None
+                    ) -> tuple[tuple[str, ...], ...]:
+    """Return the commands still needed to complete the root."""
+    route = CREATE_ROOT if expected is None else create_route(expected)
     if not root_exists(root):
-        return CREATE_ROOT
+        return route
     fetched = {(repo["name"], repo["url"]) for repo in repositories(root) if repo["stamp"]}
-    return tuple(argv for argv in CREATE_ROOT[1:] if (argv[3], argv[4]) not in fetched)
+    return tuple(argv for argv in route[1:] if (argv[3], argv[4]) not in fetched)
 
 
 def initialized_format(root: Path) -> str:
@@ -231,15 +276,110 @@ def root_switches(root: Path) -> list[str]:
     return [str(name) for name in _QUOTED_RE.findall(found.group(1))] if found else []
 
 
-def initialized_repositories(root: Path) -> list[dict[str, str]]:
-    """Verify that `root` has `OPAM_REPOSITORIES` configured with non-empty metadata stamps."""
+def initialized_repositories(root: Path, expected: RepositoryURLs | None = None
+                             ) -> list[dict[str, str]]:
+    """Verify the configured repository URLs and find their nonempty metadata stamps."""
+    urls = OPAM_REPOSITORIES if expected is None else expected
     found = repositories(root)
     configured = sorted((repo["name"], repo["url"]) for repo in found)
-    if configured != sorted(OPAM_REPOSITORIES):
+    if configured != sorted(urls):
         listed = ", ".join(f"{name} {url}" for name, url in configured) or "no repositories"
         raise ValueError(f"{root} is configured with {listed}, not "
-                         f"{', '.join(f'{name} {url}' for name, url in OPAM_REPOSITORIES)}")
+                         f"{', '.join(f'{name} {url}' for name, url in urls)}")
     unstamped = [repo["name"] for repo in found if not repo["stamp"]]
     if unstamped:
         raise ValueError(f"{root} records no metadata stamp for {', '.join(unstamped)}")
     return found
+
+
+def frozen_urls(sources: Path, names: tuple[str, ...]) -> RepositoryURLs:
+    """Bind opam to the private directory holding the reviewed package definitions."""
+    return tuple((name, (sources / name).as_uri()) for name in names)
+
+
+def metadata_identity(directory: Path) -> str:
+    """Hash the exact file population and bytes of a local opam definition tree."""
+    packages = directory / "packages"
+    repo = directory / "repo"
+    if (directory.is_symlink() or packages.is_symlink() or not packages.is_dir()
+            or repo.is_symlink() or not repo.is_file()
+            or {entry.name for entry in directory.iterdir()} != {"packages", "repo"}):
+        raise ValueError(f"{directory}: missing or indirect opam metadata")
+    files = [repo]
+    for path in packages.rglob("*"):
+        if path.is_symlink() or not (path.is_dir() or path.is_file()):
+            raise ValueError(f"{path}: opam metadata is not an ordinary directory or file")
+        if path.is_file():
+            files.append(path)
+
+    aggregate = hashlib.sha256()
+    for relative, path in sorted((path.relative_to(directory).as_posix(), path)
+                                 for path in files):
+        aggregate.update(relative.encode("utf-8") + b"\0" + bytes.fromhex(receipts.digest(path)))
+    return aggregate.hexdigest()
+
+
+def _verified_metadata(directory: Path, pin: FrozenRepository) -> None:
+    if metadata_identity(directory) != pin.metadata_sha256:
+        raise ValueError(f"{directory}: metadata disagrees with reviewed revision {pin.revision}")
+
+
+def _extract_metadata(archive_path: Path, destination: Path, pin: FrozenRepository) -> None:
+    (destination / "packages").mkdir()
+    prefix = pin.prefix + "/"
+    with tarfile.open(archive_path, "r:gz") as archive:
+        for member in archive:
+            name = member.name
+            if not name.startswith(prefix):
+                continue
+            relative = name.removeprefix(prefix)
+            if relative != "repo" and not relative.startswith("packages/"):
+                continue
+            if member.isdir():
+                continue
+            path = PurePosixPath(relative)
+            if (path.is_absolute() or ".." in path.parts or "\\" in relative
+                    or not member.isfile() or (stream := archive.extractfile(member)) is None):
+                raise ValueError(f"{archive_path}: invalid opam metadata member {name!r}")
+            target = destination.joinpath(*path.parts)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with stream, target.open("xb") as output:
+                output.write(stream.read())
+    repo = destination / "repo"
+    data = repo.read_bytes()
+    if _STAMP_RE.search(data.decode("utf-8")):
+        raise ValueError(f"{archive_path}: the reviewed root must omit its stamp")
+    repo.write_bytes(data.rstrip(b"\n") + f'\nstamp: "{pin.revision}"\n'.encode())
+
+
+def prepare_frozen_repository(sources: Path, downloads: Path, name: str) -> None:
+    """Materialize one exact upstream repository as a verified local opam source."""
+    pin = FROZEN_REPOSITORIES[name]
+    destination = sources / name
+    if destination.exists():
+        _verified_metadata(destination, pin)
+        return
+
+    sources.mkdir(parents=True, exist_ok=True)
+    archive = downloads / f"{pin.archive_sha256}.tar.gz"
+    receipts.download(pin.url, archive, pin.archive_sha256)
+    with TemporaryDirectory(prefix=f".{name}-", dir=sources) as staging:
+        candidate = Path(staging) / "repository"
+        candidate.mkdir()
+        _extract_metadata(archive, candidate, pin)
+        _verified_metadata(candidate, pin)
+        candidate.rename(destination)
+
+
+def verified_frozen_repositories(root: Path, found: list[dict[str, str]]) -> None:
+    """Check the package definitions opam itself will read, including restored roots."""
+    for repository in found:
+        name = repository["name"]
+        pin = FROZEN_REPOSITORIES[name]
+        if repository["stamp"] != pin.revision:
+            raise ValueError(f"{root}: {name} has an unexpected metadata stamp")
+        # The local backend stores its definitions unpacked. A packed or indirect
+        # substitute cannot stand in for that complete reviewed population.
+        if (root / "repo" / f"{name}.tar.gz").exists():
+            raise ValueError(f"{root}: unexpected packed metadata for local repository {name}")
+        _verified_metadata(root / "repo" / name, pin)
