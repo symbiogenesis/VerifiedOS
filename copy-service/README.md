@@ -197,9 +197,9 @@ archived notification trace and an extended legal-plus-refusal workload. These
 development measurements carry no qualified producer, installed entry or
 capability wiring, or production admission.
 
-The [Q25bb purecap HoldFast copy client target run and expanded controls (f594585f)](../docs/implementation/retained-evidence/holdfast-q25bb-purecap-client-f594585-20261127/manifest.json),
-SHA256 `9fed6efab3e723f31dc139dc04c2731a120d95d7dae5a38be384e8ed8bdc75b3`,
-executes HoldFast's purecap `holdfast_copy_trial` (`f594585f`) against the
+The [Q25bb purecap replay at HoldFast 49eeac05](../docs/implementation/retained-evidence/holdfast-q25bb-purecap-client-49eeac0-20261128/manifest.json),
+SHA256 `5768d8161b9e0d6fe564827219e2a2b4d6d3f18512dd196c3618ab3f22620c79`,
+executes HoldFast's purecap `holdfast_copy_trial` against the
 byte-identical `498127d6` copy-service text extents (5,436 service text bytes)
 on the source-bound Sail simulator (`verdict: pass`, 9,490,563 commit-trace
 records, 4,876,085 retired instructions; per-entry bounds across
@@ -218,9 +218,13 @@ passes all fifteen target-side negative controls (`mutated-payload-limit` exit 1
 `mutated-read-only-ring-cap` CHERI trap cause 28 / HTIF 284, and
 `mutated-untagged-ring-cap` CHERI trap cause 28 / HTIF 284), and confirms
 host-native vs purecap-target exit-code parity via `holdfast-copy-trial` across
-baseline and the four C controls. These development measurements carry no
-qualified producer, installed entry or capability wiring, trial acceptance, or
-production admission.
+baseline and the four C controls. The frozen source record, all sixteen target
+ELFs and normalized traces, and all five native images match the
+[prior Q25bb replay at HoldFast f594585f](../docs/implementation/retained-evidence/holdfast-q25bb-purecap-client-f594585-20261127/manifest.json),
+SHA256 `9fed6efab3e723f31dc139dc04c2731a120d95d7dae5a38be384e8ed8bdc75b3`.
+The raw log hashes differ. Before the matched trial, the baseline needs a
+qualified source-bound compiler, an installed entry and capability wiring,
+frozen target limits, and an admission record for the exact installed image.
 
 ## Notification device adapter
 
