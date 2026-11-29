@@ -95,7 +95,7 @@ class ManifestTrace:
             "exact_generated_manifest_in_target": bool(self.entries) and all(self.entries),
             "manifest_unchanged_after_entry": self.unchanged,
             "actual_supervisor_manifest_reads": self.reads_match and
-                (not require_reads or bool(self.reads) and all(self.reads)),
+                (not require_reads or (bool(self.reads) and all(self.reads))),
         }
 
 

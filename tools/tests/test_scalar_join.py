@@ -261,7 +261,7 @@ def manifest_consumer_observations() -> None:
             log = Path(temporary) / "trace"
             log.write_text("".join([*prefix, instruction(3, 0x9000), *stores,
                                     instruction(4, entry), instruction(5, pc), load]), encoding="utf-8")
-            bound = {"root": str(TOOLS.parent), "longest_path_steps": 1}
+            bound: dict[str, object] = {"root": str(TOOLS.parent), "longest_path_steps": 1}
             scalar = scalar_join.observations(log, symbols, (0xA000, 0xA008), (0xB000, 1), bound, "stale", manifest)
             component = scalar_join.lifecycle_target.observations(
                 log, symbols, (0xA000, 0xA008), (0xB000, 1), bound, "stale", manifest)

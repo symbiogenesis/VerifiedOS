@@ -634,7 +634,7 @@
         },
         {
           "path": "tools/vos/lifecycle_target.py",
-          "sha256": "1d16814961969e6649ef6e1f01bc43a1ed0dfbe25ee5abad7ffd1c16ea1e6c1a"
+          "sha256": "c5d105f1966f8cc6d1c29aec5eee6d0aba7e39ff98a928d0ab4b0846e408da93"
         },
         {
           "path": "tools/vos/openssl.py",
@@ -711,7 +711,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/copy-service.json",
-        "sha256": "6504da3ae2428eb8d5c4ace8756606186e57f2a99263e1eec3a987a9ade962f3"
+        "sha256": "7a74a868ac90dcc9a7f930a4195da04e18f8c7959ee2da50fb0c66cac8e1235c"
       },
       "artifact_slot": "copy-service-artifact",
       "entry": null,
