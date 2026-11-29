@@ -15,6 +15,7 @@ from vos import (
     source_bindings,
 )
 from vos import composition as production
+from vos.atomic import atomic_path
 
 
 def _output(root: Path, relative: str, data: bytes) -> None:
@@ -28,16 +29,16 @@ def _output(root: Path, relative: str, data: bytes) -> None:
     path.write_bytes(data)
 
 
-def _artifacts(root: Path, relative: str) -> dict[str, dict[str, str]]:
+def _artifacts(root: Path, path: Path, data: bytes) -> dict[str, dict[str, str]]:
     """Resolve the producer's slot-to-path map without accepting reported digests."""
-    value = production._json(production._path(root, relative))
+    value = production._decode_json(path, data)
     if not isinstance(value, dict):
         raise production.CompositionError("artifact paths: expected an object mapping slots to paths")
     result: dict[str, dict[str, str]] = {}
-    for slot, path in value.items():
-        if not isinstance(slot, str) or not isinstance(path, str):
+    for slot, relative in value.items():
+        if not isinstance(slot, str) or not isinstance(relative, str):
             raise production.CompositionError("artifact paths: expected string slots and paths")
-        result[slot] = production.reference(root, path)
+        result[slot] = production.reference(root, relative)
     return result
 
 
@@ -52,32 +53,56 @@ def _reference_paths(value: object) -> list[str]:
     return []
 
 
-def _build_record(root: Path, args: argparse.Namespace) -> None:
-    """Bind or check the actual published projections and produced byte files."""
-    projection_paths = [f"{args.projections}/{name}" for name in production.OUTPUTS]
-    outputs = {name: production._path(root, relative).read_bytes()
-               for name, relative in zip(production.OUTPUTS, projection_paths, strict=True)}
-    graph = production._path(root, args.graph).read_bytes()
-    image = production.reference(root, args.image)
-    if args.command == "check-build-record":
-        record = production._json(production._path(root, args.record))
-        production.validate_build_record(root, args.source, record, outputs, graph, image)
-        print("ok composer: production build record binds current bytes; admission remains open")
-        return
-    artifacts = _artifacts(root, args.artifacts)
-    record = production.build_record(root, args.source, outputs, artifacts, image, graph)
-    bound_source = production._json(production._path(root, args.source),
-                                    json.loads(outputs["manifest.json"])["binding"]["input"]["sha256"])
-    # Publishing a record must not replace one of the products it just bound.
-    inputs = [args.source, args.artifacts, args.image, args.graph, *projection_paths,
-              *(ref["path"] for ref in artifacts.values()),
-              *_reference_paths(record["binding"]), *_reference_paths(bound_source)]
-    destination = production._path(root, args.output)
+def _record_destination(root: Path, output: str, inputs: set[str]) -> Path:
+    destination = production._path(root, output)
     protected = {production._path(root, path) for path in inputs}
     if destination in protected or (destination.exists() and any(
             destination.samefile(path) for path in protected)):
         raise production.CompositionError("build record output would overwrite an input or product")
-    _output(root, args.output, composer.canonical_bytes(record))
+    if not destination.is_relative_to((root / "out").resolve()):
+        raise production.CompositionError("generated composer output belongs under out/")
+    return destination
+
+
+def _build_record(root: Path, args: argparse.Namespace) -> None:
+    """Bind or check the actual published projections and produced byte files."""
+    projection_paths = {name: f"{args.projections}/{name}" for name in production.OUTPUTS}
+    checking = args.command == "check-build-record"
+    transport = args.record if checking else args.artifacts
+    snapshots = {relative: production._path(root, relative).read_bytes()
+                 for relative in (transport, args.graph, *projection_paths.values())}
+    outputs = {name: snapshots[relative] for name, relative in projection_paths.items()}
+    graph = snapshots[args.graph]
+    image = production.reference(root, args.image)
+
+    def recheck_transport() -> None:
+        for relative, data in snapshots.items():
+            if production._path(root, relative).read_bytes() != data:
+                raise production.CompositionError(f"stale build record input: {relative}")
+
+    if checking:
+        record = production._decode_json(root / transport, snapshots[transport])
+        production.validate_build_record(root, args.source, record, outputs, graph, image)
+        recheck_transport()
+        print("ok composer: production build record binds current bytes; admission remains open")
+        return
+    artifacts = _artifacts(root, root / transport, snapshots[transport])
+    record = production.build_record(root, args.source, outputs, artifacts, image, graph)
+    bound_source = production._json(production._path(root, args.source),
+                                    json.loads(outputs["manifest.json"])["binding"]["input"]["sha256"])
+    inputs = {args.source, args.image, *snapshots, *(ref["path"] for ref in artifacts.values()),
+              *_reference_paths(record["binding"]), *_reference_paths(bound_source)}
+    destination = _record_destination(root, args.output, inputs)
+    expected = composer.canonical_bytes(record)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    with atomic_path(destination) as pending:
+        pending.write_bytes(expected)
+        production.validate_build_record(root, args.source, record, outputs, graph, image)
+        recheck_transport()
+        if _record_destination(root, args.output, inputs) != destination:
+            raise production.CompositionError("build record destination changed before publication")
+        if pending.read_bytes() != expected:
+            raise production.CompositionError("pending build record differs from canonical bytes")
     print(json.dumps({"output": args.output, "image_sha256": image["sha256"],
                       "graph_sha256": record["graph_sha256"],
                       "production_admission": False}, indent=2))

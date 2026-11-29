@@ -427,7 +427,10 @@ artifact slot to its checkout-relative file path, for example
 digest; the path map does not supply digests or admission claims. All input paths
 stay inside the checkout. Output belongs under `out/` and cannot replace a consumed
 input, product or transitively bound source through a path alias or hardlink.
-All such refusals preserve the previous output and consumed bytes. The focused
+The command stages one record beside its destination and verifies the pending
+bytes, published projection snapshots, graph, artifact path map and full build
+binding before replacement. Detected drift, output aliases and partial writes
+preserve the previous record. The focused
 `test --only test_composition_artifacts` covers runtime and output hardlinks,
 publication-time runtime aliases, and independent files with equal bytes.
 The checked-in projection directory
