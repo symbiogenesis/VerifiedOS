@@ -148,6 +148,22 @@ AES/GCM vectors, interleaved seals, digest substitutions and key/cache lifecycle
 controls. These source changes establish no target constant-time, masking or
 instruction-lowering verdict.
 
+### Storage calls to the crypto core
+
+[The storage-facing declarations](include/vos_crypto_client.h) make the
+crypto core an opaque type. The storage publication and resident-read code
+query active domain identity, key epoch and cache context through the core.
+The query also reports whether that domain has a seal and whether the trusted
+counter has capacity for another one. When reopening, storage obtains the
+current epoch and root only after the core authenticates the exact proposed
+region, version and state digest. The native controls cover slot isolation,
+lock and unlock, counter exhaustion, and unchanged outputs on refused recovery.
+The native harness passes a pointer to its local crypto core. The required
+target sentry, capability wiring and separate installed crypto-core compartment
+remain open under [the boot-roster contract](../docs/implementation/contracts/boot-roster.md#2-the-roster).
+
+### Authenticated publication and reopen
+
 [The early publication and reopen producer](src/storage_publish.c) and
 [its public header](include/vos_storage_publish.h) join `node_image.c`,
 `tree_image.c`, `tree_update.c`, `resident_reads.c` and `crypto_core.c` under

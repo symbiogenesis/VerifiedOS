@@ -790,6 +790,24 @@ static const struct vos_crypto_domain_slot *active_slot(
     return &core->domains[slot];
 }
 
+int vos_crypto_core_domain_binding(const struct vos_crypto_core *core,
+                                   uint32_t slot,
+                                   struct vos_crypto_domain_binding *binding)
+{
+    const struct vos_crypto_domain_slot *dom = active_slot(core, slot);
+    if (dom == NULL || binding == NULL) {
+        return 0;
+    }
+    *binding = (struct vos_crypto_domain_binding){
+        .domain_id = dom->domain_id,
+        .key_epoch = dom->key_epoch,
+        .key_context = core->domain_context[slot],
+        .has_epoch_seal = (core->epoch_sealed_mask & (1u << slot)) != 0u,
+        .epoch_available = core->rot_epoch_counter < core->rot_epoch_ceiling
+    };
+    return 1;
+}
+
 int vos_crypto_core_seal(const struct vos_crypto_core *core, uint32_t slot,
                          const uint8_t nonce[VOS_CRYPTO_NONCE_BYTES],
                          const uint8_t *aad, size_t aad_length,
@@ -979,4 +997,25 @@ int vos_crypto_core_verify_epoch(const struct vos_crypto_core *core,
                    equal_bytes_ct(core->sealed_epochs[slot].root, epoch_root, VOS_CRYPTO_DIGEST_BYTES);
     zero_bytes(expected_root, sizeof(expected_root));
     return ok;
+}
+
+int vos_crypto_core_recover_epoch(const struct vos_crypto_core *core,
+                                  uint32_t slot,
+                                  uint64_t region_id, uint64_t region_version,
+                                  const uint8_t state_digest[VOS_CRYPTO_DIGEST_BYTES],
+                                  uint64_t *sealed_epoch_out,
+                                  uint8_t epoch_root_out[VOS_CRYPTO_DIGEST_BYTES])
+{
+    if (core == NULL || slot >= VOS_CRYPTO_MAX_DOMAINS ||
+        sealed_epoch_out == NULL || epoch_root_out == NULL) {
+        return 0;
+    }
+    const struct vos_crypto_epoch_seal *seal = &core->sealed_epochs[slot];
+    if (!vos_crypto_core_verify_epoch(core, slot, seal->epoch, region_id,
+                                      region_version, state_digest, seal->root)) {
+        return 0;
+    }
+    *sealed_epoch_out = seal->epoch;
+    copy_bytes(epoch_root_out, seal->root, VOS_CRYPTO_DIGEST_BYTES);
+    return 1;
 }

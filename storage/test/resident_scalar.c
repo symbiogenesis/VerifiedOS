@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "vos_resident_scalar.h"
+#include "vos_crypto_core.h"
 #include "vos_storage_publish.h"
 
 #include <stdio.h>
