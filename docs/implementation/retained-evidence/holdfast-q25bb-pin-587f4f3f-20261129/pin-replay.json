@@ -1,0 +1,53 @@
+{
+  "changed_preparation_inputs": {
+    "tools/vos/lifecycle_target.py": {
+      "now": "c5d105f1966f8cc6d1c29aec5eee6d0aba7e39ff98a928d0ab4b0846e408da93",
+      "then": "b2207af69e67f8c82eb843be07acea604349d9094e04c134ec81dd706c58ce50"
+    },
+    "tools/vos/scalar_join.py": {
+      "now": "9a99c57e0fc7ce8e64858931f316173095e5714fb13fc89c9bc6c1ff50b53af5",
+      "then": "7a5ed107fabb1a5e3296ecb215a5346547c2b8ee62710bdb747ccaabe25b8c34"
+    }
+  },
+  "frozen_source_revision": "498127d6be3d1a70581ba4a9cc025c2d923e66f7",
+  "holdfast_revision": "587f4f3fb6af92d709cda7ddf4978bb7c3403fd9",
+  "installed_entry": null,
+  "native_cases_matched": 5,
+  "native_report_matched": true,
+  "negative_controls": 15,
+  "prepared_outputs_matched": 9,
+  "prepared_source_sha256": "0aeb7cc4ca1f1ff53cae6a41d19973f9d97d2c6db5f25f53ec07054e8f3cc6c5",
+  "previous_pin": "1f844b429b649b9a2fa2ec9a8c2b2aca24e67767",
+  "previous_target_manifest": {
+    "path": "docs/implementation/retained-evidence/holdfast-q25bb-pin-1f844b42-20261129/manifest.json",
+    "sha256": "90e0612c2783bcb2626a409fb3bb0913d31520343db668db2b225af46dcb1e3b"
+  },
+  "production_admission": false,
+  "qualified_producer": false,
+  "schema": "verifiedos-holdfast-q25bb-pin-replay/1",
+  "standalone_c17_syntax_exit": 0,
+  "target_controls_reproduced_except": [
+    "raw_log_sha256"
+  ],
+  "target_envelope_reproduced_except": [
+    "prepared_source_sha256",
+    "raw_log_sha256"
+  ],
+  "target_identities_reproduced": {
+    "compcert_ini_sha256": true,
+    "compiler_sha256": true,
+    "elf_sha256": true,
+    "frozen_members": true,
+    "holdfast_client_c_sha256": true,
+    "holdfast_client_h_sha256": true,
+    "profile_sha256": true,
+    "simulator_sha256": true,
+    "trace_records": true,
+    "trace_sha256": true
+  },
+  "target_raw_baseline_log_byte_identical_after_terminal_output_path_line": true,
+  "target_raw_control_logs_byte_identical_after_terminal_output_path_line": true,
+  "target_reexecuted": true,
+  "trial_acceptance": false,
+  "verifiedos_validation_revision": "5864d851697034c27d9da68ad22fcd633ea0adbc"
+}
