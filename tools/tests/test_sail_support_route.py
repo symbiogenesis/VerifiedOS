@@ -84,7 +84,16 @@ def archive_guards() -> None:
                 stream.addfile(member)
             if number == 0:
                 extracted = route.extract(archive, root / "safe")
-                ensure((extracted / "src-stdpp/file.v").is_symlink(), "source symlink preserved")
+                link = extracted / "src-stdpp/file.v"
+                try:
+                    (root / "probe-link").symlink_to(extracted / "src/file.v")
+                except OSError as exc:
+                    if getattr(exc, "winerror", None) != 1314:
+                        raise
+                else:
+                    ensure(link.is_symlink() and link.readlink() == Path(target),
+                           "source symlink and its relative target preserved")
+                ensure(link.read_bytes() == b"x", "contained link supplies the original target bytes")
             else:
                 refuses(partial(route.extract, archive, root / "escaping"))
 
