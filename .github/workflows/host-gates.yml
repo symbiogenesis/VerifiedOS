@@ -80,6 +80,10 @@ jobs:
           persist-credentials: false
           submodules: false
 
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version-file: tools/pyproject.toml
+
       - name: Verify dispatched revision belongs to main
         id: dispatch
         if: ${{ github.event_name == 'workflow_dispatch' }}
@@ -101,10 +105,6 @@ jobs:
               raise SystemExit("Checkout does not match the requested revision")
           subprocess.run(["git", "merge-base", "--is-ancestor", revision,
                           os.environ["DISPATCH_MAIN_SHA"]], check=True)
-
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version-file: tools/pyproject.toml
 
       - name: Select the affected gates
         id: scope
@@ -149,6 +149,11 @@ jobs:
           # The checker reads gitlinks from the index; submodule sources are unnecessary.
           submodules: false
 
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        id: python
+        with:
+          python-version-file: tools/pyproject.toml
+
       - name: Verify dispatched revision belongs to main
         id: dispatch
         if: ${{ github.event_name == 'workflow_dispatch' }}
@@ -176,10 +181,6 @@ jobs:
               if not re.fullmatch(r"[0-9a-f]{40}", base) or base == revision:
                   raise SystemExit("Performance base must be a full SHA preceding the revision")
               subprocess.run(["git", "merge-base", "--is-ancestor", base, revision], check=True)
-
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version-file: tools/pyproject.toml
 
       - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
         with:
@@ -282,7 +283,7 @@ jobs:
           retention-days: 14
 
       - name: Report gate results
-        if: ${{ !cancelled() && steps.dispatch.outcome != 'failure' }}
+        if: ${{ !cancelled() && steps.dispatch.outcome != 'failure' && steps.python.outcome == 'success' }}
         shell: python
         run: |
           import json
@@ -407,6 +408,10 @@ jobs:
           persist-credentials: false
           submodules: false
 
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version-file: tools/pyproject.toml
+
       - name: Verify dispatched revision belongs to main
         id: dispatch
         if: ${{ github.event_name == 'workflow_dispatch' }}
@@ -428,10 +433,6 @@ jobs:
               raise SystemExit("Checkout does not match the requested revision")
           subprocess.run(["git", "merge-base", "--is-ancestor", revision,
                           os.environ["DISPATCH_MAIN_SHA"]], check=True)
-
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version-file: tools/pyproject.toml
 
       - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
         with:
@@ -471,6 +472,10 @@ jobs:
           # The hooks read tracked files under model/; submodule sources are unnecessary.
           submodules: false
 
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version-file: tools/pyproject.toml
+
       - name: Verify dispatched revision belongs to main
         id: dispatch
         if: ${{ github.event_name == 'workflow_dispatch' }}
@@ -492,10 +497,6 @@ jobs:
               raise SystemExit("Checkout does not match the requested revision")
           subprocess.run(["git", "merge-base", "--is-ancestor", revision,
                           os.environ["DISPATCH_MAIN_SHA"]], check=True)
-
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version-file: tools/pyproject.toml
 
       - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
         with:
@@ -544,12 +545,24 @@ jobs:
     needs: [scope, host-gates-shard, docs-checks, model-hooks]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 2
+    timeout-minutes: 5
     strategy:
       fail-fast: false
       matrix:
         platform: [Ubuntu, Windows]
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          submodules: false
+          sparse-checkout: tools/pyproject.toml
+          sparse-checkout-cone-mode: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version-file: tools/pyproject.toml
+
       - name: Require every selected job on both operating systems
         shell: python
         env:

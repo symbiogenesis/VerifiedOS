@@ -38,6 +38,10 @@ jobs:
           persist-credentials: false
           submodules: false
 
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version-file: tools/pyproject.toml
+
       - name: Verify dispatched revision belongs to main
         id: dispatch
         shell: python
@@ -58,10 +62,6 @@ jobs:
               raise SystemExit("Checkout differs from requested revision")
           subprocess.run(["git", "merge-base", "--is-ancestor", revision,
                           os.environ["DISPATCH_MAIN_SHA"]], check=True)
-
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version-file: tools/pyproject.toml
 
       - name: Install runtime headers
         run: sudo apt-get update && sudo apt-get install --no-install-recommends -y libgmp-dev clang

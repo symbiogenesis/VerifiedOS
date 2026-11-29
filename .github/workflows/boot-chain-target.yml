@@ -86,6 +86,10 @@ jobs:
           persist-credentials: false
           submodules: false
 
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version-file: tools/pyproject.toml
+
       - name: Verify requested revision belongs to main
         id: dispatch
         shell: python
@@ -107,10 +111,6 @@ jobs:
               raise SystemExit("Requested revision names no exact commit")
           subprocess.run(["git", "merge-base", "--is-ancestor", revision,
                           os.environ["DISPATCH_MAIN_SHA"]], check=True)
-
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version-file: tools/pyproject.toml
 
       - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
         with:
@@ -141,6 +141,17 @@ jobs:
 
           subprocess.run(["git", "checkout", "--detach", os.environ["REQUESTED_REVISION"]], check=True)
 
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        if: ${{ inputs.revision != '' && inputs.revision != github.sha }}
+        with:
+          python-version-file: tools/pyproject.toml
+
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        if: ${{ inputs.revision != '' && inputs.revision != github.sha }}
+        with:
+          version-file: tools/pyproject.toml
+          enable-cache: false
+
       - name: Verify campaign readiness
         id: ready
         # The requested revision's strict acceptance command owns its staged inputs.
@@ -161,6 +172,10 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
           submodules: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version-file: tools/pyproject.toml
 
       - name: Verify dispatched revision belongs to main
         id: dispatch
@@ -183,10 +198,6 @@ jobs:
               raise SystemExit("Checkout does not match the requested revision")
           subprocess.run(["git", "merge-base", "--is-ancestor", revision,
                           os.environ["DISPATCH_MAIN_SHA"]], check=True)
-
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version-file: tools/pyproject.toml
 
       # run.py enters the locked tool environment for every command, so uv comes first.
       - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
@@ -288,6 +299,10 @@ jobs:
           persist-credentials: false
           submodules: false
 
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version-file: tools/pyproject.toml
+
       - name: Verify dispatched revision belongs to main
         id: dispatch
         if: ${{ github.event_name == 'workflow_dispatch' }}
@@ -309,10 +324,6 @@ jobs:
               raise SystemExit("Checkout does not match the requested revision")
           subprocess.run(["git", "merge-base", "--is-ancestor", revision,
                           os.environ["DISPATCH_MAIN_SHA"]], check=True)
-
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version-file: tools/pyproject.toml
 
       - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
         with:
@@ -403,6 +414,10 @@ jobs:
           persist-credentials: false
           submodules: false
 
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version-file: tools/pyproject.toml
+
       - name: Verify dispatched revision belongs to main
         id: dispatch
         if: ${{ github.event_name == 'workflow_dispatch' }}
@@ -424,10 +439,6 @@ jobs:
               raise SystemExit("Checkout does not match the requested revision")
           subprocess.run(["git", "merge-base", "--is-ancestor", revision,
                           os.environ["DISPATCH_MAIN_SHA"]], check=True)
-
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version-file: tools/pyproject.toml
 
       - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
         with:
@@ -521,6 +532,10 @@ jobs:
           persist-credentials: false
           submodules: false
 
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version-file: tools/pyproject.toml
+
       - name: Verify dispatched revision belongs to main
         id: dispatch
         if: ${{ github.event_name == 'workflow_dispatch' }}
@@ -542,10 +557,6 @@ jobs:
               raise SystemExit("Checkout does not match the requested revision")
           subprocess.run(["git", "merge-base", "--is-ancestor", revision,
                           os.environ["DISPATCH_MAIN_SHA"]], check=True)
-
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version-file: tools/pyproject.toml
 
       - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
         with:
@@ -629,6 +640,11 @@ jobs:
           persist-credentials: false
           submodules: false
 
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        id: python
+        with:
+          python-version-file: tools/pyproject.toml
+
       - name: Verify dispatched revision belongs to main
         id: dispatch
         if: ${{ github.event_name == 'workflow_dispatch' }}
@@ -650,10 +666,6 @@ jobs:
               raise SystemExit("Checkout does not match the requested revision")
           subprocess.run(["git", "merge-base", "--is-ancestor", revision,
                           os.environ["DISPATCH_MAIN_SHA"]], check=True)
-
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version-file: tools/pyproject.toml
 
       - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
         with:
@@ -678,7 +690,7 @@ jobs:
           python3 tools/run.py boot-handoff chain-join --out "$RUNNER_TEMP/campaign" "${reports[@]}"
 
       - name: Report the campaign
-        if: ${{ !cancelled() && steps.dispatch.outcome != 'failure' }}
+        if: ${{ !cancelled() && steps.dispatch.outcome != 'failure' && steps.python.outcome == 'success' }}
         shell: python
         run: |
           import json

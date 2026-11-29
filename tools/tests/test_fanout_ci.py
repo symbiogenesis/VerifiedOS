@@ -345,9 +345,26 @@ def _aggregate_faults(contents: str) -> list[str]:
             faults.append(f"{job} states continue-on-error, so a failure in it can leave a "
                           "result the aggregate reads green")
     steps = _step_texts(aggregate)
-    if len(steps) != 1:
-        return [*faults, f"the aggregate runs {len(steps)} step(s), not one"]
-    stated = re.findall(r"(?m)^(?:      - |        )([^\s:][^:\n]*?)[ \t]*:", steps[0])
+    if len(steps) != 3:
+        return [*faults, "the aggregate needs a manifest checkout, Python setup and its verdict"]
+    checkout, setup, verdict = steps
+    if (not checkout.startswith("      - uses: actions/checkout@")
+            or _step_block(checkout, "with") != [
+                "        with:",
+                "          ref: ${{ github.sha }}",
+                "          persist-credentials: false",
+                "          submodules: false",
+                "          sparse-checkout: tools/pyproject.toml",
+                "          sparse-checkout-cone-mode: false",
+            ]
+            or not setup.startswith("      - uses: actions/setup-python@")
+            or _step_block(setup, "with") != [
+                "        with:",
+                "          python-version-file: tools/pyproject.toml",
+            ]
+            or _step_values(checkout, "if") or _step_values(setup, "if")):
+        faults.append("the aggregate must set up Python from the dispatching checkout's manifest")
+    stated = re.findall(r"(?m)^(?:      - |        )([^\s:][^:\n]*?)[ \t]*:", verdict)
     if extra := sorted(set(stated) - {"name", "shell", "env", "run"}):
         faults.append(f"the aggregate's step states {extra!r} beside its name, env and run, "
                       "so it can be skipped or run its line otherwise")
@@ -358,16 +375,16 @@ def _aggregate_faults(contents: str) -> list[str]:
                 "          HOOKS_RESULT: ${{ needs.model-hooks.result }}",
                 "          HOST_FULL: ${{ needs.scope.outputs.host_full }}",
                 "          MODEL_HOOKS: ${{ needs.scope.outputs.model_hooks }}"]
-    if _step_block(steps[0], "env") != expected:
+    if _step_block(verdict, "env") != expected:
         faults.append("the aggregate does not bind every job result and both scope flags")
-    if _step_values(steps[0], "shell") != ["python"] or _step_values(steps[0], "run") != ["|"]:
+    if _step_values(verdict, "shell") != ["python"] or _step_values(verdict, "run") != ["|"]:
         faults.append("the aggregate does not run its Python verdict script")
     return faults
 
 
 def _aggregate_outcome_faults(contents: str) -> list[str]:
-    steps = _step_texts(_workflow_jobs(contents)["host-gates"])
-    script = textwrap.dedent(steps[0].split("        run: |\n", 1)[1])
+    verdict = _step_texts(_workflow_jobs(contents)["host-gates"])[-1]
+    script = textwrap.dedent(verdict.split("        run: |\n", 1)[1])
     with tempfile.TemporaryDirectory(prefix="vos-aggregate-") as temporary:
         path = Path(temporary) / "aggregate.py"
         path.write_text(script, encoding="utf-8")
@@ -1007,10 +1024,9 @@ def _instrument_guard_faults(contents: str) -> tuple[list[str], list[str]]:
 
     The plan job checks out the dispatching commit alone and refuses its own ref and
     commit, so it carries no guard. Every other job's first step checks out that commit
-    as `route`, and each checkout a job takes is followed at once by a guard step, run
-    by Python in the checkout's directory, holding the checked-out revision, given as
-    that checkout's own ref, to main's commit under main's ref, so no code of either
-    checkout runs before its guard."""
+    as `route` and selects Python from its manifest before the first guard. Each
+    guard runs in its checkout and holds its exact revision to main's commit under
+    main's ref before the workflow executes code from that checkout."""
     scripts: list[str] = []
     faults: list[str] = []
     for job, block in _workflow_jobs(contents).items():
@@ -1028,12 +1044,25 @@ def _instrument_guard_faults(contents: str) -> tuple[list[str], list[str]]:
             given = "\n".join(_step_block(steps[n], "with"))
             ref = re.search(r"(?m)^          ref: (.+)$", given)
             path = re.search(r"(?m)^          path: (\S+)$", given)
-            guard = steps[n + 1] if n + 1 < len(steps) else ""
             if (ref is None or path is None
                     or "          persist-credentials: false" not in given):
                 faults.append(f"{job} takes a checkout without a ref, a path or "
                               "persist-credentials: false")
                 continue
+            guard_index = n + 1
+            if path[1] == "route":
+                setup = steps[guard_index] if guard_index < len(steps) else ""
+                if (not setup.startswith("      - uses: actions/setup-python@")
+                        or _step_values(setup, "id") != ["route-python"]
+                        or _step_block(setup, "with") != [
+                            "        with:",
+                            "          python-version-file: route/tools/pyproject.toml",
+                        ]
+                        or _step_values(setup, "if")):
+                    faults.append(f"{job}'s route must set up Python from its manifest")
+                    continue
+                guard_index += 1
+            guard = steps[guard_index] if guard_index < len(steps) else ""
             if not guard.startswith(f"      - name: {_GUARD} ({path[1]})\n"):
                 faults.append(f"{job}'s {path[1]} checkout is not followed by its guard")
                 continue
@@ -1332,7 +1361,7 @@ def _instrument_refused_faults(contents: str) -> list[str]:
             check, ident = side, "side"
         else:
             continue
-        stage = f"python3 route/tools/ci/instrument_route.py stage --job {job}"
+        stage = f'exec "$ROUTE_PYTHON" route/tools/ci/instrument_route.py stage --job {job}'
         faults += _refused_dispatch_faults(contents, job, check, ident, stage)
     return faults
 
@@ -1354,9 +1383,8 @@ def _workflow_refused_dispatch() -> None:
              "guest-gates": ("Model evidence", "Proof gate",
                              "Read the proofs against the reading base", "Report guest results"),
              "plan": (), "interface": (), "campaign": ("Report the campaign",)}
-    # Every job of those workflows with a step using actions/checkout, its `uses:` on
-    # the step's dash line or beneath it, is read, so a job added with one cannot run
-    # its code after a refusal unread.
+    # Read every checkout job. The aggregate's manifest-only checkout is held
+    # separately by _workflow_host_aggregate_needs.
     for workflow in sorted({workflow for workflow, _ in _DISPATCH_JOBS}):
         contents = (ROOT / ".github/workflows" / workflow).read_text(encoding="utf-8")
         taking = sorted(job for job, block in _workflow_jobs(contents).items()
@@ -1364,6 +1392,8 @@ def _workflow_refused_dispatch() -> None:
                                for step in _step_texts(block)
                                for value in _step_values(step, "uses")))
         listed = sorted(job for read, job in _DISPATCH_JOBS if read == workflow)
+        if workflow == ci.HOST:
+            listed = sorted([*listed, "host-gates"])
         ensure(taking == listed, f"{workflow}'s jobs taking a checkout are read: {taking!r}")
     for workflow, job in _DISPATCH_JOBS:
         contents = (ROOT / ".github/workflows" / workflow).read_text(encoding="utf-8")
@@ -1385,7 +1415,8 @@ def _workflow_refused_dispatch() -> None:
     # A guard that does not bind the step: under a disjunction, at either level, or in a
     # condition the reading does not take; and a local action that runs after a failure.
     contents = (ROOT / ".github/workflows" / ci.GUEST).read_text(encoding="utf-8")
-    report = "        if: ${{ !cancelled() && steps.dispatch.outcome != 'failure' }}\n"
+    report = ("        if: ${{ !cancelled() && steps.dispatch.outcome != 'failure'"
+              " && steps.python.outcome == 'success' }}\n")
     ensure(contents.count(report) == 1, "Guest CI's reporter states the guarded condition")
     upload = "      - name: Preserve guest logs and receipts\n"
     for mutant in (
