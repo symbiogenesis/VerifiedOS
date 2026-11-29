@@ -567,3 +567,24 @@ above. The 232 phase-ledger entries at surviving native paths also match,
 including the private debugger, loader and data. The archived control outputs
 from the retired lane stay in its bundle. No debugger or checker runs during
 this availability check.
+
+### Parser replay checkpoint
+
+The [replay classifier](../../../tools/vos/q39_parser_observation.py#replay)
+matches the separately captured console and GDB/MI streams to the issued
+interrupt and stack commands, process identity and executable mappings. It
+requires an independently bound site map and pre/post input digests. Focused
+controls resolve all three phases at two translated bases and refuse notice,
+process, command, frame, mapping and identity substitutions.
+[Replay controls](../../../tools/tests/test_q39_parser_observation.py#cases)
+
+Read-only disassembly of the retained checker identifies the notice call at
+0x3da688, type inference at 0x3da6f8, inlined body inference at 0x3da8ac and
+final comparison at 0x3da8d8. The exact ELF's AArch64 call instruction size
+places the corresponding return addresses four bytes later. The debug lines
+resolve the body-inference call to the inlined typeops.ml wrapper and the
+comparison call to the declaration check in mod_checking.ml.
+The live controller must regenerate and retain the static map and raw evidence
+against the bound ELF, freeze and independently rehash the complete ledger,
+and supply the measured command, console, process and cleanup records.
+The live observation remains open.
