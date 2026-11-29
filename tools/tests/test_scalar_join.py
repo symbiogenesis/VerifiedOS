@@ -14,7 +14,7 @@ from unittest.mock import patch
 
 from tests import compiler_fixture
 from tests.harness import TOOLS, Case, ensure
-from vos import boot, scalar_join, supervisor
+from vos import boot, scalar_join, supervisor, supervisor_context
 
 
 def wire_publication_order() -> None:
@@ -37,6 +37,58 @@ def wire_publication_order() -> None:
     kernel_read = read([*early, "I 2 0000000000008000 00000013\n",
                         "I 3 000000000000A000 00000013\n", "R 2000 8 0 1\n"])
     ensure(not kernel_read.later_reads, "a kernel read passed as supervisor acknowledgment consumption")
+
+
+def retirement_acknowledgment_observer() -> None:
+    layout = supervisor_context.layout(TOOLS.parent)
+
+    def read(status: int, phase: int, *, sequence: int = 2, epoch: int = 2,
+             started: int = 0) -> scalar_join.WireTrace:
+        def stores(address: int, words: tuple[int, ...]) -> list[str]:
+            return [f"W {address + index * 8:X} 8 0 {words[index]:X}"
+                    for index in (*range(1, len(words)), 0)]
+
+        request = stores(0x1000, (2, 1, 1, 7, 0, 0))
+        ack = stores(0x2000, (sequence, status, 1, epoch, phase, 7, started, 0, 3, 1, 819, 900))
+        return scalar_join.wire_trace(
+            ["I 17 0000000000008000 00000013", *request,
+             "I 29 000000000000A000 00000013", *ack,
+             "I 32 000000000000A004 00000013", f"W 2000 8 0 {sequence:X}"],
+            request=0x1000, acknowledgment=0x2000,
+            request_words=layout["REQ_WORDS"], acknowledgment_words=layout["ACK_WORDS"],
+            supervisor_entry=0x8000, supervisor_top=0x9000)
+
+    complete = read(0, 1)
+    incomplete = read(3, 3)
+    publication = [(22, 7)]
+    observed = scalar_join.retirement_acknowledgments(complete, publication, layout)
+    ensure(observed == [{
+        "sequence": 2, "members": 7, "request_epoch": 1, "reported_epoch": 2,
+        "request_trace_order": 17, "bitmap_trace_order": 22, "published_bitmap_word": 7,
+        "ack_trace_order": 29, "ack_clock_sample": 819, "status": "OK",
+    }], "retirement inputs were lost or a repeated acknowledgment created a second event")
+    refused = scalar_join.retirement_acknowledgments(incomplete, publication, layout)
+    ensure(refused == [{**observed[0], "status": "INCOMPLETE"}],
+           "advancing the epoch after bitmap publication hid an incomplete retirement")
+
+    controls = [
+        (scalar_join.WireTrace(complete.requests, (), ()), publication, "missing"),
+        (read(0, 1, sequence=3), publication, "invalid"),
+        (read(0, 1, epoch=1), publication, "incomplete"),
+        (read(0, 3), publication, "incomplete"),
+        (read(0, 1, started=1), publication, "incomplete"),
+        (complete, [], "incomplete"),
+        (complete, [(30, 7)], "incomplete"),
+        (complete, [(20, 7), (22, 7)], "ambiguous"),
+        (complete, [*publication, (30, 7)], "unpaired"),
+    ]
+    for wire, writes, expected in controls:
+        try:
+            scalar_join.retirement_acknowledgments(wire, writes, layout)
+        except ValueError as error:
+            ensure(expected in str(error), f"unexpected retirement refusal: {error}")
+        else:
+            raise AssertionError(f"retirement observation accepted {expected} evidence")
 
 
 def fixed_table() -> None:
@@ -359,6 +411,7 @@ def _joined_boot_case(scenario: str) -> None:
 
 def cases() -> list[Case]:
     return [Case("joined request publication and later acknowledgment chronology", wire_publication_order),
+            Case("scalar retirement bitmap and acknowledgment observations", retirement_acknowledgment_observer),
             Case("joined fixed supervisor/copy table", fixed_table),
             Case("joined independent manifest bytes and entry snapshots", manifest_trace_bytes),
             Case("joined serialized readonly-manifest fault and spoiled traces", manifest_permission_observer),

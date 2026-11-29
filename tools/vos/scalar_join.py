@@ -48,7 +48,7 @@ MAX_ROWS = 24  # At most12 supervisor stages, each with its fixed copy row.
 
 @dataclass(frozen=True)
 class Publication:
-    instruction: int
+    trace_order: int
     reaction: int
     pc: int
     words: tuple[int, ...]
@@ -104,14 +104,14 @@ def wire_trace(lines: Iterable[str], *, request: int, acknowledgment: int,
     requests: list[Publication] = []
     acknowledgments: list[Publication] = []
     reads: list[int] = []
-    instruction = reaction = pc = 0
+    order = reaction = pc = 0
     last_ack = 0
     request_reactions: dict[int, int] = {}
     for line in lines:
         for normalized in trace.normalize_commit([line]):
             kind, fields = kernelrun.parse_record(normalized)
             if kind == "I":
-                instruction += 1
+                order = int(line.split(maxsplit=2)[1])
                 pc = fields[0]
                 if pc == supervisor_entry:
                     reaction += 1
@@ -126,7 +126,7 @@ def wire_trace(lines: Iterable[str], *, request: int, acknowledgment: int,
                     count = request_words if address == request else acknowledgment_words
                     words = tuple(sum(memory.get(address + word * 8 + byte, 0) << (byte * 8)
                                       for byte in range(8)) for word in range(count))
-                    publication = Publication(instruction, reaction, pc, words)
+                    publication = Publication(order, reaction, pc, words)
                     if address == request:
                         requests.append(publication)
                         request_reactions[value] = reaction
@@ -141,6 +141,58 @@ def wire_trace(lines: Iterable[str], *, request: int, acknowledgment: int,
                         and value not in reads):
                     reads.append(value)
     return WireTrace(tuple(requests), tuple(acknowledgments), tuple(reads))
+
+
+def retirement_acknowledgments(
+    wire: WireTrace, bitmap_writes: list[tuple[int, int]], layout: dict[str, int]
+) -> list[dict[str, int | str | None]]:
+    """Join reported scalar retirement outcomes to their bitmap publications."""
+    operation = layout["OP_RETIRE"]
+    requests = [row for row in wire.requests if row.words[layout["REQ_OPERATION"]] == operation]
+    acks = [row for row in wire.acknowledgments if row.words[layout["ACK_OPERATION"]] == operation]
+    if len(requests) != len(acks):
+        raise ValueError("missing scalar retirement request or acknowledgment")
+    observations: list[dict[str, int | str | None]] = []
+    last_ack_order = -1
+    matched_writes = 0
+    for request, ack in zip(requests, acks, strict=True):
+        sequence = request.words[layout["REQ_SEQUENCE"]]
+        members = request.words[layout["REQ_MEMBERS"]]
+        request_epoch = request.words[layout["REQ_EPOCH"]]
+        reported_epoch = ack.words[layout["ACK_EPOCH"]]
+        status = ack.words[layout["ACK_STATUS"]]
+        if (sequence != ack.words[layout["ACK_SEQUENCE"]] or members != ack.words[layout["ACK_MEMBERS"]]
+                or not last_ack_order < request.trace_order < ack.trace_order
+                or not 0 <= status < len(supervisor_context.STATUS)):
+            raise ValueError("invalid scalar retirement acknowledgment")
+        writes = [(order, word) for order, word in bitmap_writes
+                  if request.trace_order < order < ack.trace_order]
+        if len(writes) > 1:
+            raise ValueError("ambiguous scalar retirement bitmap publication")
+        if status == layout["STATUS_OK"] and (
+            not writes or not members or reported_epoch != request_epoch + 1
+            or ack.words[layout["ACK_PHASE"]] != layout["PHASE_RETIRED"]
+            or ack.words[layout["ACK_STARTED"]] & members
+        ):
+            raise ValueError("successful scalar retirement has incomplete publication evidence")
+        matched_writes += len(writes)
+        published_order, published_word = writes[0] if writes else (None, None)
+        observations.append({
+            "sequence": sequence,
+            "members": members,
+            "request_epoch": request_epoch,
+            "reported_epoch": reported_epoch,
+            "request_trace_order": request.trace_order,
+            "bitmap_trace_order": published_order,
+            "published_bitmap_word": published_word,
+            "ack_trace_order": ack.trace_order,
+            "ack_clock_sample": ack.words[layout["ACK_NOW"]],
+            "status": supervisor_context.STATUS[status],
+        })
+        last_ack_order = ack.trace_order
+    if matched_writes != len(bitmap_writes):
+        raise ValueError("unpaired scalar retirement bitmap publication")
+    return observations
 
 
 def table_rows(first_deadline: int, boundary: int, copy_slot: int,
@@ -315,6 +367,7 @@ def observations(log: Path, symbols: dict[str, int], windows: tuple[int, int],
                 if expected_manifest is not None else None)
     entries, faults, scrubs, clears, retire_clean, releases = [], [], [], [], [], []
     bitmap_writes, old_tags, fresh_tags, copy_bases = [], [], [], []
+    bitmap_publications: list[tuple[int, int]] = []
     generations, payloads, notifications = [], [], []
     saved_captures, fresh_images = [], []
     save_expected: dict[int, tuple[int, int]] | None = None
@@ -452,6 +505,8 @@ def observations(log: Path, symbols: dict[str, int], windows: tuple[int, int],
                                            cast(int, bound["copy_slot_steps"]))
                 if address == bitmap[0]:
                     bitmap_writes.append(value)
+                    if pc == symbols["lifecycle_bitmap_publish"] and width == 8 and not tag:
+                        bitmap_publications.append((order, value))
                 if address == send and value == 1:
                     notifications.append(order)
                 if address == symbols["service_state"] + 72 and width == 1 and value == 123:
@@ -552,8 +607,20 @@ def observations(log: Path, symbols: dict[str, int], windows: tuple[int, int],
         facts["refusal_preserves_next_idle_copy_row"] = bool(releases) and releases[-1]["idle"] is True and bool(idle_traps) and refusal_order is not None and idle_traps[-1] > refusal_order
     if manifest is not None:
         facts["exact_generated_manifest_in_target"] = manifest.accepted()
+    retirement_finding = None
+    try:
+        retirements = retirement_acknowledgments(
+            wire, bitmap_publications, supervisor_context.layout(Path(cast(str, bound["root"]))))
+    except ValueError as error:
+        retirements = []
+        retirement_finding = str(error)
+    facts["retirement_publication_and_ack_linked"] = (
+        retirement_finding is None and len(retirements) == 1
+        and retirements[0]["status"] == ("INCOMPLETE" if defect == "incomplete" else "OK")
+        and len(bitmap_publications) == len(bitmap_writes))
     return {"ok": all(facts.values()), "facts": facts, "requests": reqs, "acknowledgments": acks,
-            "later_ack_reads": wire.later_reads, "release_instants": releases, "handler_steps": work_steps}
+            "later_ack_reads": wire.later_reads, "release_instants": releases, "handler_steps": work_steps,
+            "retirement_acknowledgments": retirements, "retirement_finding": retirement_finding}
 
 
 @dataclass(frozen=True)
