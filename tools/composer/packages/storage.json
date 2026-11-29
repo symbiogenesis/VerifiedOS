@@ -89,6 +89,14 @@
     {
       "path": "storage/include/vos_typed_tree.h",
       "sha256": "622c3134083580fa312dc8599358a987495addcbd577bfd1c66822b684346fbb"
+    },
+    {
+      "path": "storage/src/storage_pio.c",
+      "sha256": "9ffd74123cdef12554841300f1c84982b3589a9d52af4440435599ad8387b9e3"
+    },
+    {
+      "path": "storage/include/vos_storage_pio.h",
+      "sha256": "aef31ffce4c79b3be917b0854304f9bd0f316aac1f226b6a4df4152dca03bdc3"
     }
   ],
   "interfaces": [
@@ -96,7 +104,7 @@
       "id": "storage-boundary",
       "source": {
         "path": "storage/README.md",
-        "sha256": "34978ee34b18cb35edcaf030cdab4fa7274111863061ef64af429ab5e5a18889"
+        "sha256": "bab717a81156340f49b1d1f625a025d99f4977310ed716274dd039d76c71f3b2"
       }
     },
     {
