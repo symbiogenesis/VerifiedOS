@@ -1,0 +1,56 @@
+{
+  "frozen_source_revision": "498127d6be3d1a70581ba4a9cc025c2d923e66f7",
+  "holdfast_paths_byte_identical_to_retained_target": {
+    "tools/run.py": "0417a926f7faf6816ad2709ac7caa28660997a18e502ef714674359ae388b212",
+    "tools/tests/fixtures/q25bb-copy-client.c": "c7aa335602bc1512892c571459226a6d9d164eda8e4f6e057414a67dfb683e44",
+    "tools/tests/fixtures/q25bb-copy-client.h": "7820ab3f57345e0d3c5bb0abc360e470493e572dfde9e2309c78b6b050c2c41d",
+    "tools/toolchain/__init__.py": "e4dd80a3aee84fae278561b5b3063517c92bdd641f7e74577f0629b4b38de108",
+    "tools/toolchain/cli/__init__.py": "9beacf1ef04be3af1544e76d95f0b3dc0dd3253a3ac6b0b1029b32aaf0bd4b7c",
+    "tools/toolchain/cli/holdfast_copy_trial.py": "50e9acace599957c1e37c47b907da0b9dd53c2377db3fe595df6533bdbd075bf",
+    "tools/toolchain/commands.py": "4d00a52b0eeb9028b3b20c209842ab0eadb7ed7d1453a53f5689f5b2dc76e02d",
+    "tools/toolchain/hashing.py": "d3b7baa322241c3113ef3eced62358cfb940c239e846105ff9ba1a690b30d50a"
+  },
+  "holdfast_revision": "a61f41b1a54ce39c6e8d35c06527d4ee7375ce7f",
+  "installed_entry": null,
+  "native_cases_matched": 5,
+  "native_exit_codes": {
+    "baseline": 0,
+    "changed_refusal_output": 2,
+    "changed_staged_prefix": 7,
+    "changed_suffix": 8,
+    "tightened_payload_limit": 14
+  },
+  "native_report_reproduced_byte_for_byte": true,
+  "native_report_sha256": "2f4af5165ed640729335c2d5d793631b59427017926b6038789f6405cc119d28",
+  "prepared_outputs_matched": 9,
+  "prepared_source_sha256": "16e11db9fbda1907b16e60b96b9aecc961b423329835e0091ca089f00b4fb8e7",
+  "production_admission": false,
+  "qualified_producer": false,
+  "retained_target": {
+    "compcert_ini_sha256": "e0efcb8f02d749b406ed243e21408307f2189af136ae562a48b0d2044581550f",
+    "compiler_sha256": "3dae6ac7bd5a074053130fdcaaab84c42030bdc24be9fff6a4b244db272252f8",
+    "elf_sha256": "a1598ed8877f6ffd51efdd95e50da0eb5d39b5b4a9373922dc2916e921a2c87f",
+    "holdfast_revision": "49eeac05b607699151090634320bd744ab4d33a2",
+    "manifest": "docs/implementation/retained-evidence/holdfast-q25bb-purecap-client-49eeac0-20261128/manifest.json",
+    "manifest_sha256": "5768d8161b9e0d6fe564827219e2a2b4d6d3f18512dd196c3618ab3f22620c79",
+    "negative_controls": 15,
+    "profile_sha256": "7ff6f9dec6fbe0c164d52eea4862cc2cd29fd5d73fe59f498ca6011a1b6f88c2",
+    "runtime_code": 0,
+    "simulator_sha256": "dae7008727781fe22368c8a1dbaa7c387e33af10a3e2613ef6c23fcbec11560f",
+    "trace_records": 9490563
+  },
+  "schema": "verifiedos-holdfast-q25bb-pin-replay/1",
+  "target_reexecuted": false,
+  "trial_acceptance": false,
+  "verifiedos_equal_git_trees": {
+    "base_revision": "432054ac5e32ad3137f2b464a6b67e959edd2cba",
+    "paths": [
+      ".gitattributes",
+      "copy-service",
+      "model",
+      "interfaces",
+      "tools"
+    ]
+  },
+  "verifiedos_validation_revision": "d27455bfdbafedfc501b93f7c792eacee7659c7e"
+}
