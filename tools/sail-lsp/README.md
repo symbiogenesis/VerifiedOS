@@ -26,11 +26,10 @@ The optional install reads the complete existing `tools/opam/sail.lock` package
 inventory and refuses drift. It builds the SHA-256-pinned archives in
 [sources.lock.json](sources.lock.json) into the checkout's native
 `sail-lsp/prefix`. It writes no opam switch and does not replace `sail`. The
-private Libsail and the LSP server are built from the Sail release archive that
-lock pins, the same SHA-256-identified archive the locked compiler's opam
-package builds from. `install` refuses a Sail pin whose version is not the Sail
-release `tools/opam/sail.lock` installs, and a test holds the pin equal to the
-[Isla tools' Sail pin](../sail-isla/lock.json). The `sail_lsp.opam` package
+private Libsail and the LSP server are built from the
+[shared Sail release archive](../sail-source.json), also used by Isla and
+emitter qualification. `install` checks the archive's SHA-256 and refuses a
+version outside `tools/opam/sail.lock`. The `sail_lsp.opam` package
 label inside an archive can lag its release; the archive, not that label,
 identifies the server's source.
 The dependency closure adds the LSP/JSON-RPC runtime, its JSON conversion and
@@ -39,7 +38,7 @@ other build dependencies come from the existing exact lock without solving
 another package graph. Sources and license notices remain in the native lane.
 
 `status` verifies the receipt, current recipe identity and installed artifact
-hashes. The recipe binds the archive and Sail locks, installer and
+hashes. The recipe binds the archive and Sail locks, shared release pin, installer and
 dependency-refresh patch. A change to any input makes the installation stale.
 `install` reuses a valid installation or reports why it needs rebuilding.
 Unreadable recipe inputs stop installation before cleanup.

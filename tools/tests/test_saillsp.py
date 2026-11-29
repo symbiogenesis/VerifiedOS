@@ -17,7 +17,10 @@ from unittest.mock import patch
 from jsonschema import Draft202012Validator
 
 from tests.harness import TOOLS, Case, ensure, sandbox_tree
-from vos import env, saillsp
+from vos import env, sail_source, saillsp
+
+_SAIL_PIN = (TOOLS.parent / sail_source.PATH).read_text(encoding="utf-8")
+_SAIL_RECIPE = dict.fromkeys(sail_source.INPUTS, "shared recipe") | {sail_source.PATH: _SAIL_PIN}
 
 
 def _frames() -> None:
@@ -56,14 +59,15 @@ def _environment(root: Path) -> env.Environment:
 
 
 def _provenance() -> None:
-    files = {saillsp.LOCK: "{}", "tools/opam/sail.lock": 'installed: ["ocaml.5.4.1"]',
+    files = {**_SAIL_RECIPE, saillsp.LOCK: "{}", "tools/opam/sail.lock": 'installed: ["ocaml.5.4.1"]',
              "tools/vos/receipts.py": "digest", "tools/vos/proofenv.py": "environment",
              "tools/vos/atomic.py": "publication",
              "tools/vos/saillsp.py": "recipe", "tools/sail-lsp/dependency-refresh.patch": "patch"}
     with sandbox_tree(files) as root:
         environment = _environment(root)
         identity = saillsp.lock_identity(root)
-        for name in ("tools/vos/receipts.py", "tools/vos/proofenv.py", "tools/vos/atomic.py"):
+        for name in (*sail_source.INPUTS, "tools/vos/receipts.py", "tools/vos/proofenv.py",
+                     "tools/vos/atomic.py"):
             owner = root / name
             owner.write_text(files[name] + "changed", encoding="utf-8")
             ensure(saillsp.lock_identity(root) != identity,
@@ -169,8 +173,8 @@ def _superseded_archive() -> None:
 
 
 _BUILD_SPECS = [{"name": "lsp", "directory": "lsp-1", "license_file": "LICENSE"},
-                {"name": "sail", "directory": "sail-1", "license_file": "LICENSE"}]
-_BUILD_RECIPE = {saillsp.LOCK: json.dumps({"sources": _BUILD_SPECS}),
+                {"name": "sail", "license_file": "LICENSE"}]
+_BUILD_RECIPE = {**_SAIL_RECIPE, saillsp.LOCK: json.dumps({"version": 2, "sources": _BUILD_SPECS}),
                  "tools/opam/sail.lock": 'installed: ["ocaml.5.4.1"]',
                  "tools/vos/receipts.py": "digest", "tools/vos/proofenv.py": "environment",
                  "tools/vos/atomic.py": "publication",
@@ -228,7 +232,9 @@ def _rebuild_uses_fresh_prefix() -> None:
 
         plant()
         ensure(install()["installed"] is True, "a rebuilt installation must be usable")
-        ensure("prefix/bin/sail_lsp" in artifacts() and "prefix/lib/sail-1/META" in artifacts(),
+        sail_directory = sail_source.load(root)["directory"]
+        ensure("prefix/bin/sail_lsp" in artifacts()
+               and f"prefix/lib/{sail_directory}/META" in artifacts(),
                "the rebuilt receipt must hash what the current recipe installed")
         ensure("prefix/lib/superseded/META" not in artifacts() and not stale_library.exists(),
                "a file a superseded recipe installed must leave the prefix and the receipt")
@@ -403,8 +409,7 @@ def _unreadable_recipe_keeps_installation() -> None:
 
 def _base_lock() -> None:
     files = {"tools/opam/sail.lock": 'installed: ["ocaml.5.4.1" "dune.3.24.2" "sail.0.20.3"]',
-             saillsp.LOCK: json.dumps({"sources": [{"name": "lsp", "version": "1.27.0"},
-                                                   {"name": "sail", "version": "0.20.3"}]})}
+             sail_source.PATH: _SAIL_PIN}
     listing = "dune 3.24.2\nocaml 5.4.1\nsail 0.20.3\n"
     with sandbox_tree(files) as root:
         with patch.object(saillsp.subprocess, "run", return_value=subprocess.CompletedProcess([], 0, listing)):
@@ -418,7 +423,7 @@ def _base_lock() -> None:
                 pass
             else:
                 raise AssertionError("compiler drift was accepted")
-        (root / saillsp.LOCK).write_text(files[saillsp.LOCK].replace("0.20.3", "0.20.4"), encoding="utf-8")
+        (root / sail_source.PATH).write_text(_SAIL_PIN.replace("0.20.3", "0.20.4"), encoding="utf-8")
         with patch.object(saillsp.subprocess, "run") as run:
             try:
                 saillsp._base_inventory(root)
@@ -436,7 +441,7 @@ def _base_listing_answers_no_question() -> None:
     caller cannot see or answered by the caller's settings; the rest of the environment,
     the root among it, is passed on."""
     files = {"tools/opam/sail.lock": 'installed: ["sail.0.20.3"]',
-             saillsp.LOCK: json.dumps({"sources": [{"name": "sail", "version": "0.20.3"}]})}
+             sail_source.PATH: _SAIL_PIN}
     answers = {"OPAMYES": "1", "OpamConfirmLevel": "unsafe-yes", "OPAMROOT": "/elsewhere"}
     with (sandbox_tree(files) as root, patch.dict(os.environ, answers),
           patch.object(saillsp.subprocess, "run",
@@ -451,17 +456,34 @@ def _base_listing_answers_no_question() -> None:
            f"opam list is passed no answer and keeps the root: {sorted(passed)}")
 
 
-def _tool_sail_pins_agree() -> None:
-    lsp = next(spec for spec in json.loads((TOOLS / "sail-lsp/sources.lock.json").read_text(encoding="utf-8"))
-               ["sources"] if spec["name"] == "sail")
-    isla = json.loads((TOOLS / "sail-isla/lock.json").read_text(encoding="utf-8"))["sail"]
-    fields = ("version", "revision", "url", "sha256", "directory")
-    ensure({key: lsp[key] for key in fields} == {key: isla[key] for key in fields},
-           "the LSP and Isla tools must pin one Sail release archive")
+def _shared_sail_source() -> None:
+    pin = sail_source.load(TOOLS.parent)
+    lsp = next(spec for spec in saillsp._source_specs(TOOLS.parent) if spec["name"] == "sail")
+    isla = json.loads((TOOLS / "sail-isla/lock.json").read_text(encoding="utf-8"))
+    ensure(all(lsp[key] == value for key, value in pin.items()) and "sail" not in isla,
+           "the LSP and Isla recipes must use the shared Sail archive")
     locked = (TOOLS / "opam/sail.lock").read_text(encoding="utf-8")
     block = re.search(r"installed:\s*\[(.*?)\]", locked, re.DOTALL)
-    ensure(block is not None and f'"sail.{lsp["version"]}"' in block[1],
+    ensure(block is not None and f'"sail.{pin["version"]}"' in block[1],
            "the tools' Sail archive must be the release the locked compiler installs")
+    for key, value in (("directory", "../elsewhere"), ("sha256", "bad"),
+                       ("url", "https://example.invalid/archive.tbz"), ("unknown", "value")):
+        with sandbox_tree({sail_source.PATH: json.dumps({**pin, key: value})}) as root:
+            try:
+                sail_source.load(root)
+            except ValueError as error:
+                ensure(sail_source.PATH in str(error), f"pin refusal lost provenance: {error}")
+            else:
+                raise AssertionError(f"invalid Sail archive identity field accepted: {key}")
+
+    duplicate = json.dumps({"version": 2, "sources": [*_BUILD_SPECS[:-1], lsp]})
+    with sandbox_tree({**_SAIL_RECIPE, saillsp.LOCK: duplicate}) as root:
+        try:
+            saillsp._source_specs(root)
+        except ValueError as error:
+            ensure("shared Sail archive" in str(error), f"duplicate pin refusal: {error}")
+        else:
+            raise AssertionError("consumer recipe retained a duplicate Sail archive identity")
 
 
 def cases() -> list[Case]:
@@ -475,4 +497,4 @@ def cases() -> list[Case]:
             Case("unreadable-recipe-input-keeps-the-installation", _unreadable_recipe_keeps_installation),
             Case("locked-base-dependency-closure", _base_lock),
             Case("base-listing-answers-no-question", _base_listing_answers_no_question),
-            Case("tool-sail-pins-are-the-locked-release", _tool_sail_pins_agree)]
+            Case("shared-sail-archive-is-the-locked-release", _shared_sail_source)]
