@@ -31,7 +31,5 @@ change to the manifest or verifier.
 The verifier requires square dimensions, literal `1` or `-1` entries, and Hamming
 distance `n/2` for every distinct row pair. Those exact-integer checks establish
 `H H^T = n I` for each supplied matrix. An order-4 positive control and a
-one-bit-corrupt negative control exercise the checker. The evidence says nothing
-about all multiples of four or the availability of a fast transform. Order 1852
-appeared in the earlier download list but was not among the twelve verified and
-cited matrices; it is outside this record's scope.
+one-bit-corrupt negative control exercise the checker. The verification report covers the supplied
+matrices only. General existence and fast transforms require separate evidence.

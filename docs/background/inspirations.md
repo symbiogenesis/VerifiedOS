@@ -1,18 +1,13 @@
 # Inspirations & Prior Art (non-normative)
 
-> Companion to [spec.md](../spec.md).
-> This document records the **existing systems and research artifacts this design descends from**: what each contributed, where it lands in the spec, and how the design transforms it.
-> It is **not** part of the normative spec; section citations link to the specification or the requirements-register subsection that owns them.
-> Architectural alternatives *evaluated and rejected* live in [architectural-alternatives.md](architectural-alternatives.md), not here; this page is the roads **taken**.
+This non-normative record identifies the systems and research that inform the
+design. Each entry names the adopted idea and its role in the specification.
+Architectural and product precedents guide the local design. Reusing a proof or
+implementation requires separate provenance and correspondence evidence.
+[Specification](../spec.md), [proof reuse inventory](../assurance/proof-reuse.md),
+[evaluated alternatives](architectural-alternatives.md)
 
-The lineage splits along the platform's own axiom: *engineering is free; trust is the scarce resource* ([§4](../spec.md#4-organizing-principle), [§17](../spec.md#17-residual-risks-the-honest-ceiling)).
-Two kinds of ancestor recur, and most entries below are one or the other:
-
-- **Designs imported and re-grounded.** seL4, Barrelfish, CheriOS, the Microkit/LionsOS/sDDF stack, bcachefs, the FSCQ family, and the CVA6-CHERI core contribute selected architectural ideas that the spec adapts to its single prover (Coq) or its capability substrate. Their existing implementations, specifications and proofs transfer only to the extent established by the local provenance and reuse reviews.
-  This is the *"methodology is portable, maturity is not"* move the spec body makes repeatedly ([§5](../spec.md#5-languages--verification)).
-- **Patterns imported and mechanisms superseded.** systemd, Fedora Atomic, NixOS, OSTree, secureblue, GrapheneOS, ChromeOS, and Fuchsia/FIDL contribute a *product pattern* (declarative supervision, image immutability, functional/reproducible build, hardening, transactional rollback, a hardware root of trust, capability IPC) whose *intent* the spec keeps while replacing the *mechanism* with a stronger one: probabilistic mitigation becomes proof ([§17](../spec.md#17-residual-risks-the-honest-ceiling)), ambient-authority orchestration becomes capabilities ([§8](../spec.md#8-authority-model)), a convenient content-addressed image becomes a boot-attested Merkle image ([§9](../spec.md#9-boot--root-of-trust), [§10](../spec.md#10-storage--state)), an input-addressed, reproducible-by-convention build becomes a content-addressed, proof-carrying one ([§10](../spec.md#10-storage--state), [§13](../spec.md#13-packaging--supply-chain)), and an unverified capability-IPC wire becomes a copy-once-verified one ([§5](../spec.md#5-languages--verification), [§12](../spec.md#12-system-servers-contained-outside-the-tcb)).
-
-## seL4: the kernel design, stripped and re-proved in Coq as a bespoke minimal capability core
+## seL4: a precedent for the minimal capability kernel
 
 seL4 supplies the endpoint, notification and non-interference design for the local kernel ([§5](../spec.md#5-languages--verification), [§7](../spec.md#7-kernel), [§8](../spec.md#8-authority-model)). VerifiedOS replaces its object model, scheduler and protection substrate:
 

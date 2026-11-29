@@ -1,24 +1,23 @@
 # Evaluated Architectural Alternatives (non-normative)
 
-> Companion to [spec.md](../spec.md).
-> This document records only evaluated proposals that were **rejected, deferred, or imported in no part**; it is **not** part of the normative spec.
-> Decisions and prior art that the normative design actually adopted live in [inspirations.md](inspirations.md), not here.
-> Section citations link to the specification or the requirements-register subsection that owns them.
+This non-normative record explains proposals considered and rejected or
+deferred. Adopted design lineage is recorded in
+[Inspirations & Prior Art](inspirations.md).
 
-It exists so the living document carries the reasoning behind what was *not* adopted.
-
-**How a ground is read here.**
-A **derived** ground applies an existing commitment in [the register](../requirements-register.md) to a candidate. For example, *fails admission test N* identifies the commitment behind part N of the [§15](../spec.md#15-hardware-platform) test (R-15-010a). It establishes that the candidate conflicts with the commitment; it supplies no independent evidence for choosing that commitment.
-The same applies when a candidate lacks the mechanized semantics required by R-05-019 or breaks *one base ISA, one kernel binary* (R-15-111). Those grounds are marked where used, so a reviewer can distinguish an application of policy from evidence supporting the policy.
-A **non-deciding** observation provides context but does not justify the disposition. Entries label it separately from their deciding grounds. Both labels make the basis and scope of a decision explicit, as [§17](../spec.md#17-residual-risks-the-honest-ceiling) does for residuals.
+A **derived** ground applies an existing register commitment to a candidate.
+For example, *fails admission test N* identifies a conflict with a part of
+R-15-010a. Evaluate the commitment itself using its governing requirement.
+A **non-deciding** observation provides context for a disposition.
+[Requirements register](../requirements-register.md),
+[hardware admission tests](../spec.md#15-hardware-platform)
 
 ## First-release messaging: refused
 
 Source comparison: 2026-09-11.
 
-[R-17-051a](../spec.md#r-17-051a) excludes SMS, MMS, RCS and a bundled Internet messenger from the first-release composition. **The deciding ground is a release-scope judgment:** accept the loss of ordinary texting, text-delivered codes, conversation/group attachments and emergency text to keep an additional remotely selected, persistent service outside the release's specification and admission surface. This is not a claim that messaging cannot be verified. The voice and data floor remains required, including the IMS session client and its proofs; messaging cannot be charged for those existing obligations or credited with their completion.
+[R-17-051a](../spec.md#r-17-051a) excludes SMS, MMS, RCS and a bundled Internet messenger from the first-release composition. **The deciding ground is a release-scope judgment:** accept the loss of ordinary texting, text-delivered codes, conversation/group attachments and emergency text to keep an additional remotely selected, persistent service outside the release's specification and admission surface. This is not a claim that messaging cannot be verified. The laptop floor still requires an IP call and data over Wi-Fi. Cellular IMS obligations apply to the handset instantiation. [Laptop workload floor](../spec.md#r-18-004a), [peripheral scope](../spec.md#r-02-003b)
 
-**The smaller admission candidate is text-only SMS over IMS**, with inbox, outbox, payload and retry bounds fixed at composition, and no MMS, RCS or legacy-radio fallback. The source is [3GPP TS 24.341 v19.0.0, Release 19, October 2025](https://www.etsi.org/deliver/etsi_ts/124300_124399/124341/19.00.00_60/ts_124341v190000p.pdf), clauses 5.3.1 and 5.3.2: it carries SMS relay payloads inside SIP MESSAGE and specifies submission, reception, reports and receiver availability. It can reuse the voice client's IMS substrate, but it still owes the SMS payload grammar and sender/receiver sequencing. The local incremental price is a confined messaging service, bounded persistent queues with explicit delivery/duplicate/crash semantics, verified framing, a reference model and refinement for its sequencers, lock-state and notification policy, and a composed residency/schedule measurement. Ordinary SMS does not acquire end-to-end confidentiality from a protected radio bearer. This candidate avoids MLS, a group ratchet and RCS identity provisioning; refusing RCS alone would therefore leave a materially smaller option undecided. That smaller option is also refused on the release-scope ground above, with its usability cost accepted. No unmeasured hours, bytes or throughput savings are credited.
+**The smaller admission candidate is text-only SMS over IMS**, with inbox, outbox, payload and retry bounds fixed at composition, and no MMS, RCS or legacy-radio fallback. The source is [3GPP TS 24.341 v19.0.0, Release 19, October 2025](https://www.etsi.org/deliver/etsi_ts/124300_124399/124341/19.00.00_60/ts_124341v190000p.pdf), clauses 5.3.1 and 5.3.2: it carries SMS relay payloads inside SIP MESSAGE and specifies submission, reception, reports and receiver availability. On an instantiation with IMS voice, the candidate could reuse that client substrate. The laptop would also need an IMS substrate. Either route requires the SMS payload grammar and sender and receiver sequencing. The local incremental price is a confined messaging service, bounded persistent queues with explicit delivery/duplicate/crash semantics, verified framing, a reference model and refinement for its sequencers, lock-state and notification policy, and a composed residency/schedule measurement. Ordinary SMS does not acquire end-to-end confidentiality from a protected radio bearer. This candidate avoids MLS, a group ratchet and RCS identity provisioning; refusing RCS alone would therefore leave a materially smaller option undecided. That smaller option is also refused on the release-scope ground above, with its usability cost accepted. No unmeasured hours, bytes or throughput savings are credited.
 
 **The RCS comparison is versioned**, against [Universal Profile 3.0, February 2025](https://www.gsma.com/solutions-and-impact/technologies/networks/wp-content/uploads/2025/03/RCC.71-v3.0.pdf) and [RCC.16 v1.0, February 2025](https://www.gsma.com/solutions-and-impact/technologies/networks/wp-content/uploads/2025/03/RCC.16-v1.0.pdf). RCC.16 adds client certificates, key-distribution services and MLS group state; its clause 5.3 selects a common suite and creates an unencrypted group when none exists. [RFC 9420, July 2023, clause 17.1](https://www.rfc-editor.org/rfc/rfc9420.html#section-17.1) requires an MLS suite using X25519, AES-128-GCM, HKDF-SHA256 and Ed25519. **Derived ground:** that profile needs an explicit act against R-05-058a's device-key choices and R-12-043a's fixed configuration, plus bounded group data, epoch control, reviewed reference models and credential custody. A suite or format parser already used elsewhere does not supply those protocol proofs. Later profile and encryption revisions are unpriced here and inherit no compatibility verdict from this reading.
 
@@ -159,26 +158,26 @@ UPEC and its STT/DOLMA-style information-flow tracking are logged, with GLIFT / 
 
 ---
 
-## Non-speculative out-of-order and the invisible-speculation family: NS-OoO dataflow cores, InvisiSpec, delay-on-miss, DAE, SEAM-V; out-of-order is separable from speculation, but the latency wall it hides is deleted on the first latency class and scheduled rather than shadowed on the second, and the dynamic scheduler it adds is the data-dependent timing the profile forbids
+## Non-speculative out-of-order execution and invisible speculation
 
 The proposal is the third leg of the speculation/out-of-order design space the belt/EPIC and SecureBOOM entries (above) open: where the belt recovers instruction-level parallelism by *avoiding* speculation (NaR metadata speculation, no rollback) and SecureBOOM *keeps* full speculation and proves the transient leak fenced, this line **keeps the out-of-order execution engine and deletes only the speculation**: dynamic (Tomasulo/reservation-station) scheduling that issues an instruction the moment its data operands are ready, but fetch strictly down the architecturally-correct path with **no control speculation** (stall at an unresolved branch rather than predict it).
 It bundles the variants that share that premise: **non-speculative out-of-order / dataflow cores** (the pure form), the **invisible / undo / delay** speculation schemes (**InvisiSpec**, Yan et al., MICRO 2018; **delay-on-miss**, Sakalis et al., ISCA 2019; **CleanupSpec**, Saileshwar & Qureshi, MICRO 2019; and the **SafeBet** / speculative-data-oblivious line, Yu et al., ISCA 2020), and **decoupled access-execute** (DAE, J.E. Smith, ISCA 1982) with **SEAM-V**'s decoupled RVV backend (Wang and Zhang, arXiv:2607.17899) as its vector descendant, plus the "deterministic time-based CPU" vendor pitch.
 They are resolved individually against the [§15](../spec.md#15-hardware-platform) admission test, the same decomposition that logged the belt's spiller and EPIC's NaR while rejecting the rest.
 
-**The steelman: one real and correct insight.**
-Out-of-order *execution* (dynamic scheduling: execute when operands are ready) is genuinely separable from *speculation* (transient execution of instructions that may be squashed), and Spectre and Meltdown are properties of the latter, not the former: Spectre is wrong-path transient execution, Meltdown is transient forwarding of a permission-violating load's result to its dependents.
-A core that schedules out of order but never fetches past an unresolved branch, and never forwards a bounds-failing load to its dependents (automatic on a purecap machine, where the bounds check *is* the dereference, [§15](../spec.md#15-hardware-platform)), is **Spectre- and Meltdown-immune by construction while still hiding memory latency through memory-level parallelism**: overlapping independent long-latency loads in the shadow of a stalled one.
-That the security-relevant axis is speculation and not out-of-order-ness is correct, and it is granted in full.
+Dynamic scheduling can issue ready instructions out of order while waiting for
+unresolved branches and permission checks. Waiting for those checks rules out
+the wrong-path and faulting-load mechanisms considered here. The processor can
+still overlap independent memory operations.
 
-**Why it clears no bar this design has: it hides a wall the design demolished on one class and scheduled on the other, and pays for it in the scarce currency.**
-- **The latency wall it exists to hide is deleted on the first class and declared on the second (the decisive, design-specific point, and it is stated per class because the machine carries two constants).**
-  Out-of-order-plus-speculation won the last thirty years as a *latency-hiding* technology for the widening CPU↔DRAM gap; memory-level parallelism is worth exactly the miss latency it overlaps.
-  R-15-247 makes main memory **two static latency classes under one placement discipline**, bespoke 6T SRAM for the scalar working set and every cycle-critical array and oxide 2T0C decks for bulk, each entering [§11](../spec.md#11-updates) as one fixed constant, so the ground below is stated per class and is never one strength.
-  **On the first class the wall is simply absent**: flat, low-latency, deterministic on-die SRAM with no cache hierarchy ([§15](../spec.md#15-hardware-platform); the no-hardware-caches rationale in [Inspirations & Prior Art](inspirations.md)), so there is no hundreds-of-cycle miss to shadow, and the advantage out-of-order execution holds over in-order is a latency-hiding dividend measured against a DRAM and cache hierarchy this platform does not have, so the large fraction of that benefit a non-speculative out-of-order core is credited with recovering inverts here, because in-order *already* captures most of the little that flat SRAM leaves on the table.
-  **On the second class the constant is larger and it is the wrong shape for a window.** What made a cache miss want a reorder buffer was not its size but its *discovery*: nothing tells the machine before it issues whether an access costs four cycles or three hundred, so only a dynamic mechanism can cover a latency nobody knew was coming. Here the class of every region is decided once, at composition, by the static memory plan (R-15-247, R-15-247s); R-15-164 leaves no cache to decide anything at runtime; and no instruction, fault, or power transition moves a region across the boundary, so which constant an access pays is a fact the compiler holds before the machine runs. A latency known ahead is *scheduled*, not shadowed, and the mechanism it calls for is the mandatory latency-aware scheduler and the distilled atom below rather than an engine whose whole competence is discovering stalls as they happen.
-  **Two constants are two media, not two levels**, which is what forecloses the reading where the second class plays DRAM to the first class's cache: there is no hierarchy here for a window to sit above, only a second address range with a second published number.
-  **And the traffic behind the slower constant is the traffic whose latency is already hidden.** R-15-247s puts bulk by volume there, framebuffers, images, vector and matrix extents, interpreter object arenas, media buffers, cold statically-placed code, and model weights, while every [§11](../spec.md#11-updates) hard task and all hot code stay on the first class by rule (R-15-247j); those are precisely the long dependency-free windows the window bullet below grants NS-OoO and which vector length, the systolic array, and the decoupled RVV engine already cover.
-  The dominant thing NS-OoO buys is absent on the first class by prior construction and answered on the second by the schedule.
+**Fixed latency helps schedule accesses.** At composition, the memory plan
+places hot code and hard tasks in SRAM and bulk data in the slower class. Each
+class has a fixed access latency and regions keep their assigned class. This
+lets a static schedule account for access latency and eliminates variation from
+cache misses. Dependent accesses still wait for their values. The performance
+benefit from overlapping independent accesses depends on measured class
+latencies and workload dependencies. [Memory classes](../spec.md#r-15-247),
+[first-class placement](../spec.md#r-15-247j), [bulk placement](../spec.md#r-15-247s)
+
 - **What memory-level parallelism remains needs the one speculation NS-OoO forbids.**
   Real out-of-order MLP is bought with *memory-dependence speculation* (store-sets: issue a load past unresolved stores it is predicted not to alias): speculation with a stateful, history-indexed predictor, the same hidden shared state the LR/SC reservation set and the dynamic branch predictor are *deleted* for ([§15](../spec.md#15-hardware-platform), admission test 3).
   A genuinely non-speculative core must instead wait for every prior store *address* to resolve before issuing a load, serializing exactly the load stream whose parallelism was the point; so NS-OoO's MLP is narrower than the pitch, and widening it re-admits a predictor the profile forbids.
@@ -235,10 +234,9 @@ Off the abandon-substrate scale entirely (NS-OoO and its cousins are microarchit
 Both are dominated here for the same reason, spending scarce proof (a broken WCET model, a larger flush set, a state-space explosion on the least-built arrow) to buy an IPC the flat-per-class, in-order profile has largely captured for free, and both sit strictly beneath the three non-speculative levers (NaR, static scheduling, barrel MT) that need no dynamic scheduler at all.
 
 **Disposition:** rejected as a base direction; no import.
-The proposal's one correct insight, that out-of-order execution is separable from speculation so a non-speculative out-of-order core is genuinely Spectre- and Meltdown-immune, is granted and is moot here twice over: the security win is redundant against a profile that already deleted speculation, and the performance win is largely redundant against a memory subsystem that deleted the latency wall out-of-order exists to hide on its first latency class and made the second class's constant a composition-time fact the schedule reads rather than a stall a window discovers ([§15](../spec.md#15-hardware-platform), R-15-247), while the dynamic scheduler's data-dependent issue timing (admission test 2), its new partition-switch-surviving state (test 3), its collapse of the tree-sum WCET ([§11](../spec.md#11-updates)), and its inflation of the least-built RTL ⊑ Sail arrow ([§17](../spec.md#17-residual-risks-the-honest-ceiling), [§18](../spec.md#18-realization)) all land on the scarce axis.
+The dynamic scheduler adds operand- and pipeline-dependent issue timing, state to account for at partition switches, and new WCET and RTL refinement obligations. The profile's timing and state rules decide the rejection. The magnitude of any performance benefit remains workload-dependent. [Hardware admission](../spec.md#15-hardware-platform), [schedule obligations](../spec.md#11-updates), [RTL refinement](../spec.md#18-realization)
 The invisible/undo/delay family is logged with SecureBOOM as bounded bring-up evidence that enters no trust base; DAE and the "deterministic time-based CPU" import nothing the decoupled vector unit and the already-banked static-scheduling atom do not; and SEAM-V's task-level decoupling, backend-local instruction supply, request-bound prefetch, and dynamic cross-packet dependency tracking are rejected with them.
 The static packet-packing lesson and Ara baseline are documented in [Inspirations & Prior Art](inspirations.md).
-The platform axiom decides it as ever (*trust is the scarce resource, engineering is free, delete rather than defend, performance is subordinated*): the admissible non-speculative levers recover the IPC without the engine.
 
 ---
 
@@ -2419,7 +2417,7 @@ It is deferred rather than adopted for two reasons. The machinery it rides is th
 
 ---
 
-## Re-homing the fast emulator off CHERI-QEMU: Pydrofoil, OpenVMM, and the surveyed field, declined; every challenger holds one conjunct of the incumbent's conjunction, and the one live find accelerates the golden model instead
+## Alternatives considered for the retired CHERI-QEMU fork
 
 The proposal is to re-home the fast whole-machine vehicle (the CHERI-QEMU fork of [PLAN.md](../../PLAN.md) [§10](../../PLAN.md#10-emulating-the-hardware-reference-execution-and-rtl-comparison)) onto a safer, faster, better-architected substrate, with **OpenVMM** (Microsoft's Rust VMM, the OpenHCL substrate) the named candidate, on three claimed grounds: the bespoke dialect (R-15-007) deviates far enough from stock CHERI-RISC-V that the fork's inheritance is small anyway; Rust buys memory safety; a modern, actively maintained codebase buys speed and maintainability over a fork-of-a-fork. Because *engineering is free while trust is scarce*, rebuild cost alone cannot decline the proposal, so the disposition runs the whole field against the role's criteria, not just the named candidate.
 
@@ -2444,8 +2442,17 @@ The synthesis is that QEMU's advantage is the **conjunction, not any conjunct**:
 
 **That contingency is measured at the pin and it does not hold.** `CTSRD-CHERI/qemu`'s own default branch `qemu-cheri`, at the commit M2.1 fixes the fork's base to, carries `VERSION` **7.0.0** and no `rust/` tree, its system emulation still under `softmmu/` rather than the `system/` layout that replaced it. Upstream's Rust build arrived five major releases later, so the option is not one this base can exercise and taking it would mean carrying the CHERI capability layer across a 7.0-to-current rebase, which is a larger undertaking than the fork it would serve and is on no milestone here. The base's age is upstream's rebase cadence rather than abandonment, the fork being actively committed to, so the option reopens at a later re-pin and is refused at this one rather than closed.
 
-**Disposition:** declined; the [§10](../spec.md#10-storage--state) fast vehicle stays the CHERI-QEMU fork against OpenVMM and the surveyed field, and OpenVMM imports in no part. Three residues are booked, and the second is now discharged: **Pydrofoil** is tracked as a golden-loop accelerator candidate (consuming the curated Sail model unchanged, never a second-lineage executor); **Rust device models inside the fork** are unavailable at the pinned base and reopen at a re-pin, which is the paragraph above rather than an open question; and the **interpreter genus** (Spike/Dromajo/Whisper) remains the named cheap third executor if additional lineage evidence is ever wanted.
-Non-normative; no spec-body or checklist change.
+The comparison found no replacement for the proposed fork's combination of
+CHERI support, tracing and replay. M2 later retired the fork. The Sail-generated
+emulator handles development execution, and R2 owns comparison with curated RTL
+under Verilator. M2 records the boot budget that determines whether to reopen the fork.
+
+Pydrofoil could accelerate execution of the same Sail semantics and therefore
+shares the reference model's lineage. Rust device models would require
+re-pinning the fork to a base with Rust support. Spike, Dromajo and Whisper
+remain reference candidates for additional lineage evidence.
+[Reference execution and RTL comparison](../../PLAN.md#10-emulating-the-hardware-reference-execution-and-rtl-comparison),
+[M2 disposition](../../PLAN.md#m2-fast-emulator-struck)
 
 ---
 
