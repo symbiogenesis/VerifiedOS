@@ -444,13 +444,10 @@ tool/event/kernel tuple without deciding whether another tuple could work.
 
 The [one-worker GDB tuple](contracts/contained-checker-observation.md#bounded-debugger-worker-count-comparison)
 passes the bounded C and locked native OCaml stack controls, including phase
-discrimination and interrupted replay. Applying that observer to the locked
-checker requires its own input bindings, source-site and name correlation,
-resource limits and stopping rule. The control flags qualify the observed
-control executables. Checker interpretation uses the selected executable's
-own optimization and debug bindings.
-
-No checker diagnostic cap or attempt allowance is selected while that interface
-is missing. The earlier ninety-second limit is historical. Compiler/prover edits,
-proof repair, installation, a full audit restart and complete qualification remain
-outside this source review. Q39 and Q43 retain their unchanged acceptance joins.
+discrimination and interrupted replay. The
+[single-stop Parser predicate](contracts/contained-checker-observation.md#one-stopped-parser-observation)
+selects the exact live phase hypothesis, input bindings, source-site/name
+correlation and bounded capture. The restored input preflight passes. The
+reviewed controller and its focused replay controls remain required before a
+live checker launch. Q39 and Q43 retain their complete qualification and reuse
+predicates.
