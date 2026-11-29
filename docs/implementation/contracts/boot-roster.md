@@ -451,9 +451,11 @@ and store follow the [fixed-package contract](fixed-packages.md).
 Before launching the emulator, the adapter independently replays the fixed
 composition's artifact/context/placement checks, rehashes every retained object,
 and checks the actual ELF's complete physical load bytes, permissions and selected
-entry. Each observed entry matches the address and instruction word of the
-corresponding placed package. An interrupt before the instruction issues leaves
-that entry unobserved until execution reaches it. First-entry order and the
+entry. Every traced instruction address must name an aligned word in a placed
+executable region, and the word must equal the validated image bytes there.
+This includes synchronous trapping instructions. A zero-word interrupt record
+represents an unissued step and contributes no instruction or entry observation.
+First-entry order and the
 selected entry follow the composition recipe's package order. Loaded regions and
 the aligned HTIF doubleword must fit the selected emulator configuration. The
 HTIF word is an aligned, complete writable initializer export named `tohost`.
@@ -471,6 +473,9 @@ bindings; ordinary replay compares every recorded digest. Output files cannot
 replace a consumed input. Scripted observer controls must distinguish matching
 replay, stale image or selected entry, wrong entry order, missing entry, process
 failure, timeout and digest mismatch, and demonstrate no producer invocation.
+Changed entry and interior words, unaligned addresses and execution in data or
+outside the packages refuse without refreshing expected values. A zero-word
+interrupt before a valid entry and a matching synchronous trap remain observable.
 
 This path reports `production_admission: false`, `final_target_acceptance: false`
 and no accepted roster identity. Package order is this recipe's observation
