@@ -1,18 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
 """Exercise the live controller's input boundaries without launching a checker."""
 
+import gzip
 import selectors
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from tests.harness import Case, ensure
-from vos.q39_parser_capture import _NOTICE, _OUTPUT_CAP, _Session
+from tests.harness import TOOLS, Case, ensure
+from vos.q39_parser_capture import _OUTPUT_CAP, _Session
 from vos.q39_parser_inputs import ParserInvocation
 from vos.q39_parser_observation import Process, ReplayError
 
+_CHECKER_LOG = (TOOLS.parent / "docs/implementation/retained-evidence/q39"
+                / "bounded-parser-profile-20261013/parser.log.gz")
+
 
 def _console_boundary() -> None:
+    notice = gzip.decompress(_CHECKER_LOG.read_bytes()).splitlines(keepends=True)[-1]
+    spaced_notice = notice.replace(b"checking cst:", b"checking cst: ", 1)
     with TemporaryDirectory() as work:
         cwd = Path(work)
         session = _Session(ParserInvocation(cwd, (), (), (), ()))
@@ -20,9 +26,11 @@ def _console_boundary() -> None:
         key = selectors.SelectorKey(1, 1, selectors.EVENT_READ, "console")
         process = Process(123, 234, "/checker", (8, 1), 3)
         try:
-            chunks = [_NOTICE[:20], _NOTICE[20:] + b"\n", _NOTICE + b"\n"]
+            chunks = [spaced_notice, notice[:20], notice[20:], notice]
             with (patch.object(session.selector, "select", return_value=[(key, selectors.EVENT_READ)]),
                   patch("os.read", side_effect=chunks), patch.object(session, "_identity", return_value=process)):
+                session._pump(0)
+                ensure(session.notice is None, "a space after the checker notice label triggered the clock")
                 session._pump(0)
                 ensure(session.notice is None, "a partial declaration notice triggered the stop clock")
                 session._pump(0)
@@ -33,7 +41,7 @@ def _console_boundary() -> None:
                     ensure("duplicated" in str(error), str(error))
                 else:
                     raise AssertionError("duplicate target notice was accepted")
-            ensure((cwd / "console.log").read_bytes() == _NOTICE + b"\n" + chunks[-1],
+            ensure((cwd / "console.log").read_bytes() == spaced_notice + notice * 2,
                    "console bytes were not retained before refusal")
         finally:
             session.pidfd = None
