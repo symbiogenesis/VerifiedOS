@@ -68,8 +68,7 @@ _MODEL = _load_model()
 
 
 def _stage_exit_spelling() -> None:
-    # One regex serves both ends: cmd_build writes `<STAGE>_EXIT=<code>` and
-    # _report_build reads the verdict back out of it.
+    # cmd_build and _report_build share the `<STAGE>_EXIT=<code>` format.
     for line, code in (("CONFIGURE_EXIT=0", "0"), ("BUILD_EXIT=12", "12"),
                        ("CTEST_EXIT=2", "2")):
         found = _MODEL.STAGE_EXIT.match(line)
@@ -89,8 +88,7 @@ def _report(text: str | None) -> tuple[int, str, str]:
         if text is not None:
             log.write_text(text, encoding="utf-8", newline="")
         with redirect_stdout(out), redirect_stderr(err):
-            # cast because a module loaded from a path answers `Any` for every
-            # attribute, and the tuple below states what the seam really returns
+            # Dynamic imports expose Any. The tuple gives the actual return types.
             code = cast("int", _MODEL._report_build(log))
     return code, out.getvalue(), err.getvalue()
 
@@ -116,16 +114,14 @@ def _report_build_verdict() -> None:
            and "== sail: Sail 0.20.2" in out,
            f"only the frame lines are echoed, got {out!r}")
 
-    # the verdict is the LAST *_EXIT before ALL_DONE, because cmd_build stops at the
-    # first stage that fails
+    # cmd_build stops at the first failure, so the last *_EXIT before ALL_DONE decides.
     failed = _GREEN_LOG.replace("CTEST_EXIT=0", "CTEST_EXIT=2")
     code, _, _ = _report(failed)
     ensure(code == 2, f"the last stage exit is the verdict, got {code}")
 
 
 def _report_build_unfinished() -> None:
-    # No ALL_DONE means killed or still starting: a finding, not a silence, even
-    # when every stage recorded so far exited 0.
+    # Missing ALL_DONE means killed or still starting, even with only zero exits.
     truncated = _GREEN_LOG.removesuffix("ALL_DONE\n")
     code, _, err = _report(truncated)
     ensure(code == 1 and "carries no ALL_DONE" in err,
@@ -204,8 +200,7 @@ def _seed_smt_cache() -> None:
         (warm / "model" / "sail_smt_cache").write_bytes(b"warm-records")
         build, test = Path("model", "sail_smt_cache"), Path("model", _MODEL.PROPERTY_MEMO)
 
-        # the first donor that has a cache wins; a donor without one is passed over, and
-        # with no donor's test cache the test's comes from the tree's own build cache
+        # Use the first donor cache found, falling back to this tree's build cache.
         _MODEL._seed_smt_cache([bare, warm], target)
         ensure((target / build).read_bytes() == b"warm-records",
                "the cache is copied from the first donor holding one")
@@ -221,8 +216,7 @@ def _seed_smt_cache() -> None:
                and (target / test).read_bytes() == b"test-learning",
                "a tree that has its caches keeps them")
 
-        # a tree's test cache comes from a donor's before the tree's build cache, and
-        # the build cache it would otherwise come from is read and never written
+        # Read-only fallback uses the local build cache after checking donor test caches.
         (target / test).unlink()
         _MODEL._seed_smt_cache([bare, warm], target)
         ensure((target / test).read_bytes() == b"warm-test-records"
@@ -291,9 +285,8 @@ def _seed_cache_file() -> None:
         ensure(target.read_bytes() == b"already-here",
                "a lane holding a cache keeps its own learning")
 
-        # the primary worktree's case, where every donor is its own target, in both
-        # states: this is what lets the callers name a donor without asking which
-        # worktree they are in
+        # In the primary worktree each donor is its own target, so callers can always
+        # name a donor without checking their lane.
         _MODEL._seed_cache_file([target], target)
         ensure(target.read_bytes() == b"already-here",
                "a donor that is the target leaves it as it is")
@@ -822,11 +815,9 @@ def _seed_refuses_a_manifest_linked_to_a_fifo() -> None:
         _manifest_refused(donor, model_root, partial(_end_of_file, fifo))
 
 
-# `verify_test_corpus` over the suite and digest it is given, in a child whose address
-# space is held to a gibibyte once the corpus library is imported, printing the refusal. A read of
-# more than that fails with `MemoryError` there whatever the kernel's overcommit policy,
-# where a process allowed to overcommit would map the whole read and be killed for the
-# memory it touched. `resource` is POSIX-only, and the child runs only on a guest lane.
+# A guest child imports the corpus library, caps address space at 1 GiB using
+# POSIX `resource`, verifies the supplied suite and digest and prints refusal.
+# Oversized reads raise MemoryError before overcommit can lead to an OOM kill.
 _BOUNDED_VERIFY = """
 import resource
 import sys
@@ -1033,8 +1024,8 @@ def _copy_regular_file_reads_no_further_than_verified() -> None:
             return _CountedReader(cast("IO[bytes]", os.fdopen(fd, mode, buffering)), counts)
 
         def fstat(fd: int) -> os.stat_result:
-            # with its times to the nanosecond, so a copy that misses the growth returns
-            # as it would over a real file, rather than failing as it keeps them
+            # Preserve nanosecond timestamps so a copy missing the growth can return
+            # normally, as with a real file.
             found = os.fstat(fd)
             held = tuple(found)
             return os.stat_result((*held[:6], verified.size, *held[7:]),
@@ -1387,8 +1378,7 @@ class _EarlyStandIn:
                 "STAGE ctest-early start=+0.0s wall=26.4s cpu=99% maxrss=790000kB\n")
 
     def kill(self) -> None:
-        # `_build_locked` ends every run it started this way, and a reaped run has
-        # nothing left to kill
+        # `_build_locked` cleans up every started run. Reaped children need no kill.
         self.killed = self.killed or not self.waited
 
 
@@ -1651,8 +1641,7 @@ def _early_run_reports_and_ends_its_tree() -> None:
     pid = cast("int", run._proc.pid)
     _until(partial(_gone, pid), "saw the stand-in exit")
     lived = time.perf_counter() - began
-    # the ctest stage asks for the run well after it ended, as the rest of the suite
-    # outlasts the Sail test
+    # The rest of CTest outlasts Sail, so it collects an already finished run.
     time.sleep(2.0)
     code = cast("int", run.wait())
     said = cast("str", run.report())
@@ -1741,8 +1730,7 @@ def _trace_diff_compares_what_verified() -> None:
         ensure(code == 0 and compared == [elf],
                f"only the program that verified is compared, got {code} and {compared}")
 
-# The model's own declaration, whose two suite functions the case below cuts out and runs
-# under cmake, so what it holds is what configure runs rather than a copy of it.
+# Execute the two actual configure suite functions from the model's CMake file.
 _SUITE_CMAKE = TOOLS.parent / "model/test/CMakeLists.txt"
 _SPLIT = {"a;b": b"split", "a": b"A", "b": b"B"}
 
@@ -1883,12 +1871,9 @@ def _cmake_suite_listing() -> None:
                    f"touched, got {done.returncode} and {said[-400:]!r}")
 
 
-# `_configure` in a child of its own, with `env.stage` standing in for the run. Two
-# reasons for the child and neither is style: the environment that names a checkout's
-# administrative directory is process-global and the runner runs modules in a pool, so
-# an override set in-process is set for every module reading the real tree beside it;
-# and `stage` itself is unrunnable here, `os.wait4` being POSIX-only and cmake being the
-# one thing a test of what cmake is *told* has no business starting.
+# Run `_configure` in a child to isolate process-global Git directory overrides
+# from other test modules. Stub `env.stage` to capture CMake arguments without
+# launching it or calling POSIX-only `os.wait4`.
 _CONFIGURE_PROBE = """
 import json
 import sys
@@ -1966,8 +1951,7 @@ def _configure_hands_the_child_the_work_tree() -> None:
                f"the configure must hand its child both halves, the work tree being "
                f"the repository root, got {overlay}")
 
-        # and nothing where nothing needs saying: a checkout git resolves by itself
-        # gets no environment at all rather than an overlay asserting its own tree
+        # Skip the environment overlay when Git resolves the checkout unaided.
         answered = _probe_configure(root, None)
         ensure(answered["add_env"] is None,
                f"a checkout needing no overlay must be handed none, got "
@@ -1994,9 +1978,8 @@ def _configure_binds_the_environments_sail() -> None:
                f"with no sail on PATH configure must leave the binding to cmake, got {argv}")
 
 
-# `cmd_emit` in a child, with the lock, the seeding, the stages and the validator
-# standing in, over a tree that already has a `build.ninja`: an existing tree is what
-# the configure has to rebind.
+# Stub lock, seeding, stages and validator in a `cmd_emit` child. An existing
+# `build.ninja` ensures configure must rebind the tree.
 _EMIT_PROBE = """
 import argparse
 import json
@@ -2208,8 +2191,7 @@ def cases() -> list[Case]:
         Case("early-run-ends-a-tree-still-forking", _early_run_ends_a_tree_still_forking,
              lane="guest"),
 
-        # Only where cmake is on PATH: the runner has no skipped verdict, and a case
-        # that returned without cmake would pass having decided nothing.
+        # Register only with CMake on PATH. An early return would count as a pass.
         *([Case("cmake-suite-listing", _cmake_suite_listing, lane="guest")]
           if bool(shutil.which("cmake")) else []),
     ]

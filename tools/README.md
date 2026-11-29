@@ -6,34 +6,29 @@ guest commands in WSL.
 
 ## Python environment
 
-The bootstrap, host, guest, CI and standalone scripts use the Python minor version
-declared in [pyproject.toml](pyproject.toml)'s `requires-python`. The bootstrap
-checks its own interpreter against that declaration before using uv to start the
-locked project environment. See the [shared toolchain rule](../AGENTS.md#tool-execution-and-validation).
+The bootstrap checks the Python minor in [pyproject.toml](pyproject.toml)'s
+`requires-python` before uv launches the locked environment. The same minor
+applies to host, guest, CI and standalone scripts. [Shared toolchain rule](../AGENTS.md#tool-execution-and-validation)
 
-Annotations use Python's lazy evaluation, with cross-module type-only imports under
-`TYPE_CHECKING`; do not add `from __future__ import annotations` or evaluate those
-annotations at runtime. [vos/proofenv.py](vos/proofenv.py) uses `os.process_cpu_count()`
-to size jobs within the process's available CPU allocation.
+Use lazy annotations and guard cross-module type-only imports with
+`TYPE_CHECKING`. Avoid runtime evaluation and `from __future__ import annotations`.
+Size jobs to the process CPU allocation with `os.process_cpu_count()`.
+[Job sizing](vos/proofenv.py)
 
 ## One entry point, and the commands under it
 
-Use `run.py help` to list commands and `run.py <command> --help` to see a
-command's arguments. A bare `run.py` selects the complete host gate, reserved for
-GitHub Actions. For local builds, focused checks and completion, follow the
-[check schedule](#check-scheduling-during-fan-out) and
-[validation handoff](../AGENTS.md#tool-execution-and-validation).
+List commands with `run.py help` and arguments with `run.py <command> --help`.
+A bare `run.py` runs the complete host gate on GitHub Actions.
+[Local check schedule](#check-scheduling-during-fan-out) · [Validation handoff](../AGENTS.md#tool-execution-and-validation)
 
-[Host CI](../.github/workflows/host-gates.yml) runs on Windows and Ubuntu for pushes
-and pull requests to `main`, or through manual dispatch from `main`, without
-initialized submodules. A manual dispatch's optional `revision` input must name a full
-commit SHA already on `main`; the workflow checks out that commit and refuses any other
-ref or revision before running checked-out code. When a dispatch is refused, all later
-steps—including reporting, workflow analysis and model hooks—are skipped.
-The [Guest CI contract](ci/README.md) owns guest triggers, setup, gate commands, proof
-reuse, cold runs and evidence limits.
-The [failure-prevention contract](ci/failure-prevention.md) owns the preparation
-tools and their focused acceptance controls.
+Host CI runs on Windows and Ubuntu, without initialized submodules, for pushes
+and pull requests to `main` and dispatches from `main`. The optional dispatch
+`revision` must be a full commit SHA on `main`. Refusal skips every later step,
+including reporting, workflow analysis and model hooks. [Host workflow](../.github/workflows/host-gates.yml)
+
+The guest contract specifies triggers, setup, gates, proof reuse, cold runs and
+evidence limits. The failure-prevention contract specifies preparation tools and
+focused acceptance controls. [Guest CI](ci/README.md) · [Failure prevention](ci/failure-prevention.md)
 [boot-crypto-target.yml](../.github/workflows/boot-crypto-target.yml) runs M7.1f's
 boot signature target campaign, defined in [firmware/crypto/README.md](../firmware/crypto/README.md#hosted-target-campaign).
 [boot-chain-target.yml](../.github/workflows/boot-chain-target.yml) runs M3.5b's target
@@ -45,117 +40,92 @@ dispatches it and reads its runs back. Follow the
 [local switch installation instructions](opam/README.md#local-switch-installation)
 to keep QuickChick on the hosted route.
 
-**Host CI reports each gate member's result.** `--summary` writes per-member
-verdicts as JSON outside the checkout. After success or failure, the workflow
-renders a job-summary table and annotations for members that did not finish cleanly.
-It distinguishes interrupted gates from failing members. Reporting is skipped for
-canceled runs and refused dispatches. The summary adds no check; failure to write
-it produces a finding and affects the exit code.
+**Host CI reports per-member verdicts.** `--summary` writes JSON outside the
+checkout. After success or failure, CI renders a summary table and annotates
+interrupted and failing members separately. Cancellations and refused dispatches
+skip reporting. A failed summary write produces a finding and changes the exit code.
 
-Each member's log, JSON `elapsed_seconds` and CI summary include wall time from
-process launch. Members run concurrently, so their durations must not be summed.
-[vos/timings.py](vos/timings.py) records finer measurements in JSON `units`:
+Each member reports wall time since launch in its log, JSON `elapsed_seconds`
+and CI summary. Concurrent durations overlap. [Timing units](vos/timings.py)
 
-- Behavioral tests record cases and seconds per module, checkpointing queued,
-  running and completed modules as results arrive. A completed failure retains
-  its diagnostics even while an earlier module is still running; final reports
-  and timing records keep discovery order.
+- Behavioral tests record cases and seconds per module. Checkpoints capture
+  queued, running and completed modules, retaining failures as they arrive.
+  Final reports and timings follow discovery order.
 - The selftest records phases and individual cases.
-- The checker records module imports, corpus/register/artifact loading, rule groups,
-  and the generated group's batched staged-blob read and individual artifacts.
-  It includes `cpu_seconds` and, except on Windows, waited-for child-process
-  `child_cpu_seconds`.
+- The checker times imports, corpus/register/artifact loading, rule groups, the
+  generated group's batched staged-blob read and individual artifacts. It also
+  reports `cpu_seconds` and, outside Windows, `child_cpu_seconds` for waited-for children.
 
-Selftest and checker units also record `start` (seconds since the member's clock
-started) and `at` (start time in epoch seconds). These place units on member and
-shared-runner timelines; test-module units omit both fields. Unit durations can
-overlap and do not enter the member's printed report. The CI summary names the
-slowest units. A collapsed log group prints the runner's CPU count and model,
-then every unit as a JSON line, grouped by member and sorted slowest first,
-with workflow commands disabled.
+Selftest and checker units record `start` relative to the member clock and `at`
+in epoch seconds. The member report omits overlapping unit durations. CI names
+the slowest units and logs the CPU count and model, then all units as JSON lines
+by member, slowest first, in a collapsed group with workflow commands disabled.
 
-Members run with unbuffered output. A member timeout retains captured stdout and
-stderr and its last readable timing snapshot while remaining a failed gate with no
-verdict. The selftest atomically checkpoints completed phases/cases and names spans
-still running at its last snapshot; their elapsed times describe that snapshot,
-not the final timeout instant. Diagnostic write failure preserves the preceding
-snapshot and never changes a gate verdict. Successful final records contain only
-completed units in their existing deterministic order.
+Members use unbuffered output. A timeout fails the gate without a member verdict
+and retains stdout, stderr and the last readable timing snapshot. Selftest
+checkpoints completed phases and cases atomically and times running spans as of
+that snapshot. Failed diagnostic writes preserve the prior snapshot and verdict.
+Successful records list only completed units in deterministic order.
 
-For a same-runner checker comparison, manually dispatch Host CI with a full
-`performance_base` SHA that properly precedes the tested `revision` on `main`.
-Ubuntu's unpartitioned job runs the hosted-only
-[comparison controller](ci/archive_scan_benchmark.py) after its ordinary checks.
-Baseline tool sources and current tools run in fresh interpreters against the same
-unchanged indexed checkout, twice each in alternating order. Complete diagnostics
-and decisions must agree and be clean. The `archive-scan-comparison` artifact
-records source revisions, interpreter, group timings and whole-process durations;
-ordinary push runs do not benchmark. This comparison supplies performance evidence
-alongside the required Host and Guest handoff, not a replacement for either.
+For a same-runner comparison, dispatch Host CI with the full `performance_base`
+SHA of a proper ancestor of `revision` on `main`. After its regular checks,
+Ubuntu's unpartitioned job alternates two baseline and two current runs in fresh
+interpreters against the same unchanged index. Both tools must produce clean,
+identical diagnostics and decisions. The `archive-scan-comparison` artifact
+records revisions, interpreter, group timings and process durations. The hosted
+comparison supplies performance evidence alongside Host and Guest validation.
+[Comparison controller](ci/archive_scan_benchmark.py)
 
-New commits cancel superseded runs of the same pull request. Main push runs share
-a concurrency group only for the same event SHA, canceling redundant automatic
-work. Each manual dispatch has its own run group, and different revisions of
-`main` keep separate runs. The
-[workflow's matrix](../.github/workflows/host-gates.yml) fixes each platform's
-partition count and runner image. Mutation cases and sorted behavioral test modules are
-partitioned by position within each OS, with every item assigned once. A test module
-that declares `INDEPENDENT_CASES = True` (meaning its cases share no state and have a
-deterministic order) keeps its position so no other module changes shard, while every
-shard runs its own stride of that module's cases.
-Every mutation runs the checker in a fresh process and private sandbox through the
-group that decides its rule (`check.py --through`); a survivor runs the whole checker.
-The template compiles checker modules once into checked-hash bytecode outside its
-index; each child validates those hashes against its own source and disables cache
-writes so source mutants load their modified code. Each shard checks its immutable
-template baseline while building case sandboxes, then checks registry coverage.
-The repair-only run builds only its private repair sandbox. Alongside the shards, one
-unpartitioned job per OS runs the ordinary checker, typecheck, Markdown lint and the
-complete repair path; Ubuntu's unpartitioned job also runs
-[workflow analysis](#workflow-analysis), and a separate Ubuntu job runs
-[the model's hooks](#model-hooks). Members within a job run concurrently under the
-platform's native shell (PowerShell on Windows, bash on Ubuntu), reading their shard
-selection and verdict path from environment variables. Aggregate checks are named for
-each platform rather than its runner image; `HOST_JOBS` in
-[vos/fanout_ci.py](vos/fanout_ci.py) owns those names for historical Host CI evidence
-validation, and [test_fanout_ci.py](tests/test_fanout_ci.py) checks the workflow
-against them. The aggregates require the scope job and every job it selects to pass. Jobs outside
-the selected scope must be skipped. Reserve complete suites for GitHub Actions.
+New commits cancel older runs of the same pull request. Main pushes cancel only
+redundant runs of the same event SHA. Each dispatch has its own group.
+The matrix fixes runner images and partitions by OS.
+Each mutation case and sorted behavioral module has one shard by position.
+Modules with `INDEPENDENT_CASES = True` retain their positions but distribute
+their deterministic, isolated cases across shards by stride. [Host matrix](../.github/workflows/host-gates.yml)
 
-<a id="workflow-analysis"></a>**Ubuntu's unpartitioned job analyzes workflows and local actions** in a
-dedicated step that runs regardless of the gate verdict and fails the job on any
-finding. `zizmor`, pinned in [pyproject.toml](pyproject.toml)'s `workflows`
-group and locked outside the gate's environment, runs offline security audits,
-including commit-SHA pinning for all actions.
-[ci/actionlint.sh](ci/actionlint.sh) runs `actionlint` from a release archive verified
-against its pinned SHA-256, reading [.github/actionlint.yml](../.github/actionlint.yml)
-for hosted runner labels newer than that release's built-in table. It checks workflow
-syntax, expressions and contexts without invoking `shellcheck` or `pyflakes`.
-Ubuntu's unpartitioned job caches only the release archive keyed by its SHA-256,
-verifying its bytes before every extraction and saving the cache only on successful
-`main` pushes.
-To reproduce the step in WSL, set `UV_CACHE_DIR`,
-`UV_PROJECT_ENVIRONMENT` and `ACTIONLINT_ROOT` to directories under the `lane_root`
-that `run.py worktree list --json` reports for the checkout, then run
+Each mutation uses a fresh checker process in a private sandbox and runs through
+the deciding group (`check.py --through`). Survivors run the whole checker. The
+template compiles checked-hash bytecode outside its index. Children validate the
+hashes against their sources and disable cache writes so mutants load changed
+code. Each shard checks the immutable baseline while preparing case sandboxes,
+then checks registry coverage. A repair-only run builds only its private sandbox.
+
+Each OS has an unpartitioned job for the checker, typecheck, Markdown lint and
+repair. Ubuntu also runs [workflow analysis](#workflow-analysis) in that job and
+[model hooks](#model-hooks) separately. Members run concurrently in PowerShell or
+bash, with shard selection and verdict paths in environment variables.
+Platform-named aggregates require the scope job and every selected job to pass,
+and other jobs to be skipped. `HOST_JOBS` owns the names for historical evidence
+validation and its test checks the workflow's names.
+[Names](vos/fanout_ci.py) · [Workflow test](tests/test_fanout_ci.py)
+
+<a id="workflow-analysis"></a>**Ubuntu's unpartitioned job checks workflows and
+local actions** regardless of gate verdict and fails on any finding. The locked,
+separate `workflows` environment runs `zizmor` offline, including action SHA pins.
+`actionlint` checks syntax, expressions and contexts without `shellcheck` or
+`pyflakes`. Its configuration supplies newer hosted runner labels. CI caches
+only its release archive by pinned SHA-256, verifies it before each extraction
+and saves it only after successful `main` pushes.
+[Workflows environment](pyproject.toml) · [Actionlint runner](ci/actionlint.sh) · [Runner labels](../.github/actionlint.yml)
+
+To reproduce in WSL, point `UV_CACHE_DIR`, `UV_PROJECT_ENVIRONMENT` and
+`ACTIONLINT_ROOT` under the checkout's `lane_root` from `run.py worktree list --json`.
+From the checkout run
 `uv run --project tools --locked --exact --only-group workflows --no-python-downloads zizmor --offline .github`
 and `sh tools/ci/actionlint.sh -shellcheck= -pyflakes=` from the checkout.
 
-Host CI jobs cache uv downloads keyed by the manifest and lockfile under Host CI's
-key suffix; only each OS's unpartitioned job saves caches on pushes to
-`main`, while other jobs restore them. Environments
-and gate results are rebuilt on every run. The Windows gate step sets `TMP` and `TEMP`
-to `runner.temp` on the checkout's drive, avoiding the image's
-[slower default system drive](https://github.com/actions/runner-images/issues/8755).
-Per-member timing notices are also available through the public check-run
-annotations API.
+Host CI keys uv downloads by manifest and lockfile under its own suffix. Only
+unpartitioned jobs save caches on `main` pushes. Other jobs restore them.
+Every run rebuilds environments
+and gate results. Windows sets `TMP` and `TEMP` to `runner.temp` on the checkout
+drive. The public check-run annotations API exposes member timing notices.
+[Windows runner drive performance](https://github.com/actions/runner-images/issues/8755)
 
-**The dispatcher selects the execution lane.** On Windows, `[wsl]` commands
-relaunch in the guest and report that choice. Commands that read native build
-outputs, including `proofs status`, run there. The checked, generated
-[lane reference](generated/command-lanes.md) lists operational and help-only
-exceptions declared in [vos/commands.py](vos/commands.py).
-[tests/test_lanes.py](tests/test_lanes.py) checks operational declarations with
-independent handler fixtures and help declarations against their usage output.
+On Windows, `[wsl]` commands announce their guest relaunch. Native build readers
+such as `proofs status` run in the guest. The generated lane reference lists
+operational and help-only exceptions from the command table. Tests check
+operations with independent handler fixtures and compare help with usage output.
+[Lane reference](generated/command-lanes.md) · [Command table](vos/commands.py) · [Lane tests](tests/test_lanes.py)
 
 | Command | Lane | What it does |
 | --- | --- | --- |
@@ -232,113 +202,93 @@ independent handler fixtures and help declarations against their usage output.
 | `cic-corpus` | wsl | Inspects compiled proof objects in the native lane for M6.2b-0's CIC checker profile: for each enumerated symbol, it records the transitive dependency closure (`Print All Dependencies`), kind/opacity/universe status (`About`), and syntactic term features (`Print` under `Set Printing All`). `report` writes the report and freshness verdict to `out/`; `check` revalidates freshness against the checkout. |
 | `proof-reading` | wsl | `record` captures `Check`, location-stripped `About`, and transparent `Print` output (under `Set Printing All` and `Set Printing Universes`) for every inventory constant from the staged proof compile (or `--sources DIR`) as JSON matching [proof-reading.schema.json](proof-reading.schema.json). `compare BASE CANDIDATE` exits 0 only when both readings match and otherwise reports every differing module, constant and field. |
 
-`model simulator --out PATH` builds Q39's focused replay dependency in a fresh
-absolute directory beneath this checkout's native lane. It configures the current
-model, builds only the explicit `sail_riscv_sim` target and validates the frozen
-profile against the generated schema. Its distinct receipt binds the source
-population, actual producer tools, commands, logs and simulator; bundled model
-tests are recorded as unrun and full model acceptance as pending. Q39's
-HELLO and large-argument replay and the bounded
-[fixed-package fixture](../docs/implementation/contracts/boot-roster.md#fixed-package-image-observation)
-may consume this route. The fixture validates the receipt before and after its
-focused execution and supplies no roster or complete model acceptance. Other
-target commands retain their complete model-build receipt contracts. The
-[compiler port decisions](../docs/implementation/contained-compiler-port-decisions.md#focused-simulator-dependency-for-compiler-replay)
-own its narrow scope.
+`model simulator --out PATH` requires a fresh absolute native lane directory.
+It configures the model, builds only `sail_riscv_sim` and validates the frozen
+profile against the generated schema. Its receipt binds sources, tools, commands,
+logs and simulator, with bundled tests unrun and full acceptance pending. Q39's
+HELLO and large-argument replays and the bounded fixed-package fixture may use
+it. The fixture checks it before and after execution. Roster acceptance stays
+open and other target commands still require full receipts.
+[Scope](../docs/implementation/contained-compiler-port-decisions.md#focused-simulator-dependency-for-compiler-replay) · [Fixture](../docs/implementation/contracts/boot-roster.md#fixed-package-image-observation)
 
-`compiler-build build` applies the [contained compiler reuse contract](../docs/implementation/contracts/contained-compiler-reuse.md).
-The normal policy selects a candidate from its lane-local index and asks the
-reviewed private validator to recheck its evidence. A complete audit hit uses the
-retained compiler without compilation, queries or checker execution. A valid
-compilation alone can seed a new qualification; missing or stale default evidence
-runs the required phases. `--reuse-from` explicitly adopts a retained candidate,
-and `--fresh` bypasses both tiers and the index. Cold acceptance obligations keep
-their existing meaning.
+`compiler-build build` asks the private validator to recheck its lane-index
+candidate. Full audit hits reuse the compiler without compiling, queries or
+checker runs. Valid compilation alone can seed qualification. Missing or stale
+default evidence runs the required phases. `--reuse-from` adopts an explicit
+candidate and `--fresh` bypasses both tiers and the index. Cold acceptance is
+separate. [Reuse contract](../docs/implementation/contracts/contained-compiler-reuse.md)
 
-Source revision, original producer and execution timings remain bound to their
-original receipts. The current operation records validation time, each phase's
-executed/reused state and required retention paths separately. `compiler-build status`
-validates a named result without rebuilding or rewriting its basis. Native paths
-and the reviewed driver/import manifest are supplied explicitly; the command does
-not discover other lanes or install packages. Use `build --help` for scheduling
-and profiling options. A new profile capture requires a new checker execution.
-All current Q39 producers remain independent of this route.
+Original receipts bind source revision, producer and execution timings. The
+current operation records validation time, executed/reused phases and retention
+paths. `compiler-build status` validates an explicit result read-only. Supply
+native paths and the reviewed driver/import manifest. The command discovers no
+other lanes and installs nothing. `build --help` lists scheduling and profiling
+options. A new profile requires checker execution. Q39 producers are independent.
 
-`compiler-build prime --reuse-from RECEIPT` authenticates an explicit retained
-compilation through the private status validator, then writes only an owned
-controller receipt and a compilation-tier index hint. It runs no qualification
-phase. Default builds revalidate that basis before any required audit; `--fresh`
-bypasses it. Complete and compilation hints remain separate, with complete
-qualification preferred and useful bases retained after later failure. Ordinary
-`status` stays read-only. Automatic indexing of new compilation after a failed
-fresh audit still needs truthful private partial-result reporting; genuine
-Q39-qualified whole-set reuse remains unaccepted.
+`compiler-build prime --reuse-from RECEIPT` validates retained compilation
+through private status and writes only its controller receipt and compilation
+hint. It skips qualification. Default builds revalidate before auditing.
+Separate hints prefer complete qualification and preserve valid bases after later
+failure. Indexing new compilation after a failed fresh audit awaits private
+partial-result reporting. Q39-qualified whole-set reuse remains open.
 
 `supervisor target` compiles separate contained supervisor and trusted consumer
-units and checks the timer transport, authority and padded logical release.
-It requires `--ccomp`, `--compiler-config`, `--simulator` and `--build-receipt`.
-The full service roster and physical timing qualification remain separate joins.
+units to check timer transport, authority and padded logical release. It takes
+`--ccomp`, `--compiler-config`, `--simulator` and `--build-receipt`. The full
+roster and physical timing have separate qualification.
 
-`kernel loan` checks private sealed-slot redemption and complete fixed-borrower
-holder cleanup. It takes the accepted `--ccomp`, `--compiler-config`, `--simulator`
-and `--build-receipt`, with an optional native `--out` directory.
-`copy-service partition` checks confined payload/fault activations and complete
-private-span cleanup using the same compiler/model arguments as `copy-service target`.
-Each report states the exercised ownership boundary and retains the image and
-trace identities; neither command supplies public-client or full-roster acceptance.
+`kernel loan` takes the same accepted inputs and optional native `--out`.
+It checks private sealed-slot redemption and complete fixed-borrower cleanup.
+`copy-service partition` takes the arguments to `copy-service target` and
+checks confined payload/fault activations and complete private-span cleanup.
+Both report the ownership boundary, image and trace identities. Public-client
+and full-roster acceptance stay open.
 
-`copy-service join` composes the non-ASR supervisor and private copy activation in
-one image, using the same compiler/model arguments as `target` and an optional
-`--timeout` per image. It checks payload/notification, the context request and
-later acknowledgment, fault cleanup, current-epoch restart, stale and incomplete
-refusals, and the declared padded logical boundary. The complete boot roster,
-external-client transport and physical WCET retain their separate acceptance.
+`copy-service join` takes the target arguments and optional `--timeout` per image.
+One image joins the non-ASR supervisor and private copy activation. It checks
+payload/notification, context request and acknowledgment, fault cleanup,
+current-epoch restart, stale and incomplete refusals, and padded logical release.
+The full boot roster, external-client transport and physical WCET stay separate.
 
 `rtl widthcheck` checks frozen transport widths and every store-rotation bit/lane.
-`rtl device-regs` emits the UART constants from their pinned owner and the block
-constants from the block contract and the model's bounds, stamping the commit of the
-populated `upstream/mocha` checkout (read with the guest's Git) and refusing a Mocha
-directory that is not the root of its own repository. `rtl devicescheck` regenerates the
-package, fails on any byte difference or commit mismatch, and runs the standalone UART,
-block, and route simulation. These guest checks require their declared upstreams; default
-host fixtures do not fetch them.
+`rtl device-regs` emits UART constants from their pin and block constants from
+the contract and model bounds. It uses guest Git to stamp the populated
+`upstream/mocha` commit and requires that directory to be its own repository
+root. `rtl devicescheck` regenerates the package, rejects differing bytes or
+commit and runs standalone UART, block and route simulations. These guest
+checks require upstreams beyond the default host fixtures.
 
-Each command is implemented as a module in [vos/cli/](vos/cli/) with its own docstring,
-`argparse` definition, and `main(argv)` entry point. [vos/commands.py](vos/commands.py)
-is the single table mapping command names to modules and execution lanes.
+Each command module has a docstring, `argparse` and `main(argv)`. The command
+table maps names to modules and execution lanes. [Modules](vos/cli/) · [Command table](vos/commands.py)
 
-`phase-service` models DRAM refresh as fixed per-phase bank reservations (including the
-starting cycle). A reservation requires an idle bank, blocks arrivals to that bank, and
-carries its residue across frame wrap while leaving other banks usable; refresh consumes
-no injection grant in this synthetic contract. A bank's `path` (default `0`) is the number
-of cycles a request spends in the fabric before the bank accepts it. An in-flight request
-arrives ahead of the phase's own batch; it is refused as `path-blocked` if its bank is
-taken, or as `order-inverted` if an earlier request from the same hart (the request's
-optional third element) is still in flight. A closed contract reports `drain` (the maximum
-cycles any reachable state keeps a request in flight before acceptance); a refuted one
-reports none. Shared refresh ports, target refresh timing, and correspondence to an actual
-arbiter remain unqualified. An `arrival-blocked` or issue-time `order-inverted` trace
-includes the rejected arrival batch; a `refresh-overlap`, `path-blocked`, or arrival-side
-`order-inverted` trace contains only the accepted prefix, with `failure` naming the phase,
-bank residue, and in-flight requests at the blocked cycle. Quiet-window fixtures state
-arrival restrictions as inputs rather than emitted-code certificates. Receipt `inputs` are
-read from the composition, and `schedule` is `null` because R-11-017's artifact does not
-exist. `--contract FILE` parses a `Contract` JSON structure (refusing unknown fields) and
-exits `0` on zero wait, `1` on refutation, or `2` on a malformed/unreadable file. Receipts
-record hashes of the composition source and the exact contract bytes. Acceptance order and
-the in-flight drain bound do not establish completion/visibility order or bank-completion
-drain.
+`phase-service` models fixed per-phase DRAM refresh reservations starting on
+an idle bank's first reserved cycle. They block that bank across frame wrap,
+leave other banks usable and consume no injection grants. Bank `path` defaults
+to zero fabric cycles before acceptance. In-flight requests arrive before the
+phase batch and fail as `path-blocked` on a busy bank or `order-inverted` if an
+earlier same-hart request is still in flight. The optional third request field
+names the hart. A closed contract reports the maximum reachable cycles in
+flight before acceptance as `drain`. A refutation has no bound. Shared refresh
+ports, target timing, actual arbiter correspondence, bank-completion drain and
+completion/visibility order remain outside this acceptance result.
 
-Add `--completion` to a supplied contract run for the separate
-[completion analysis](../docs/implementation/phase-service/completion-model.md).
-Its `quiescent_drain` includes residual bank occupancy after stopping arrivals;
-scheduled refresh continues, and a blocked drain receives no finite bound. It
-also checks whether a later operation of one hart completes before an earlier
-one. The original acceptance result and `drain` retain their meanings. A
-declared mode product is what `phase-schedule --completion` checks; an actual
-mode change, physical completion and architectural visibility require separate
-evidence. The [preparation contract](../docs/implementation/phase-service/prerequisite-contract.md)
-connects this analysis to schedule extraction and workload cost arithmetic.
+Trace `arrival-blocked` and issue-time `order-inverted` include the rejected
+batch. `refresh-overlap`, `path-blocked` and arrival-side `order-inverted`
+contain only the accepted prefix, with `failure` recording phase, bank residue
+and in-flight requests at the blocked cycle. Quiet-window fixtures take arrival
+restrictions as input, with code certificates pending. Receipts hash the
+composition source and exact contract bytes, read `inputs` from composition
+and set `schedule: null` pending R-11-017. `--contract FILE` accepts a `Contract`
+JSON object with known fields. Exit codes are `0` for zero wait, `1` for a
+refutation and `2` for malformed or unreadable input.
+
+Add `--completion` to a supplied contract run to check same-hart completion
+order and `quiescent_drain` after stopping arrivals. It counts residual bank
+occupancy and continues scheduled refresh. A blocked drain has no finite
+bound. The acceptance result and `drain` remain separate. `phase-schedule
+--completion` checks a declared mode product. Actual mode changes, physical
+completion and architectural visibility require separate evidence.
+[Completion model](../docs/implementation/phase-service/completion-model.md) · [Schedule extraction and workload costs](../docs/implementation/phase-service/prerequisite-contract.md)
 
 `compiler-diff` is M1.2f's differential driver. Its shared
 [library](vos/compiler_diff.py) owns compilation, assembly, generated programs, and
@@ -509,89 +459,59 @@ consistency, not parser derivation, device behavior or physical qualification.
 
 ## Running them
 
-The root [EditorConfig](../.editorconfig) supplies editor defaults for UTF-8, LF,
-final newlines and whitespace, with Python and YAML indentation. Markdown keeps
-trailing spaces for hard line breaks, and patches keep context whitespace.
-Imported model and upstream trees, retained evidence, build outputs and nested
-worktrees keep their own settings. These are editor defaults, not validation:
-[Git attributes](../.gitattributes) own checkout normalization and byte-preserving
-exceptions, [Git ignore rules](../.gitignore) own untracked-output exclusion, and
-the Python generators and acceptance checks still own their output bytes and verdicts.
+EditorConfig defaults to UTF-8, LF and final newlines and defines whitespace and
+Python/YAML indentation. Markdown keeps hard-break spaces and patches keep context
+whitespace. Imported trees, retained evidence, outputs and nested worktrees keep
+their own settings. Git owns checkout normalization, byte-preserving exceptions
+and untracked exclusions. Generators and checks own their bytes and verdicts.
+[Editor defaults](../.editorconfig) · [Attributes](../.gitattributes) · [Ignore rules](../.gitignore)
 
-Install the supported Python minor and the exact uv version declared in
-[pyproject.toml](pyproject.toml). Windows and WSL each need a native installation.
-The runner manages environment activation and project packages.
-[uv installation guide](https://docs.astral.sh/uv/getting-started/installation/)
+Install the declared Python minor and exact uv release natively on both Windows
+and WSL. The runner manages environments and packages.
+[Version declarations](pyproject.toml) · [uv installation](https://docs.astral.sh/uv/getting-started/installation/)
 
-`required-version` is an exact pin, not a floor. A uv patch release can change how
-the lockfile is written, CI's `setup-uv` would resolve a range in the manifest to
-the highest release it admits, and [guest bootstrap](ci/bootstrap_guest.py)
-requires the installed uv to equal the pin. Move the pin when a release fixes
-something these tools exercise, or together with other tool refreshes, rather than
-for every patch release. A move is one coordinated switch: uv refuses a project
-whose `required-version` it does not satisfy, and every checkout on the machine
-shares the host's uv and the WSL guest's uv, so both binaries change with the
-manifest, and a checkout whose manifest still names the old pin stops until it
-takes the move.
+Keep `required-version` exact. Patch releases can change lockfile bytes,
+`setup-uv` takes the highest release in a range, and guest bootstrap checks
+equality. Move the pin for relevant fixes or coordinated refreshes. Update the
+manifest and both shared binaries together. Checkouts with the old pin stop
+until updated. [Guest bootstrap](ci/bootstrap_guest.py)
 
-The manifest's `exclude-newer = "3 days"` is a release cooldown: a resolution admits
-only files uploaded more than three days before it runs, so a release has that long
-to be reported or yanked before the lock can take it. [uv.lock](uv.lock)'s
-`[options]` records the span as `exclude-newer-span = "P3D"`, beside a placeholder
-timestamp uv marks as having no effect, and never a date taken from the clock.
-`uv lock --check` and each bootstrap's `uv run --locked` compare that span with the
-manifest's and do not hold locked releases against the current date, so the
-lockfile does not churn as days pass, and `uv lock` without `--upgrade` leaves it
-byte-identical. The cooldown acts when uv resolves again, after an upgrade, a changed
-pin or dependency, or a changed cooldown setting: a locked release the cutoff excludes
-is then replaced by the newest release it admits, even an older one.
+The three-day `exclude-newer` cooldown gives new files time to be reported or
+yanked. The lock stores `exclude-newer-span = "P3D"` and an inert timestamp.
+`uv lock --check` and `uv run --locked` compare spans without reapplying the
+current cutoff. With unchanged inputs, `uv lock` without `--upgrade` keeps the
+bytes. Upgrades and changes to pins, dependencies or cooldown trigger resolution
+and can replace an excluded locked release with an older eligible one.
+[Lock options](uv.lock)
 
-`[tool.uv.exclude-newer-package]` grandfathers the locked releases that were younger
-than the cooldown when it was adopted. Its entries exist only to keep that lock valid
-under such a resolution, and each also holds its package at the locked release until
-the entry is deleted. An entry's cutoff is the first whole second after the upload of
-its release's last file: uv compares each file's upload time at the index's
-microsecond precision, and a cutoff copied from uv.lock's millisecond `upload-time`
-excludes a file uploaded within that millisecond and silently drops it from the lock.
-An entry can be deleted once three days have passed since its cutoff, when its
-release has aged past the cooldown; the comment on each manifest line gives that
-moment, and no rule checks that comment against its cutoff, because the entries are
-transient. After deleting one from the manifest, `uv lock --project tools` should remove
-only that package's line from uv.lock's `[options.exclude-newer-package]`, and the
-table's header with its last line, leaving every `[[package]]` entry byte-identical.
-A changed version of the deleted entry's own package means the entry went before its
-date, and any other change then follows from it; when that package keeps its version,
-any other `[[package]]` change is index drift from the re-resolution and is reviewed
-on its own.
+`[tool.uv.exclude-newer-package]` preserves releases locked before they aged
+past the new cooldown and pins each until removal. Set the cutoff to the next
+whole second after the last file's upload. The index uses microseconds, so a
+lockfile's millisecond timestamp can silently exclude a file. Remove an entry
+three days after its cutoff, at the unchecked date in its manifest comment.
+`uv lock --project tools` should remove only that row from
+`[options.exclude-newer-package]` and the header with the last row. A version
+change for the exempt package indicates premature removal. If that version
+holds, review other `[[package]]` changes separately as index drift.
 
-When a compatible Python is absent, install it explicitly with your platform's
-installer or `uv python install --no-config <supported-minor>`, taking the minor
-from [pyproject.toml](pyproject.toml)'s `requires-python`. That command bypasses project
-configuration for the manual install. The project keeps `python-downloads = "never"`,
-and normal commands never download Python. Ensure uv is on the non-interactive PATH
-used by WSL as well as your interactive shell.
+Install a missing interpreter with the platform installer or
+`uv python install --no-config <supported-minor>` using `requires-python`.
+Normal commands keep `python-downloads = "never"`. Put uv on both interactive
+and WSL non-interactive PATH.
 
-The first command synchronizes [uv.lock](uv.lock), then runs inside the managed
-environment. Windows uses `out/venv-win32`; native Linux checkouts and CI use
-`out/venv-linux`. WSL reading a Windows checkout uses `venv-linux` under the
-Git-derived guest lane root and routes guest Python bytecode (`PYTHONPYCACHEPREFIX`)
-to `pycache` beside it (with `-B` on the outer `run.py` bootstrap) so host and
-guest never contend over `__pycache__` across 9p. Each checkout has its own
-environments. Only the manifest,
-lockfile, and each OS's uv download cache are shared, never Windows and Linux
-executables. The runner selects an installed interpreter matching the project.
+The runner selects an installed matching interpreter and synchronizes the locked
+environment. Each checkout has separate native environments and shares only the
+manifest, lock and per-OS uv download cache. For WSL on a Windows checkout,
+`PYTHONPYCACHEPREFIX` sends bytecode to the guest lane's `pycache`; the outer
+bootstrap uses `-B` to avoid competing over `__pycache__` across 9p.
+[Environment paths](#where-a-file-lives-and-which-lane-touches-it)
 
-Every top-level invocation checks the locked resolution; stale or missing lockfiles
-stop before dispatch rather than being regenerated. Child commands inherit the
-settled environment. Read-only gates may populate ignored environments and caches,
-but do not modify tracked dependencies or documents. [check.py](check.py)'s direct
-entry point uses the same bootstrap.
+Top-level commands, including direct `check.py`, refuse missing or stale locks
+before dispatch. Children inherit the environment. Read-only gates write only
+ignored environments and caches.
 
-The examples below use paths relative to the checkout root. To invoke a script
-from elsewhere, give Python the path to that checkout's script. The runner resolves
-the repository from its own location and starts WSL commands with that checkout as
-their working directory. See [file placement](#where-a-file-lives-and-which-lane-touches-it)
-for host and guest input and output paths.
+Run these examples from the checkout root or pass the script's absolute path.
+The script locates its checkout and uses it as the WSL working directory.
 
 ```console
 $ python tools/run.py help                       # every command, and the lane it runs in
@@ -669,94 +589,77 @@ the Sail test `smt_properties_rv64d` starts after configure alongside compilatio
 with a private Sail memo. The CTest stage collects that early run and the rest of
 the suite, and the evidence sweep sums their tallies.
 
-`run.py test` leaves the cases marked slow to `--slow`. Concurrent test modules run
-in separate spawned processes, isolating their environment overrides, patches and
-redirected output. Workers may run later modules, so tests still restore temporary
-state. Cases within a module remain sequential, and reports
-retain module order, including captured output when a module fails. Case and
-module-load failures include their tracebacks. Reports count skipped cases by
-slow/lane restrictions and explicitly identify modules with no selected cases;
-intentional empty shard shares keep their existing successful verdict.
-`test --jobs N` limits concurrent workers; the default uses
-available CPUs up to eight. Imports happen inside each worker, so test callbacks
-may be closures without requiring serialization. `test --native-controls` selects
-only slow toolchain cases and refuses an unavailable guest toolchain or an empty
-selection. Guest CI runs that selection serially after successful model evidence;
-it does not select ordinary cases or host-only recursive full-gate controls.
+`run.py test` reserves slow cases for `--slow`. Spawned workers isolate module
+overrides, patches and output. Restore temporary state for later modules in the
+same worker. Workers import modules locally, so callbacks can be closures.
+Cases run sequentially within a module. Reports preserve module order, include
+output for failing modules and tracebacks for case or load failures, and count
+slow/lane skips and empty modules. Intentional empty shard shares succeed.
+`--jobs N` caps concurrency, defaulting to available CPUs up to eight.
+`--native-controls` selects only slow toolchain cases and requires a guest
+toolchain and a nonempty selection. Guest CI runs it serially after model evidence.
 
-`trace-diff` bounds each executor run with `--timeout`, so an emulator that hangs without retiring instructions becomes a SHORT finding instead of a command that never returns.
+`trace-diff --timeout` bounds each executor run. A hung emulator with no retirements yields a SHORT finding.
 
-`model corpus --refresh` rewrites the manifest's own record counts and trace digests, which makes it the one flag that can turn a regression into the baseline: it is for the run where the manifest is what changed, and never for a red run.
+`model corpus --refresh` rewrites manifest record counts and trace digests.
+Use it only for intentional manifest edits. Investigate failures before refreshing.
 
-The full `model corpus` command also runs [the block-image persistence
-campaign](vos/block_persistence.py) in a fresh lane output directory. It checks
-write/reopen and flush/reopen across separate emulator processes, retaining the
-programs, traces, images and event receipts. Either campaign's failure fails the
-command; the manifest's member tally describes only its own programs.
-`model corpus --persistence-only` selects the persistence campaign for focused
-debugging. Named corpus members and `--assemble-only` retain their narrower
-scope; `--persistence-only` refuses combinations with those options or `--refresh`.
+Full `model corpus` adds write/reopen and flush/reopen across emulator processes,
+retaining programs, traces, images and event receipts in a fresh lane directory.
+Either campaign can fail the command. The manifest tally covers its own programs.
+`--persistence-only` isolates the persistence check and refuses named members,
+`--assemble-only` and `--refresh`. [Persistence campaign](vos/block_persistence.py)
 
-`model typecheck` runs `sail --just-check` with its output inherited, and Sail prints nothing on success, so exit 0 with nothing printed is the pass and not a run that failed to start.
+`model typecheck` inherits `sail --just-check` output. A silent exit 0 passes.
 
-`tools/co-read.json`, the ledger `coread --bless` writes, is one line per requirement id, so two lanes blessing disjoint ids merge cleanly and two touching one id conflict loudly, which is the right outcome. A conflict there is resolved by hunk and never by taking a side whole, which discards every blessing the other lane recorded and re-opens the pairs it read; the merged text of a conflicted pair then wants a fresh `coread --show` and `--bless`.
+`coread --bless` writes one requirement per line in `tools/co-read.json`.
+Disjoint blessings merge. Resolve conflicts by hunk to keep other blessings,
+then run `coread --show` and `--bless` on each conflicted pair's merged text.
 
 ### Host tool discovery
 
-On this Windows host, a sandboxed PowerShell session can report `git`, `python`
-and `uv` as unrecognized even while their installation directories appear on
-`PATH`. Access restrictions can hide the executable or its parent directory;
-this result alone does not establish that the tool is absent.
-
-Check `Get-Command git,python,uv` and access to the installation paths. Git is
-available through the user's `AppData/Local/Microsoft/WinGet/Links/git.exe`;
-Python and uv are in the user's `AppData/Local/Programs/Python/` installation.
-When access is denied, use the execution tool's normal escalation mechanism
-and repeat command resolution there. Do not reinstall tools or change the
-system `PATH` to repair a sandbox restriction. Every command still targets
-its assigned checkout and keeps the host/guest placement rules below.
+Sandboxed PowerShell can hide executables or their parent directories despite
+`PATH`. Check `Get-Command git,python,uv` and access to the user's
+`AppData/Local/Microsoft/WinGet/Links/git.exe` and
+`AppData/Local/Programs/Python/` installations. If blocked, use the execution
+tool's escalation and repeat discovery in the assigned checkout. Keep existing
+installations, system `PATH` and host/guest placement.
 
 ## One toolchain, several checkouts
 
-The [current host status](wsl-migration.md#current-host-status) records the fresh
-default WSL distribution and which retained inputs are available after the
-Windows reinstall.
+The host status records the default WSL distribution and retained inputs.
+For a new computer, retain the distribution and Windows compiler checkout,
+check CPU architecture before restoring toolchains, and revalidate historical
+evidence. [Host status](wsl-migration.md#current-host-status) · [Migration guide](wsl-migration.md)
 
-For a new computer, use the [WSL migration guide](wsl-migration.md) to retain the
-old distribution and Windows compiler checkout. Check CPU architecture before
-restoring executable toolchains; historical evidence still requires revalidation.
+Each checkout has a separate **lane** for its CMake cache, simulator and logs.
+A linked checkout's `.git` file points under the primary checkout's
+`.git/worktrees/`. That directory name sets `/root/build/lane-<name>/`.
+The primary checkout keeps its own paths. Lanes share installed tools and M0.4's
+stock pinned oracle tree, which has its own lock. `run.py model lane` reports
+paths, filesystems and active builds. `sweep`, `corpus`, `trace-diff`,
+`devicetree` and `reference` use the current lane.
 
-Each checkout has a **lane** with separate build outputs, using the shared WSL toolchain. `run.py model lane` reports its paths, filesystems and active builds.
+The bounded WSL keepalive runs from its native pidfile directory so Windows can
+retire a checkout during a lease. [Launch requirement](ci/failure-prevention.md)
 
-Each linked worktree's `.git` file points to its administrative directory under the
-primary checkout's `.git/worktrees/`. That directory's name identifies the lane and
-its build root, `/root/build/lane-<name>/`. The primary checkout keeps its own build
-paths. Lanes share the installed toolchains and the M0.4 oracle tree. The oracle
-uses pinned stock upstream sources and a separate build lock.
+A lane build takes exclusive `flock`, inherited in the background and released
+on exit or death. `run.py model wait` checks the log after release, then the
+receipt if stages passed. Missing, malformed, unsuccessful, incomplete or stale
+receipts fail, with a recorded refusal reason when available. Freshness binds
+sources, tools, options, artifacts and logs.
 
-The bounded WSL keepalive uses its native pidfile directory as its working
-directory so Windows can retire a checkout while the lease is active. The
-[failure-prevention contract](ci/failure-prevention.md) defines the launch
-requirement.
+`emit` takes its CMake tree's build lock, `typecheck` locks the SMT memo Sail
+rewrites on exit, and `oracle` locks the shared tree exclusively for updates.
+`trace-diff` holds a shared lock to protect live simulator inputs. `corpus`
+writes ELF images in its own lane.
 
-Separate build trees keep each CMake cache tied to its source directory and
-prevent one checkout from overwriting another's logs or using its simulator.
-`sweep`, `corpus`, `trace-diff`, `devicetree` and `reference` use the current
-checkout's lane.
-
-A build holds a `flock` lock for its lifetime and refuses a concurrent build in the same lane. Background builds inherit the lock; the kernel releases it when the build exits or dies. `run.py model wait` waits for release, then checks the log and, if its stages passed, the build receipt. A missing, malformed, unsuccessful or incomplete receipt fails the wait, with its recorded refusal reason when available. Changes to bound sources, tools, options, artifacts or logs make the receipt stale and also fail the wait.
-
-Other stateful commands check for conflicting owners. `emit` takes the build lock
-for the CMake tree it uses. `typecheck` locks its lane's SMT memo cache, which Sail
-rewrites at exit. `oracle` takes an exclusive lock on the shared oracle tree for
-updates. `trace-diff` holds a shared lock while using its simulator to protect live
-inputs. `corpus` writes ELF images into its own lane.
-
-On first use, `build`, `emit` and `bundle` seed a lane before configuration. They copy riscv-tests only when it matches the manifest recorded during download verification ([THIRD-PARTY.md](../THIRD-PARTY.md#fetched-at-build-time)). They also copy the build, property-test, typecheck and `smt` memo caches. Caches are **copied, never shared**, because Sail rewrites them; `vos/cli/model.py`'s `_seed_smt_cache` implements this rule.
-
-[vos/model_corpus.py](vos/model_corpus.py) owns the downloaded corpus's release
-and digest readers, manifest verification, input selection and verified copying.
-The model command selects donors and records build evidence using that library.
+On first use, `build`, `emit` and `bundle` seed lanes before configure. They
+copy riscv-tests only after download-manifest verification. `_seed_smt_cache`
+copies build, property-test, typecheck and `smt` memo caches because Sail rewrites
+them. The model command selects donors and records evidence. The corpus library
+reads releases and digests, verifies manifests, selects inputs and copies them.
+[Download verification](../THIRD-PARTY.md#fetched-at-build-time) · [Corpus library](vos/model_corpus.py)
 
 ## Where a file lives, and which lane touches it
 
@@ -916,30 +819,20 @@ identity, and artifact hashes retain the actual built bytes and version stamp.
 
 ## Worktree isolation during fan-out
 
-Apply the [shared isolation and ownership rules](../AGENTS.md#worktree-isolation-and-ownership)
-to every worker. The procedure below owns provisioning, verification and handoff
-of those dedicated worktrees.
+Every worker, including a nested worker, needs a dedicated checkout. The worktree
+command uses `git worktree list --porcelain -z` to place lanes under the primary
+checkout's `.worktrees/`, even when invoked from another lane. Preserve unfinished
+lanes and retire explicitly. Use the OS temp directory for disposable fixtures.
+[Ownership rules](../AGENTS.md#worktree-isolation-and-ownership) · [Worktree command](vos/cli/worktree.py)
 
-**The repository provisions worktrees under the primary checkout's `.worktrees/`,
-independent of OS, model or instruction filename.** The [worktree command](vos/cli/worktree.py)
-finds the primary checkout through `git worktree list --porcelain -z`, so invocation
-from a linked checkout still creates a sibling lane under the same root. It never
-derives that root from the caller's working directory or creates nested lane roots.
-Worktrees containing unfinished work survive sessions and are retired explicitly;
-the OS temporary directory remains appropriate for disposable test fixtures.
+Every Git installation opening the repository needs **Git 2.48 or newer**.
+Creation requires `--relative-paths` and sets `extensions.relativeWorktrees`.
+Relative links keep Windows lanes usable through WSL.
+[Git documentation](https://git-scm.com/docs/git-worktree/2.48.0)
 
-Creation uses Git's `--relative-paths` support, which requires **Git 2.48 or newer**.
-Relative links between the checkout and its Git metadata remain usable when the same
-Windows directory is accessed through WSL. Git records `extensions.relativeWorktrees`
-when creating the first such lane, so every Git installation opening that repository
-must support the extension. There is no silent fallback to absolute links. See
-[Git's worktree documentation](https://git-scm.com/docs/git-worktree/2.48.0).
-
-Before dispatch, the parent creates each lane serially from the intended committed
-input revision, and from the host, where Windows git writes the Windows filesystem the
-lane sits on: see [where a file lives](#where-a-file-lives-and-which-lane-touches-it).
-Uncommitted integration changes are not part of that revision; land the needed input
-first or explicitly transfer and record the intended changes.
+Before dispatch, the parent creates lanes serially from the host at the intended
+committed revision. Land required uncommitted inputs first or explicitly transfer
+and record them. [Filesystem placement](#where-a-file-lives-and-which-lane-touches-it)
 
 ```console
 $ python tools/run.py worktree list --json
@@ -947,72 +840,48 @@ $ python tools/run.py worktree create review-20260909-a --base HEAD --json
 $ python tools/run.py worktree verify <absolute-worktree> --base <revision> --exact --json
 ```
 
-Use a unique lowercase lane name, for example a task, date and short suffix. Creation
-requires a fresh destination and a fresh branch, defaults the branch to `work/<lane>`,
-and checks that its initial HEAD is exactly the resolved base commit. Symbolic bases
-such as `HEAD` resolve in the invoking checkout. An existing
-branch or path is a refusal, never an instruction to reuse old work. The JSON output
-provides the actual checkout and revision data for the handoff.
+Choose a unique lowercase lane name. Creation requires a fresh path and branch
+(default `work/<lane>`) and checks exact initial HEAD. Symbolic bases resolve
+in the invoking checkout. Record the checkout and revision from the JSON output.
 
-For the contained compiler, pass `--repo <absolute-checkout>` to `worktree create`,
-`list` or `verify`. The same isolation checks apply inside that repository: its
-primary checkout must ignore `/.worktrees/`, its symbolic base resolves there,
-and its lane stays under its own `.worktrees/`. This keeps compiler sources inside
-their licensed repository. Omitting `--repo` selects the invoking VerifiedOS
-checkout; an invalid explicit path refuses rather than falling back to it.
+For the contained compiler, pass `--repo <absolute-checkout>` to `create`,
+`list` or `verify`. It resolves symbolic bases there and requires ignored
+`/.worktrees/` within that licensed repository. Invalid explicit paths refuse.
+Omit `--repo` to use the invoking VerifiedOS checkout.
 
-A dedicated worktree already provisioned by a host application may retain its
-assigned location and branch or detached HEAD. The parent verifies its Git membership,
-expected revision and exclusive assignment before dispatch; directory names alone
-establish none of those facts. Use `--exact` for an unchanged starting revision;
-without it, verification allows commits descended from the declared base. Review any
-uncommitted changes separately. Provider settings and hooks govern native creation;
-these instructions do not relocate a checkout or override filesystem permissions.
+A host-provisioned lane keeps its path and branch or detached HEAD. Before
+dispatch, verify Git membership, expected revision and exclusive assignment.
+`--exact` requires the base itself. Ordinary verification allows descendants.
+Review uncommitted changes separately. Provider creation follows its own settings,
+hooks and permissions.
 
-Every nested checkout must be excluded from corpus scans. Creation and verification
-require the target to be ignored and absent from the index of each containing
-registered checkout. [.gitignore](../.gitignore) reserves `/.worktrees/`
-while retaining narrow exclusions for existing and native provider worktrees. This
-keeps duplicate documents and linked checkouts' `.git` pointer files out of the
-selftest, which includes untracked non-ignored files as well as indexed files.
-The worktree command refuses a `VOS_GIT_DIR` override: verification must discover
-each checkout's own Git metadata rather than use one administrative directory for
-every lane. Existing Windows absolute paths are translated when verified in WSL;
-native host worktrees otherwise retain their existing metadata and lifecycle.
+Creation and verification require nested checkouts to be ignored and absent
+from every containing registered index. This excludes duplicate documents and
+`.git` pointers from selftest's indexed and non-ignored untracked inputs.
+Verification discovers each checkout's metadata, refuses `VOS_GIT_DIR`, and
+translates existing Windows paths in WSL. Host-managed metadata and lifecycle
+stay with the host. [Worktree exclusions](../.gitignore)
 
-Every brief names the absolute worktree path, branch or detached HEAD, base revision,
-owned files, focused checks and integrator, and for guest work the lane's guest output
-directory as `worktree create --json` reports it in `lane_root`. The worker verifies its checkout with
-`git -C <worktree> rev-parse --show-toplevel` before starting. All repository reads,
-edits, checks, staging and commits target that checkout: set the shell's working
-directory on every call, use `git -C <worktree>`, and use absolute paths rooted there
-for file tools and scripted writes. A previous `Set-Location` is not a guarantee
-about the next tool call's directory. Build and log outputs use that checkout's lane,
-which [the lane derivation](vos/proofenv.py) derives from Git's administrative identity,
-and sit on the guest's own filesystem under `/root/build/lane-<name>` and `/root/logs`,
-never in the checkout.
-Coordinate shared mutable toolchain state separately. Report an accidental write
-outside the lane to the integrator, who resolves ownership before integration.
-If isolation cannot be established, keep the worker undispatched. Nested fan-outs
-follow the same procedure, with a distinct checkout per child.
+Give each worker the absolute path, branch or detached HEAD, base revision,
+owned files, focused checks, integrator and, for guest work, the JSON `lane_root`.
+Dispatch only after establishing isolation. Before working, the worker verifies
+`git -C <worktree> rev-parse --show-toplevel`. Set the working directory for
+every call, use `git -C <worktree>` and root absolute file paths there. Git
+administrative identity determines native guest outputs under
+`/root/build/lane-<name>` and `/root/logs`. Coordinate shared toolchain writes
+separately. Report out-of-lane writes for the integrator to resolve before merge.
+[Lane derivation](vos/proofenv.py)
 
-After the workers stop, complete local integration and retirement through
-[`run.py fanout`](fanout.md#usage). Its [completion contract](fanout.md#required-behavior)
-owns handoff freezing, revision-bound recommendations, output retention, retirement checks
-and resumable refusals. Follow the [shared validation handoff](../AGENTS.md#tool-execution-and-validation)
-for the settled batch.
+After workers stop, use `run.py fanout` to integrate and retire locally. Its
+contract owns frozen handoffs, revision-bound selection, retained outputs,
+retirement and resumable refusals. [Usage](fanout.md#usage) · [Completion contract](fanout.md#required-behavior) · [Validation handoff](../AGENTS.md#tool-execution-and-validation)
 
 ## Check scheduling during fan-out
 
-**One integrator schedules validation for each stable integration batch.** A batch
-is the set of lane outputs being accepted together on one settled tree. Prepare
-each brief under [the worktree handoff procedure](#worktree-isolation-during-fan-out),
-including its focused and deferred integration checks.
-Read-only scouts inspect sources in their own worktrees without running gates.
-Workers check a coherent change when the result can guide their next edit; they
-do not run the complete wave after every file, tool call or handoff. In the
-integration checkout, the integrator combines overlapping check requests and
-reserves a quiet tree for their readers.
+One integrator combines checks and keeps one settled tree per batch. Include
+focused and deferred checks in each brief. Read-only scouts inspect their lanes
+without gates. Workers check coherent changes when results can guide edits.
+[Worktree handoff](#worktree-isolation-during-fan-out)
 
 | Changed surface | Feedback during lane work |
 | --- | --- |
@@ -1022,56 +891,39 @@ reserves a quiet tree for their readers.
 | Python sources or checker configuration | `python tools/run.py typecheck` after a coherent batch when feedback is needed before integration. It checks all tools; there is no path filter. |
 | Model, RTL or proofs | Use focused candidate checks when needed for debugging. Record the affected Guest CI lanes for the user under the [change-selection policy](ci/README.md#change-selection); retain separate checks for requirements outside its contract. |
 
-Before the readers start, `python tools/run.py prepare python --path FILE` applies
-locked import ordering to explicitly selected Python files; repeat `--path` as needed.
-`prepare model --path FILE` runs the pinned hooks on selected authored model files
-through the guest. Both commands use the same settings as CI, require no model or
-proof build, and leave their selected diffs for review. Preparation supplies no gate
-verdict; the existing typecheck and hosted validation remain required.
+Before checks, use `python tools/run.py prepare python --path FILE` for locked
+import ordering or `prepare model --path FILE` for pinned guest hooks on authored
+model files. Repeat `--path` and review the diffs. Preparation shares CI settings,
+needs no model or proof build and leaves typecheck and hosted validation pending.
 
-Use the existing verdict for unchanged inputs. If a checker run already reports
-arithmetic drift, invalid instructions or owed co-reads, resolve those findings
-before running a selftest: its baseline runs the whole checker even under `--rule`,
-and a failed baseline supplies no mutation verdict. Workers report deferred repair
-and checks explicitly. They do not run `--fix` or bare `run.py`. Local builds and
-focused checks are allowed; record their reason, scope and verdict. Complete host
-and guest/proof suites and all benchmarks run only on GitHub Actions, including
-during a hosted-service outage. Use focused selections to investigate a specific
-issue; do not reconstruct a full suite by batching selections.
+Resolve checker findings before selftest. Even `--rule` needs a clean full
+baseline. Workers defer and report repairs and never run `--fix` or bare
+`run.py`. Record the reason, scope and verdict for focused local checks and
+builds. GitHub Actions alone runs complete suites and benchmarks, even during
+outages. Keep local selections focused on specific issues.
 
-**Budget workers across the machine.** The full runner already parallelizes its
-gates; selftest, behavioral tests and typecheck also run internal workers. Reserve
-complete host and guest/proof suites for GitHub Actions, which supplies both final
-verdicts. Budget any necessary local debugging or checks outside the workflows
-against the same CPU and memory limits. Focused checks
-may overlap on independent stable inputs when capacity permits; `selftest --jobs N`
-and `test --jobs N` bound their command's workers, not the whole gate. Default selftest
-sandboxes are private; never share an explicit `--sandbox` directory between live runs. Builds,
-proofs and oracle runs retain their own output ownership and locking rules.
+Budget CPU and memory for concurrent gate members and their workers. Independent
+stable inputs can be checked concurrently when capacity permits. `selftest --jobs N`
+and `test --jobs N` cap their own workers. Keep live selftest sandboxes private
+and follow each build, proof and oracle command's output ownership and locks.
 
 The integrator closes the batch in this order:
 
-1. Join the lane outputs, resolve shared edits, read the affected prose, and record
-   required co-read judgments. Inspect `git status --short --untracked-files=all`
-   and each intended diff; track new deliverables by path so the checker sees them.
-   Finish generated artifacts and other writes before gate readers start. Keep the
-   validated checkout stable until its readers finish.
-2. Resolve known findings cheaply. Use `python tools/run.py check --fix` for
-   arithmetic repair alone when more editing or co-reading remains. Repair once
-   after the batch's authored inputs settle; repeat only if new input changes or
-   findings require it. An intermediate merge needs a targeted check only when its
-   answer affects the next integration decision.
-3. Complete the [validation handoff](../AGENTS.md#tool-execution-and-validation).
-   Required experiments and measurements outside the [Guest CI contract](ci/README.md)
-   retain their separate acceptance checks.
-4. Reuse evidence for unchanged inputs. Refresh affected evidence when later edits
-   invalidate it; record the need for user-managed hosted validation for a new batch
-   or when the affected scope cannot be established. A selected-rule selftest establishes only its
-   selected mutants' results.
+1. Join lanes, resolve shared edits and record co-reads. Inspect
+   `git status --short --untracked-files=all` and intended diffs. Track deliverables
+   by path. Finish all writes before readers and keep their checkout stable.
+2. Use `python tools/run.py check --fix` for arithmetic repair alone while
+   editing or co-reading remains. Repair once after authored inputs settle and
+   repeat only after new inputs or findings. Run an
+   intermediate check only when it changes an integration decision.
+3. Complete the handoff and retain acceptance checks for experiments or
+   measurements outside Guest CI. [Validation handoff](../AGENTS.md#tool-execution-and-validation) · [Guest CI](ci/README.md)
+4. Reuse unchanged evidence. Refresh evidence for changed inputs and record
+   user-managed hosted validation for a new batch or unknown scope.
+   Selected-rule selftest evidence covers only its selected mutants.
 
-These scheduling rules do not replace the [landing tiers](../PLAN.md#checklist-conventions)
-or item acceptance predicates. `seed properties` owns its checkout exclusively
-against every other reader and writer for the whole run.
+Follow each item's acceptance predicate and landing tier. Reserve the checkout
+exclusively for the entire `seed properties` run. [Landing tiers](../PLAN.md#checklist-conventions)
 
 ## Checking the tools themselves
 

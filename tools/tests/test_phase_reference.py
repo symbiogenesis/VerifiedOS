@@ -33,15 +33,12 @@ from vos.phase_service import check as acceptance_check
 
 FIXTURES = TOOLS.parent / "docs" / "implementation" / "phase-service"
 
-# The campaign is seeded and fixed so a failure is reproducible from this module
-# alone. The size is set by the module's wall-time budget, not by a coverage claim.
+# Fixed seed for replay from this module. Wall-time budget sets the sample size.
 CAMPAIGN_SEED = 20260920
 CAMPAIGN_CONTRACTS = 20000
 
 
-# --------------------------------------------------------------------------
-# Contract representation, independent of the checkers' dataclasses
-# --------------------------------------------------------------------------
+# Contract representation independent of the checkers' dataclasses.
 
 type Request = tuple[int, ...]
 type Batch = tuple[Request, ...]
@@ -174,9 +171,7 @@ def from_json(path: Path) -> RefContract:
     )
 
 
-# --------------------------------------------------------------------------
-# One cycle of absolute time
-# --------------------------------------------------------------------------
+# One cycle of absolute time.
 
 def live(sit: Situation, t: int) -> Situation:
     """Everything still live at boundary `t`; R9 carries the rest of the residue."""
@@ -279,9 +274,7 @@ def drain(contract: RefContract, t: int, sit: Situation,
     return elapsed + conv.drain_bias, None
 
 
-# --------------------------------------------------------------------------
-# Exploration
-# --------------------------------------------------------------------------
+# Exploration.
 
 @dataclass(frozen=True)
 class Exploration:
@@ -439,9 +432,7 @@ def module_completion_state(state: ModuleCompletionState) -> CompletionProjectio
             tuple((op.bank, op.transit, op.occupancy, op.hart) for op in state.operations))
 
 
-# --------------------------------------------------------------------------
-# The differential comparison, one entry per field the reference can decide
-# --------------------------------------------------------------------------
+# Compare each report field decidable by the reference.
 
 def compare_acceptance(contract: RefContract,
                        conv: Conventions = EXACT) -> tuple[list[str], bool]:
@@ -590,9 +581,7 @@ def compare(contract: RefContract, conv: Conventions = EXACT) -> tuple[list[str]
     return acceptance + completion, acceptance_limited or completion_limited
 
 
-# --------------------------------------------------------------------------
-# Random contracts, the shape the campaign draws from
-# --------------------------------------------------------------------------
+# Random contract generator.
 
 def random_contract(rng: random.Random) -> RefContract:
     """A small contract, half the draws biased towards closure.
@@ -652,11 +641,9 @@ def random_contract(rng: random.Random) -> RefContract:
                        refresh=refresh, paths=paths)
 
 
-# --------------------------------------------------------------------------
-# The verdicts the documents publish, pinned here as the reference's answer key
-# --------------------------------------------------------------------------
+# Published verdicts for checking the reference.
 
-# store-buffer.md, "Reproducible phase contracts": the verdict of each refuted fixture.
+# Refusal reasons from the [fixture table](../../docs/implementation/comparisons/store-buffer.md#reproducible-phase-contracts).
 REFUTED_REASONS = {
     "average-gap-grant-2-0.json": "arrival-blocked",
     "joint-two-harts-one-bank.json": "arrival-blocked",
@@ -667,8 +654,7 @@ REFUTED_REASONS = {
     "shared-island-rotation.json": "arrival-blocked",
 }
 
-# phase_service.scenarios(), as test_phase_service.py states each one:
-# closed or refuted, the refusal reason, and the fabric drain of a closed set.
+# Verdict, refusal reason and closed fabric drain from [acceptance tests](test_phase_service.py).
 SCENARIO_VERDICTS: dict[str, tuple[str, str | None, int | None]] = {
     "average-gap": ("refuted", "arrival-blocked", None),
     "joint-bank-conflict": ("refuted", "arrival-blocked", None),
@@ -686,10 +672,11 @@ SCENARIO_VERDICTS: dict[str, tuple[str, str | None, int | None]] = {
     "path-bank-busy": ("refuted", "path-blocked", None),
 }
 
-# completion-model.md and test_phase_completion.py, read as absolute cycle times.
+# Absolute cycle times from the [model](../../docs/implementation/phase-service/completion-model.md#cycle-and-ordering-conventions)
+# and [completion tests](test_phase_completion.py).
 HAND_COMPUTED: list[tuple[RefContract, str, str, str | None]] = [
-    # The worked example: an occupancy-three operation at cycle zero and the same
-    # hart's occupancy-one operation at cycle one complete in cycles two and one.
+    # Worked example. Same-hart operations issued at cycles 0 and 1 with occupancy
+    # 3 and 1 complete at cycles 2 and 1.
     (RefContract((1, 1, 0), ((((0, 3),),), (((1, 1),),), ((),)), banks=2),
      "acceptance", "closed", None),
     (RefContract((1, 1, 0), ((((0, 3),),), (((1, 1),),), ((),)), banks=2),
@@ -709,7 +696,7 @@ HAND_COMPUTED: list[tuple[RefContract, str, str, str | None]] = [
      "completion", "refuted", "drain-path-blocked"),
 ]
 
-# The quiescent drain each closed contract carries, quoted from test_phase_completion.py.
+# Closed contracts' quiescent drain from [completion tests](test_phase_completion.py).
 HAND_COMPUTED_DRAINS: list[tuple[RefContract, int]] = [
     # An occupied bank with no flight still has two residual cycles.
     (RefContract((1, 0, 0), ((((0, 3),),), ((),), ((),))), 2),
@@ -729,9 +716,8 @@ HAND_COMPUTED_DRAINS: list[tuple[RefContract, int]] = [
                  refresh=(((1, 1),), ((1, 1),), ((1, 1),))), 2),
 ]
 
-# The contract the perturbation control bends a convention on: one path-one request
-# in a two-phase frame, which closes with exactly one cycle of fabric residue and
-# one cycle of quiescent drain, so a one-cycle error in either convention shows.
+# One path-one request in two phases yields one cycle each of fabric residue and
+# quiescent drain. Either one-cycle convention error changes the result.
 CONTROL_CONTRACT = RefContract((1, 0), ((((0, 1),),), ((),)), paths=(1,))
 
 # The two contracts whose reading the campaign had to adjudicate.
@@ -740,9 +726,7 @@ ADJUDICATED_DRAIN_REFRESH = RefContract((1, 0), ((((0, 2),),), ((),)), paths=(1,
                                         refresh=(((0, 1),), ()))
 
 
-# --------------------------------------------------------------------------
-# Cases
-# --------------------------------------------------------------------------
+# Cases.
 
 def _tracked_fixtures() -> None:
     """The reference alone decides every tracked fixture as the comparison says."""
@@ -859,9 +843,8 @@ def _adjudicated() -> None:
     in cycle one, so it holds one transit cycle at boundary one and its bank
     through its occupancy from cycle one.
     """
-    # A second request issued in cycle one reaches the bank in cycle two, where the
-    # first request's occupancy still stands. The reference attributes the fabric
-    # queue to cycle two, and carries one cycle of fabric residue on the way there.
+    # The second request issues at cycle 1 and finds the first still occupying the
+    # bank at cycle 2. Attribute the queue to cycle 2 after one cycle of fabric residue.
     contract = ADJUDICATED_PATH_BLOCKED
     result = explore(contract, default_horizon(contract), "acceptance")
     ensure(result.verdict == "refuted" and result.earliest == 2
@@ -873,9 +856,8 @@ def _adjudicated() -> None:
            f"the checker no longer reads the path-blocked contract as adjudicated: {module}")
     ensure(not compare(contract)[0], "the adjudicated path-blocked contract must agree")
 
-    # The refresh in phase zero of the next frame collides with the drain of the
-    # request issued at cycle zero. The block is attributed to its source boundary,
-    # cycle one, and reached after one empty-arrival cycle, at boundary two.
+    # Next frame's phase-zero refresh collides with a cycle-0 request draining.
+    # Attribute the block to boundary 1 and reach it at boundary 2 after an empty cycle.
     contract = ADJUDICATED_DRAIN_REFRESH
     prefix = replay_prefix(contract, (((0, 2),),), mode="completion")
     ensure(prefix is not None, "the adjudicated drain contract's first cycle must apply")

@@ -21,9 +21,7 @@ from tests.harness import Case, ensure
 from vos.cli import typecheck
 from vos.report import Reporter
 
-# Each case writes its fixtures only under directories it creates and patches only
-# inside a `with`, so the cases share no state, and a sharded run spreads them over
-# every shard (vos/cli/test.py).
+# Private fixture directories and scoped patches let cases run on different shards.
 INDEPENDENT_CASES = True
 
 # The fake executable's version banner, independent of installed checkers.
@@ -46,8 +44,7 @@ def _parse_ty() -> None:
 
 
 def _parse_ty_skips_summary() -> None:
-    # The trailing summary line and anything else without the `error[`/`warning[`
-    # shape must not read as findings.
+    # Only `error[` and `warning[` lines count as findings.
     ensure(typecheck._parse_ty("Found 12 diagnostics\n") == [],
            "ty's trailing summary line must parse to nothing")
     ensure(typecheck._parse_ty("") == [], "empty output must parse to nothing")
@@ -71,8 +68,7 @@ def _parse_ruff() -> None:
 
 
 def _summarize_ordering() -> None:
-    # Codes sort by falling count and then by code; within one code the tool's own
-    # order is preserved.
+    # Sort codes by descending count, then code. Preserve tool order within each code.
     rep = Reporter()
     findings = [("B900", "b-one"), ("A100", "a-one"), ("B900", "b-two"),
                 ("A100", "a-two"), ("C500", "c-one")]
@@ -101,11 +97,8 @@ def _summarize_truncation() -> None:
 
 
 def _summarize_counts_findings_not_lines() -> None:
-    # The verdict is how many findings there are, and the lines are never that number:
-    # a rule header sits above each sample, so under the cap they run long, and a
-    # single tail line stands in for everything the cap held back, so over it they run
-    # short. Both directions are pinned because the first is what a clean tree meeting
-    # a newly escalated rule sees, and the second is what a large regression sees.
+    # Count findings, including omitted samples. Headers inflate line counts when
+    # a rule first finds errors, while truncation hides counts in large regressions.
     rep = Reporter()
     findings = [("A100", "a-one"), ("A100", "a-two"), ("B900", "b-one")]
     typecheck._summarize(rep, "stub", "finding(s):", findings, "clean")
@@ -143,8 +136,7 @@ def _environment_tool_resolution() -> None:
 
 
 def _stub(directory: Path, name: str, body: str) -> Path:
-    # A .bat file is the one stub shape CreateProcess runs from a bare argv on this
-    # lane, which is why the cases that need one are marked host.
+    # Only .bat stubs launch from bare argv via CreateProcess, so these cases are host-only.
     path = directory / f"{name}.bat"
     path.write_text(body, encoding="utf-8", newline="")
     return path
@@ -196,9 +188,7 @@ def _run_stub_checker(body: str, pin: str,
 
 
 def _crash_reported_beside_findings() -> None:
-    # The wave-1 contract: exit 5 with diagnostics printed first is a crash whatever
-    # parsed, so the checker error is reported AND the partial findings stand beside
-    # it rather than reading as the whole verdict.
+    # Exit 5 is a crash even with parseable diagnostics. Report it alongside partial findings.
     rep = _run_stub_checker(_checker_stub_body(5, finding=True), _STUB_PIN)
     joined = "\n".join(rep.out)
     ensure(f"FAIL {_STUB_NAME}: 1 checker error(s):" in joined
@@ -219,7 +209,7 @@ def _crash_with_nothing_parsed() -> None:
 
 
 def _ordinary_finding_exit() -> None:
-    # Exit 1 is the findings convention, not a crash: no checker error, one summary.
+    # Exit 1 reports findings in one summary without a checker error.
     rep = _run_stub_checker(_checker_stub_body(1, finding=True), _STUB_PIN)
     joined = "\n".join(rep.out)
     ensure("checker error(s):" not in joined,
@@ -241,8 +231,7 @@ def _failed_check_requires_a_diagnostic() -> None:
 
 
 def _pin_gate_refusals() -> None:
-    # A drifted version and an absent tool are each one worded finding, and neither
-    # lets the check run at all.
+    # An absent tool or version drift stops execution with one distinct finding.
     rep = _run_stub_checker(_checker_stub_body(0, finding=False), "1.0.0")
     joined = "\n".join(rep.out)
     ensure("version(s) other than the pinned one:" in joined
@@ -259,9 +248,8 @@ def _pin_gate_refusals() -> None:
 
 
 def _passes_share_one_pin_probe() -> None:
-    # Each pass is its own verdict under the checker's one rule, in the order given,
-    # and a crash names the pass it came from. The pin is one fact about one
-    # executable: probed once, so a drifted pin is one finding and no pass runs.
+    # Keep ordered per-pass verdicts under one rule and name any crashed pass.
+    # One version probe covers both passes and drift stops both with one finding.
     two = [_stub_pass("first"), _stub_pass("second")]
     clean = _run_stub_checker(_checker_stub_body(0, finding=False), _STUB_PIN, two)
     ensure(clean.findings == 0 and clean.out == [f"ok {_STUB_NAME}: clean first",
@@ -290,11 +278,9 @@ _TY_TOML = Path(typecheck.__file__).resolve().parents[2] / "ty.toml"
 _ALL_ERROR = '[rules]\nall = "error"\n'
 _ENV = '\n[environment]\npython-platform = "linux"\nextra-paths = ["."]\n'
 _SRC = '\n[src]\nexclude = ["**/__pycache__/**"]\nrespect-ignore-files = false\n'
-# The tables beside `[rules]` that the gate requires, `[src]` last so that a case
-# can append a key to it.
+# Required tables beside `[rules]`, with `[src]` last for appended keys.
 _HELD = _ENV + _SRC
-# The smallest ty.toml the gate admits: the tables it holds exactly, and the two
-# environment values it holds.
+# Minimal accepted ty.toml with exact tables and two required environment values.
 _ADMITTED = _ALL_ERROR + _HELD
 
 
@@ -316,8 +302,7 @@ def _ty_settings_admitted() -> None:
                  _ADMITTED + '\n[[overrides]]\ninclude = ["tests/**"]\n'
                              'exclude = ["tests/data/**"]\n',
                  _ADMITTED + '\n[[overrides]]\n',
-                 # The analysis settings that only make ty stricter, or restate its
-                 # default, are admitted, the alias among them.
+                 # Accept stricter settings, defaults and the equivalent alias.
                  _ADMITTED + '\n[analysis]\nrespect-type-ignore-comments = false\n'
                              'strict-equality-semantics = true\n'
                              'strict-generic-narrowing = true\n',
@@ -444,9 +429,8 @@ def _claims(checker: MagicMock) -> list[bool]:
 
 
 def _ty_runs_every_platform() -> None:
-    # One ty pass per platform, linux and then win32, each naming its platform on the
-    # command line, in its verdict and in its failures, with every other argument
-    # the same; the first is the platform ty.toml holds for an editor.
+    # Linux matches ty.toml's editor default and runs first. Only the platform arg
+    # differs, and each verdict and failure names its platform.
     ensure(typecheck.TY_PLATFORMS == ("linux", "win32"),
            "the gate must retain its Linux and Windows platform passes")
     rep = Reporter()
@@ -486,9 +470,7 @@ def _ty_runs_every_platform() -> None:
 
 
 def _win32_pass_types_host_branches() -> None:
-    # The real ty over a module whose one error sits in a branch only win32 takes.
-    # The linux pass, which is ty.toml's platform and the whole of what one run under
-    # it would check, reports nothing; the win32 pass reports the error.
+    # Only the win32 ty pass reaches the error. The configured linux pass is clean.
     rep = Reporter()
     with tempfile.TemporaryDirectory(prefix="vos-test-") as td:
         root = Path(td)
@@ -512,9 +494,7 @@ def _win32_pass_types_host_branches() -> None:
 
 
 def _ruff_checks_ignored_modules() -> None:
-    # The real ruff over a module an ignore file matches, under a ruff.toml that does
-    # not say respect-gitignore = false: ruff would skip the module and report
-    # nothing, so the gate's own flag is what keeps it in the run.
+    # Only the gate's flag keeps a gitignored module in scope when Ruff respects ignores.
     rep = Reporter()
     with tempfile.TemporaryDirectory(prefix="vos-test-") as td:
         root = Path(td)
@@ -562,9 +542,8 @@ def _ty_settings_reported_beside_the_run() -> None:
 
 
 def _user_config_located() -> None:
-    # ty's user configuration directory on each platform, read from the environment
-    # ty inherits: the variable when it names a usable directory, the home directory's
-    # default otherwise, and nothing where no file is.
+    # Use ty's inherited config directory if usable, otherwise its home default.
+    # Report only an existing file.
     with tempfile.TemporaryDirectory(prefix="vos-test-") as td:
         base, home = Path(td) / "base", Path(td) / "home"
         home.mkdir()
@@ -602,8 +581,8 @@ def _user_config_located() -> None:
 
 
 def _user_config_reported_beside_the_run() -> None:
-    # A user-level ty.toml that ty would merge is a ty finding naming its path, the
-    # checker still runs, and the run no longer claims every rule at error.
+    # A user config ty would merge is a finding with its path. ty still runs without
+    # claiming every rule was at error severity.
     variable = "APPDATA" if sys.platform == "win32" else "XDG_CONFIG_HOME"
     for present in (False, True):
         rep = Reporter()
@@ -637,9 +616,8 @@ def _user_config_reported_beside_the_run() -> None:
 
 
 def _pythonpath_reported_beside_the_run() -> None:
-    # A PYTHONPATH that ty would search ahead of the standard library is a ty finding
-    # naming its value, an empty one included; the checker still runs, and the run no
-    # longer claims every rule at error. Without the variable nothing is added.
+    # ty searches PYTHONPATH before stdlib. Report any defined value, including empty.
+    # ty still runs without claiming every rule was at error severity.
     for value in (None, "", "shadow"):
         rep = Reporter()
         with tempfile.TemporaryDirectory(prefix="vos-test-") as td:
@@ -682,8 +660,7 @@ def _explicit_commands_are_bounded() -> None:
                    for command in commands),
            f"every filename appears once and Windows' quoted UTF-16 limit holds: {commands!r}")
 
-    # Measure the actual Windows command at an exact fit, including quoting of a
-    # trailing backslash, an embedded quote, whitespace and a surrogate pair.
+    # Measure exact Windows command length with a trailing backslash, quote, space and surrogate pair.
     quoted = ['a "quoted".py', "b\tspace\\", "c-\U0001f642.py"]
     fit = len(subprocess.list2cmdline([*base, *quoted]).encode("utf-16-le")) // 2
     for limit, batches in ((fit, [quoted]), (fit - 1, [quoted[:-1], quoted[-1:]])):
@@ -836,16 +813,12 @@ def _ruff_settings_refuse_per_file_suppressions() -> None:
 
 
 def _file_suppressions_refused() -> None:
-    # Each comment ruff reads as a file-level suppression, in any of ruff's spellings
-    # and wherever it sits, is refused unless it names only N999, and so is one after
-    # trailing code, which ruff ignores. A code with no colon before it names nothing,
-    # and ruff reads that directive as switching every rule off. Each comment of a range
-    # is refused too: both ends of a pair at module level or in a class body, a disable
-    # with no enable, which runs to the end of its block, and one spaced as ruff still
-    # reads it; and so are a file-ignore and isort's skip_file and off, a trailing
-    # skip_file among them, which ruff reads wherever it sits. A string spelling either, a
-    # spelling ruff does not read, and a suppression reaching one logical line or one line
-    # are not refused.
+    # Refuse file-level suppressions except N999 alone, including directives Ruff
+    # ignores after code. Without a colon, the directive disables all rules. Refuse both ends
+    # of ranges in modules and classes, including spaced forms and unclosed disables
+    # through block end. Also refuse file-ignore and isort off and skip_file, which
+    # Ruff reads even after code. Accept strings, unrecognized spellings and
+    # single-line or single-logical-line suppressions.
     refused = {
         "codes.py": "# ruff: noqa: ANN001\n",
         "flake8.py": "# flake8: noqa: ANN001,ANN201\n",
@@ -910,14 +883,12 @@ def _file_suppressions_refused() -> None:
 
 
 def _ruff_ignore_reaches_one_line() -> None:
-    # The reading under which the gate admits ruff's `ignore[...]` comment, held against
-    # the pinned ruff: on a line of its own it reaches the one logical line beneath it,
-    # past blank and comment lines, a multi-line one whole, a compound statement's header
-    # but not its block unless the block shares the header's line, a decorator but not
-    # the definition beneath, and every statement a semicolon joins; inside brackets it
-    # reaches the one line of code beneath it, past blank and comment lines, including
-    # backslash and multi-line-string continuations; one ending a line reaches that same
-    # code line alone. The module's E711 findings are what ruff leaves.
+    # Pin Ruff's ignore scope with E711 findings. A standalone directive skips blank
+    # and comment lines, then covers one logical line, including continuations and
+    # semicolon-joined statements. A compound header covers only its inline body.
+    # A decorator excludes its definition. Inside brackets, the next code line
+    # includes backslash and multiline-string continuations. A trailing directive
+    # covers its own code line.
     text = "\n".join([
         "x = y = None",                          # 1
         "# ruff: ignore[E711]",                  # 2
@@ -986,14 +957,10 @@ def _ruff_ignore_reaches_one_line() -> None:
 
 
 def _suppressions_reported_beside_the_run() -> None:
-    # The real ruff under a per-file-ignores entry, a file-level directive, a range
-    # spanning the module and a file-ignore, each switching ANN off for a module with an
-    # unannotated function, under a per-file target version of py37, which switches UP006
-    # off for a module annotating with `typing.List`, and under isort's skip_file, which
-    # switches I001 off for an unsorted import block: ruff reports nothing and its log
-    # names the module as checked, so the floor alone passes, and the refusal is what
-    # fails the gate, one finding per refused key or comment; the run's verdict then
-    # claims no more than it showed. Without a suppression ruff reports each module.
+    # Ruff counts files as checked even when suppressions hide ANN, a per-file py37
+    # target hides UP006 for typing.List or skip_file hides I001. The floor passes.
+    # Each refused key or directive contributes one finding. Ruff reports each
+    # module with its suppression removed.
     def ruff_run(config: str, text: str) -> Reporter:
         rep = Reporter()
         with tempfile.TemporaryDirectory(prefix="vos-test-") as td:
@@ -1086,12 +1053,9 @@ def _refused(site: str, names: str = "fcntl") -> str:
 
 
 def _imports_refused_outside_functions() -> None:
-    # An import of a banned module, or of a banned submodule by its parent, that runs
-    # outside a function body is refused wherever it sits: unnested at module level, in
-    # a class body at any depth, and in a module-level block such as a sys.platform
-    # branch, the main guard, a try block or a with block. A name spelled with a
-    # fullwidth letter is the banned module, since Python NFKC-normalizes identifiers,
-    # though the text never spells it in ASCII.
+    # Refuse banned imports outside functions, including parent imports of banned
+    # submodules, class bodies at any depth, platform and main guards, try and with.
+    # Python NFKC-normalizes fullwidth identifiers to the banned ASCII name.
     refused = {
         "toplevel.py": "import os, fcntl\n",
         "classbody.py": "class Locks:\n    import fcntl\n",
@@ -1118,9 +1082,8 @@ def _imports_refused_outside_functions() -> None:
 
 
 def _run_wires_in_the_scan() -> None:
-    # The whole run, with the index fixed and both checkers' runs replaced by no-ops,
-    # over a tree whose one module imports a banned module in a class body: the scan
-    # runs beside the checkers, and its refusal is in the run's report and its count.
+    # With a fixed index and no-op checkers, the class-body import scan still
+    # contributes to the report and count.
     with tempfile.TemporaryDirectory(prefix="vos-test-") as td:
         _write_tools(Path(td), {"classbody.py": "class Locks:\n    import fcntl\n"}, _BANNING)
         with patch.object(typecheck, "_tracked", return_value=frozenset({"classbody.py"})), \
@@ -1132,9 +1095,8 @@ def _run_wires_in_the_scan() -> None:
 
 
 def _imports_admitted_in_functions() -> None:
-    # A function body runs only when called. A name that only begins like a banned one,
-    # a banned module's parent, a relative import and a string are none of them an
-    # import of a banned module.
+    # Accept deferred function imports, name prefixes, parent-only imports,
+    # relative imports and strings.
     admitted = {
         "function.py": "def lock() -> None:\n    import fcntl\n",
         "coroutine.py": "async def lock() -> None:\n    from fcntl import flock\n",
@@ -1149,10 +1111,8 @@ def _imports_admitted_in_functions() -> None:
 
 
 def _imports_fail_closed() -> None:
-    # A ruff.toml the scan cannot read a non-empty list of module names from is one
-    # finding and scans nothing; a module that spells a banned name and cannot be read
-    # or parsed is a finding. A module spelling no banned name is not parsed, its syntax
-    # being ruff's invalid-syntax finding.
+    # Missing, empty or unreadable ban lists each produce one finding and stop the scan.
+    # Unreadable or invalid candidates are findings. Ruff checks other syntax.
     for config, expected in ((None, "cannot be read"),
                              ('[lint\n', "cannot be read"),
                              ('[lint]\nselect = ["ANN"]\n', "to None;"),
@@ -1180,10 +1140,8 @@ def _imports_fail_closed() -> None:
 
 
 def _imports_close_what_ruff_leaves_open() -> None:
-    # The positive control. Under the committed ruff.toml, whose list the scan reads,
-    # the real ruff reports TID253 for an unnested module-level import of a banned
-    # module and nothing, neither TID253 nor PLC0415, for one in a class body, a
-    # module-level block or the main guard; the scan refuses all four.
+    # The scan checks all four contexts under committed Ruff config. Ruff reports
+    # TID253 only at top level and reports no PLC0415 for the other contexts.
     committed = Path(typecheck.__file__).resolve().parents[2] / "ruff.toml"
     banned, unread = typecheck._banned(committed)
     ensure(not unread and {"fcntl", "curses", "readline", "nt", "_winapi"} <= banned,
@@ -1214,14 +1172,10 @@ def _imports_close_what_ruff_leaves_open() -> None:
            f"the scan must refuse every import ruff leaves open: {scan.out!r}")
 
 
-# The program `_import_failures` runs in a child of the running interpreter: each module
-# the interpreter lists as its standard library, and each submodule of a package among
-# them that imports, imported in turn, then one line after `_PROBED`, a JSON object
-# naming each that fails with the module its ImportError names, where that module did not
-# load, or null where it names none, names one that loaded, as `cannot import name` does,
-# or the failure is another exception. The marker keeps the line apart from anything a
-# module prints as it imports. A `__main__` submodule runs a program, and the trees left
-# out run one or open a browser when imported.
+# The child imports the interpreter's stdlib and submodules of importable packages.
+# `_PROBED` separates its JSON failure map from import output. Each value names
+# the unloaded module from ImportError or is null for all other failures.
+# Skip __main__ and trees whose imports launch programs or browsers.
 _PROBED = "vos-import-probe: "
 _IMPORT_PROBE = """\
 import importlib, json, pkgutil, sys
@@ -1264,10 +1218,8 @@ def _import_failures(program: str = _IMPORT_PROBE) -> dict[str, str | None]:
 
 
 def _import_probe_names_modules_that_did_not_load() -> None:
-    # The probe over modules of its own in place of the standard library: one failing for
-    # want of a module that is nowhere names it; one failing to import a name from a
-    # module that loaded, as `cannot import name` does, and one raising another exception
-    # name nothing; and one that imports is not recorded.
+    # Fixture failures name only unloaded dependencies. Loaded-name and other
+    # exceptions map to null, and successful imports are absent.
     modules = {"vosprobeloaded": "VALUE = 1\n", "vosprobeabsent": "import vosprobenowhere\n",
                "vosprobename": "from vosprobeloaded import MISSING\n",
                "vosprobeerror": "raise RuntimeError('refused')\n"}
@@ -1304,9 +1256,8 @@ def _ty_unresolved(modules: list[str]) -> set[str]:
     return {modules[int(text.partition(" ")[0].rsplit(":", 2)[1]) - 1] for _, text in found}
 
 
-# The standard-library packages no platform lacks that an installer may leave out or a
-# distribution ships apart from the rest, by top-level name, each with where. An
-# interpreter short of one is short of its build's standard library, not of a platform's.
+# Top-level stdlib packages available on both platforms but optionally omitted
+# by an installer or packaged separately by a distribution.
 _TCL_TK = ("python.org's Windows installer makes Tcl/Tk optional, and Debian and Ubuntu "
            "ship tkinter in the package python3-tk installs")
 _SEPARABLE = {"_tkinter": _TCL_TK, "tkinter": _TCL_TK,
@@ -1314,21 +1265,13 @@ _SEPARABLE = {"_tkinter": _TCL_TK, "tkinter": _TCL_TK,
 
 
 def _banned_list_covers_what_cannot_be_imported() -> None:
-    # The list's claim, held on this lane: each standard-library module the running
-    # interpreter cannot import, that the gate's ty resolves under both of its platforms,
-    # is covered by a listed name, itself or a parent. A module whose import fails for want
-    # of one that did not load and that configure records as built, missing or disabled,
-    # any state but n/a, is the build's rather than the platform's: one a build left out
-    # for want of an optional library, or one it built whose shared library is absent at
-    # run time. A failure naming a module that loaded, as `cannot import name` does, is not
-    # read as the build's. The Windows lane holds the half Windows lacks and the Linux lane
-    # the other. The control is that the search finds the best-known module this lane's
-    # platform lacks, so an empty search cannot pass for a clean one. The case decides the
-    # list only on an interpreter carrying its build's whole standard library, as the
-    # interpreters Host CI's setup-python installs do: a Windows build records no state,
-    # and a distribution ships some pure-Python packages apart, so an interpreter short of
-    # a package `_SEPARABLE` names fails the case as short of its library rather than
-    # asked to ban it.
+    # Both platform runs check listed names or parents for each unimportable stdlib
+    # module ty resolves on both platforms. A known missing module prevents vacuity.
+    # An unloaded dependency recorded by configure as built, missing or disabled
+    # indicates an incomplete build or runtime library. Failures naming loaded
+    # modules cannot establish that. Windows records no configure state.
+    # Require a complete stdlib, as in Host CI setup-python. A missing _SEPARABLE
+    # package fails the environment check rather than adding a platform ban.
     def omitted(missing: str | None) -> bool:
         return missing is not None and sysconfig.get_config_var(
             f"MODULE_{missing.upper()}_STATE") not in {None, "n/a"}
@@ -1366,9 +1309,7 @@ def _git(root: Path, *args: str) -> None:
 
 
 def _tracked_reads_the_index() -> None:
-    # The index's Python sources and stubs under tools/, relative to it: not another
-    # file there, not a module elsewhere, not an untracked module, and not a tracked
-    # one the working tree has deleted.
+    # Include existing indexed Python sources and stubs under tools/, relative to tools/.
     with tempfile.TemporaryDirectory(prefix="vos-test-") as td:
         root = Path(td)
         _git(root, "init", "--quiet")
@@ -1417,11 +1358,9 @@ def _live_runs(root: Path, tracked: frozenset[str]) -> Reporter:
 
 
 def _live_tree_reaches_every_tracked_module() -> None:
-    # This checkout: the index's modules include this file and the gate's, and each of
-    # the gate's ty runs and its ruff run gives a verdict and reaches every one of them.
-    # The controls run the gate with its checker missing and with another version
-    # installed: neither run happens, so neither reports a module unchecked, and each is
-    # refused for the missing verdict and the pin gate's own line.
+    # Both ty passes and Ruff must reach every indexed module, including this file
+    # and the gate. An absent or drifted checker emits no verdict or unchecked-module
+    # report. The missing verdict and pin finding still fail the gate.
     root = Path(typecheck.__file__).resolve().parents[3]
     tracked = typecheck._tracked(root)
     ensure({"vos/cli/typecheck.py", "tests/test_typecheck.py"} <= tracked,
