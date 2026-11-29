@@ -128,3 +128,21 @@ Independent multi-ring and multi-world comparisons check that each ring consumes
 its own world's bounds and observation span, including reordered operation-record
 fields with their corresponding values.
 Observed maxima and cadence describe only the supplied finite capture.
+
+### Scalar executable observations
+
+The [copy-ring trace reader](../../../tools/vos/ring_trace.py#observe_copy_ring)
+reads every committed head and tail byte store for one initialized scalar copy
+ring. The image layout identifies the initialization and publication code, the
+ring bytes, the interrupt-file send word, the recipient identity and the
+instruction after the observed drain. The reader records each interval's queue
+high water, completed takes and send writes to that recipient, including repeated
+posts that the interrupt file can coalesce. It refuses a missing initialization,
+out-of-order or invalid index updates, an incomplete trace and a failed HTIF exit.
+
+The [focused replay](../../../tools/tests/test_ring_trace.py) checks the reader
+against the [retained standalone notification run](../retained-evidence/holdfast-q25bb-standalone-runtime-20261125/manifest.json).
+That run supplies instruction-order coordinates and one copy-ring drain. The
+roster measurement still requires accepted composition identities, actual
+activation boundaries and clock ticks, complete per-request charge observations
+and workload captures across the roster.
