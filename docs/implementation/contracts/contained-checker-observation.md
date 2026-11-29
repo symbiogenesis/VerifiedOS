@@ -635,6 +635,34 @@ root before asking for the historical blobs. Focused controls refuse a missing
 private source, mismatched checkout, non-native lane, missing controller,
 and changed source bytes. The recovered private Git checkout is available at
 the [recorded migration path](../../../tools/wsl-migration.md#current-host-status).
-The live controller still owes the command and console capture, stopped process
-and frames, and cleanup. The observation stays open until the actual stopped
-capture can replay.
+The [live controller](../../../tools/vos/q39_parser_capture.py#observe) separates
+the MI, inferior console and debugger error streams. It binds the process before
+and at the stop, retains the through-stop console extent and uses the qualified
+SIGTERM cleanup. The [focused controller controls](../../../tools/tests/test_q39_parser_capture.py#cases)
+cover split and duplicate notices, the combined output cap and terminal records.
+
+The restored guest's strict C17 controls use the qualified one-worker debugger
+and the same capture and cleanup routines. The active control checks the exact
+argument and environment populations, captures the sole thread's stack after
+SIGINT at 100,619,897 ns from its complete notice, and records the inferior's
+SIGTERM exit. The early-exit control preserves its actual terminal reason and
+refuses the missing stop. The debugger exits zero and the owned inferior is
+reaped without force in both runs. Raw streams stay in
+`/root/build/lane-plan-q39-live-20261129/parser-observer-full-stack-control/`
+in `VerifiedOS-Restored`. The fan-out retains the metadata export
+`q39-parser-full-stack-control.json`, SHA-256
+`40800d11fe749c20b2e1b1bcd112a774d4cbf3c44579649de8d3774ef93dd790`.
+
+In the dedicated checkout in `VerifiedOS-Restored`, use
+`python3 tools/run.py compiler-build observe-parser --source <private-checkout> --revision <public-commit> --owner <worker> --lane-root <native-lane>`
+to check the committed inputs and planned invocation without launching a checker.
+
+The reviewed invocation at `ceba57c9` used the single `--capture` allowance.
+The unprofiled checker reached its 90-second launch cap before the target
+notice. The last complete notice named the module
+`compcert.cparser.Parser.MenhirLibParser.Complete.Valid.StateProdPosMap.Raw.Proofs.L.PX.MO.OrderTac`.
+The command ledger contains one inferior launch, zero interrupt requests and
+zero stack requests. The inferior exited by SIGTERM and was reaped within
+the cleanup window. GDB exited zero and no forced termination was needed.
+All 17,783 bound inputs matched after capture. The phase hypothesis remains
+unresolved. [Retained stopped Parser attempt](../retained-evidence/q39/parser-live-20261129/manifest.json), SHA256 `2066fa62e7f177a44d5cf81964a7173a8cee564b4873654a288a54f14c45a6f2`.

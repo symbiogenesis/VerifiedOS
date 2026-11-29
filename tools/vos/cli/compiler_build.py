@@ -9,11 +9,69 @@ from pathlib import Path
 from vos import compiler_build
 from vos.cli import positive_int
 from vos.corpus import find_root
+from vos.q39_parser_capture import observe
+from vos.q39_parser_inputs import InputSources, prepare
+from vos.q39_parser_static import FileBinding
+from vos.receipts import digest
+
+
+def _observe_parser(source: Path, revision: str, owner: str, lane_root: Path,
+                    capture: bool) -> int:
+    root = find_root()
+    evidence = root / "docs/implementation/retained-evidence/q39"
+    historical = evidence / "bounded-parser-profile-20261013"
+
+    def tool(name: str) -> FileBinding:
+        path = (Path("/usr/bin") / name).resolve(strict=True)
+        return FileBinding(path, digest(path))
+
+    try:
+        driver_paths = [root / "tools/vos/cli/compiler_build.py"]
+        driver_paths.extend(root / f"tools/vos/q39_parser_{name}.py"
+                            for name in ("capture", "inputs", "observation", "static"))
+        driver = tuple(FileBinding(path, digest(path)) for path in driver_paths)
+        sources = InputSources(
+            FileBinding(historical / "operation.json",
+                        "6fd43884e92d8d651840b820dcdb41a4c0434076ab0d9aa5b4ca78fecb3c7815"),
+            FileBinding(historical / "bindings.json.gz",
+                        "cf2446db80e536efa857b392b8a2a4b9b700c3a57036f34e0040e58b13be46de"),
+            FileBinding(evidence / "gdb-worker-controls-20261129/raw-controls.tar.gz",
+                        "de44b9407ee1cfe375709f93a61bcbeb6e5a838f02fa6db2533aa7f703a78af9"),
+            source, tool("git"), driver,
+        )
+        catalog = FileBinding(evidence / "compilation-candidates-20261012.json",
+                              "fe0f3e5f8829afd5e287eb7c74ed8937cdc1c5ce846b09439fa0f22a5dcd9dca")
+        prepared = prepare(sources, catalog=catalog, objdump=tool("objdump"), addr2line=tool("addr2line"))
+        cwd = lane_root / "parser-observation"
+        if capture:
+            result = observe(prepared, checkout=root, revision=revision, owner=owner,
+                             lane_root=lane_root, cwd=cwd, driver=driver)
+            if result.observation is not None:
+                print(f"compiler-build: observed {result.observation.phase}; evidence in {cwd}")
+                return 0
+            print(f"compiler-build: Parser observation unresolved: {result.failure}; evidence in {cwd}",
+                  file=sys.stderr)
+            return 1
+        ledger = prepared.continuation(checkout=root, revision=revision, owner=owner,
+                                       lane_root=lane_root, cwd=cwd, driver=driver)
+        print(f"compiler-build: checked {len(ledger.expected)} Parser observation inputs; output {cwd}; "
+              "capture not run")
+    except (OSError, ValueError) as error:
+        print(f"compiler-build: Parser observation refused: {error}", file=sys.stderr)
+        return 1
+    return 0
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(suggest_on_error=True, prog="run.py compiler-build", description=__doc__)
     operations = parser.add_subparsers(dest="operation", required=True)
+    observe_parser = operations.add_parser("observe-parser", suggest_on_error=True,
+                                          help="verify or run the single stopped Q39 observation")
+    observe_parser.add_argument("--source", type=Path, required=True)
+    observe_parser.add_argument("--revision", required=True, help="exact committed public worktree revision")
+    observe_parser.add_argument("--owner", required=True)
+    observe_parser.add_argument("--lane-root", type=Path, required=True)
+    observe_parser.add_argument("--capture", action="store_true", help="consume the one-shot launch allowance")
     for operation in ("build", "status", "prime"):
         command = operations.add_parser(operation, suggest_on_error=True)
         for name in ("source", "lane-root", "out", "cache", "driver-root", "driver-manifest",
@@ -33,6 +91,8 @@ def main(argv: list[str] | None = None) -> int:
             command.add_argument("--profile", action="store_true", help="request new kernel profile output")
     args = vars(parser.parse_args(argv))
     operation = args.pop("operation")
+    if operation == "observe-parser":
+        return _observe_parser(**args)
     as_json = args.pop("json")
     try:
         report = compiler_build.run(compiler_build.Settings(**args), find_root(),

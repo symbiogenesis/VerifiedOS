@@ -1,0 +1,93 @@
+{
+  "candidate": "vm-clean-rebuild-1",
+  "catalog_sha256": "fe0f3e5f8829afd5e287eb7c74ed8937cdc1c5ce846b09439fa0f22a5dcd9dca",
+  "checker_input_count": 17783,
+  "cleanup": {
+    "debugger_exit": 0,
+    "forced": [],
+    "inferior_pid": 488,
+    "issues": [],
+    "output_limit_hit": false,
+    "reaped": true,
+    "recovered_children": [],
+    "remaining_children": [],
+    "terminal": [
+      {
+        "reason": "exited-signalled",
+        "signal": "SIGTERM"
+      }
+    ],
+    "within_deadline": true
+  },
+  "command_counts": {
+    "all_stop_request": 0,
+    "inferior_launch": 1,
+    "stack_request": 0
+  },
+  "compiler_source_revision": "6409d0ed65fd07de4fb37aa9c8f7a9d5c317cc9d",
+  "console_prefix_ends_with_complete_line": true,
+  "inferior_starts": 1,
+  "last_complete_scoped_notice": "checking module: compcert.cparser.Parser.MenhirLibParser.Complete.Valid.StateProdPosMap.Raw.Proofs.L.PX.MO.OrderTac",
+  "native_artifacts": {
+    "directory": "/root/build/lane-plan-q39-live-20261129/parser-observation",
+    "distribution": "VerifiedOS-Restored",
+    "files": {
+      "cleanup.json": {
+        "bytes": 305,
+        "sha256": "40de378c03f19a285c024601b025183e85429e9d354b53a07184418a4cb77b86"
+      },
+      "commands.jsonl": {
+        "bytes": 2013,
+        "sha256": "7ee551c2993020fb1e515568278107db7a8f1e039f3d47b513a53c9a042693ad"
+      },
+      "console.log": {
+        "bytes": 296704,
+        "sha256": "b2be48f03e431453f3c72ffd27f23e8c3227fd2d58e7f2f4e68abc6ff5a504be"
+      },
+      "continuation.json": {
+        "bytes": 3516457,
+        "sha256": "e75c8038f4364b12a0ed9717eb870a17bd7c63e45f1b1e8699b344d8348586a1"
+      },
+      "disassembly.log": {
+        "bytes": 13755,
+        "sha256": "d3eeebbdcd29fe88794c2c4f28e4fe8cc437a21424f91c9dc392285be01713de"
+      },
+      "mi.log": {
+        "bytes": 2738,
+        "sha256": "aac0b281b4ebd2d72892a4967a0b7cac94d91efeebf3352487d819d3e7e2cf91"
+      },
+      "post-inputs.json": {
+        "bytes": 42,
+        "sha256": "a3bb4386d3ea8b1ace7680d28118fc961d76474142c97d197cd2b636c1662b57"
+      },
+      "source-lines.log": {
+        "bytes": 499,
+        "sha256": "9957f4297371afe80ab46c76ea08c51f1b4dfd544dd71177752830544ba45f1d"
+      },
+      "stderr.log": {
+        "bytes": 431,
+        "sha256": "051c94df5e7d97fc110e70db4be2e029aa9cf394bdb2a3060931edf47627b42b"
+      },
+      "symbols.log": {
+        "bytes": 3053046,
+        "sha256": "146f602f20a92c6dfa5eceb5466bd1fff56497d08b9367a34e190dc772fea0be"
+      },
+      "verdict.json": {
+        "bytes": 144,
+        "sha256": "d32e4e933ebdb494305a1a0790bb9f5e6c35862a7d19610a6fb5926d84cf1d83"
+      }
+    }
+  },
+  "post_capture_reading": {
+    "count": 17783,
+    "unchanged": true
+  },
+  "public_revision": "ceba57c9810b633d24f3ecfb0785b8a14c6b7aab",
+  "schema": "verifiedos-q39-parser-observation/1",
+  "stop": null,
+  "verdict": {
+    "failure": "Q39 inferior failed to reach the requested notice in its launch window",
+    "observation": null,
+    "supports_hypothesis": null
+  }
+}

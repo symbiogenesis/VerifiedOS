@@ -72,6 +72,11 @@ def _accepts_two_translated_phases() -> None:
         ensure(not body.supports_hypothesis and body.phase == "body_inference", str(body))
         ensure(not type_inference.supports_hypothesis and type_inference.phase == "type_inference",
                str(type_inference))
+    capture = _capture()
+    commands = tuple(replace(command, text="-stack-list-frames --thread 1")
+                     if command.text.startswith("-stack-list-frames") else command for command in capture.commands)
+    ensure(parser.replay(replace(capture, commands=commands), _SITES).supports_hypothesis,
+           "a thread-scoped full stack did not replay")
 
 
 def _refused(capture: parser.Capture, reason: str, sites: parser.SiteMap = _SITES) -> None:
