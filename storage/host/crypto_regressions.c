@@ -187,7 +187,63 @@ static int check_epoch_seals(void)
     return 1;
 }
 
+static int check_storage_binding(void)
+{
+    struct vos_crypto_core core;
+    const uint8_t master[VOS_CRYPTO_KEY_BYTES_128] = {1u};
+    const uint8_t state[VOS_CRYPTO_DIGEST_BYTES] = {2u};
+    const uint8_t other_state[VOS_CRYPTO_DIGEST_BYTES] = {3u};
+    const uint8_t empty_root[VOS_CRYPTO_DIGEST_BYTES] = {0};
+    uint8_t root[VOS_CRYPTO_DIGEST_BYTES] = {0};
+    uint8_t sealed_root[VOS_CRYPTO_DIGEST_BYTES];
+    uint64_t epoch = UINT64_MAX;
+    uint64_t sealed_epoch = 0u;
+    struct vos_crypto_domain_binding binding = {.domain_id = UINT64_MAX};
+
+    vos_crypto_core_init(&core, 1u);
+    CHECK(!vos_crypto_core_domain_binding(&core, VOS_CRYPTO_MAX_DOMAINS, &binding));
+    CHECK(!vos_crypto_core_domain_binding(&core, VOS_CRYPTO_DOMAIN_SYSTEM, &binding));
+    CHECK(binding.domain_id == UINT64_MAX);
+    CHECK(vos_crypto_core_unlock_domain(&core, VOS_CRYPTO_DOMAIN_SYSTEM, 7u, 3u,
+                                        master, sizeof(master)));
+    CHECK(vos_crypto_core_unlock_domain(&core, VOS_CRYPTO_DOMAIN_USER, 8u, 4u,
+                                        master, sizeof(master)));
+    CHECK(vos_crypto_core_domain_binding(&core, VOS_CRYPTO_DOMAIN_SYSTEM, &binding));
+    CHECK(binding.domain_id == 7u && binding.key_epoch == 3u && binding.key_context == 1u &&
+          !binding.has_epoch_seal && binding.epoch_available);
+    CHECK(!vos_crypto_core_recover_epoch(&core, VOS_CRYPTO_DOMAIN_SYSTEM, 5u, 1u,
+                                         state, &epoch, root));
+    CHECK(vos_crypto_core_seal_epoch(&core, VOS_CRYPTO_DOMAIN_SYSTEM, 5u, 1u,
+                                     state, &sealed_epoch, sealed_root));
+    CHECK(vos_crypto_core_domain_binding(&core, VOS_CRYPTO_DOMAIN_USER, &binding));
+    CHECK(binding.domain_id == 8u && binding.key_epoch == 4u &&
+          !binding.has_epoch_seal && !binding.epoch_available);
+    CHECK(!vos_crypto_core_recover_epoch(&core, VOS_CRYPTO_DOMAIN_USER, 5u, 1u,
+                                         state, &epoch, root));
+    CHECK(!vos_crypto_core_recover_epoch(&core, VOS_CRYPTO_DOMAIN_SYSTEM, 6u, 1u,
+                                         state, &epoch, root));
+    CHECK(!vos_crypto_core_recover_epoch(&core, VOS_CRYPTO_DOMAIN_SYSTEM, 5u, 2u,
+                                         state, &epoch, root));
+    CHECK(!vos_crypto_core_recover_epoch(&core, VOS_CRYPTO_DOMAIN_SYSTEM, 5u, 1u,
+                                         other_state, &epoch, root));
+    CHECK(vos_crypto_core_lock_domain(&core, VOS_CRYPTO_DOMAIN_SYSTEM));
+    CHECK(!vos_crypto_core_domain_binding(&core, VOS_CRYPTO_DOMAIN_SYSTEM, &binding));
+    CHECK(binding.domain_id == 8u);
+    CHECK(!vos_crypto_core_recover_epoch(&core, VOS_CRYPTO_DOMAIN_SYSTEM, 5u, 1u,
+                                         state, &epoch, root));
+    CHECK(epoch == UINT64_MAX && memcmp(root, empty_root, sizeof(root)) == 0);
+    CHECK(vos_crypto_core_unlock_domain(&core, VOS_CRYPTO_DOMAIN_SYSTEM, 7u, 3u,
+                                        master, sizeof(master)));
+    CHECK(vos_crypto_core_domain_binding(&core, VOS_CRYPTO_DOMAIN_SYSTEM, &binding));
+    CHECK(binding.key_context == 2u && binding.has_epoch_seal && !binding.epoch_available);
+    CHECK(vos_crypto_core_recover_epoch(&core, VOS_CRYPTO_DOMAIN_SYSTEM, 5u, 1u,
+                                        state, &epoch, root));
+    CHECK(epoch == sealed_epoch && memcmp(root, sealed_root, sizeof(root)) == 0);
+    return 1;
+}
+
 int main(void)
 {
-    return check_cached_keys() && check_domain_context() && check_epoch_seals() ? 0 : 1;
+    return check_cached_keys() && check_domain_context() && check_epoch_seals() &&
+           check_storage_binding() ? 0 : 1;
 }

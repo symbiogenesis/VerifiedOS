@@ -185,23 +185,12 @@ static int valid_domain_init_args(const void *medium, const void *store,
                                   uint64_t key_epoch, uint64_t initial_generation,
                                   uint64_t max_generation)
 {
-    return medium != NULL && store != NULL && crypto != NULL &&
-           crypto_slot < VOS_CRYPTO_MAX_DOMAINS &&
-           crypto->domains[crypto_slot].provisioned &&
-           crypto->domains[crypto_slot].domain_id == domain_id &&
-           crypto->domains[crypto_slot].key_epoch == key_epoch &&
+    struct vos_crypto_domain_binding binding;
+    return medium != NULL && store != NULL &&
+           vos_crypto_core_domain_binding(crypto, crypto_slot, &binding) &&
+           binding.domain_id == domain_id && binding.key_epoch == key_epoch &&
            domain_id != 0u && key_epoch <= VOS_NODE_NONCE_MAX_DOMAIN &&
            initial_generation != 0u && initial_generation <= max_generation;
-}
-
-static int valid_domain_reopen_args(const void *medium, const void *store,
-                                    const struct vos_crypto_core *crypto,
-                                    uint32_t crypto_slot, uint64_t expected_domain_id)
-{
-    return medium != NULL && store != NULL && crypto != NULL &&
-           crypto_slot < VOS_CRYPTO_MAX_DOMAINS &&
-           crypto->domains[crypto_slot].provisioned &&
-           crypto->domains[crypto_slot].domain_id == expected_domain_id;
 }
 
 static int verify_epoch_if_needed(const struct vos_crypto_core *crypto,
@@ -213,8 +202,11 @@ static int verify_epoch_if_needed(const struct vos_crypto_core *crypto,
                                   const uint8_t fresh_state_digest[VOS_CRYPTO_DIGEST_BYTES],
                                   const uint8_t epoch_root[VOS_CRYPTO_DIGEST_BYTES])
 {
-    if ((crypto->epoch_sealed_mask & (1u << crypto_slot)) == 0u &&
-        commit_mode != VOS_STORAGE_COMMIT_FRESH &&
+    struct vos_crypto_domain_binding binding;
+    if (!vos_crypto_core_domain_binding(crypto, crypto_slot, &binding)) {
+        return 0;
+    }
+    if (!binding.has_epoch_seal && commit_mode != VOS_STORAGE_COMMIT_FRESH &&
         sealed_epoch == 0u) {
         return 1;
     }
@@ -477,13 +469,17 @@ static int VERIFY_FN(OPS_DECL const struct vos_crypto_core *crypto, uint32_t slo
 static void RETAIN_FN(struct STORE_TYPE *store) \
 { \
     store->active_checkpoint_valid = 0u; \
+    struct vos_crypto_domain_binding binding; \
+    if (!vos_crypto_core_domain_binding(store->crypto, store->crypto_slot, &binding)) { \
+        return; \
+    } \
     store->active_medium = store->medium; \
     store->active_crypto = store->crypto; \
     store->active_crypto_slot = store->crypto_slot; \
     copy_bytes(store->active_checkpoint_bytes, \
                (const uint8_t *)&store->medium->checkpoint, \
                sizeof(store->medium->checkpoint)); \
-    store->active_key_context = store->crypto->domain_context[store->crypto_slot]; \
+    store->active_key_context = binding.key_context; \
     copy_bytes(store->active_geometry_bytes, \
                (const uint8_t *)&store->medium->geometry, \
                sizeof(store->medium->geometry)); \
@@ -497,14 +493,13 @@ static int MATCHES_FN(const struct STORE_TYPE *store) \
     if (!store->active_checkpoint_valid || !(OPS_GUARD) || \
         store->active_medium != store->medium || \
         store->active_crypto != store->crypto || \
-        store->active_crypto_slot != store->crypto_slot || \
-        store->crypto_slot >= VOS_CRYPTO_MAX_DOMAINS) { \
+        store->active_crypto_slot != store->crypto_slot) { \
         return 0; \
     } \
-    const struct vos_crypto_domain_slot *slot = &store->crypto->domains[store->crypto_slot]; \
+    struct vos_crypto_domain_binding binding; \
     const struct CP_TYPE *cp = &store->medium->checkpoint; \
-    return slot->provisioned && slot->domain_id == store->domain_id && \
-           slot->key_epoch == store->key_epoch && \
+    return vos_crypto_core_domain_binding(store->crypto, store->crypto_slot, &binding) && \
+           binding.domain_id == store->domain_id && binding.key_epoch == store->key_epoch && \
            cp->domain_id == store->domain_id && cp->key_epoch == store->key_epoch && \
            cp->generation == store->committed_generation && \
            cp->root == store->committed_root && cp->height == store->committed_height && \
@@ -516,7 +511,7 @@ static int MATCHES_FN(const struct STORE_TYPE *store) \
            equal_bytes_ct(store->active_limits_bytes, \
                           (const uint8_t *)&store->medium->limits, \
                           sizeof(store->medium->limits)) && \
-           (store->active_key_context == store->crypto->domain_context[store->crypto_slot] || \
+           (store->active_key_context == binding.key_context || \
             (VERIFY_CP_EXPR)); \
 } \
 static int PERSIST_FN(struct STORE_TYPE *store) \
@@ -641,9 +636,12 @@ int FN_NAME(struct STORE_TYPE *store, uint64_t caller_domain, \
             return 0; \
         } \
     } \
-    if (spec->commit_mode == VOS_STORAGE_COMMIT_FRESH && \
-        store->crypto->rot_epoch_counter >= store->crypto->rot_epoch_ceiling) { \
-        return 0; \
+    if (spec->commit_mode == VOS_STORAGE_COMMIT_FRESH) { \
+        struct vos_crypto_domain_binding binding; \
+        if (!vos_crypto_core_domain_binding(store->crypto, store->crypto_slot, &binding) || \
+            !binding.epoch_available) { \
+            return 0; \
+        } \
     } \
     /* Persist key-wide nonce reservation advance before sealing any candidate. */ \
     const uint64_t next_gen = medium->nonce_record.reserved_generation + 1u; \
@@ -934,15 +932,17 @@ int FN_NAME(struct MEDIUM_TYPE *medium, struct STORE_TYPE *store, \
             struct vos_crypto_core *crypto, uint32_t crypto_slot, \
             uint64_t expected_domain_id OPS_PARAM_DECL) \
 { \
-    if (!valid_domain_reopen_args(medium, store, crypto, crypto_slot, \
-                                  expected_domain_id) || \
+    struct vos_crypto_domain_binding binding; \
+    if (medium == NULL || store == NULL || \
+        !vos_crypto_core_domain_binding(crypto, crypto_slot, &binding) || \
+        binding.domain_id != expected_domain_id || \
         (EXTRA_CHECK) || !VALID_GEOM(&medium->geometry, &medium->limits)) { \
         return 0; \
     } \
     /* Discard all volatile state before reading the persistent medium. */ \
     zero_bytes((uint8_t *)store, sizeof(*store)); \
     POST_ZERO_STMT; \
-    const uint64_t key_epoch = crypto->domains[crypto_slot].key_epoch; \
+    const uint64_t key_epoch = binding.key_epoch; \
     if (!verify_nonce_record(crypto, crypto_slot, expected_domain_id, \
                              key_epoch, &medium->nonce_record)) { \
         return 0; \
@@ -964,12 +964,13 @@ int FN_NAME(struct MEDIUM_TYPE *medium, struct STORE_TYPE *store, \
     struct CP_TYPE *selected = &medium->checkpoint; \
     if (selected->commit_mode == VOS_STORAGE_COMMIT_FRESH || \
         selected->fresh_region_version != 0u || \
-        (crypto->epoch_sealed_mask & (1u << crypto_slot)) != 0u) { \
-        const struct vos_crypto_epoch_seal *seal = &crypto->sealed_epochs[crypto_slot]; \
-        if (!vos_crypto_core_verify_epoch(crypto, crypto_slot, seal->epoch, \
-                                          selected->fresh_region_id, \
-                                          selected->fresh_region_version, \
-                                          selected->fresh_state_digest, seal->root)) { \
+        binding.has_epoch_seal) { \
+        uint64_t recovered_epoch = 0u; \
+        uint8_t recovered_root[VOS_CRYPTO_DIGEST_BYTES]; \
+        if (!vos_crypto_core_recover_epoch(crypto, crypto_slot, selected->fresh_region_id, \
+                                           selected->fresh_region_version, \
+                                           selected->fresh_state_digest, \
+                                           &recovered_epoch, recovered_root)) { \
             if (selected->commit_mode != VOS_STORAGE_COMMIT_FRESH || !fallback_valid || \
                 medium->fallback_checkpoint.generation >= selected->generation) { \
                 return 0; \
@@ -979,16 +980,17 @@ int FN_NAME(struct MEDIUM_TYPE *medium, struct STORE_TYPE *store, \
             medium->journal_count = 0u; \
             medium->journal_reusable = 1u; \
             zero_bytes((uint8_t *)medium->journal, sizeof(medium->journal)); \
-        } \
-        if (selected->fresh_region_version != 0u) { \
-            if (!vos_crypto_core_verify_epoch(crypto, crypto_slot, seal->epoch, \
-                                              selected->fresh_region_id, \
-                                              selected->fresh_region_version, \
-                                              selected->fresh_state_digest, seal->root)) { \
+            if (selected->fresh_region_version != 0u && \
+                !vos_crypto_core_recover_epoch(crypto, crypto_slot, selected->fresh_region_id, \
+                                               selected->fresh_region_version, \
+                                               selected->fresh_state_digest, \
+                                               &recovered_epoch, recovered_root)) { \
                 return 0; \
             } \
-            selected->sealed_epoch = seal->epoch; \
-            copy_bytes(selected->epoch_root, seal->root, VOS_CRYPTO_DIGEST_BYTES); \
+        } \
+        if (selected->fresh_region_version != 0u) { \
+            selected->sealed_epoch = recovered_epoch; \
+            copy_bytes(selected->epoch_root, recovered_root, VOS_CRYPTO_DIGEST_BYTES); \
         } \
     } \
     const struct CP_TYPE *cp = &medium->checkpoint; \
@@ -1805,8 +1807,10 @@ int vos_storage_admit_resident(const struct vos_storage_store *store,
                                const uint8_t *bytes, size_t length,
                                struct vos_storage_resident_receipt *receipt)
 {
+    struct vos_crypto_domain_binding binding;
     if (receipt == NULL ||
-        !vos_storage_verify_resident((void *)store, identity, bytes, length)) {
+        !vos_storage_verify_resident((void *)store, identity, bytes, length) ||
+        !vos_crypto_core_domain_binding(store->crypto, store->crypto_slot, &binding)) {
         return 0;
     }
     const struct vos_storage_resident_receipt admitted = {
@@ -1814,7 +1818,7 @@ int vos_storage_admit_resident(const struct vos_storage_store *store,
         .medium = store->medium,
         .crypto = store->crypto,
         .crypto_slot = store->crypto_slot,
-        .key_context = store->crypto->domain_context[store->crypto_slot],
+        .key_context = binding.key_context,
         .checkpoint = store->medium->checkpoint,
         .identity = *identity,
         .length = length,
@@ -1832,6 +1836,7 @@ static int verify_resident_predecessor(const struct vos_storage_store *store,
 {
     const struct vos_storage_checkpoint *old = &receipt->checkpoint;
     const struct vos_storage_checkpoint *current = &store->medium->checkpoint;
+    struct vos_crypto_domain_binding binding;
     if (receipt->identity.kind != VOS_RESIDENT_USER ||
         receipt->identity.generation != old->generation ||
         current->generation <= old->generation ||
@@ -1839,7 +1844,8 @@ static int verify_resident_predecessor(const struct vos_storage_store *store,
         old->commit_mode != VOS_STORAGE_COMMIT_ROLLBACKABLE ||
         current->commit_mode != VOS_STORAGE_COMMIT_ROLLBACKABLE ||
         old->sealed_epoch != 0u || current->sealed_epoch != 0u ||
-        (store->crypto->epoch_sealed_mask & (1u << store->crypto_slot)) != 0u ||
+        !vos_crypto_core_domain_binding(store->crypto, store->crypto_slot, &binding) ||
+        binding.has_epoch_seal ||
         !verify_checkpoint_mac(store->crypto, store->crypto_slot, store->domain_id,
                                store->key_epoch, store->medium->geometry.arena_nodes, old) ||
         !checkpoint_retains_snapshot(old, old->generation) ||
@@ -1859,6 +1865,7 @@ static int verify_resident_receipt(const struct vos_storage_resident_receipt *re
         length != receipt->length || length > VOS_RESIDENT_BYTES ||
         (length != 0u && bytes == NULL)) return 0;
     const struct vos_storage_store *store = receipt->store;
+    struct vos_crypto_domain_binding binding;
     if (store == NULL || !store->open || store->medium == NULL ||
         store->crypto == NULL || store->crypto_slot >= VOS_CRYPTO_MAX_DOMAINS ||
         store->medium != receipt->medium || store->crypto != receipt->crypto ||
@@ -1872,7 +1879,8 @@ static int verify_resident_receipt(const struct vos_storage_resident_receipt *re
         !equal_bytes_ct(identity->root, receipt->identity.root, VOS_CRYPTO_DIGEST_BYTES) ||
         store->domain_id != receipt->checkpoint.domain_id ||
         store->key_epoch != receipt->checkpoint.key_epoch ||
-        store->crypto->domain_context[store->crypto_slot] != receipt->key_context ||
+        !vos_crypto_core_domain_binding(store->crypto, store->crypto_slot, &binding) ||
+        binding.key_context != receipt->key_context ||
         !matches_active_checkpoint(store)) return 0;
 
     const struct vos_storage_checkpoint *cp = &store->medium->checkpoint;

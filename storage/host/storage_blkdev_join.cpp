@@ -9,6 +9,7 @@
 #include "blkdev_image.h"
 
 extern "C" {
+#include "vos_crypto_core.h"
 #include "vos_storage_publish.h"
 }
 

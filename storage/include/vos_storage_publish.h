@@ -5,7 +5,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include "vos_crypto_core.h"
+#include "vos_crypto_client.h"
 #include "vos_node_image.h"
 #include "vos_resident_reads.h"
 #include "vos_tree_image.h"

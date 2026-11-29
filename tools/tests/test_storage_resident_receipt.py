@@ -44,8 +44,9 @@ def _variants(source: str) -> list[tuple[str, str, str]]:
             "        old->commit_mode != VOS_STORAGE_COMMIT_ROLLBACKABLE ||\n"
             "        current->commit_mode != VOS_STORAGE_COMMIT_ROLLBACKABLE ||\n"
             "        old->sealed_epoch != 0u || current->sealed_epoch != 0u ||\n"
-            "        (store->crypto->epoch_sealed_mask & (1u << store->crypto_slot)) != 0u ||\n",
-            ""),
+            "        !vos_crypto_core_domain_binding(store->crypto, store->crypto_slot, &binding) ||\n"
+            "        binding.has_epoch_seal ||\n",
+            "        !vos_crypto_core_domain_binding(store->crypto, store->crypto_slot, &binding) ||\n"),
          "!invalid_predecessor"),
     ]
 
