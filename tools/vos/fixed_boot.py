@@ -4,6 +4,7 @@
 import json
 import math
 import struct
+import tempfile
 from bisect import bisect_right
 from dataclasses import dataclass
 from operator import itemgetter
@@ -80,7 +81,14 @@ class ExecutableImage:
         return int.from_bytes(data[offset:offset + 4], "little")
 
 
-def _bindings(root: Path, recipe: Recipe, configuration: bytes) -> tuple[dict[str, object], ExecutableImage]:
+@dataclass(frozen=True)
+class BoundImage:
+    composition: dict[str, object]
+    executable: ExecutableImage
+    contents: bytes
+
+
+def _bindings(root: Path, recipe: Recipe, configuration: bytes) -> BoundImage:
     raw = recipe.document
     memory = _memory(configuration)
     code: list[tuple[int, bytes]] = []
@@ -105,7 +113,7 @@ def _bindings(root: Path, recipe: Recipe, configuration: bytes) -> tuple[dict[st
         raise boot.RefusalError("fixed boot observation recipe changed during binding")
     if (root / raw["configuration"]).read_bytes() != configuration:
         raise boot.RefusalError("fixed boot configuration changed during binding")
-    return binding, ExecutableImage(tuple(sorted(code)))
+    return BoundImage(binding, ExecutableImage(tuple(sorted(code))), blob)
 
 
 def _protected_inputs(root: Path, recipe: Recipe, simulator: Path,
@@ -139,7 +147,8 @@ def run(root: Path, recipe: Recipe, out: Path, simulator: Path, *, timeout: floa
         raise boot.RecipeError("fixed boot timeout must be positive and finite")
     raw = recipe.document
     configuration = (root / raw["configuration"]).read_bytes()
-    binding, code = _bindings(root, recipe, configuration)
+    bound = _bindings(root, recipe, configuration)
+    binding = bound.composition
     protected = _protected_inputs(root, recipe, simulator, binding)
     store = (root / raw["store"]).resolve()
     _outputs(protected, store, out)
@@ -149,14 +158,28 @@ def run(root: Path, recipe: Recipe, out: Path, simulator: Path, *, timeout: floa
                for item in cast("list[dict[str, Any]]", binding["packages"])}
     record: dict[str, object] = {"members": [{"id": name, "entry": hex(entry)}
                                            for entry, name in entries.items()]}
-    argv = [str(simulator), "--config", str(root / raw["configuration"]), "--trace-commit",
-            "--terminal-log", str(out / "console.log"), "--inst-limit", str(raw["inst_limit"]),
-            str(root / raw["image"])]
-    observation = boot.boot_image(argv, out / "console.log", entries, int(raw["tohost"], 16),
-                                  timeout, out / "trace.log" if keep_trace else None, image_word=code.word)
-    findings = boot.run_findings(observation, record)
+    with tempfile.TemporaryDirectory(prefix="vos-fixed-boot-") as temporary:
+        config_path = Path(temporary) / "configuration.json"
+        image_path = Path(temporary) / "image.elf"
+        staged = ((config_path, configuration), (image_path, bound.contents))
+        for path, snapshot in staged:
+            path.write_bytes(snapshot)
+        if any(path.read_bytes() != snapshot for path, snapshot in staged):
+            raise boot.RefusalError("fixed boot staged inputs differ from the validated bytes before launch")
+        argv = [str(simulator), "--config", str(config_path), "--trace-commit",
+                "--terminal-log", str(out / "console.log"), "--inst-limit", str(raw["inst_limit"]),
+                str(image_path)]
+        observation = boot.boot_image(argv, out / "console.log", entries, int(raw["tohost"], 16),
+                                      timeout, out / "trace.log" if keep_trace else None,
+                                      image_word=bound.executable.word)
+        findings = boot.run_findings(observation, record)
+        try:
+            if any(path.read_bytes() != snapshot for path, snapshot in staged):
+                findings.append("fixed boot staged inputs changed during the run")
+        except OSError as error:
+            findings.append(f"fixed boot staged inputs: {error}")
     try:
-        if _bindings(root, recipe, configuration) != (binding, code):
+        if _bindings(root, recipe, configuration) != bound:
             findings.append("fixed boot composition binding changed during the run")
         if boot.digest_file(simulator) != simulator_sha:
             findings.append("fixed boot simulator changed during the run")

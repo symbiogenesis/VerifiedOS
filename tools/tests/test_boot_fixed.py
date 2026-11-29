@@ -24,9 +24,15 @@ from vos.cli import boot as cli
 
 TOHOST = 0x80000100
 PROGRAM = '''
+import hashlib
 import json, sys, time
 plan = json.load(open(sys.argv[1], encoding="utf-8"))
 args = sys.argv[2:]
+if "input_digests" in plan:
+    for path, expected in zip((args[args.index("--config") + 1], args[-1]), plan["input_digests"], strict=True):
+        with open(path, "rb") as source:
+            if hashlib.sha256(source.read()).hexdigest() != expected:
+                sys.exit(4)
 with open(args[args.index("--terminal-log") + 1], "wb") as output:
     output.write(plan["console"].encode())
 time.sleep(plan.get("sleep", 0))
@@ -299,6 +305,42 @@ def _changed_inputs_refuse_refresh() -> None:
             ensure((root / "boot.json").read_bytes() == checked, "failed refresh changed the reviewed recipe")
 
 
+def _staged_simulator_inputs() -> None:
+    with tempfile.TemporaryDirectory(prefix="vos-boot-fixed-staged-") as directory:
+        root = Path(directory)
+        fixture(root)
+        declared = (root / "configuration.json", root / "out/image.elf")
+        snapshots = tuple(path.read_bytes() for path in declared)
+        plan = {"console": "F", "lines": _lines(root),
+                "input_digests": [package_artifacts.digest(snapshot) for snapshot in snapshots]}
+        observe = boot.boot_image
+
+        def substituted(argv: list[str], *args: Any, **kwargs: Any) -> boot.Observation:
+            for path in declared:
+                path.write_bytes(b"different bytes during the process invocation")
+            try:
+                return observe(argv, *args, **kwargs)
+            finally:
+                for path, snapshot in zip(declared, snapshots, strict=True):
+                    path.write_bytes(snapshot)
+
+        with patch.object(boot, "boot_image", side_effect=substituted):
+            accepted = _run(root, refresh=True, plan=plan)
+        ensure(accepted["findings"] == [] and accepted["refreshed"], str(accepted))
+        checked = (root / "boot.json").read_bytes()
+
+        def changed(argv: list[str], *args: Any, **kwargs: Any) -> boot.Observation:
+            observation = observe(argv, *args, **kwargs)
+            Path(argv[-1]).write_bytes(b"different staged image")
+            return observation
+
+        with patch.object(boot, "boot_image", side_effect=changed):
+            refused = _run(root, refresh=True, plan=plan)
+        ensure(not refused["refreshed"] and "fixed boot staged inputs changed during the run" in refused["findings"],
+               str(refused))
+        ensure((root / "boot.json").read_bytes() == checked, "staged input drift changed reviewed expectations")
+
+
 def _shared_expectation_reader() -> None:
     test_boot._recipe_refusals()
     test_boot._against_expected()
@@ -312,4 +354,5 @@ def cases() -> list[Case]:
             Case("closed recipe and output aliases refuse before launch", _strict_recipe_and_output_refusals),
             Case("retained input hardlinks and ambiguous configuration refuse", _stored_input_aliases_and_configuration),
             Case("final input drift prevents expected-value refresh", _changed_inputs_refuse_refresh),
+            Case("simulator opens staged bytes and staged drift prevents refresh", _staged_simulator_inputs),
             Case("shared expectation reading retains legacy recipe and digest controls", _shared_expectation_reader)]
