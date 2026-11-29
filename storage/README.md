@@ -429,11 +429,21 @@ per admitted level. Full lookup still validates off-route branches, and path
 lookup still decodes exactly the selected path. The retained development
 compiler emits both lookup entries when the node codec and reader are compiled
 as one unit. Their normalized stream assembles with the repository assembler.
-Adding the numeric updater to that unit still receives the Clight source
-pointer-comparison refusal. The existing native reader and updater controls
-pass, including maximum height, visit limits and executable refusal defects.
 [Numeric index lowering preflight](../docs/implementation/retained-evidence/m53d-numeric-reader-lowering-20261129/manifest.json),
 SHA256 `d6e2e5ec55a47a8b7d778fa4db082ee110018a71f4d6dff5d284c10ccbf7c434`.
+
+The numeric updater's separate-arena compaction checks live backing bases with
+the profile-bound `cgetaddr` primitive under `VOS_STORAGE_TARGET`. Native builds
+compare the backing pointers directly. Native controls refuse shared byte
+backing and shared generation backing independently and accept disjoint backing.
+The extracted target helper's equal-base, disjoint-base and distinct-offset
+cases pass on Sail. The compiler refuses the helper if its profile and
+composition bindings are absent. Reclamation keeps visit counters separate
+from its bounded ID arrays, and batch insertion alternates two level workspaces.
+The current codec, reader and updater unit reaches the Mach refusal for a
+recursive call path without an admitted finite stack bound.
+[Numeric updater lowering preflight](../docs/implementation/retained-evidence/m53d-numeric-updater-lowering-20261129/manifest.json),
+SHA256 `ceec6373f872171bf247d2f277728df8f632db4d1b6f6cff8c95c21301be10d4`.
 
 The storage-wide preflight at `e03f4a58` reproduced the kernel control's assembly
 digest and located the remaining source boundaries. These include aggregate
