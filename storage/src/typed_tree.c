@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "vos_typed_tree.h"
 
-#include <string.h>
+#define TYPED_NODE_MAGIC UINT64_C(0x3130505954534f56) /* VOSTYP01 */
 
 static void put_le(uint8_t *out, uint64_t value, size_t width)
 {
@@ -15,6 +15,13 @@ static uint64_t get_le(const uint8_t *bytes, size_t width)
     for (size_t i = 0u; i < width; ++i)
         value |= (uint64_t)bytes[i] << (8u * i);
     return value;
+}
+
+static int extent_bytes_equal(const uint8_t *left, const uint8_t *right)
+{
+    for (size_t i = 0u; i < VOS_STORAGE_EXTENT_BYTES; ++i)
+        if (left[i] != right[i]) return 0;
+    return 1;
 }
 
 static int valid_geometry(const struct vos_node_geometry *geometry)
@@ -47,8 +54,8 @@ int vos_typed_node_encode(const struct vos_node_geometry *geometry,
 {
     if (output == NULL || !valid_node(geometry, node) || length != geometry->block_bytes)
         return 0;
-    memset(output, 0, length);
-    memcpy(output, "VOSTYP01", 8u);
+    for (size_t i = VOS_NODE_HEADER_BYTES; i < length; ++i) output[i] = 0u;
+    put_le(output, TYPED_NODE_MAGIC, 8u);
     put_le(output + 8u, node->kind, 4u);
     put_le(output + 12u, node->count, 4u);
     put_le(output + 16u, node->node_id, 8u);
@@ -83,7 +90,7 @@ int vos_typed_node_decode(const struct vos_node_geometry *geometry,
                            struct vos_typed_node *output)
 {
     if (!valid_geometry(geometry) || bytes == NULL || output == NULL ||
-        length != geometry->block_bytes || memcmp(bytes, "VOSTYP01", 8u) != 0)
+        length != geometry->block_bytes || get_le(bytes, 8u) != TYPED_NODE_MAGIC)
         return 0;
     struct vos_typed_node node = {
         .kind = (uint32_t)get_le(bytes + 8u, 4u),
@@ -118,7 +125,15 @@ int vos_typed_node_decode(const struct vos_node_geometry *geometry,
         }
     }
     for (; at < length; ++at) if (bytes[at] != 0u) return 0;
-    *output = node;
+    output->kind = node.kind;
+    output->count = node.count;
+    output->node_id = node.node_id;
+    output->generation = node.generation;
+    for (uint32_t i = 0u; i < VOS_NODE_MAX_FAN; ++i) {
+        output->keys[i] = node.keys[i];
+        output->extents[i] = node.extents[i];
+        output->children[i] = node.children[i];
+    }
     return 1;
 }
 
@@ -152,8 +167,8 @@ static int decode_block(const struct vos_tree_image *image, uint64_t id,
 }
 
 struct typed_range {
-    struct vos_storage_typed_key lower, upper;
-    int has_lower, has_upper;
+    const struct vos_storage_typed_key *lower;
+    const struct vos_storage_typed_key *upper;
 };
 
 struct typed_walk {
@@ -164,50 +179,82 @@ struct typed_walk {
     int path_only, found;
 };
 
-static int within(struct typed_range range, const struct vos_storage_typed_key *key,
+static int within(const struct typed_range *range, const struct vos_storage_typed_key *key,
                     int strict_lower)
 {
-    return (!range.has_lower || compare(key, &range.lower) >= strict_lower) &&
-           (!range.has_upper || compare(key, &range.upper) < 0);
+    return (range->lower == NULL || compare(key, range->lower) >= strict_lower) &&
+           (range->upper == NULL || compare(key, range->upper) < 0);
 }
 
-static int walk_node(struct typed_walk *walk, uint64_t id, uint32_t height,
-                       struct typed_range range, int selected)
+struct typed_walk_frame {
+    struct vos_typed_node node;
+    struct typed_range range;
+    uint64_t id;
+    uint32_t route;
+    uint32_t next_child;
+    int selected;
+};
+
+static int admit_typed_node(struct typed_walk *walk, struct typed_walk_frame *frame,
+                            uint32_t height)
 {
-    const struct vos_tree_image *image = walk->image;
     if (walk->remaining == 0u) return 0;
     --walk->remaining;
-    struct vos_typed_node node = {0};
-    if (!decode_block(image, id, &node)) return 0;
-    if (node.kind == VOS_NODE_LEAF) {
+    struct vos_typed_node *node = &frame->node;
+    if (!decode_block(walk->image, frame->id, node)) return 0;
+    if (node->kind == VOS_NODE_LEAF) {
         if (height != 0u) return 0;
-        for (uint32_t i = 0u; i < node.count; ++i) {
-            if ((i != 0u && compare(&node.keys[i - 1u], &node.keys[i]) >= 0) ||
-                !within(range, &node.keys[i], 0)) return 0;
-            if (selected && compare(&node.keys[i], walk->key) == 0) {
+        for (uint32_t i = 0u; i < node->count; ++i) {
+            if ((i != 0u && compare(&node->keys[i - 1u], &node->keys[i]) >= 0) ||
+                !within(&frame->range, &node->keys[i], 0)) return 0;
+            if (frame->selected && compare(&node->keys[i], walk->key) == 0) {
                 walk->found = 1;
-                walk->extent = node.extents[i];
+                walk->extent = node->extents[i];
             }
         }
         return 1;
     }
     if (height == 0u) return 0;
-    struct typed_range separators = range;
-    for (uint32_t i = 0u; i + 1u < node.count; ++i) {
-        if (!within(separators, &node.keys[i], 1)) return 0;
-        separators.lower = node.keys[i];
-        separators.has_lower = 1;
+    struct typed_range separators = frame->range;
+    for (uint32_t i = 0u; i + 1u < node->count; ++i) {
+        if (!within(&separators, &node->keys[i], 1)) return 0;
+        separators.lower = &node->keys[i];
     }
-    const uint32_t route = branch_route(&node, walk->key);
-    for (uint32_t i = 0u; i < node.count; ++i) {
-        if (walk->path_only && i != route) continue;
-        struct typed_range child = range;
-        if (i != 0u) { child.lower = node.keys[i - 1u]; child.has_lower = 1; }
-        if (i + 1u < node.count) { child.upper = node.keys[i]; child.has_upper = 1; }
-        if (!walk_node(walk, node.children[i], height - 1u, child, selected && i == route))
-            return 0;
-    }
+    frame->route = branch_route(node, walk->key);
+    if (walk->path_only) frame->next_child = frame->route;
     return 1;
+}
+
+static int walk_typed_tree(struct typed_walk *walk, uint64_t root, uint32_t height)
+{
+    struct typed_walk_frame frames[VOS_TREE_MAX_DEPTH + 1u];
+    frames[0].id = root;
+    frames[0].range.lower = NULL;
+    frames[0].range.upper = NULL;
+    frames[0].next_child = 0u;
+    frames[0].selected = 1;
+    uint32_t depth = 0u;
+    for (;;) {
+        struct typed_walk_frame *frame = &frames[depth];
+        if (frame->next_child == 0u && !admit_typed_node(walk, frame, height - depth))
+            return 0;
+        const struct vos_typed_node *node = &frame->node;
+        if (node->kind == VOS_NODE_LEAF || frame->next_child == node->count) {
+            if (depth == 0u) return 1;
+            --depth;
+            continue;
+        }
+        const uint32_t index = frame->next_child;
+        struct typed_walk_frame *child = &frames[depth + 1u];
+        child->id = node->children[index];
+        child->next_child = 0u;
+        child->selected = frame->selected && index == frame->route;
+        /* A child borrows bounds from ancestor frames that remain live. */
+        child->range.lower = index == 0u ? frame->range.lower : &node->keys[index - 1u];
+        child->range.upper = index + 1u == node->count ? frame->range.upper : &node->keys[index];
+        frame->next_child = walk->path_only ? node->count : index + 1u;
+        ++depth;
+    }
 }
 
 static int lookup(const struct vos_tree_image *image, const struct vos_tree_limits *limits,
@@ -226,8 +273,7 @@ static int lookup(const struct vos_tree_image *image, const struct vos_tree_limi
     struct typed_walk walk = {
         .image = image, .key = key, .remaining = limits->visit_limit, .path_only = path_only
     };
-    const struct typed_range range = {0};
-    if (!walk_node(&walk, root, limits->height, range, 1)) return VOS_TREE_REFUSED;
+    if (!walk_typed_tree(&walk, root, limits->height)) return VOS_TREE_REFUSED;
     if (!walk.found) return VOS_TREE_MISSING;
     *output = walk.extent;
     return VOS_TREE_FOUND;
@@ -298,11 +344,11 @@ static int append_node(struct typed_update *update, const struct typed_draft *dr
     };
     const int leaf = node.kind == VOS_NODE_LEAF;
     const uint32_t keys = leaf ? count : count - 1u;
-    memcpy(node.keys, draft->keys + start, keys * sizeof(node.keys[0]));
+    for (uint32_t i = 0u; i < keys; ++i) node.keys[i] = draft->keys[start + i];
     if (leaf) {
-        memcpy(node.extents, draft->values.extents + start, count * sizeof(node.extents[0]));
+        for (uint32_t i = 0u; i < count; ++i) node.extents[i] = draft->values.extents[start + i];
     } else {
-        memcpy(node.children, draft->values.children + start, count * sizeof(node.children[0]));
+        for (uint32_t i = 0u; i < count; ++i) node.children[i] = draft->values.children[start + i];
     }
     return emit_arena_node(arena, &update->next, &node, id);
 }
@@ -361,24 +407,33 @@ static int update_node(struct typed_update *update, uint64_t id, uint32_t height
                        struct typed_growth *growth)
 {
     struct vos_typed_node node = {0};
-    if (!decode_block(&update->input, id, &node)) return 0;
-    if (node.kind == VOS_NODE_LEAF)
-        return height == 0u && update_leaf(update, &node, growth);
-    if (height == 0u) return 0;
-    const uint32_t route = branch_route(&node, update->key);
-    struct typed_growth child = {0};
-    return update_node(update, node.children[route], height - 1u, &child) &&
-           update_branch(update, &node, route, &child, growth);
+    uint64_t parents[VOS_TREE_MAX_DEPTH];
+    for (uint32_t depth = 0u; depth < height; ++depth) {
+        if (!decode_block(&update->input, id, &node) || node.kind != VOS_NODE_BRANCH)
+            return 0;
+        parents[depth] = id;
+        id = node.children[branch_route(&node, update->key)];
+    }
+    if (!decode_block(&update->input, id, &node) || node.kind != VOS_NODE_LEAF ||
+        !update_leaf(update, &node, growth)) return 0;
+    while (height != 0u) {
+        --height;
+        if (!decode_block(&update->input, parents[height], &node)) return 0;
+        const struct typed_growth child = *growth;
+        if (!update_branch(update, &node, branch_route(&node, update->key), &child, growth))
+            return 0;
+    }
+    return 1;
 }
 
-static struct vos_tree_image prefix_image(const struct vos_tree_arena *arena, uint64_t used)
+static void typed_prefix_image(const struct vos_tree_arena *arena, uint64_t used,
+                               struct vos_tree_image *image)
 {
-    struct vos_tree_image image = {
+    *image = (struct vos_tree_image){
         .geometry = arena->geometry, .bytes = arena->bytes, .generations = arena->generations,
         .length = (size_t)used * arena->geometry.block_bytes, .generation_count = (size_t)used
     };
-    image.geometry.arena_nodes = used;
-    return image;
+    image->geometry.arena_nodes = used;
 }
 
 static int valid_arena(const struct vos_tree_arena *arena)
@@ -403,9 +458,10 @@ int vos_typed_tree_insert(const struct vos_tree_arena *arena,
         !vos_storage_extent_encode(extent, expected, sizeof(expected))) return 0;
 
     struct typed_update update = {
-        .arena = arena, .input = prefix_image(arena, arena->used),
+        .arena = arena,
         .key = key, .extent = extent, .generation = generation, .next = arena->used
     };
+    typed_prefix_image(arena, arena->used, &update.input);
     struct vos_storage_extent checked = {0};
     if (vos_typed_tree_lookup(&update.input, limits, root, key, &checked) == VOS_TREE_REFUSED)
         return 0;
@@ -423,13 +479,14 @@ int vos_typed_tree_insert(const struct vos_tree_arena *arena,
         ++candidate.height;
     }
     candidate.used = update.next;
-    const struct vos_tree_image image = prefix_image(arena, candidate.used);
+    struct vos_tree_image image;
+    typed_prefix_image(arena, candidate.used, &image);
     struct vos_tree_limits candidate_limits = *limits;
     candidate_limits.height = candidate.height;
     uint8_t actual[VOS_STORAGE_EXTENT_BYTES];
     if (vos_typed_tree_lookup(&image, &candidate_limits, candidate.root, key, &checked) != VOS_TREE_FOUND ||
         !vos_storage_extent_encode(&checked, actual, sizeof(actual)) ||
-        memcmp(actual, expected, sizeof(actual)) != 0) return 0;
+        !extent_bytes_equal(actual, expected)) return 0;
     *output = candidate;
     return 1;
 }
@@ -509,33 +566,31 @@ static int delete_branch(struct typed_delete *del, const struct vos_typed_node *
 }
 
 static int delete_node(struct typed_delete *del, uint64_t id, uint32_t height,
-                       int can_collapse, uint64_t *new_id, uint32_t *out_height, int *empty)
+                       uint64_t *new_id, uint32_t *out_height, int *empty)
 {
     struct vos_typed_node node = {0};
-    if (!decode_block(&del->prior, id, &node)) return 0;
-    if (node.kind == VOS_NODE_LEAF) {
-        if (height != 0u) return 0;
-        *out_height = 0u;
-        return delete_leaf(del, &node, new_id, empty);
+    uint64_t parents[VOS_TREE_MAX_DEPTH];
+    uint32_t collapsible = 0u;
+    for (uint32_t depth = 0u; depth < height; ++depth) {
+        if (!decode_block(&del->prior, id, &node) || node.kind != VOS_NODE_BRANCH)
+            return 0;
+        if (depth == collapsible && node.count == 1u) ++collapsible;
+        parents[depth] = id;
+        id = node.children[branch_route(&node, del->key)];
     }
-    if (height == 0u) return 0;
-    const uint32_t route = branch_route(&node, del->key);
-    const int collapse_child = can_collapse && node.count == 1u;
-    uint64_t child_id = 0u;
-    uint32_t child_height = height - 1u;
-    int child_empty = 0;
-    if (!delete_node(del, node.children[route], height - 1u, collapse_child,
-                     &child_id, &child_height, &child_empty))
+    *out_height = 0u;
+    if (!decode_block(&del->prior, id, &node) || node.kind != VOS_NODE_LEAF ||
+        !delete_leaf(del, &node, new_id, empty))
         return 0;
-    if (collapse_child) {
-        *new_id = child_id;
-        *out_height = child_height;
-        *empty = child_empty;
-        return 1;
+    for (uint32_t depth = height; depth > collapsible;) {
+        --depth;
+        if (!decode_block(&del->prior, parents[depth], &node)) return 0;
+        *out_height = height - depth;
+        if (!delete_branch(del, &node, branch_route(&node, del->key), *new_id, *empty,
+                           depth == collapsible, new_id, out_height, empty))
+            return 0;
     }
-    *out_height = height;
-    return delete_branch(del, &node, route, child_id, child_empty,
-                         can_collapse, new_id, out_height, empty);
+    return 1;
 }
 
 int vos_typed_tree_delete(const struct vos_tree_arena *arena,
@@ -547,16 +602,17 @@ int vos_typed_tree_delete(const struct vos_tree_arena *arena,
     if (!valid_arena(arena) || limits == NULL || key == NULL || output == NULL) return 0;
 
     struct typed_delete del = {
-        .arena = arena, .prior = prefix_image(arena, arena->used),
+        .arena = arena,
         .key = key, .generation = generation, .cursor = arena->used
     };
+    typed_prefix_image(arena, arena->used, &del.prior);
     struct vos_storage_extent checked = {0};
     if (vos_typed_tree_lookup(&del.prior, limits, root, key, &checked) != VOS_TREE_FOUND)
         return 0;
 
     struct vos_tree_update_result candidate = {.root = 0u, .height = limits->height};
     int empty = 0;
-    if (!delete_node(&del, root, limits->height, 1, &candidate.root, &candidate.height, &empty))
+    if (!delete_node(&del, root, limits->height, &candidate.root, &candidate.height, &empty))
         return 0;
     if (empty) {
         struct vos_typed_node empty_leaf = {.kind = VOS_NODE_LEAF, .count = 0u};
@@ -578,7 +634,8 @@ int vos_typed_tree_delete(const struct vos_tree_arena *arena,
         }
     }
     candidate.used = del.cursor;
-    const struct vos_tree_image after = prefix_image(arena, candidate.used);
+    struct vos_tree_image after;
+    typed_prefix_image(arena, candidate.used, &after);
     struct vos_tree_limits after_limits = *limits;
     after_limits.height = candidate.height;
     if (vos_typed_tree_lookup(&after, &after_limits, candidate.root, key, &checked) != VOS_TREE_MISSING)
@@ -679,47 +736,85 @@ static int merge_batch_leaf(struct typed_batch_update *batch, const struct vos_t
     return publish_typed_batch(batch, VOS_NODE_LEAF, total, keys, extents, NULL, out);
 }
 
+struct typed_batch_frame {
+    struct vos_typed_node node;
+    const struct vos_typed_tree_entry *entries;
+    size_t entry_count;
+    size_t next_entry;
+    uint32_t next_child;
+    uint32_t total;
+    struct vos_storage_typed_key keys[VOS_TYPED_BATCH_MAX_ITEMS];
+    uint64_t children[VOS_TYPED_BATCH_MAX_ITEMS];
+};
+
+static int enter_typed_batch(const struct vos_tree_image *image, uint64_t id, uint32_t height,
+                             const struct vos_typed_tree_entry *entries, size_t entry_count,
+                             struct typed_batch_frame *frame)
+{
+    if (!decode_block(image, id, &frame->node) ||
+        (height == 0u) != (frame->node.kind == VOS_NODE_LEAF)) return 0;
+    frame->entries = entries;
+    frame->entry_count = entry_count;
+    frame->next_entry = 0u;
+    frame->next_child = 0u;
+    frame->total = 0u;
+    return 1;
+}
+
 static int insert_batch_node(struct typed_batch_update *batch, uint64_t id, uint32_t height,
                              const struct vos_typed_tree_entry *entries, size_t entry_count,
                              struct typed_batch_nodes *out)
 {
-    struct vos_typed_node node = {0};
-    if (!decode_block(&batch->input, id, &node)) return 0;
-    if (node.kind == VOS_NODE_LEAF) {
-        return height == 0u && merge_batch_leaf(batch, &node, entries, entry_count, out);
-    }
-    if (height == 0u) return 0;
-    struct vos_storage_typed_key keys[VOS_TYPED_BATCH_MAX_ITEMS];
-    uint64_t children[VOS_TYPED_BATCH_MAX_ITEMS];
-    struct typed_batch_nodes child = {0};
-    uint32_t total = 0u;
-    size_t at = 0u;
-    for (uint32_t i = 0u; i < node.count; ++i) {
-        size_t end = at;
-        while (end < entry_count &&
-               (i + 1u == node.count || compare(&entries[end].key, &node.keys[i]) < 0)) {
-            ++end;
-        }
-        if (end == at) {
-            if (total >= VOS_TYPED_BATCH_MAX_ITEMS) return 0;
-            children[total] = node.children[i];
-            if (i + 1u < node.count) keys[total] = node.keys[i];
-            ++total;
-        } else {
-            if (!insert_batch_node(batch, node.children[i], height - 1u,
-                                   entries + at, end - at, &child) ||
-                total + child.count > VOS_TYPED_BATCH_MAX_ITEMS)
-                return 0;
-            for (uint32_t c = 0u; c < child.count; ++c) {
-                children[total + c] = child.ids[c];
-                if (c + 1u < child.count) keys[total + c] = child.separators[c];
+    struct typed_batch_frame frames[VOS_TREE_MAX_DEPTH + 1u];
+    if (!enter_typed_batch(&batch->input, id, height, entries, entry_count, &frames[0]))
+        return 0;
+    uint32_t depth = 0u;
+    struct typed_batch_nodes completed;
+    for (;;) {
+        struct typed_batch_frame *frame = &frames[depth];
+        const struct vos_typed_node *node = &frame->node;
+        if (node->kind == VOS_NODE_BRANCH && frame->next_child < node->count) {
+            const uint32_t i = frame->next_child++;
+            const size_t start = frame->next_entry;
+            size_t end = start;
+            while (end < frame->entry_count &&
+                   (i + 1u == node->count || compare(&frame->entries[end].key, &node->keys[i]) < 0)) {
+                ++end;
             }
-            if (i + 1u < node.count) keys[total + child.count - 1u] = node.keys[i];
-            total += child.count;
+            frame->next_entry = end;
+            if (start == end) {
+                if (frame->total >= VOS_TYPED_BATCH_MAX_ITEMS) return 0;
+                frame->children[frame->total] = node->children[i];
+                if (i + 1u < node->count) frame->keys[frame->total] = node->keys[i];
+                ++frame->total;
+                continue;
+            }
+            ++depth;
+            if (!enter_typed_batch(&batch->input, node->children[i], height - depth,
+                                  frame->entries + start, end - start, &frames[depth]))
+                return 0;
+            continue;
         }
-        at = end;
+
+        struct typed_batch_nodes *result = depth == 0u ? out : &completed;
+        const int emitted = node->kind == VOS_NODE_LEAF
+            ? merge_batch_leaf(batch, node, frame->entries, frame->entry_count, result)
+            : publish_typed_batch(batch, VOS_NODE_BRANCH, frame->total,
+                                  frame->keys, NULL, frame->children, result);
+        if (depth == 0u || !emitted) return emitted;
+        --depth;
+        struct typed_batch_frame *parent = &frames[depth];
+        if (parent->total + completed.count > VOS_TYPED_BATCH_MAX_ITEMS) return 0;
+        for (uint32_t c = 0u; c < completed.count; ++c) {
+            parent->children[parent->total + c] = completed.ids[c];
+            if (c + 1u < completed.count)
+                parent->keys[parent->total + c] = completed.separators[c];
+        }
+        parent->total += completed.count;
+        if (parent->next_child < parent->node.count) {
+            parent->keys[parent->total - 1u] = parent->node.keys[parent->next_child - 1u];
+        }
     }
-    return publish_typed_batch(batch, VOS_NODE_BRANCH, total, keys, NULL, children, out);
 }
 
 int vos_typed_tree_insert_batch(const struct vos_tree_arena *arena,
@@ -739,31 +834,36 @@ int vos_typed_tree_insert_batch(const struct vos_tree_arena *arena,
     }
 
     struct typed_batch_update batch = {
-        .arena = arena, .input = prefix_image(arena, arena->used),
+        .arena = arena,
         .generation = generation, .append_at = arena->used
     };
+    typed_prefix_image(arena, arena->used, &batch.input);
     struct vos_storage_extent checked = {0};
     if (vos_typed_tree_lookup(&batch.input, limits, root, &entries[0].key, &checked) ==
         VOS_TREE_REFUSED)
         return 0;
 
-    struct typed_batch_nodes current = {0};
-    if (!insert_batch_node(&batch, root, limits->height, entries, entry_count, &current))
+    struct typed_batch_nodes workspaces[2];
+    struct typed_batch_nodes *current = &workspaces[0];
+    struct typed_batch_nodes *next_level = &workspaces[1];
+    if (!insert_batch_node(&batch, root, limits->height, entries, entry_count, current))
         return 0;
     struct vos_tree_update_result candidate = {.root = 0u, .height = limits->height};
-    while (current.count > 1u) {
-        struct typed_batch_nodes next_level = {0};
+    while (current->count > 1u) {
         if (candidate.height >= limits->depth_limit ||
-            !publish_typed_batch(&batch, VOS_NODE_BRANCH, current.count,
-                                 current.separators, NULL, current.ids, &next_level))
+            !publish_typed_batch(&batch, VOS_NODE_BRANCH, current->count,
+                                 current->separators, NULL, current->ids, next_level))
             return 0;
+        struct typed_batch_nodes *prior_level = current;
         current = next_level;
+        next_level = prior_level;
         ++candidate.height;
     }
-    candidate.root = current.ids[0];
+    candidate.root = current->ids[0];
     candidate.used = batch.append_at;
 
-    const struct vos_tree_image batch_image = prefix_image(arena, candidate.used);
+    struct vos_tree_image batch_image;
+    typed_prefix_image(arena, candidate.used, &batch_image);
     struct vos_tree_limits batch_limits = *limits;
     batch_limits.height = candidate.height;
     for (size_t i = 0u; i < entry_count; ++i) {
@@ -774,7 +874,7 @@ int vos_typed_tree_insert_batch(const struct vos_tree_arena *arena,
         if (status != VOS_TREE_FOUND ||
             !vos_storage_extent_encode(&entries[i].extent, expected, sizeof(expected)) ||
             !vos_storage_extent_encode(&checked, actual, sizeof(actual)) ||
-            memcmp(actual, expected, sizeof(actual)) != 0)
+            !extent_bytes_equal(actual, expected))
             return 0;
     }
     *output = candidate;
@@ -791,26 +891,6 @@ struct typed_compact_builder {
     struct vos_storage_typed_key min_keys[VOS_TREE_MAX_DEPTH + 1u];
 };
 
-static int count_tree_entries(const struct vos_tree_image *image, uint64_t id,
-                              uint32_t height, uint32_t *remaining, uint64_t *total)
-{
-    if (*remaining == 0u) return 0;
-    --(*remaining);
-    struct vos_typed_node node = {0};
-    if (!decode_block(image, id, &node)) return 0;
-    if (node.kind == VOS_NODE_LEAF) {
-        if (height != 0u) return 0;
-        *total += node.count;
-        return 1;
-    }
-    if (height == 0u) return 0;
-    for (uint32_t i = 0u; i < node.count; ++i) {
-        if (!count_tree_entries(image, node.children[i], height - 1u, remaining, total))
-            return 0;
-    }
-    return 1;
-}
-
 static int compact_append(struct typed_compact_builder *builder, struct vos_typed_node *node,
                           uint64_t *id)
 {
@@ -822,25 +902,32 @@ static int compact_append(struct typed_compact_builder *builder, struct vos_type
 static int compact_push_branch(struct typed_compact_builder *builder, uint32_t level,
                                uint64_t child_id, const struct vos_storage_typed_key *child_min)
 {
-    if (level > builder->max_depth) return 0;
-    if (level > builder->top_level) builder->top_level = level;
-    struct vos_typed_node *branch = &builder->levels[level];
-    branch->kind = VOS_NODE_BRANCH;
-    if (branch->count == builder->arena->geometry.fan) {
+    struct vos_storage_typed_key pending_min = *child_min;
+    while (level <= builder->max_depth) {
+        if (level > builder->top_level) builder->top_level = level;
+        struct vos_typed_node *branch = &builder->levels[level];
+        branch->kind = VOS_NODE_BRANCH;
+        if (branch->count < builder->arena->geometry.fan) {
+            if (branch->count == 0u) {
+                builder->min_keys[level] = pending_min;
+            } else {
+                branch->keys[branch->count - 1u] = pending_min;
+            }
+            branch->children[branch->count] = child_id;
+            ++branch->count;
+            return 1;
+        }
         uint64_t branch_id = 0u;
         const struct vos_storage_typed_key branch_min = builder->min_keys[level];
         if (!compact_append(builder, branch, &branch_id)) return 0;
-        branch->count = 0u;
-        if (!compact_push_branch(builder, level + 1u, branch_id, &branch_min)) return 0;
+        branch->count = 1u;
+        branch->children[0] = child_id;
+        builder->min_keys[level] = pending_min;
+        child_id = branch_id;
+        pending_min = branch_min;
+        ++level;
     }
-    if (branch->count == 0u) {
-        builder->min_keys[level] = *child_min;
-    } else {
-        branch->keys[branch->count - 1u] = *child_min;
-    }
-    branch->children[branch->count] = child_id;
-    ++branch->count;
-    return 1;
+    return 0;
 }
 
 static int compact_emit_entry(struct typed_compact_builder *builder,
@@ -863,23 +950,52 @@ static int compact_emit_entry(struct typed_compact_builder *builder,
     return 1;
 }
 
-static int compact_walk(const struct vos_tree_image *input, uint64_t id, uint32_t height,
-                        struct typed_compact_builder *builder)
+struct typed_compact_frame {
+    uint64_t id;
+    uint64_t children[VOS_NODE_MAX_FAN];
+    uint32_t count;
+    uint32_t next_child;
+};
+
+static int compact_walk(const struct vos_tree_image *input, uint64_t root, uint32_t height,
+                        uint32_t remaining, struct typed_compact_builder *builder,
+                        uint64_t *total)
 {
+    struct typed_compact_frame frames[VOS_TREE_MAX_DEPTH + 1u];
+    frames[0].id = root;
+    frames[0].next_child = 0u;
+    uint32_t depth = 0u;
     struct vos_typed_node node = {0};
-    if (!decode_block(input, id, &node)) return 0;
-    if (node.kind == VOS_NODE_LEAF) {
-        if (height != 0u) return 0;
-        for (uint32_t i = 0u; i < node.count; ++i) {
-            if (!compact_emit_entry(builder, &node.keys[i], &node.extents[i])) return 0;
+    for (;;) {
+        struct typed_compact_frame *frame = &frames[depth];
+        if (frame->next_child == 0u) {
+            if (remaining == 0u || !decode_block(input, frame->id, &node) ||
+                (depth == height) != (node.kind == VOS_NODE_LEAF)) return 0;
+            --remaining;
+            frame->count = 0u;
+            if (node.kind == VOS_NODE_LEAF) {
+                if (builder == NULL) {
+                    *total += node.count;
+                } else {
+                    for (uint32_t i = 0u; i < node.count; ++i) {
+                        if (!compact_emit_entry(builder, &node.keys[i], &node.extents[i])) return 0;
+                    }
+                }
+            } else {
+                frame->count = node.count;
+                for (uint32_t i = 0u; i < node.count; ++i) frame->children[i] = node.children[i];
+            }
         }
-        return 1;
+        if (frame->next_child == frame->count) {
+            if (depth == 0u) return 1;
+            --depth;
+            continue;
+        }
+        struct typed_compact_frame *child = &frames[depth + 1u];
+        child->id = frame->children[frame->next_child++];
+        child->next_child = 0u;
+        ++depth;
     }
-    if (height == 0u) return 0;
-    for (uint32_t i = 0u; i < node.count; ++i) {
-        if (!compact_walk(input, node.children[i], height - 1u, builder)) return 0;
-    }
-    return 1;
 }
 
 int vos_typed_tree_compact(const struct vos_tree_arena *arena,
@@ -889,23 +1005,25 @@ int vos_typed_tree_compact(const struct vos_tree_arena *arena,
 {
     if (!valid_arena(arena) || limits == NULL || output == NULL) return 0;
 
-    const struct vos_tree_image prior = prefix_image(arena, arena->used);
+    struct vos_tree_image prior;
+    typed_prefix_image(arena, arena->used, &prior);
     const struct vos_storage_typed_key zero_key = {0};
     struct vos_storage_extent checked = {0};
     if (vos_typed_tree_lookup(&prior, limits, root, &zero_key, &checked) == VOS_TREE_REFUSED)
         return 0;
     uint64_t expected_count = 0u;
-    uint32_t prior_remaining = limits->visit_limit;
-    if (!count_tree_entries(&prior, root, limits->height, &prior_remaining, &expected_count))
+    if (!compact_walk(&prior, root, limits->height, limits->visit_limit, NULL, &expected_count))
         return 0;
 
-    struct typed_compact_builder builder = {
-        .arena = arena,
-        .generation = generation,
-        .next_id = arena->used,
-        .max_depth = limits->depth_limit
-    };
-    if (!compact_walk(&prior, root, limits->height, &builder)) return 0;
+    struct typed_compact_builder builder;
+    builder.arena = arena;
+    builder.generation = generation;
+    builder.next_id = arena->used;
+    builder.max_depth = limits->depth_limit;
+    builder.top_level = 0u;
+    for (uint32_t level = 0u; level <= builder.max_depth; ++level)
+        builder.levels[level].count = 0u;
+    if (!compact_walk(&prior, root, limits->height, limits->visit_limit, &builder, NULL)) return 0;
 
     struct vos_tree_update_result candidate = {0};
     if (builder.top_level == 0u && builder.levels[0].count == 0u) {
@@ -950,15 +1068,15 @@ int vos_typed_tree_compact(const struct vos_tree_arena *arena,
     }
     candidate.used = builder.next_id;
 
-    const struct vos_tree_image compacted = prefix_image(arena, candidate.used);
+    struct vos_tree_image compacted;
+    typed_prefix_image(arena, candidate.used, &compacted);
     struct vos_tree_limits compacted_limits = *limits;
     compacted_limits.height = candidate.height;
     if (vos_typed_tree_lookup(&compacted, &compacted_limits, candidate.root, &zero_key, &checked) ==
         VOS_TREE_REFUSED)
         return 0;
     uint64_t actual_count = 0u;
-    uint32_t after_remaining = limits->visit_limit;
-    if (!count_tree_entries(&compacted, candidate.root, candidate.height, &after_remaining, &actual_count) ||
+    if (!compact_walk(&compacted, candidate.root, candidate.height, limits->visit_limit, NULL, &actual_count) ||
         actual_count != expected_count)
         return 0;
     *output = candidate;

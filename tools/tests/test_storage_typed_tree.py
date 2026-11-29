@@ -834,6 +834,35 @@ def typed_tree() -> None:
         _exercise_delete(binary, generated=True)
         _exercise_insert_batch(binary, generated=True)
         _exercise_compact(binary, generated=True)
+        _exercise_depth_limit(binary)
+
+
+def _exercise_depth_limit(binary: Path) -> None:
+    fan, depth, generation = 2, 16, 2
+    existing: Key = (1, 2, 3, 4, 5, 6)
+    inserted: Key = (1, 2, 3, 4, 5, 7)
+    blocks = [_block(0, 1, [existing], [_extent(1)], fan=fan)]
+    blocks.extend(_block(index, 1, [], [index - 1], fan=fan, branch=True)
+                  for index in range(1, depth + 1))
+    tree = (blocks, [1] * len(blocks), depth, depth)
+    _answer(_read(binary, tree, existing, fan=fan, visits=depth + 1), _extent(1))
+    _answer(_read(binary, tree, existing, fan=fan, path=True, visits=depth + 1), _extent(1))
+    _refusal(_read(binary, tree, existing, fan=fan, visits=depth))
+    _refusal(_read(binary, tree, existing, fan=fan, depth=depth - 1))
+
+    inserted_map = {existing: _extent(1), inserted: _extent(2)}
+    operations = (
+        (_insert(binary, tree, inserted, _extent(2), fan=fan, generation=generation, free=depth + 1),
+         inserted_map, depth),
+        (_insert_batch(binary, tree, [(inserted, _extent(2))], fan=fan, generation=generation),
+         inserted_map, depth),
+        (_delete(binary, tree, existing, fan=fan, generation=generation), {}, 0),
+        (_compact(binary, tree, fan=fan, generation=generation), {existing: _extent(1)}, 0),
+    )
+    for result, expected, expected_height in operations:
+        candidate = _accepted_update(result, tree, fan=fan, generation=generation)
+        actual, _ = _candidate_map(candidate, fan=fan)
+        ensure(actual == expected and candidate[3] == expected_height, "result at the depth limit disagrees")
 
 
 def typed_tree_mutants() -> None:
@@ -842,14 +871,15 @@ def typed_tree_mutants() -> None:
         ("omit version comparison", "i < 6u", "i < 5u"),
         ("route equality left", "compare(&node->keys[route], key) <= 0",
          "compare(&node->keys[route], key) < 0"),
-        ("drop upper range", "(!range.has_upper || compare(key, &range.upper) < 0)", "1"),
-        ("skip unrelated subtrees", "if (walk->path_only && i != route) continue;", "if (i != route) continue;"),
+        ("drop upper range", "(range->upper == NULL || compare(key, range->upper) < 0)", "1"),
+        ("skip unrelated subtrees", "return lookup(image, limits, root, key, 0, output);",
+         "return lookup(image, limits, root, key, 1, output);"),
         ("drop nonzero expected generation", "node.generation != expected_generation",
          "(expected_generation == 0u && node.generation != expected_generation)"),
-        ("lose digest metadata", "walk->extent = node.extents[i];",
-         "walk->extent = node.extents[i]; walk->extent.content_digest[31] = 0u;"),
-        ("accept duplicate leaf keys", "compare(&node.keys[i - 1u], &node.keys[i]) >= 0",
-         "compare(&node.keys[i - 1u], &node.keys[i]) > 0"),
+        ("lose digest metadata", "walk->extent = node->extents[i];",
+         "walk->extent = node->extents[i]; walk->extent.content_digest[31] = 0u;"),
+        ("accept duplicate leaf keys", "compare(&node->keys[i - 1u], &node->keys[i]) >= 0",
+         "compare(&node->keys[i - 1u], &node->keys[i]) > 0"),
     ]
     work = toolenv.environment(ROOT, sys.platform).parent / "typed-tree-tests"
     work.mkdir(parents=True, exist_ok=True)
@@ -972,12 +1002,12 @@ def typed_compact_mutants() -> None:
          "if (!compact_append(&builder, &empty_leaf, &candidate.root)) return 0;\n        candidate.height = 0u;",
          "if (!compact_append(&builder, &empty_leaf, &candidate.root)) return 0;\n        candidate.height = 1u;"),
         ("wrong branch separator in compact",
-         "branch->keys[branch->count - 1u] = *child_min;",
+         "branch->keys[branch->count - 1u] = pending_min;",
          "branch->keys[branch->count - 1u] = builder->min_keys[level];"),
         ("skip leaf entry emission in compact",
          "if (!compact_emit_entry(builder, &node.keys[i], &node.extents[i])) return 0;",
          "if (i != 0u && !compact_emit_entry(builder, &node.keys[i], &node.extents[i])) return 0;"),
-        ("overwrite retained prefix on compact", ".next_id = arena->used,", ".next_id = 0u,"),
+        ("overwrite retained prefix on compact", "builder.next_id = arena->used;", "builder.next_id = 0u;"),
         ("use wrong generation on compact", "node->generation = builder->generation;",
          "node->generation = builder->generation - 1u;"),
         ("wrong leaf key copy in compact",
