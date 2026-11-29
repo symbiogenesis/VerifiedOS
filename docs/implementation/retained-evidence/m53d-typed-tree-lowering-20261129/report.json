@@ -1,0 +1,78 @@
+{
+  "qualified_producer": false,
+  "compiler_directory": "/root/build/lane-hf-q25ba-85b9462-20261127/ccomp-readonly/compiler",
+  "compiler_sha256": {
+    "ccomp": "3dae6ac7bd5a074053130fdcaaab84c42030bdc24be9fff6a4b244db272252f8",
+    "compcert.ini": "e0efcb8f02d749b406ed243e21408307f2189af136ae562a48b0d2044581550f"
+  },
+  "matched_source_sha256": {
+    "storage/src/typed_tree.c": "71281ef29cd7feb8ff7172028d81716fe67ac2d218ad8df8a80d47bae1bfc90f",
+    "storage/src/typed_entry.c": "1115cc55b271e35abd0a83270c1b70ef08f12f40be31e9bca6eb56d5fc71faab",
+    "storage/include/vos_typed_entry.h": "73e7c0753a988247ec187a7410586928a1e83fa3024f0d02c68186ed47050728",
+    "storage/include/vos_typed_tree.h": "622c3134083580fa312dc8599358a987495addcbd577bfd1c66822b684346fbb",
+    "storage/include/vos_node_image.h": "0c9bd066a3e2f42eec2b38b4b6f59c535a795b2216bc4102410ae7ec24270359",
+    "storage/include/vos_tree_image.h": "19a78534dc3d9d40cf9f26cee7c67d580014543909b1979bbcb3ab4327319c06",
+    "storage/include/vos_tree_update.h": "2075969ec56e2d72864f4bafad8a1b97dfe30ec61426554f8149a84977a5dc0b",
+    "tools/vos/asm.py": "89aa4fd77963291609a6756bc872c97f26aca61a4815fa0727a54b756da7de0b",
+    "tools/vos/compiler_diff.py": "6721079d2d47e5dbdb93e8ac40947b1da7259d65c8b9c7bc1eb9d9daaed0cfca"
+  },
+  "prior": {
+    "revision": "083f1a6024fbf2493a21c624ca7a23b87b62f907",
+    "tree_source_sha256": "5a8a19b434e5f9ed117ac97a91329c4cc868f67c5211d756fe6e5d4793695af2",
+    "preprocessed_sha256": "9b7ff054e7b2aa3a503779c9d1aa605c3035f37f3357de1479f2a5cd848ffba6",
+    "compile_exit": 2,
+    "compile_diagnostic": "prior.i: error: typed scalar refusal [Clight-layout]: typed copy exceeds bounded expansion\n1 error detected."
+  },
+  "candidate": {
+    "revision": "7e4d1f8dcefa97854fa5482c6c5f41d4d225382b",
+    "tree_source_sha256": "71281ef29cd7feb8ff7172028d81716fe67ac2d218ad8df8a80d47bae1bfc90f",
+    "preprocessed_sha256": "b11bebfffd756fbb3b9ed8f4c3866faa121fe0c4de277bd0fcc02c516866ceab",
+    "compile_exit": 0,
+    "compile_diagnostic": "",
+    "assembler": "passed",
+    "assembly_sha256": "428fd51fbff6dec32963d08737cfc992410053eeaf3a1e374b762b2f9514eed7",
+    "public_entries": [
+      "vos_storage_extent_decode",
+      "vos_storage_extent_encode",
+      "vos_storage_typed_key_decode",
+      "vos_storage_typed_key_encode",
+      "vos_storage_typed_leaf_capacity",
+      "vos_typed_node_decode",
+      "vos_typed_node_encode",
+      "vos_typed_tree_compact",
+      "vos_typed_tree_delete",
+      "vos_typed_tree_insert",
+      "vos_typed_tree_insert_batch",
+      "vos_typed_tree_lookup",
+      "vos_typed_tree_lookup_path"
+    ],
+    "sections": {
+      ".text": {
+        "bytes": 79724,
+        "sha256": "c97404e1af6bdfd00f3ac1a15f08e03b0d8ba916e8b93c6f404eea27b44d40dd"
+      },
+      ".data": {
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    "direct_frame_bytes": {
+      "vos_storage_extent_decode": 272,
+      "vos_storage_extent_encode": 32,
+      "vos_storage_typed_key_decode": 80,
+      "vos_storage_typed_key_encode": 80,
+      "vos_storage_typed_leaf_capacity": 16,
+      "vos_typed_node_decode": 2688,
+      "vos_typed_node_encode": 48,
+      "vos_typed_tree_compact": 21344,
+      "vos_typed_tree_delete": 7328,
+      "vos_typed_tree_insert": 3072,
+      "vos_typed_tree_insert_batch": 9744,
+      "vos_typed_tree_lookup": 16,
+      "vos_typed_tree_lookup_path": 16,
+      "walk_typed_tree": 16096,
+      "insert_batch_node": 105760
+    }
+  },
+  "scope": "Development lowering of the uninstalled typed tree and entry codec. Direct frames exclude callees. No target execution."
+}

@@ -1,0 +1,104 @@
+"""Replay the bounded typed storage tree with the retained development producer."""
+import hashlib
+import json
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+root, compiler, export = map(Path, sys.argv[1:4])
+before, after = sys.argv[4:6]
+sys.path.insert(0, str(root / "tools"))
+from vos.asm import Assembler
+from vos.compiler_diff import normalize
+
+tree = "storage/src/typed_tree.c"
+common = [
+    "storage/src/typed_entry.c", "storage/include/vos_typed_entry.h",
+    "storage/include/vos_typed_tree.h", "storage/include/vos_node_image.h",
+    "storage/include/vos_tree_image.h", "storage/include/vos_tree_update.h",
+    "tools/vos/asm.py", "tools/vos/compiler_diff.py",
+]
+compiler_paths = ["ccomp", "compcert.ini"]
+compiler_flags = [
+    str(compiler / "ccomp"), "-conf", str(compiler / "compcert.ini"), "-fverifiedos-typed",
+]
+
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def blob(revision, path):
+    return subprocess.check_output(["git", "-C", str(root), "show", f"{revision}:{path}"])
+
+
+def snapshot(paths, parent):
+    return {path: digest((parent / path).read_bytes()) for path in paths}
+
+
+def compile_tree(label, revision):
+    tree_source = Path("typed_tree.c")
+    tree_source.write_bytes(blob(revision, tree))
+    source, preprocessed, assembly = [Path(f"{label}.{suffix}") for suffix in ("c", "i", "s")]
+    source.write_text('#include "typed_entry.c"\n#include "typed_tree.c"\n', encoding="utf-8")
+    include = ["-I" + str(root / "storage/src"), "-I" + str(root / "storage/include")]
+    subprocess.run(compiler_flags + include + ["-E", str(source), "-o", str(preprocessed)],
+                   check=True, timeout=40)
+    result = subprocess.run(compiler_flags + ["-S", str(preprocessed), "-o", str(assembly)],
+                            capture_output=True, text=True, timeout=240, check=False)
+    return {
+        "revision": revision,
+        "tree_source_sha256": digest(tree_source.read_bytes()),
+        "preprocessed_sha256": digest(preprocessed.read_bytes()),
+        "compile_exit": result.returncode,
+        "compile_diagnostic": result.stderr.strip(),
+    }, assembly
+
+
+sources = snapshot([tree, *common], root)
+tools = snapshot(compiler_paths, compiler)
+for path in [tree, *common]:
+    assert sources[path] == digest(blob(after, path)), path
+for path in common:
+    assert sources[path] == digest(blob(before, path)), path
+prior, _ = compile_tree("prior", before)
+assert prior["compile_exit"] != 0 and "typed copy exceeds bounded expansion" in prior["compile_diagnostic"]
+candidate, stream = compile_tree("candidate", after)
+assert candidate["compile_exit"] == 0, candidate
+emitted = stream.read_bytes()
+assembly = emitted.decode("utf-8")
+assembler = Assembler(normalize(assembly), stream.name)
+sections, _, _ = assembler.assemble()
+entries = sorted(name for name in assembler.symbol_section if name.startswith("vos_"))
+assert len(entries) == 13 and all(assembler.symbol_section[name] == ".text" for name in entries)
+frames = {}
+for name in [*entries, "walk_typed_tree", "insert_batch_node"]:
+    prologue = re.search(
+        rf"^{name}:\n\tcmove c30, c2\n(?:\tcincoffsetimm c2, c2, -(\d+)"
+        r"|\tli x31, -(\d+)\n\tcincoffset c2, c2, x31)\n",
+        assembly, re.MULTILINE,
+    )
+    assert prologue is not None, name
+    frames[name] = int(prologue[1] or prologue[2])
+assert sources == snapshot([tree, *common], root)
+assert tools == snapshot(compiler_paths, compiler)
+candidate.update(
+    assembler="passed", assembly_sha256=digest(emitted), public_entries=entries,
+    sections={s.name: {"bytes": len(s.data), "sha256": digest(s.data)} for s in sections},
+    direct_frame_bytes=frames,
+)
+report = {
+    "qualified_producer": False,
+    "compiler_directory": str(compiler),
+    "compiler_sha256": tools,
+    "matched_source_sha256": sources,
+    "prior": prior,
+    "candidate": candidate,
+    "scope": "Development lowering of the uninstalled typed tree and entry codec. "
+             "Direct frames exclude callees. No target execution.",
+}
+export.mkdir(parents=True, exist_ok=True)
+(export / "report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+(export / "driver.py.txt").write_bytes(Path(__file__).read_bytes())
+print(f"prior bounded expansion refusal reproduced; candidate assembled with {len(entries)} public entries")
