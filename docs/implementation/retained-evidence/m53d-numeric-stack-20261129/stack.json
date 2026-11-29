@@ -1,0 +1,828 @@
+{
+  "assembly_sha256": "ef1b0a32c6b91dc029415572fac90d4cb6fbef23b37161f4699f6a631602ab46",
+  "source_revision": "31bfc95f7293b88e049758a45e625b4978171160",
+  "roster_sha256": "35a1a8544cb7a5d525016dec5d30df58ca028cfcd08f579a69675a4b8580a248",
+  "storage_member": {
+    "producer": null,
+    "entry": null,
+    "placement": null,
+    "imports": {}
+  },
+  "function_count": 55,
+  "unique_call_edge_count": 91,
+  "entry_bound_bytes": {
+    "vos_tree_can_reclaim_node": 16,
+    "vos_tree_classify_reclaim": 72112,
+    "vos_tree_compact": 11888,
+    "vos_tree_compact_into": 11952,
+    "vos_tree_delete": 7536,
+    "vos_tree_delete_path": 7536,
+    "vos_tree_delete_reuse": 7536,
+    "vos_tree_insert": 6976,
+    "vos_tree_insert_batch": 31216,
+    "vos_tree_insert_batch_path": 31216,
+    "vos_tree_insert_batch_reuse": 31216,
+    "vos_tree_insert_path": 6976,
+    "vos_tree_insert_reuse": 6976,
+    "vos_tree_lookup": 6320,
+    "vos_tree_lookup_path": 6320
+  },
+  "functions": {
+    "admit_node": {
+      "frame_bytes": 80,
+      "callees": [
+        "vos_node_decode",
+        "within"
+      ],
+      "bound_bytes": 592,
+      "max_path": [
+        "admit_node",
+        "vos_node_decode",
+        "shape_ok"
+      ]
+    },
+    "advance_traversal": {
+      "frame_bytes": 16,
+      "callees": [],
+      "bound_bytes": 16,
+      "max_path": [
+        "advance_traversal"
+      ]
+    },
+    "allocate": {
+      "frame_bytes": 64,
+      "callees": [
+        "vos_node_encode"
+      ],
+      "bound_bytes": 144,
+      "max_path": [
+        "allocate",
+        "vos_node_encode",
+        "shape_ok"
+      ]
+    },
+    "collect_reachable": {
+      "frame_bytes": 5104,
+      "callees": [
+        "advance_traversal",
+        "decode_update_node"
+      ],
+      "bound_bytes": 5632,
+      "max_path": [
+        "collect_reachable",
+        "decode_update_node",
+        "vos_node_decode",
+        "shape_ok"
+      ]
+    },
+    "compact_emit_entry": {
+      "frame_bytes": 48,
+      "callees": [
+        "allocate",
+        "compact_push_branch"
+      ],
+      "bound_bytes": 256,
+      "max_path": [
+        "compact_emit_entry",
+        "compact_push_branch",
+        "allocate",
+        "vos_node_encode",
+        "shape_ok"
+      ]
+    },
+    "compact_internal": {
+      "frame_bytes": 5504,
+      "callees": [
+        "allocate",
+        "compact_push_branch",
+        "compact_walk",
+        "set_reuse",
+        "valid_arena_and_input",
+        "vos_tree_lookup"
+      ],
+      "bound_bytes": 11872,
+      "max_path": [
+        "compact_internal",
+        "valid_arena_and_input",
+        "vos_tree_lookup",
+        "lookup_with_mode",
+        "walk_tree",
+        "admit_node",
+        "vos_node_decode",
+        "shape_ok"
+      ]
+    },
+    "compact_push_branch": {
+      "frame_bytes": 64,
+      "callees": [
+        "allocate"
+      ],
+      "bound_bytes": 208,
+      "max_path": [
+        "compact_push_branch",
+        "allocate",
+        "vos_node_encode",
+        "shape_ok"
+      ]
+    },
+    "compact_walk": {
+      "frame_bytes": 5088,
+      "callees": [
+        "advance_traversal",
+        "compact_emit_entry",
+        "read_update_node"
+      ],
+      "bound_bytes": 5648,
+      "max_path": [
+        "compact_walk",
+        "read_update_node",
+        "decode_update_node",
+        "vos_node_decode",
+        "shape_ok"
+      ]
+    },
+    "decode_update_node": {
+      "frame_bytes": 16,
+      "callees": [
+        "vos_node_decode"
+      ],
+      "bound_bytes": 528,
+      "max_path": [
+        "decode_update_node",
+        "vos_node_decode",
+        "shape_ok"
+      ]
+    },
+    "delete_branch": {
+      "frame_bytes": 304,
+      "callees": [
+        "allocate"
+      ],
+      "bound_bytes": 448,
+      "max_path": [
+        "delete_branch",
+        "allocate",
+        "vos_node_encode",
+        "shape_ok"
+      ]
+    },
+    "delete_internal": {
+      "frame_bytes": 1152,
+      "callees": [
+        "allocate",
+        "delete_node",
+        "set_reuse",
+        "valid_arena_and_input",
+        "valid_arena_header",
+        "vos_node_decode",
+        "vos_tree_lookup",
+        "vos_tree_lookup_path"
+      ],
+      "bound_bytes": 7520,
+      "max_path": [
+        "delete_internal",
+        "valid_arena_and_input",
+        "vos_tree_lookup",
+        "lookup_with_mode",
+        "walk_tree",
+        "admit_node",
+        "vos_node_decode",
+        "shape_ok"
+      ]
+    },
+    "delete_leaf": {
+      "frame_bytes": 304,
+      "callees": [
+        "allocate"
+      ],
+      "bound_bytes": 448,
+      "max_path": [
+        "delete_leaf",
+        "allocate",
+        "vos_node_encode",
+        "shape_ok"
+      ]
+    },
+    "delete_node": {
+      "frame_bytes": 4944,
+      "callees": [
+        "delete_branch",
+        "delete_leaf",
+        "read_update_path"
+      ],
+      "bound_bytes": 5552,
+      "max_path": [
+        "delete_node",
+        "read_update_path",
+        "read_update_node",
+        "decode_update_node",
+        "vos_node_decode",
+        "shape_ok"
+      ]
+    },
+    "geometry_ok": {
+      "frame_bytes": 16,
+      "callees": [],
+      "bound_bytes": 16,
+      "max_path": [
+        "geometry_ok"
+      ]
+    },
+    "get_integer": {
+      "frame_bytes": 16,
+      "callees": [],
+      "bound_bytes": 16,
+      "max_path": [
+        "get_integer"
+      ]
+    },
+    "insert_batch_internal": {
+      "frame_bytes": 2912,
+      "callees": [
+        "insert_batch_node",
+        "publish_batch",
+        "set_reuse",
+        "valid_arena_and_input",
+        "valid_arena_header",
+        "vos_tree_lookup",
+        "vos_tree_lookup_path"
+      ],
+      "bound_bytes": 31184,
+      "max_path": [
+        "insert_batch_internal",
+        "insert_batch_node",
+        "insert_batch_leaf",
+        "publish_batch",
+        "publish",
+        "allocate",
+        "vos_node_encode",
+        "shape_ok"
+      ]
+    },
+    "insert_batch_leaf": {
+      "frame_bytes": 16,
+      "callees": [
+        "publish_batch"
+      ],
+      "bound_bytes": 1136,
+      "max_path": [
+        "insert_batch_leaf",
+        "publish_batch",
+        "publish",
+        "allocate",
+        "vos_node_encode",
+        "shape_ok"
+      ]
+    },
+    "insert_batch_node": {
+      "frame_bytes": 27136,
+      "callees": [
+        "insert_batch_leaf",
+        "publish_batch",
+        "read_update_node",
+        "start_batch_frame"
+      ],
+      "bound_bytes": 28272,
+      "max_path": [
+        "insert_batch_node",
+        "insert_batch_leaf",
+        "publish_batch",
+        "publish",
+        "allocate",
+        "vos_node_encode",
+        "shape_ok"
+      ]
+    },
+    "insert_branch": {
+      "frame_bytes": 288,
+      "callees": [
+        "publish"
+      ],
+      "bound_bytes": 1024,
+      "max_path": [
+        "insert_branch",
+        "publish",
+        "allocate",
+        "vos_node_encode",
+        "shape_ok"
+      ]
+    },
+    "insert_internal": {
+      "frame_bytes": 624,
+      "callees": [
+        "allocate",
+        "insert_node",
+        "set_reuse",
+        "valid_arena_header",
+        "vos_tree_lookup",
+        "vos_tree_lookup_path"
+      ],
+      "bound_bytes": 6944,
+      "max_path": [
+        "insert_internal",
+        "vos_tree_lookup_path",
+        "lookup_with_mode",
+        "walk_tree",
+        "admit_node",
+        "vos_node_decode",
+        "shape_ok"
+      ]
+    },
+    "insert_leaf": {
+      "frame_bytes": 288,
+      "callees": [
+        "publish"
+      ],
+      "bound_bytes": 1024,
+      "max_path": [
+        "insert_leaf",
+        "publish",
+        "allocate",
+        "vos_node_encode",
+        "shape_ok"
+      ]
+    },
+    "insert_node": {
+      "frame_bytes": 4944,
+      "callees": [
+        "insert_branch",
+        "insert_leaf",
+        "read_update_path"
+      ],
+      "bound_bytes": 5968,
+      "max_path": [
+        "insert_node",
+        "insert_leaf",
+        "publish",
+        "allocate",
+        "vos_node_encode",
+        "shape_ok"
+      ]
+    },
+    "lookup_with_mode": {
+      "frame_bytes": 64,
+      "callees": [
+        "walk_tree"
+      ],
+      "bound_bytes": 6304,
+      "max_path": [
+        "lookup_with_mode",
+        "walk_tree",
+        "admit_node",
+        "vos_node_decode",
+        "shape_ok"
+      ]
+    },
+    "publish": {
+      "frame_bytes": 592,
+      "callees": [
+        "allocate"
+      ],
+      "bound_bytes": 736,
+      "max_path": [
+        "publish",
+        "allocate",
+        "vos_node_encode",
+        "shape_ok"
+      ]
+    },
+    "publish_batch": {
+      "frame_bytes": 384,
+      "callees": [
+        "allocate",
+        "publish"
+      ],
+      "bound_bytes": 1120,
+      "max_path": [
+        "publish_batch",
+        "publish",
+        "allocate",
+        "vos_node_encode",
+        "shape_ok"
+      ]
+    },
+    "put_integer": {
+      "frame_bytes": 16,
+      "callees": [],
+      "bound_bytes": 16,
+      "max_path": [
+        "put_integer"
+      ]
+    },
+    "read_update_node": {
+      "frame_bytes": 32,
+      "callees": [
+        "decode_update_node"
+      ],
+      "bound_bytes": 560,
+      "max_path": [
+        "read_update_node",
+        "decode_update_node",
+        "vos_node_decode",
+        "shape_ok"
+      ]
+    },
+    "read_update_path": {
+      "frame_bytes": 48,
+      "callees": [
+        "read_update_node"
+      ],
+      "bound_bytes": 608,
+      "max_path": [
+        "read_update_path",
+        "read_update_node",
+        "decode_update_node",
+        "vos_node_decode",
+        "shape_ok"
+      ]
+    },
+    "same_backing_base": {
+      "frame_bytes": 16,
+      "callees": [],
+      "bound_bytes": 16,
+      "max_path": [
+        "same_backing_base"
+      ]
+    },
+    "set_reuse": {
+      "frame_bytes": 16,
+      "callees": [],
+      "bound_bytes": 16,
+      "max_path": [
+        "set_reuse"
+      ]
+    },
+    "shape_ok": {
+      "frame_bytes": 16,
+      "callees": [],
+      "bound_bytes": 16,
+      "max_path": [
+        "shape_ok"
+      ]
+    },
+    "start_batch_frame": {
+      "frame_bytes": 16,
+      "callees": [],
+      "bound_bytes": 16,
+      "max_path": [
+        "start_batch_frame"
+      ]
+    },
+    "valid_arena_and_input": {
+      "frame_bytes": 48,
+      "callees": [
+        "valid_arena_header",
+        "vos_tree_lookup"
+      ],
+      "bound_bytes": 6368,
+      "max_path": [
+        "valid_arena_and_input",
+        "vos_tree_lookup",
+        "lookup_with_mode",
+        "walk_tree",
+        "admit_node",
+        "vos_node_decode",
+        "shape_ok"
+      ]
+    },
+    "valid_arena_header": {
+      "frame_bytes": 16,
+      "callees": [],
+      "bound_bytes": 16,
+      "max_path": [
+        "valid_arena_header"
+      ]
+    },
+    "vos_node_decode": {
+      "frame_bytes": 496,
+      "callees": [
+        "geometry_ok",
+        "get_integer",
+        "shape_ok"
+      ],
+      "bound_bytes": 512,
+      "max_path": [
+        "vos_node_decode",
+        "shape_ok"
+      ]
+    },
+    "vos_node_decode_nonce": {
+      "frame_bytes": 96,
+      "callees": [
+        "geometry_ok",
+        "get_integer"
+      ],
+      "bound_bytes": 112,
+      "max_path": [
+        "vos_node_decode_nonce",
+        "get_integer"
+      ]
+    },
+    "vos_node_derive_nonce": {
+      "frame_bytes": 48,
+      "callees": [
+        "geometry_ok",
+        "put_integer"
+      ],
+      "bound_bytes": 64,
+      "max_path": [
+        "vos_node_derive_nonce",
+        "put_integer"
+      ]
+    },
+    "vos_node_encode": {
+      "frame_bytes": 64,
+      "callees": [
+        "geometry_ok",
+        "put_integer",
+        "shape_ok"
+      ],
+      "bound_bytes": 80,
+      "max_path": [
+        "vos_node_encode",
+        "shape_ok"
+      ]
+    },
+    "vos_tree_can_reclaim_node": {
+      "frame_bytes": 16,
+      "callees": [],
+      "bound_bytes": 16,
+      "max_path": [
+        "vos_tree_can_reclaim_node"
+      ]
+    },
+    "vos_tree_classify_reclaim": {
+      "frame_bytes": 65792,
+      "callees": [
+        "collect_reachable",
+        "valid_arena_header",
+        "vos_tree_can_reclaim_node",
+        "vos_tree_lookup"
+      ],
+      "bound_bytes": 72112,
+      "max_path": [
+        "vos_tree_classify_reclaim",
+        "vos_tree_lookup",
+        "lookup_with_mode",
+        "walk_tree",
+        "admit_node",
+        "vos_node_decode",
+        "shape_ok"
+      ]
+    },
+    "vos_tree_compact": {
+      "frame_bytes": 16,
+      "callees": [
+        "compact_internal"
+      ],
+      "bound_bytes": 11888,
+      "max_path": [
+        "vos_tree_compact",
+        "compact_internal",
+        "valid_arena_and_input",
+        "vos_tree_lookup",
+        "lookup_with_mode",
+        "walk_tree",
+        "admit_node",
+        "vos_node_decode",
+        "shape_ok"
+      ]
+    },
+    "vos_tree_compact_into": {
+      "frame_bytes": 80,
+      "callees": [
+        "compact_internal",
+        "same_backing_base"
+      ],
+      "bound_bytes": 11952,
+      "max_path": [
+        "vos_tree_compact_into",
+        "compact_internal",
+        "valid_arena_and_input",
+        "vos_tree_lookup",
+        "lookup_with_mode",
+        "walk_tree",
+        "admit_node",
+        "vos_node_decode",
+        "shape_ok"
+      ]
+    },
+    "vos_tree_delete": {
+      "frame_bytes": 16,
+      "callees": [
+        "delete_internal"
+      ],
+      "bound_bytes": 7536,
+      "max_path": [
+        "vos_tree_delete",
+        "delete_internal",
+        "valid_arena_and_input",
+        "vos_tree_lookup",
+        "lookup_with_mode",
+        "walk_tree",
+        "admit_node",
+        "vos_node_decode",
+        "shape_ok"
+      ]
+    },
+    "vos_tree_delete_path": {
+      "frame_bytes": 16,
+      "callees": [
+        "delete_internal"
+      ],
+      "bound_bytes": 7536,
+      "max_path": [
+        "vos_tree_delete_path",
+        "delete_internal",
+        "valid_arena_and_input",
+        "vos_tree_lookup",
+        "lookup_with_mode",
+        "walk_tree",
+        "admit_node",
+        "vos_node_decode",
+        "shape_ok"
+      ]
+    },
+    "vos_tree_delete_reuse": {
+      "frame_bytes": 16,
+      "callees": [
+        "delete_internal"
+      ],
+      "bound_bytes": 7536,
+      "max_path": [
+        "vos_tree_delete_reuse",
+        "delete_internal",
+        "valid_arena_and_input",
+        "vos_tree_lookup",
+        "lookup_with_mode",
+        "walk_tree",
+        "admit_node",
+        "vos_node_decode",
+        "shape_ok"
+      ]
+    },
+    "vos_tree_insert": {
+      "frame_bytes": 32,
+      "callees": [
+        "insert_internal"
+      ],
+      "bound_bytes": 6976,
+      "max_path": [
+        "vos_tree_insert",
+        "insert_internal",
+        "vos_tree_lookup_path",
+        "lookup_with_mode",
+        "walk_tree",
+        "admit_node",
+        "vos_node_decode",
+        "shape_ok"
+      ]
+    },
+    "vos_tree_insert_batch": {
+      "frame_bytes": 32,
+      "callees": [
+        "insert_batch_internal"
+      ],
+      "bound_bytes": 31216,
+      "max_path": [
+        "vos_tree_insert_batch",
+        "insert_batch_internal",
+        "insert_batch_node",
+        "insert_batch_leaf",
+        "publish_batch",
+        "publish",
+        "allocate",
+        "vos_node_encode",
+        "shape_ok"
+      ]
+    },
+    "vos_tree_insert_batch_path": {
+      "frame_bytes": 32,
+      "callees": [
+        "insert_batch_internal"
+      ],
+      "bound_bytes": 31216,
+      "max_path": [
+        "vos_tree_insert_batch_path",
+        "insert_batch_internal",
+        "insert_batch_node",
+        "insert_batch_leaf",
+        "publish_batch",
+        "publish",
+        "allocate",
+        "vos_node_encode",
+        "shape_ok"
+      ]
+    },
+    "vos_tree_insert_batch_reuse": {
+      "frame_bytes": 32,
+      "callees": [
+        "insert_batch_internal"
+      ],
+      "bound_bytes": 31216,
+      "max_path": [
+        "vos_tree_insert_batch_reuse",
+        "insert_batch_internal",
+        "insert_batch_node",
+        "insert_batch_leaf",
+        "publish_batch",
+        "publish",
+        "allocate",
+        "vos_node_encode",
+        "shape_ok"
+      ]
+    },
+    "vos_tree_insert_path": {
+      "frame_bytes": 32,
+      "callees": [
+        "insert_internal"
+      ],
+      "bound_bytes": 6976,
+      "max_path": [
+        "vos_tree_insert_path",
+        "insert_internal",
+        "vos_tree_lookup_path",
+        "lookup_with_mode",
+        "walk_tree",
+        "admit_node",
+        "vos_node_decode",
+        "shape_ok"
+      ]
+    },
+    "vos_tree_insert_reuse": {
+      "frame_bytes": 32,
+      "callees": [
+        "insert_internal"
+      ],
+      "bound_bytes": 6976,
+      "max_path": [
+        "vos_tree_insert_reuse",
+        "insert_internal",
+        "vos_tree_lookup_path",
+        "lookup_with_mode",
+        "walk_tree",
+        "admit_node",
+        "vos_node_decode",
+        "shape_ok"
+      ]
+    },
+    "vos_tree_lookup": {
+      "frame_bytes": 16,
+      "callees": [
+        "lookup_with_mode"
+      ],
+      "bound_bytes": 6320,
+      "max_path": [
+        "vos_tree_lookup",
+        "lookup_with_mode",
+        "walk_tree",
+        "admit_node",
+        "vos_node_decode",
+        "shape_ok"
+      ]
+    },
+    "vos_tree_lookup_path": {
+      "frame_bytes": 16,
+      "callees": [
+        "lookup_with_mode"
+      ],
+      "bound_bytes": 6320,
+      "max_path": [
+        "vos_tree_lookup_path",
+        "lookup_with_mode",
+        "walk_tree",
+        "admit_node",
+        "vos_node_decode",
+        "shape_ok"
+      ]
+    },
+    "walk_tree": {
+      "frame_bytes": 5648,
+      "callees": [
+        "admit_node"
+      ],
+      "bound_bytes": 6240,
+      "max_path": [
+        "walk_tree",
+        "admit_node",
+        "vos_node_decode",
+        "shape_ok"
+      ]
+    },
+    "within": {
+      "frame_bytes": 16,
+      "callees": [],
+      "bound_bytes": 16,
+      "max_path": [
+        "within"
+      ]
+    }
+  },
+  "controls": {
+    "unsupported_frame": "unrecognized frame in geometry_ok",
+    "unresolved_call": "recursive or unavailable callee missing",
+    "recursive_call": "recursive or unavailable callee vos_node_encode",
+    "stack_rebase": "unrecognized body instruction in geometry_ok: cmove c2, c10"
+  },
+  "scope": "Worst direct call path for static csp displacement in the uninstalled numeric translation unit. Excludes callers, switchers, other translation units, interrupts and capability layout."
+}

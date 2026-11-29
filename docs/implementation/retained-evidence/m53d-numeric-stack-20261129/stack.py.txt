@@ -1,0 +1,125 @@
+"""Check the static frame depth of the exact development numeric assembly."""
+import functools
+import gzip
+import hashlib
+import json
+import re
+import sys
+from pathlib import Path
+
+BRANCHES = {"beq", "bne", "bgeu", "bltu", "j"}
+ORDINARY = set("""
+    add addi addiw addw and andi cgetaddr cgettag cincoffset cincoffsetimm
+    cmove divu lbu lc ld li lui lw mul mv or remu sb sc sd sll slli slliw sltiu
+    sltu sraiw srl srli srliw subw sw xor xori
+""".split())
+
+
+def analyze(text):
+    declarations = re.split(r"(?m)^\.text\n\.globl (\w+)\n\1:\n", text)
+    if not re.fullmatch(r"# [^\n]+\n\n", declarations[0]):
+        raise ValueError("unknown assembly preamble")
+    frames, calls = {}, {}
+    for name, body in zip(declarations[1::2], declarations[2::2], strict=True):
+        if name in frames:
+            raise ValueError(f"duplicate function {name}")
+        lines = [" ".join(line.split()) for line in body.splitlines() if line.strip()]
+        frame = re.fullmatch(r"cincoffsetimm c2, c2, -(\d+)", lines[1])
+        prologue = 2
+        if frame is None:
+            frame = re.fullmatch(r"li x31, -(\d+)", lines[1])
+            if frame is None or lines[2] != "cincoffset c2, c2, x31":
+                raise ValueError(f"unrecognized frame in {name}")
+            prologue = 3
+        frame_bytes = int(frame[1])
+        backlink = re.fullmatch(r"sc c30, (\d+)\(c2\)", lines[prologue])
+        if backlink is None:
+            raise ValueError(f"missing back link in {name}")
+        saved_sp = int(backlink[1])
+        return_pc = saved_sp + 8
+        if (not frame_bytes or frame_bytes % 16 or saved_sp % 8 or frame_bytes < return_pc + 8 or
+                lines[0] != "cmove c30, c2" or
+                lines[prologue + 1] != f"sc c1, {return_pc}(c2)" or
+                lines[-3:] != [f"lc c1, {return_pc}(c2)", f"lc c2, {saved_sp}(c2)", "cjalr cnull, cra, 0"]):
+            raise ValueError(f"unrecognized stack protocol in {name}")
+        labels = {line[:-1] for line in lines if re.fullmatch(r"\.L\d+:", line)}
+        targets = set()
+        for line in lines[prologue + 2:-3]:
+            if line.endswith(":") and line[:-1] in labels:
+                continue
+            op, _, operands = line.partition(" ")
+            first = operands.partition(",")[0]
+            if op == "cjal":
+                if first != "cra" or not re.fullmatch(r"cra, \w+", operands):
+                    raise ValueError(f"unrecognized call in {name}: {line}")
+                targets.add(operands.split()[-1])
+            elif op in BRANCHES:
+                if operands.split()[-1] not in labels:
+                    raise ValueError(f"nonlocal branch in {name}: {line}")
+            elif op not in ORDINARY or first in {"c2", "csp", "x2", "sp"}:
+                raise ValueError(f"unrecognized body instruction in {name}: {line}")
+        frames[name] = frame_bytes
+        calls[name] = sorted(targets)
+
+    active = set()
+
+    @functools.cache
+    def bound(name):
+        if name in active or name not in frames:
+            raise ValueError(f"recursive or unavailable callee {name}")
+        active.add(name)
+        child_bytes, child_path = max((bound(child) for child in calls[name]), default=(0, ()))
+        active.remove(name)
+        return frames[name] + child_bytes, (name, *child_path)
+
+    return {
+        name: {"frame_bytes": frames[name], "callees": calls[name],
+               "bound_bytes": bound(name)[0], "max_path": bound(name)[1]}
+        for name in sorted(frames)
+    }
+
+
+def refusal(text, before, after):
+    if before not in text:
+        raise ValueError("missing control site")
+    try:
+        analyze(text.replace(before, after, 1))
+    except ValueError as exc:
+        return str(exc)
+    raise ValueError("changed stream was accepted")
+
+
+stream_path = Path(sys.argv[1])
+stream = gzip.decompress(stream_path.read_bytes()) if stream_path.suffix == ".gz" else stream_path.read_bytes()
+lowering = json.loads(Path(sys.argv[2]).read_bytes())
+roster_path = Path(sys.argv[3])
+unit = lowering["bounded"]
+assembly_sha256 = hashlib.sha256(stream).hexdigest()
+assert assembly_sha256 == unit["assembly_sha256"] and unit["assembler"] == "passed"
+text = stream.decode("utf-8")
+functions = analyze(text)
+entries = {name: functions[name]["bound_bytes"] for name in unit["public_tree_entries"]}
+assert len(entries) == 15 and all(functions[name]["frame_bytes"] == frame_bytes
+                                  for name, frame_bytes in unit["direct_frame_bytes"].items())
+storage = next(member for member in json.loads(roster_path.read_bytes())["members"] if member["id"] == "storage")
+wiring = {key: storage[key] for key in ("producer", "entry", "placement", "imports")}
+assert wiring == {"producer": None, "entry": None, "placement": None, "imports": {}}
+report = {
+    "assembly_sha256": assembly_sha256,
+    "source_revision": unit["revision"],
+    "roster_sha256": hashlib.sha256(roster_path.read_bytes()).hexdigest(),
+    "storage_member": wiring,
+    "function_count": len(functions),
+    "unique_call_edge_count": sum(len(item["callees"]) for item in functions.values()),
+    "entry_bound_bytes": entries,
+    "functions": functions,
+    "controls": {
+        "unsupported_frame": refusal(text, "cincoffsetimm c2, c2, -16", "cincoffset c2, c2, x30"),
+        "unresolved_call": refusal(text, "cjal cra, geometry_ok", "cjal cra, missing"),
+        "recursive_call": refusal(text, "cjal cra, geometry_ok", "cjal cra, vos_node_encode"),
+        "stack_rebase": refusal(text, "cmove c12, c10", "cmove c2, c10"),
+    },
+    "scope": "Worst direct call path for static csp displacement in the uninstalled numeric translation unit. "
+             "Excludes callers, switchers, other translation units, interrupts and capability layout.",
+}
+print(json.dumps(report, indent=2))

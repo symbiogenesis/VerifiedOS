@@ -1,0 +1,24 @@
+{
+  "files": {
+    "bounded.s.gz": {
+      "bytes": 245628,
+      "encoding": "gzip",
+      "path": "bounded.s.gz",
+      "sha256": "ef1b0a32c6b91dc029415572fac90d4cb6fbef23b37161f4699f6a631602ab46",
+      "stored_bytes": 33842,
+      "stored_sha256": "12240bdee18f95c00f4a5835d5c3a8535733921c13c798d67c4ebf91721d4469"
+    },
+    "stack.json": {
+      "bytes": 18194,
+      "encoding": "identity",
+      "path": "stack.json",
+      "sha256": "a4518218ff1ba3e9f7f278225c0e39b4f3115cb6ea364488d3ad9dde2222966a"
+    },
+    "stack.py.txt": {
+      "bytes": 5800,
+      "encoding": "identity",
+      "path": "stack.py.txt",
+      "sha256": "2e103d2d7525c1c7b3b0cffc9a024073dbdd5a4b7fdce3acf701124667de0fd4"
+    }
+  }
+}

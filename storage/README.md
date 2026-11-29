@@ -448,14 +448,23 @@ SHA256 `ceec6373f872171bf247d2f277728df8f632db4d1b6f6cff8c95c21301be10d4`.
 The [bounded updater](tree-update.md) uses explicit depth frames for insertion,
 deletion, batch insertion, compaction and reachability. The matched development
 preflight reproduces the prior recursion refusal, then emits and assembles
-50,652 bytes of numeric text with all 15 public tree entries. Direct frames of
-27,136 bytes for the batch walk and 65,792 bytes for reclamation still need a
-composition stack budget that includes their callees. Native updater and
+50,652 bytes of numeric text with all 15 public tree entries. Native updater and
 authenticated publication controls pass, including maximum-depth and
-maximum-batch updates. The preflight supplies an assembly inventory for the
-numeric unit. Installed layout and execution remain open.
+maximum-batch updates.
 [Bounded numeric updater lowering](../docs/implementation/retained-evidence/m53d-numeric-finite-lowering-20261129/manifest.json),
 SHA256 `73dbda6d35a90884bc9acb2e1d368af0d0e77ce84f02bfa26f8e6cbc1a43574c`.
+
+The direct-call audit of that assembly accounts for all 55 emitted functions.
+Within the numeric unit, the maximum static stack-pointer displacement is
+72,112 bytes from `vos_tree_classify_reclaim` and 31,216 bytes from each
+batch entry. The sums cover each entry’s deepest direct call path. Installed
+stack sizing still needs the caller, switcher and interrupt paths, the typed
+publication and device closure, and representable capability bounds. The
+[M8a composition](../tools/composer/m8a-composition.json) leaves the storage
+producer, entry, placement and imports unset. No storage stack is assigned
+for that product.
+[Numeric updater static stack audit](../docs/implementation/retained-evidence/m53d-numeric-stack-20261129/manifest.json),
+SHA256 `1de76e5b9ae074773a13fbcd199b156369507753198f7c4ad0ccb799ee29f174`.
 
 The storage-wide preflight at `e03f4a58` reproduced the kernel control's assembly
 digest and located the remaining source boundaries. These include aggregate
