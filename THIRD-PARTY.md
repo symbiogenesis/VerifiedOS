@@ -319,7 +319,7 @@ Both pins nest `logsem/machine_utils` at the head of its `cerise` branch, and [G
 
 The [pilot plan](PLAN.md#sequencing) pins the external HoldFast first-slice
 harness and its binding checker for the packet validator.
-That revision's [license manifest](https://github.com/symbiogenesis/HoldFast/blob/a61f41b1a54ce39c6e8d35c06527d4ee7375ce7f/REUSE.toml)
+That revision's [license manifest](https://github.com/symbiogenesis/HoldFast/blob/1f844b429b649b9a2fa2ec9a8c2b2aca24e67767/REUSE.toml)
 assigns Apache-2.0 to the tools and examples. The manifest and license texts
 match the previous pilot revision. VerifiedOS retains the harness
 and binding reports, simulator traces and compiler-input digests as development
