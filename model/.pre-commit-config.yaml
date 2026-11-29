@@ -43,8 +43,3 @@ repos:
     hooks:
       - id: typos
         args: [--config, model/.typos.toml, --force-exclude]
-  - repo: https://github.com/tcort/markdown-link-check
-    rev: 275c27c5035a5b4a656fe0e21a4c1403c118c767 # frozen: v3.15.0
-    hooks:
-      - id: markdown-link-check
-        args: [-q, -c model/.markdown-link-check.config]

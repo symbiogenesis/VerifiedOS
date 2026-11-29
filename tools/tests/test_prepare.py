@@ -89,8 +89,7 @@ def _locked_model_hooks() -> None:
                    and child["UV_PYTHON_DOWNLOADS"] == "never"
                    and child["UV_CONSTRAINT"] == str(root / "tools/ci/model-hooks-constraints.txt")
                    and child["UV_BUILD_CONSTRAINT"] == str(root / "tools/ci/model-hooks-build-constraints.txt")
-                   and child["UV_EXCLUDE_NEWER"] == "3 days"
-                   and child["SKIP"] == "markdown-link-check",
+                   and child["UV_EXCLUDE_NEWER"] == "3 days",
                    "model preparation must pass isolated prek and uv constraint variables")
 
 

@@ -505,8 +505,7 @@ jobs:
       # The curated model's pre-commit hooks, as model/.pre-commit-config.yaml pins them
       # by commit, run over model/ with the prek tools/uv.lock's model group locks,
       # in an environment of their own; any finding or rewrite fails the job.
-      # markdown-link-check is skipped because it fetches every external link the
-      # model's Markdown names. prek runs pre-commit-hooks in-process in Rust; for
+      # prek runs pre-commit-hooks in-process in Rust; for
       # Python hooks, the runner's uv (selected by PREK_UV_SOURCE=none) installs each
       # hook's dependencies at the hashed wheels tools/ci/model-hooks-constraints.txt
       # fixes and builds its package with the hashed backends
@@ -524,7 +523,6 @@ jobs:
           UV_CONSTRAINT: ${{ github.workspace }}/tools/ci/model-hooks-constraints.txt
           UV_BUILD_CONSTRAINT: ${{ github.workspace }}/tools/ci/model-hooks-build-constraints.txt
           UV_EXCLUDE_NEWER: 3 days
-          SKIP: markdown-link-check
         run: |
           uv run --project tools --locked --exact --only-group model --no-python-downloads \
             prek run --config model/.pre-commit-config.yaml --all-files \
