@@ -192,6 +192,8 @@ COMMANDS: tuple[Command, ...] = (
             "the ring contract's generated interface artifact, from its two owners"),
     Command("release", "vos.cli.release",
             "the release manifest binding staged payload, SBOM and proof artifacts"),
+    Command("dependency-audit", "vos.cli.dependency_audit",
+            "the exact installed and locked dependency identities and their advisory results"),
     Command("placement", "vos.cli.placement",
             "the memory plan's placement problem, exported from its proof file, "
             "checked exactly and searched", lane="guest",
