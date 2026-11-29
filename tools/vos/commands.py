@@ -190,6 +190,8 @@ COMMANDS: tuple[Command, ...] = (
             lane="guest", host_ok=frozenset({"list"})),
     Command("ring", "vos.cli.ring",
             "the ring contract's generated interface artifact, from its two owners"),
+    Command("release", "vos.cli.release",
+            "the release manifest binding staged payload, SBOM and proof artifacts"),
     Command("placement", "vos.cli.placement",
             "the memory plan's placement problem, exported from its proof file, "
             "checked exactly and searched", lane="guest",
