@@ -5,6 +5,7 @@ import json
 import os
 import shutil
 import sys
+import tarfile
 from copy import deepcopy
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -13,7 +14,7 @@ from unittest.mock import patch
 
 from ci import sail_emitter_qualification as emitter
 from tests.harness import TOOLS, Case, ensure
-from vos import env, rocqterm
+from vos import env, receipts, rocqterm
 
 REVISION = "a" * 40
 PROVISIONED: dict[str, rocqterm.Named] = {
@@ -105,6 +106,67 @@ def retained_source_inputs() -> None:
     emitter.evidence_input(root / emitter.SCOPED, "sail-emission-syntax.patch")
     emitter.evidence_input(root / emitter.SCOPED, "LICENSE.sail")
     emitter.evidence_input(root / emitter.INITIAL, "backend-dune-project.txt")
+    hashes = emitter._retained_backend_sources(root)
+    ensure(hashes.keys() == {"original", "candidate"} and hashes["original"] != hashes["candidate"],
+           "retained evidence must identify both distinct backend sources")
+
+
+def _try_backend_source(
+    checkout: Path, release: Path, attempt: Path, expected: dict[str, str], substitution: str,
+) -> None:
+    attempt.mkdir()
+    archive = attempt / "fixture.tar"
+    backend = release / emitter.BACKEND_SOURCE
+    backend.write_text("substituted" if substitution == "original" else "original",
+                       encoding="utf-8")
+    with tarfile.open(archive, "w") as stream:
+        stream.add(release, arcname=release.name)
+
+    commands: list[str] = []
+
+    def command(argv: list[str], directory: Path, _log: Path, **_options: object) -> None:
+        commands.append(argv[0])
+        if argv[0] == "patch":
+            (directory / emitter.BACKEND_SOURCE).write_text(
+                "substituted" if substitution == "patched" else "candidate", encoding="utf-8",
+            )
+        else:
+            plugin = directory / "_build/default" / emitter.BUILD_TARGET
+            plugin.parent.mkdir(parents=True)
+            plugin.write_bytes(b"fixture plugin")
+
+    with (patch.object(emitter, "_retained_backend_sources", return_value=expected),
+          patch.object(receipts, "download",
+                       side_effect=lambda _url, target, _sha: shutil.copyfile(archive, target)),
+          patch.object(emitter, "command", side_effect=command)):
+        try:
+            plugin, _ = emitter.source_candidate(checkout, attempt, attempt, {})
+        except ValueError as error:
+            ensure(bool(substitution) and f"the {substitution} Rocq backend source" in str(error),
+                   f"unexpected source refusal: {error}")
+        else:
+            ensure(not substitution and plugin.is_file(), "accepted a substituted backend source")
+    expected_commands = {"": ["patch", "opam"], "original": [], "patched": ["patch"]}
+    ensure(commands == expected_commands[substitution],
+           f"unexpected build commands after {substitution or 'unchanged'} backend input")
+
+
+def backend_source_substitution() -> None:
+    checkout = TOOLS.parent
+    _, sail = emitter._locked_sail_source(checkout)
+    with TemporaryDirectory() as temporary:
+        root = Path(temporary)
+        release = root / sail["directory"]
+        backend = release / emitter.BACKEND_SOURCE
+        backend.parent.mkdir(parents=True)
+        shutil.copyfile(checkout / emitter.SCOPED / "LICENSE.sail", release / "LICENSE")
+        expected: dict[str, str] = {}
+        for label in ("original", "candidate"):
+            backend.write_text(label, encoding="utf-8")
+            expected[label] = receipts.digest(backend)
+        for substitution in ("", "original", "patched"):
+            _try_backend_source(checkout, release, root / (substitution or "unchanged"),
+                                expected, substitution)
 
 
 def frozen_emission_join() -> None:
@@ -277,13 +339,17 @@ def preflight_drift_controls() -> None:
             shutil.copyfile(root / rel, target)
 
         lock_path = checkout / "tools/sail-lsp/sources.lock.json"
-        lock_data = emitter.load(lock_path)
-        for row in lock_data["sources"]:
-            if row["name"] == "sail":
-                row["version"] = "0.20.99"
-        lock_path.write_text(json.dumps(lock_data), encoding="utf-8")
-        expect_refusal("locked Sail version")
-        shutil.copyfile(root / "tools/sail-lsp/sources.lock.json", lock_path)
+        for key, value, diagnostic in (
+            ("version", "0.20.99", "locked Sail version"),
+            ("revision", REVISION, "locked Sail source revision"),
+        ):
+            lock_data = emitter.load(lock_path)
+            for row in lock_data["sources"]:
+                if row["name"] == "sail":
+                    row[key] = value
+            lock_path.write_text(json.dumps(lock_data), encoding="utf-8")
+            expect_refusal(diagnostic)
+            shutil.copyfile(root / "tools/sail-lsp/sources.lock.json", lock_path)
 
 
 def cases() -> list[Case]:
@@ -292,6 +358,7 @@ def cases() -> list[Case]:
         Case("native-plugin-order", native_plugin_order),
         Case("substituted-producer", substituted_producer),
         Case("retained-source-inputs", retained_source_inputs),
+        Case("substituted-backend-source-before-build", backend_source_substitution),
         Case("frozen-emission-join", frozen_emission_join),
         Case("changed-reading-inputs", changed_reading_inputs),
         Case("live-preflight", live_preflight),
