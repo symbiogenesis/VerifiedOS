@@ -471,5 +471,99 @@ MI, wrong exits or phase, modified identity and a debugger-like line copied
 from the inferior's console. All owned children were reaped and bound inputs
 matched afterward. Core dumps were disabled for the phase controls to preserve
 the total output allowance. This qualifies the independent observer controls.
-The real Parser run still requires its own scoped predicate and sealed inputs.
 [Bounded GDB control evidence](../retained-evidence/q39/gdb-worker-controls-20261129/manifest.json), SHA256 `70dba26d48044bbbea8c2d1c4b0adeaf9d30d39a27c76e5bf1ac521b2cd29faa`.
+
+## One stopped Parser observation
+
+Test whether closure conversion is live in the final type comparison for
+`compcert.cparser.Parser.MenhirLibParser.Complete.Valid.is_validator_forall_items`
+at one stopped observation. The buffered profile and earlier passive sample
+leave that phase undecided. Qualification of the one-worker observer on C and
+native OCaml supports attempting the stack capture. The checker's own ELF,
+debug information, source and mappings determine its interpretation.
+
+Land this predicate before preparing a Parser controller or launching the
+checker. Use a dedicated public lane in the restored AArch64 distribution and
+the exact [Parser-only basis](../contained-compiler-port-decisions.md#capture-prerequisite-at-the-locked-checker).
+Carry over the retained operation's ordered `-R` map, `-bytecode-compiler yes`,
+`-o` and sole `-norec compcert.cparser.Parser` argument. Omit `-profile` and the
+profile environment. Use a fresh native directory for the working directory,
+temporary files, raw streams and verdict. The archived working directory and
+historical helper paths are provenance.
+
+Before capture and after cleanup, verify the complete historical binding
+population, the selected raw seal and its native basis. Every relocated helper
+or lock needs an explicit historical-to-current binding with identical bytes.
+The restored candidate's retained `switch.lock` supplies the lock bytes. For
+the three historical helper entries, bind the corresponding
+`test/verifiedos-q39/` Git blobs at the historical operation's private source
+revision and hash their bytes in memory. Those blobs are identity inputs only.
+Use the [continuation ledger](contained-compiler-reuse.md#continuation-from-an-isolated-public-lane)
+for source, catalog, environment and protected path identities. This operation
+uses the sealed files directly as observer inputs. It invokes no contained
+build, reuse or query phase. Record the observer controller and replay source
+identities in the driver field, and report the contained build driver unrun.
+Bind the phase-control bundle, the one-worker GDB tuple with its loader, loaded
+libraries and debugger data, and the checker's compile inputs, installed
+feedback sources and interpreter/library bindings. Record the exact environment
+and command. Refuse an unreviewed helper, an unsupported native tuple or input
+drift before claiming any result.
+
+Use the qualified asynchronous parent-owned GDB/MI settings and separate the
+inferior's console from MI. Verify that the owned PID and stopped thread belong
+to the sole inferior and bind its start identity, executable and live
+executable mappings. Trigger exactly one all-stop request 100 milliseconds
+after seeing the complete synchronous notice for the named declaration above,
+using the monotonic clock. Drain the inferior's console through the stop.
+Require that the notice occurs once and is the last scoped declaration entry
+before the stop, with no later checker module-entry record and no partial final
+line. Use the notice only with a live declaration-checking frame past its bound
+emission site and an independently resolved caller path.
+
+For that path, derive an address-to-phase map before launch from the exact
+checker ELF and installed sources named by the retained bindings. Identify the
+AArch64 call instructions and corresponding return addresses for type inference,
+body inference and final comparison, including the inlined source-site rule
+described in [the debugger candidate](#parent-owned-debugger-candidate).
+Replay converts each captured PC using the stopped executable's mapped file
+offsets and its ELF load segments. Retain the actual static disassembly and
+source-line evidence for the selected caller. Distinct phases need distinct
+resolved call sites. A conversion frame under the qualified final-comparison
+caller supports the hypothesis at the recorded stop. A conversion frame
+unambiguously under another bound phase records that phase and rejects the
+hypothesis at that stop. A different declaration, an unresolved or ambiguous
+frame/phase, an incomplete stream or absence of the target stop leaves the
+hypothesis unresolved. Each classification records the actual last notice,
+caller evidence and interruption, without inferring compared terms or progress
+from a partial trace.
+
+Allow one inferior launch and one stop request, with 90 seconds from launch to
+stop request, five more seconds for stop/stack/console collection and two
+seconds for cleanup. End early on normal exit, a debugger or inferior error,
+loss of identity or a resource cap. Limit each process to 512 MiB address
+space, the inferior to 90 CPU seconds and captured output to 16 MiB total.
+Disable core dumps. At the recorded stop end the owned inferior with SIGTERM,
+allow one second for graceful cleanup, then kill and reap only surviving owned
+processes. Retain actual exits and any incomplete raw prefix. A deadline,
+output limit or early exit supplies no retry. Rehashing before and after capture
+has its own sixty-second window each and runs no checker. Replay has a
+ten-second window.
+
+Before the live launch, focused replay controls must distinguish the final
+comparison from a different resolved phase in translated mappings, and refuse
+a previous declaration, a later declaration or module notice, missing or
+ambiguous caller/site, half-written console line, MI lookalike on the console,
+wrong PID/mapping, missing or duplicate stop and changed bound bytes. Keep
+raw MI, inferior console, debugger stderr, mappings, clock/cleanup records,
+and the static source-site map and decision in the native lane. An explicit
+public receipt may export identities and diagnostic output without distributing
+contained source or object bytes. A successful result locates a sampled
+operation. Root cause, reduction-specific evidence, termination and Q39/Q43's
+complete qualification and reuse remain open.
+
+The restored-guest read-only preflight matches the complete 14,490-entry
+historical digest population using the explicit lock and Git-blob substitutions
+above. The 232 phase-ledger entries at surviving native paths also match,
+including the private debugger, loader and data. The archived control outputs
+from the retired lane stay in its bundle. No debugger or checker runs during
+this availability check.
