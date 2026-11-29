@@ -18,15 +18,28 @@ class CopyRingLayout:
     initialize: range
     submit: range
     take: range
+    take_snapshot: range
+    length_output: int
+    request_output: int
     drain_checkpoint: int
+
+
+@dataclass(frozen=True)
+class CompletedTake:
+    request: int
+    payload_bytes: int
 
 
 @dataclass(frozen=True)
 class DrainObservation:
     trace_order: int
     queue_high_water: int
-    drained_requests: int
+    completed: tuple[CompletedTake, ...]
     notification_stores: int
+
+    @property
+    def drained_requests(self) -> int:
+        return len(self.completed)
 
 
 @dataclass(frozen=True)
@@ -45,16 +58,25 @@ def observe_copy_ring(lines: Iterable[str], layout: CopyRingLayout, *, capacity:
     and takes, whose index bytes the [target layout unit](../../copy-service/src/target_layout.c)
     checks. A send to the paired identity counts once even when the pending bit
     was already set. Trace order is an instruction index. The caller selects the
-    first instruction after the observed drain for its checkpoint.
+    first instruction after the observed drain for its checkpoint. The fixed
+    caller's length and request outputs must both be written by the snapshot
+    before the adapter publishes a take.
     """
     if not 0 < capacity < span <= 256:
         raise ValueError("copy ring requires a bounded single-byte index")
+    output_widths = {layout.length_output: 8, layout.request_output: 4}
+    extents = sorted([(layout.ring_base, 2), (layout.send_address, 8), (layout.tohost, 8),
+                      (layout.length_output, 8), (layout.request_output, 4)])
+    if any(base + width > following for (base, width), (following, _) in zip(extents, extents[1:])):
+        raise ValueError("overlapping copy observation addresses")
 
     digest = hashlib.sha256()
     drains: list[DrainObservation] = []
+    completed: list[CompletedTake] = []
+    outputs: dict[int, int] = {}
     order = pc = -1
-    initialized = head = tail = high_water = drained = notifications = 0
-    terminal = False
+    initialized = head = tail = high_water = notifications = 0
+    take_active = take_published = terminal = False
     for raw in lines:
         text = raw.rstrip()
         if not trace.COMMIT_RE.fullmatch(text):
@@ -73,11 +95,20 @@ def observe_copy_ring(lines: Iterable[str], layout: CopyRingLayout, *, capacity:
             if next_order != order + 1:
                 raise ValueError("nonconsecutive scalar trace order")
             order, pc = next_order, fields[0]
+            if pc == layout.take.start:
+                if take_active:
+                    raise ValueError("copy take reenters before its return")
+                take_active, take_published = True, False
+            if pc == layout.take.stop:
+                if not take_active or outputs:
+                    raise ValueError("copy take return has unmatched output stores")
+                take_active = False
             if pc == layout.drain_checkpoint:
-                if initialized != 2:
-                    raise ValueError("drain before ring initialization")
-                drains.append(DrainObservation(order, high_water, drained, notifications))
-                high_water, drained, notifications = (head - tail) % span, 0, 0
+                if initialized != 2 or take_active:
+                    raise ValueError("drain outside an initialized, quiescent take boundary")
+                drains.append(DrainObservation(order, high_water, tuple(completed), notifications))
+                completed.clear()
+                high_water, notifications = (head - tail) % span, 0
             continue
         if order < 0 or kind == "T":
             raise ValueError("effects before an instruction or trap in scalar trace")
@@ -98,8 +129,12 @@ def observe_copy_ring(lines: Iterable[str], layout: CopyRingLayout, *, capacity:
             elif offset == 0 and pc in layout.submit and value == (head + 1) % span:
                 head = value
             elif offset == 1 and pc in layout.take and value == (tail + 1) % span and head != tail:
+                if not take_active or take_published or outputs.keys() != output_widths.keys():
+                    raise ValueError("copy take publishes without one complete pair of outputs")
+                completed.append(CompletedTake(outputs[layout.request_output], outputs[layout.length_output]))
+                outputs.clear()
+                take_published = True
                 tail = value
-                drained += 1
             else:
                 raise ValueError("unexpected copy ring index publication")
             occupancy = (head - tail) % span
@@ -114,7 +149,12 @@ def observe_copy_ring(lines: Iterable[str], layout: CopyRingLayout, *, capacity:
             if (address, width, tag, value) != (layout.tohost, 8, 0, 1):
                 raise ValueError("scalar trace does not terminate with HTIF success")
             terminal = True
+        elif any(address < base + size and base < address + width for base, size in output_widths.items()):
+            if (output_widths.get(address) != width or tag or not take_active or take_published
+                    or pc not in layout.take_snapshot or address in outputs):
+                raise ValueError("invalid copy take output store")
+            outputs[address] = value
 
-    if not terminal or not drains:
+    if not terminal or not drains or take_active:
         raise ValueError("scalar trace requires a completed drain and terminal write")
     return CopyRingObservation(tuple(drains), order, digest.hexdigest())

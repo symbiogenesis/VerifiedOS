@@ -4,14 +4,16 @@
 import gzip
 import hashlib
 import json
+from dataclasses import replace
 
 from tests.harness import TOOLS, Case, ensure
-from vos import copy_notification, copy_service
-from vos.ring_trace import CopyRingLayout, DrainObservation, observe_copy_ring
+from vos import asm, copy_notification, copy_service
+from vos.ring_trace import CompletedTake, CopyRingLayout, DrainObservation, observe_copy_ring
 
 LAYOUT = CopyRingLayout(0x1000, 0x2000, 1, 0x3000,
                         range(0x10, 0x18, 4), range(0x20, 0x24, 4),
-                        range(0x30, 0x34, 4), 0x38)
+                        range(0x30, 0x38, 4), range(0x50, 0x60, 4),
+                        0x4000, 0x4008, 0x40)
 type Effect = tuple[int, str]
 
 
@@ -30,45 +32,53 @@ def _reset() -> list[Effect]:
             (0x14, _store(LAYOUT.ring_base + 1, 0))]
 
 
+def _take(tail: int, request: int, length: int) -> list[Effect]:
+    return [(0x30, ""), (0x50, _store(LAYOUT.length_output, length, 8)),
+            (0x54, _store(LAYOUT.request_output, request, 4)),
+            (0x34, _store(LAYOUT.ring_base + 1, tail)), (0x38, "")]
+
+
 def _intervals() -> None:
     head = LAYOUT.ring_base
-    tail = head + 1
     send = LAYOUT.send_address
     checkpoint = (LAYOUT.drain_checkpoint, "")
     records = _trace([*_reset(), (0x20, _store(head, 1)), (0x20, _store(head, 2)),
                       (0x80, _store(send, 1, 8)), (0x80, _store(send, 1, 8)),
-                      (0x80, _store(send, 2, 8)), (0x30, _store(tail, 1)), checkpoint,
-                      (0x30, _store(tail, 2)), checkpoint, checkpoint,
+                      (0x80, _store(send, 2, 8)), *_take(1, 7, 5), checkpoint,
+                      *_take(2, 8, 0), checkpoint, (0x30, ""), (0x38, ""), checkpoint,
                       (0x20, _store(head, 3)), (0x20, _store(head, 0)),
-                      (0x30, _store(tail, 3)), (0x30, _store(tail, 0)), checkpoint,
+                      *_take(3, 9, 1), *_take(0, 7, 3), checkpoint,
                       (0x84, _store(LAYOUT.tohost, 1, 8))])
     result = observe_copy_ring(records, LAYOUT, capacity=2, span=4)
-    ensure(result.drains == (DrainObservation(8, 2, 1, 2), DrainObservation(10, 1, 1, 0),
-                             DrainObservation(11, 0, 0, 0), DrainObservation(16, 2, 2, 0)),
+    ensure(result.drains == (DrainObservation(12, 2, (CompletedTake(7, 5),), 2),
+                             DrainObservation(18, 1, (CompletedTake(8, 0),), 0),
+                             DrainObservation(21, 0, (), 0),
+                             DrainObservation(34, 2, (CompletedTake(9, 1), CompletedTake(7, 3)), 0)),
            "interval peaks, empty drains, coalesced sends, or index wrap were misread")
-    ensure(result.terminal_order == 17, "terminal instruction position was lost")
+    ensure(tuple(drain.drained_requests for drain in result.drains) == (1, 1, 0, 2),
+           "drain counts must be derived from observed completions")
+    ensure(result.terminal_order == 35, "terminal instruction position was lost")
 
 
 def _refusals() -> None:
     head = LAYOUT.ring_base
-    tail = head + 1
     checkpoint = (LAYOUT.drain_checkpoint, "")
     terminal = (0x84, _store(LAYOUT.tohost, 1, 8))
-    valid = _trace([*_reset(), (0x20, _store(head, 1)), (0x30, _store(tail, 1)),
+    valid = _trace([*_reset(), (0x20, _store(head, 1)), *_take(1, 1, 1),
                     checkpoint, terminal])
     controls = [
         ("missing reset", _trace([_reset()[1], checkpoint, terminal])),
         ("overlapping write", _trace([*_reset(), (0x20, _store(head - 1, 0, 2)),
                                       checkpoint, terminal])),
         ("wrong writer", _trace([*_reset(), (0x90, _store(head, 1)), checkpoint, terminal])),
-        ("lost publication", _trace([*_reset(), (0x30, _store(tail, 1)), checkpoint, terminal])),
+        ("lost publication", _trace([*_reset(), *_take(1, 1, 1), checkpoint, terminal])),
         ("overfull ring", _trace([*_reset(), *((0x20, _store(head, i)) for i in (1, 2, 3)),
                                  checkpoint, terminal])),
         ("nonconsecutive order", [*valid[:2], *valid[4:]]),
         ("missing drain checkpoint", _trace([*_reset(), terminal])),
         ("missing terminal", valid[:-2]),
         ("nonzero HTIF status", _trace([*_reset(), checkpoint, (0x84, _store(LAYOUT.tohost, 3, 8))])),
-        ("post-terminal record", [*valid, "I 6 0000000000000088 00000013"]),
+        ("post-terminal record", [*valid, "I 10 0000000000000088 00000013"]),
     ]
     for name, records in controls:
         try:
@@ -93,12 +103,19 @@ def _retained_notification() -> None:
     # aligned notification ring. The runtime report records actual adapter PCs.
     symbols = report["assembled_member_ranges"]["src/atomic_target.s"]["vos_copy_symbols"]
     bounds = {name: int(address, 16) for name, address in symbols.items()}
+    compiled = report["assembled_member_ranges"]["compiled C"]["vos_copy_symbols"]
     send, _, _ = copy_notification.layout(root)
+    # Lay out the retained caller's generated data declarations at the image's
+    # bound writable segment. Output addresses come from the declared labels.
+    data = copy_notification.controls(root).split("\n.data\n", 1)[1]
+    _, labels, _ = asm.Assembler(".data\n" + data, data_base=int(stores[0]["address"], 16)).assemble()
     layout = CopyRingLayout(
-        int(stores[0]["address"], 16), send, 1, int(envelope_report["htif_address"], 16),
+        labels["notification_ring"][1], send, 1, int(envelope_report["htif_address"], 16),
         range(bounds["vos_copy_init_generation"], bounds["vos_copy_init_refuse"], 4),
         range(bounds["vos_copy_submit"], bounds["vos_copy_submit_return"], 4),
         range(bounds["vos_copy_take"], bounds["vos_copy_take_return"], 4),
+        range(int(compiled["vos_copy_take_snapshot"], 16), int(compiled["vos_copy_target_ring_bytes"], 16), 4),
+        labels["notification_length"][1], labels["notification_request"][1],
         bounds["vos_copy_take_return"],
     )
     raw = gzip.decompress((runtime / "standalone-notification.log.gz").read_bytes())
@@ -110,7 +127,7 @@ def _retained_notification() -> None:
     ensure(result.normalized_trace_sha256 == report["runtime_observed"]["trace_sha256"]
            == summary["trace_sha256"],
            "retained normalized trace drift")
-    ensure(result.drains == (DrainObservation(7141, 1, 1, 2),),
+    ensure(result.drains == (DrainObservation(7141, 1, (CompletedTake(7, 1),), 2),),
            "published index, drained request, or paired send accounting disagrees with the harness")
     ensure(result.terminal_order == summary["retired_instructions"] - 1,
            "expected terminal HTIF write was not observed")
@@ -144,8 +161,42 @@ def _malformed_effects() -> None:
         raise AssertionError(f"malformed effect disappeared from otherwise valid trace: {effect!r}")
 
 
+def _take_output_refusals() -> None:
+    entry, length, request, tail, returned = _take(1, 7, 5)
+    prefix = [*_reset(), (0x20, _store(LAYOUT.ring_base, 1))]
+    suffix = [(LAYOUT.drain_checkpoint, ""), (0x84, _store(LAYOUT.tohost, 1, 8))]
+    controls = [
+        ([entry, request, tail, returned], "without one complete pair"),
+        ([entry, length, request, returned], "unmatched output stores"),
+        ([entry, length, request, tail, returned, *_take(2, 8, 9)[:2]], "quiescent take boundary"),
+        ([entry, length, length, request, tail, returned], "invalid copy take output store"),
+        ([entry, (0x80, length[1]), request, tail, returned], "invalid copy take output store"),
+        ([entry, (0x50, _store(LAYOUT.length_output + 1, 0)), request, tail, returned],
+         "invalid copy take output store"),
+        ([entry, length, request, tail, length, returned], "invalid copy take output store"),
+        ([length, entry, request, tail, returned], "invalid copy take output store"),
+    ]
+    for effects, refusal in controls:
+        try:
+            observe_copy_ring(_trace([*prefix, *effects, *suffix]), LAYOUT, capacity=2, span=4)
+        except ValueError as error:
+            ensure(refusal in str(error), f"unexpected output refusal {error}")
+            continue
+        raise AssertionError(f"invalid take outputs accepted: {effects!r}")
+
+    records = _trace([*prefix, *_take(1, 7, 5), *suffix])
+    ambiguous = replace(LAYOUT, request_output=LAYOUT.length_output + 4)
+    try:
+        observe_copy_ring(records, ambiguous, capacity=2, span=4)
+    except ValueError as error:
+        ensure(str(error) == "overlapping copy observation addresses", f"unexpected layout refusal {error}")
+    else:
+        raise AssertionError("overlapping copy output extents accepted")
+
+
 def cases() -> list[Case]:
     return [Case("publication, wrap and interval accounting", _intervals),
             Case("incomplete and invalid ring traces are refused", _refusals),
             Case("malformed effects and partial device writes are refused", _malformed_effects),
+            Case("successful takes require a pair of scoped request and length stores", _take_output_refusals),
             Case("standalone purecap notification trace", _retained_notification)]
