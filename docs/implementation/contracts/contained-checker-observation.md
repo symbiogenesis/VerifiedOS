@@ -452,3 +452,24 @@ qualifies only that bounded C opening and releases the existing two-phase
 C and native OCaml controls for the one-worker tuple. A default pass leaves
 the original refusal unexplained. Each result leaves the real Parser
 operation subject to its separate predicate.
+
+The restored-guest comparison reverified the debugger and data population and
+used one strict C17 executable in both openings. GDB reported eight workers at
+its default setting. That opening hit the three-second cap without an active
+marker, and GDB's abort produced a core file that exhausted the output allowance.
+With one worker, the independent marker, asynchronous stop, ordered C source
+frames and cleanup passed within the same limits. Both openings reported a
+Python auto-load `MemoryError`; the comparison does not isolate the original
+fatal signal's cause.
+
+The one-worker tuple then passed two phases each in C and locked native OCaml
+4.14.2. The stopped frames identified the phase-specific caller above the same
+inner and outer functions. One phase resumed and exited normally in each
+language. The other phase ended by SIGTERM after the stop and retained only its
+active marker prefix. Each raw replay refused ten variants, including truncated
+MI, wrong exits or phase, modified identity and a debugger-like line copied
+from the inferior's console. All owned children were reaped and bound inputs
+matched afterward. Core dumps were disabled for the phase controls to preserve
+the total output allowance. This qualifies the independent observer controls.
+The real Parser run still requires its own scoped predicate and sealed inputs.
+[Bounded GDB control evidence](../retained-evidence/q39/gdb-worker-controls-20261129/manifest.json), SHA256 `70dba26d48044bbbea8c2d1c4b0adeaf9d30d39a27c76e5bf1ac521b2cd29faa`.

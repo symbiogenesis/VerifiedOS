@@ -1,0 +1,83 @@
+{
+  "bound_files": 139,
+  "cases": {
+    "default": {
+      "cleanup": {
+        "debugger_exit": -6,
+        "forced": [],
+        "inferiors_reaped": [
+          457
+        ],
+        "unresolved_children": []
+      },
+      "failure": "opening capture reached its three-second cap",
+      "frames": [],
+      "marker_pid": null,
+      "opening_passed": false,
+      "rc": 1,
+      "setting": [
+        "~\"The number of worker threads GDB can use is the default (currently 8).\\n\""
+      ],
+      "sha256": {
+        "commands.jsonl": "ceca994cf39bea4b1470df79c589a35295c6bab104f236e3fe5b88d7f02d8497",
+        "console.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "core.447": "9600805e7ec22fb720efe1d82435fa9c305317f28a837192fce8bbffe2fa4eff",
+        "mi.log": "2f92c6afb0b60e2913bbc0bd60443f1064111f8997fc110e807a9b8dfd202a2d",
+        "report.json": "779a16c6c95ebf2747ebaa41c6a09471702bf1a24956a42f2787f1d9e929bde6",
+        "stderr.log": "981e314e660412ea6938e141c5381813d39d3a9b399611894c08e8422aa2e6e0"
+      },
+      "stderr": "/root/build/fanout-retained/bf98d3187ca9c745232b/q39-20261124-gdb/lane/debugger-private/usr/bin/gdb: warning: Couldn't determine a path for the index cache directory.\nTraceback (most recent call last):\n  File \"/root/build/fanout-retained/bf98d3187ca9c745232b/q39-20261124-gdb/lane/debugger-private/usr/share/gdb/python/gdb/__init__.py\", line 169, in _auto_load_packages\n    __import__(modname)\n    ~~~~~~~~~~^^^^^^^^^\nMemoryError\n\n----- Backtrace -----\nerror creating backtrace: mmap: 12\nerror creating backtrace: mmap: 12\nerror creating backtrace: mmap: 12\nerror creating backtrace: mmap: 12\nerror creating backtrace: mmap: 12\nerror creating backtrace: mmap: 12\nerror creating backtrace: mmap: 12\nerror creating backtrace: mmap: 12\nerror creating backtrace: mmap: 12\nerror creating backtrace: mmap: 12\nerror creating backtrace: mmap: 12\nerror creating backtrace: mmap: 12\nerror creating backtrace: mmap: 12\nerror creating backtrace: mmap: 12\nerror creating backtrace: mmap: 12\nerror creating backtrace: mmap: 12\nerror creating backtrace: mmap: 12\nerror creating backtrace: mmap: 12\nerror creating backtrace: mmap: 12\nerror creating backtrace: mmap: 12\nerror creating backtrace: mmap: 12\nerror creating backtrace: mmap: 12\nerror creating backtrace: mmap: 12\nerror creating backtrace: mmap: 12\nerror creating backtrace: mmap: 12\nerror creating backtrace: mmap: 12\nerror creating backtrace: mmap: 12\nerror creating backtrace: mmap: 12\nerror creating backtrace: mmap: 12\nerror creating backtrace: mmap: 12\nerror creating backtrace: mmap: 12\nerror creating backtrace: mmap: 12\nerror creating backtrace: mmap: 12\nerror creating backtrace: mmap: 12\nerror creating backtrace: mmap: 12\nerror creating backtrace: mmap: 12\nerror creating backtrace: mmap: 12\nerror creating backtrace: mmap: 12\nerror creating backtrace: mmap: 12\nerror creating backtrace: mmap: 12\nerror creating backtrace: mmap: 12\nerror creating backtrace: mmap: 12\nerror creating backtrace: mmap: 12\nerror creating backtrace: mmap: 12\nerror creating backtrace: mmap: 12\nerror creating backtrace: mmap: 12\nerror creating backtrace: mmap: 12\nerror creating backtrace: mmap: 12\nerror creating backtrace: mmap: 12\nerror creating backtrace: mmap: 12\nerror creating backtrace: mmap: 12\nerror creating backtrace: mmap: 12\n---------------------\n",
+      "unchanged_inputs": true
+    },
+    "one-worker": {
+      "cleanup": {
+        "debugger_exit": 0,
+        "forced": [],
+        "inferiors_reaped": [
+          470
+        ],
+        "unresolved_children": []
+      },
+      "failure": null,
+      "frames": [
+        "opening_inner",
+        "opening_outer",
+        "main"
+      ],
+      "marker_pid": 470,
+      "opening_passed": true,
+      "rc": 0,
+      "setting": [
+        "~\"The number of worker threads GDB can use is 1.\\n\""
+      ],
+      "sha256": {
+        "commands.jsonl": "145855dd3bab72396707113a93b21eab99281b6c87dea4aec220ff492e890ba3",
+        "console.log": "5306fb65e04b5ddc0f41a0c32178f6da129f3e813343fde5a43ad5da5bd743fa",
+        "inferior.maps": "372b1e9a71bb2de17e4ca1fcd1a2632e06fd43cf46f1c6dd35f3e4cb12ec0371",
+        "mi.log": "43a8a414c529b13efd9e222b0085f911a2a5259a12cff621bea4b9e2dea3ee06",
+        "report.json": "3348801af7a3dfa0af0d7e26d95c851a107d94c6b7c7173d2407440bd5c6ebc3",
+        "stderr.log": "051c94df5e7d97fc110e70db4be2e029aa9cf394bdb2a3060931edf47627b42b"
+      },
+      "stderr": "/root/build/fanout-retained/bf98d3187ca9c745232b/q39-20261124-gdb/lane/debugger-private/usr/bin/gdb: warning: Couldn't determine a path for the index cache directory.\nTraceback (most recent call last):\n  File \"/root/build/fanout-retained/bf98d3187ca9c745232b/q39-20261124-gdb/lane/debugger-private/usr/share/gdb/python/gdb/__init__.py\", line 169, in _auto_load_packages\n    __import__(modname)\n    ~~~~~~~~~~^^^^^^^^^\nMemoryError\n\n",
+      "unchanged_inputs": true
+    }
+  },
+  "compile": [
+    "/usr/bin/aarch64-linux-gnu-gcc-15",
+    "-std=c17",
+    "-pedantic-errors",
+    "-Wall",
+    "-Wextra",
+    "-Werror",
+    "-O0",
+    "-g",
+    "-fno-omit-frame-pointer",
+    "-o",
+    "/root/build/lane-plan-q39-observer-20261129/worker-count/opening",
+    "/root/build/lane-plan-q39-observer-20261129/worker-count/opening.c"
+  ],
+  "data_population": 72,
+  "inputs_unchanged": true,
+  "processor_count": 18,
+  "revision": "6651f153c68206bc478e58d377c95b03fcde98e3"
+}

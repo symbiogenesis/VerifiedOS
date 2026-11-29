@@ -1,0 +1,236 @@
+{
+  "bound_file_count": 240,
+  "case_results": {
+    "c-a": {
+      "cleanup": {
+        "debugger_exit": 0,
+        "forced": [],
+        "inferiors_reaped": [
+          454
+        ],
+        "unresolved_children": []
+      },
+      "controls_refused": [
+        "console_lookalike_in_mi",
+        "wrong_exit",
+        "truncated",
+        "wrong_phase",
+        "wrong_pid",
+        "wrong_mapping",
+        "drift",
+        "missing_stop",
+        "duplicate_stop",
+        "missing_stack"
+      ],
+      "gdb_pid": 444,
+      "inferior_argv": [
+        "/root/build/lane-plan-q39-observer-20261129/phase-controls-separated/control-c"
+      ],
+      "inferior_env": {
+        "COLUMNS": "80",
+        "DEBUGINFOD_URLS": "",
+        "LANG": "C",
+        "LC_ALL": "C",
+        "LINES": "24",
+        "PATH": "/usr/bin:/bin",
+        "PYTHONDONTWRITEBYTECODE": "1",
+        "TERM": "dumb",
+        "TMPDIR": "/root/build/lane-plan-q39-observer-20261129/phase-controls-separated/c-a"
+      },
+      "inferiors": [
+        {
+          "group": "i1",
+          "pid": 454
+        }
+      ],
+      "interrupt_ns": 13784296851938,
+      "language": "c",
+      "marker_ns": 13784296838138,
+      "pass": true,
+      "phase": "a",
+      "pid": 454,
+      "report_sha256": "a8501a8d228b95d0004a14ea37bbd6f48f3b1144d513d4be10ba8556b5a98a12"
+    },
+    "c-b": {
+      "cleanup": {
+        "debugger_exit": 0,
+        "forced": [],
+        "inferiors_reaped": [
+          466
+        ],
+        "unresolved_children": []
+      },
+      "controls_refused": [
+        "console_lookalike_in_mi",
+        "wrong_exit",
+        "truncated",
+        "wrong_phase",
+        "wrong_pid",
+        "wrong_mapping",
+        "drift",
+        "missing_stop",
+        "duplicate_stop",
+        "missing_stack"
+      ],
+      "gdb_pid": 456,
+      "inferior_argv": [
+        "/root/build/lane-plan-q39-observer-20261129/phase-controls-separated/control-c"
+      ],
+      "inferior_env": {
+        "COLUMNS": "80",
+        "DEBUGINFOD_URLS": "",
+        "LANG": "C",
+        "LC_ALL": "C",
+        "LINES": "24",
+        "PATH": "/usr/bin:/bin",
+        "PYTHONDONTWRITEBYTECODE": "1",
+        "TERM": "dumb",
+        "TMPDIR": "/root/build/lane-plan-q39-observer-20261129/phase-controls-separated/c-b"
+      },
+      "inferiors": [
+        {
+          "group": "i1",
+          "pid": 466
+        }
+      ],
+      "interrupt_ns": 13784494405043,
+      "language": "c",
+      "marker_ns": 13784494399043,
+      "pass": true,
+      "phase": "b",
+      "pid": 466,
+      "report_sha256": "750c9f6cfc48c07a066e0265f82654f1c8802df8328f263d8b73f414bcb33ca5"
+    },
+    "ocaml-a": {
+      "cleanup": {
+        "debugger_exit": 0,
+        "forced": [],
+        "inferiors_reaped": [
+          478
+        ],
+        "unresolved_children": []
+      },
+      "controls_refused": [
+        "console_lookalike_in_mi",
+        "wrong_exit",
+        "truncated",
+        "wrong_phase",
+        "wrong_pid",
+        "wrong_mapping",
+        "drift",
+        "missing_stop",
+        "duplicate_stop",
+        "missing_stack"
+      ],
+      "gdb_pid": 468,
+      "inferior_argv": [
+        "/root/build/lane-plan-q39-observer-20261129/phase-controls-separated/control-ocaml"
+      ],
+      "inferior_env": {
+        "COLUMNS": "80",
+        "DEBUGINFOD_URLS": "",
+        "LANG": "C",
+        "LC_ALL": "C",
+        "LINES": "24",
+        "PATH": "/usr/bin:/bin",
+        "PYTHONDONTWRITEBYTECODE": "1",
+        "TERM": "dumb",
+        "TMPDIR": "/root/build/lane-plan-q39-observer-20261129/phase-controls-separated/ocaml-a"
+      },
+      "inferiors": [
+        {
+          "group": "i1",
+          "pid": 478
+        }
+      ],
+      "interrupt_ns": 13784716179542,
+      "language": "ocaml",
+      "marker_ns": 13784716111542,
+      "pass": true,
+      "phase": "a",
+      "pid": 478,
+      "report_sha256": "61a4f552a1739ee72abd007c0f3bd08836b526e84d44ac6debebe9014236a5c1"
+    },
+    "ocaml-b": {
+      "cleanup": {
+        "debugger_exit": 0,
+        "forced": [],
+        "inferiors_reaped": [
+          490
+        ],
+        "unresolved_children": []
+      },
+      "controls_refused": [
+        "console_lookalike_in_mi",
+        "wrong_exit",
+        "truncated",
+        "wrong_phase",
+        "wrong_pid",
+        "wrong_mapping",
+        "drift",
+        "missing_stop",
+        "duplicate_stop",
+        "missing_stack"
+      ],
+      "gdb_pid": 480,
+      "inferior_argv": [
+        "/root/build/lane-plan-q39-observer-20261129/phase-controls-separated/control-ocaml"
+      ],
+      "inferior_env": {
+        "COLUMNS": "80",
+        "DEBUGINFOD_URLS": "",
+        "LANG": "C",
+        "LC_ALL": "C",
+        "LINES": "24",
+        "PATH": "/usr/bin:/bin",
+        "PYTHONDONTWRITEBYTECODE": "1",
+        "TERM": "dumb",
+        "TMPDIR": "/root/build/lane-plan-q39-observer-20261129/phase-controls-separated/ocaml-b"
+      },
+      "inferiors": [
+        {
+          "group": "i1",
+          "pid": 490
+        }
+      ],
+      "interrupt_ns": 13784942866930,
+      "language": "ocaml",
+      "marker_ns": 13784942859530,
+      "pass": true,
+      "phase": "b",
+      "pid": 490,
+      "report_sha256": "b55bd858ab7bf755f17d3a06138e54ec5c999b3cca2b05836fe9e1a166d8233d"
+    }
+  },
+  "compiler_commands": {
+    "c": [
+      "/usr/bin/aarch64-linux-gnu-gcc-15",
+      "-std=c17",
+      "-pedantic-errors",
+      "-Wall",
+      "-Wextra",
+      "-Werror",
+      "-O0",
+      "-g",
+      "-fno-omit-frame-pointer",
+      "/root/build/lane-plan-q39-observer-20261129/phase-controls-separated/control.c",
+      "-o",
+      "/root/build/lane-plan-q39-observer-20261129/phase-controls-separated/control-c"
+    ],
+    "ocaml": [
+      "/root/build/lane-checklist-20261010-c/q39/opam-root/q39-port/bin/ocamlopt",
+      "-g",
+      "-Oclassic",
+      "-I",
+      "+unix",
+      "unix.cmxa",
+      "/root/build/lane-plan-q39-observer-20261129/phase-controls-separated/phase_control.ml",
+      "-o",
+      "/root/build/lane-plan-q39-observer-20261129/phase-controls-separated/control-ocaml"
+    ]
+  },
+  "elapsed_seconds": 1.108,
+  "ocaml_version": "4.14.2",
+  "opening_sha256": "3348801af7a3dfa0af0d7e26d95c851a107d94c6b7c7173d2407440bd5c6ebc3",
+  "source_revision": "6651f153c68206bc478e58d377c95b03fcde98e3"
+}

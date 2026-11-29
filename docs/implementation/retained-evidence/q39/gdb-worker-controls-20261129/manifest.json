@@ -1,0 +1,22 @@
+{
+  "files": {
+    "opening.json": {
+      "bytes": 5504,
+      "encoding": "identity",
+      "path": "opening.json",
+      "sha256": "72c3396846b5f471ccbbe0a76cf31494cfc590ada8fe80a6aca35c93a7c85413"
+    },
+    "phases.json": {
+      "bytes": 6276,
+      "encoding": "identity",
+      "path": "phases.json",
+      "sha256": "32f827109872da1f4532e0b8d65a975efd2d8c6bca5f0a395761fe91672924ec"
+    },
+    "raw-controls.tar.gz": {
+      "bytes": 58410,
+      "encoding": "identity",
+      "path": "raw-controls.tar.gz",
+      "sha256": "de44b9407ee1cfe375709f93a61bcbeb6e5a838f02fa6db2533aa7f703a78af9"
+    }
+  }
+}

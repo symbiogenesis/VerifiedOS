@@ -442,12 +442,13 @@ replay, interruption/truncation qualification or complete observer verdict is
 accepted. No real checker or proof object was launched. This rejects the tested
 tool/event/kernel tuple without deciding whether another tuple could work.
 
-A compatible, independently qualified capture tuple remains the prerequisite.
-Changing events, tools or execution environment needs a separately scoped
-selection and predicate; the rejected run authorizes no retry. The historical
-OCaml control also establishes no equivalence to the current compiler lock or
-the selected checker's exact optimization/debug flags. The contract's limits
-apply only to independent controls.
+The [one-worker GDB tuple](contracts/contained-checker-observation.md#bounded-debugger-worker-count-comparison)
+passes the bounded C and locked native OCaml stack controls, including phase
+discrimination and interrupted replay. Applying that observer to the locked
+checker requires its own input bindings, source-site and name correlation,
+resource limits and stopping rule. The control flags qualify the observed
+control executables. Checker interpretation uses the selected executable's
+own optimization and debug bindings.
 
 No checker diagnostic cap or attempt allowance is selected while that interface
 is missing. The earlier ninety-second limit is historical. Compiler/prover edits,
