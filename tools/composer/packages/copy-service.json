@@ -100,7 +100,7 @@
     },
     {
       "path": "tools/vos/boot.py",
-      "sha256": "c42ebe201f883f6367295c7b31d6b6fa7481344311c6148cd25528fb0ac67920"
+      "sha256": "54ddcb4042c7509096a70ea8c6a0b800ab834669eaad24de35ef4c07a9388a94"
     },
     {
       "path": "tools/vos/boot_handoff.py",
