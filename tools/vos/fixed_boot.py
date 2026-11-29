@@ -77,7 +77,7 @@ class ExecutableImage:
         offset = pc - base
         if offset + 4 > len(data):
             return None
-        return struct.unpack_from("<I", data, offset)[0]
+        return int.from_bytes(data[offset:offset + 4], "little")
 
 
 def _bindings(root: Path, recipe: Recipe, configuration: bytes) -> tuple[dict[str, object], ExecutableImage]:
