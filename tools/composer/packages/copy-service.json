@@ -280,7 +280,7 @@
     },
     {
       "path": "tools/vos/scalar_join.py",
-      "sha256": "b52c967b4559f0f690f66be557086145a858e04520ea03c404eb22d709915735"
+      "sha256": "7a5ed107fabb1a5e3296ecb215a5346547c2b8ee62710bdb747ccaabe25b8c34"
     },
     {
       "path": "tools/vos/schema.py",
