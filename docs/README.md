@@ -1,10 +1,6 @@
 # Documentation
 
-The project overview describes the design. The implementation summary records
-completed work and open milestones. The reviewer onramp explains how to audit
-the requirements and evidence. [Project overview](../README.md) ·
-[Implementation summary](../PLAN.md#current-summary) ·
-[Reviewer onramp](assurance/reviewer-onramp.md)
+[Project overview](../README.md) · [Implementation status](../PLAN.md#current-summary) · [How to audit requirements and evidence](assurance/reviewer-onramp.md)
 
 ## Specification and companions
 

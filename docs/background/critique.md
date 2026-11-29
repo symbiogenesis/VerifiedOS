@@ -1,92 +1,26 @@
 # Critique
 
-This non-normative assessment records open design and assurance concerns, the
-requirements they affect, and the work that would resolve them. The
-[requirements register](../requirements-register.md) governs obligations.
-The [project plan](../../PLAN.md#q-assessment-actions) owns the work to address
-these concerns. The [alternatives](architectural-alternatives.md) own
-dispositions and [inspirations](inspirations.md) owns adopted lineage.
-
-Cite permanent requirement IDs and artifact sections. Remove resolved concerns
-and retarget references to their dispositions or completion records. Preserve
-historical measurements in their owning records. The
-[crown-jewel inventory](../assurance/crown-jewels.md) gives the current status of
-specifications and theorem premises.
+This non-normative assessment records open design and assurance concerns and the work that addresses them. Cite permanent requirement IDs and artifact sections. Retarget resolved concerns to dispositions or completion records and keep historical measurements with their owners. [Requirements](../requirements-register.md) · [Q-series](../../PLAN.md#q-assessment-actions) · [Dispositions](architectural-alternatives.md) · [Adopted lineage](inspirations.md) · [Specification and theorem status](../assurance/crown-jewels.md)
 
 ## The architecture's irreducible compromises
 
-*This section is judgment rather than a second findings ledger. Not every unattractive trade is a defect, and a project may remain the wrong product even if every theorem it names is proved. The point is to separate necessary ugliness, limitations of the present verification toolchain, and risks the design's own accounting underweights.*
+Even complete proofs leave product tradeoffs and limits of the chosen toolchain. This section weighs those compromises and consequences outside the findings ledger.
 
 ### The two theses
 
-The security case depends on capability isolation, artifact-level admission,
-explicit authority, bounded resources and a refinement chain to hardware. The
-product case depends on delivering a useful general-purpose laptop within the
-available memory, latency and energy budgets. Q10 owns the product judgment.
+The security case rests on capability isolation, artifact admission, explicit authority, resource bounds and refinement to hardware. The product case is a useful general-purpose laptop within memory, latency and energy budgets. Q10 owns the product judgment.
 
-The elastic desktop allows a foreground application to use idle time left by
-other applications in its domain, and lets applications allocate from reserved
-pools as they run. Trusted services and deadlines retain fixed budgets. Q34 owns
-qualification of the elastic domain, including measured costs of isolated
-applications. [R-07-037e](../spec.md#r-07-037e),
-[R-07-037g](../spec.md#r-07-037g), [R-08-047b](../spec.md#r-08-047b)
+An elastic desktop domain lets foreground apps use peers' idle time and allocate from reserved pools. Trusted services and deadlines keep fixed budgets. Q34 qualifies these domains and measures isolated-app costs. The demonstration must support multitasking, local builds and media within fallback bulk-memory capacity. First release defers the browser. New native software needs a successor generation. Validated Wasm can launch in the current session. [R-07-037e](../spec.md#r-07-037e) · [R-07-037g](../spec.md#r-07-037g) · [R-08-047b](../spec.md#r-08-047b) · [R-18-004b](../spec.md#r-18-004b) · [R-17-053b](../spec.md#r-17-053b) · [R-13-001a](../spec.md#r-13-001a) · [R-14-013e](../spec.md#r-14-013e)
 
-The demonstration still has to show useful multitasking, local builds and media
-within the fallback bulk-memory capacity. First-release scope defers the browser.
-Installing newly built native software requires a successor generation.
-Validated Wasm applications can be built and launched in the current session.
-[R-18-004b](../spec.md#r-18-004b), [R-17-053b](../spec.md#r-17-053b),
-[R-13-001a](../spec.md#r-13-001a), [R-14-013e](../spec.md#r-14-013e)
+Peers in one domain can observe dispatch latency and share, pool occupancy, launch and hibernation (R-17-007b). Those observations can reveal keystroke timing and give colluding apps an unbounded channel. The trusted path protects device credentials and consent. Secrets typed into apps use the app boundary. R-14-011c gives a separately declared app, such as a credential manager, its own domain and label. Undeclared apps still share observations with siblings, so the vendor or holder must choose correctly. Isolation costs a separate pool alongside the general pool's 1 GB minimum (R-18-004a) and a background share at the population limit. Neither cost is measured. Q34i owns placement and pool pricing, and Q10 owns the user-facing consequence.
 
-**Whether a credential manager is a sibling of every game rests on a declaration.** R-17-007b books what members of one elastic domain observe of each other: dispatch latency and share, pool occupancy, launch and hibernation timing, and between colluders a channel nothing bounds. Keystroke timing is among what such channels carry, and the trusted path protects the device credential and consent, not secrets typed into applications. R-14-011c answers by placement, as the browser exclusion does for origins: an application its manifest or its holder declares isolated is composed into an elastic domain and label of its own. What stays open is what the declaration encodes. An application nobody declares still observes, and is observed by, every sibling in the general domain, so the protection is only as good as the vendor's or the holder's judgment. An isolated one pays for a separate pool on a desktop with a 1 GB minimum for the general pool (R-18-004a), and a background share at the population wall's rate, and neither cost is measured. Q34i owns the composition rule and the pool pricing, and Q10 the product reading of what isolation costs a user.
-
-The surveyed work includes verified allocation with space bounds, graded
-dependent types, safe effect handlers, systems languages designed for proof and
-verified compilation. The open composition obligation is a whole-system memory
-guarantee under asynchronous cancellation, device references and capability
-revocation together. The surveyed sources leave that obligation open. Their
-records name usable theorems, assumptions and remaining work.
-[Proof reuse by source](../assurance/proof-reuse-bearing.md),
-[graded foundation](https://github.com/symbiogenesis/HoldFast/blob/main/docs/extensions/graded-foundation.md)
+Verified allocation with space bounds, graded dependent types, safe effect handlers, proof-oriented systems languages and verified compilers supply starting points. Whole-system memory bounds still need to cover asynchronous cancellation, device references and revocation together. [Proof reuse by source](../assurance/proof-reuse-bearing.md) · [Graded foundation](https://github.com/symbiogenesis/HoldFast/blob/main/docs/extensions/graded-foundation.md)
 
 ### Work-plan economy
 
-The plan should spend new effort on the local composition gaps rather than on
-duplicate engineering around them. Q34g owns the official Wasm corpus adapter,
-generator and reducer; Q34f/Q34h consume its fixture identities and add their
-distinct host and producer evidence. Reconstructing prepared data from validated
-modules avoids a second persistent IR admission path without weakening
-R-14-013h. Q34h qualifies a small existing native C-to-Wasm compiler before
-authoring one. Q30b/Q30c share pilot cases and qualify diagnostic and direct-GEMM
-sources before replacing them. Their cells price acquisition and adaptation;
-none of these sources removes full Core 3.0, confinement, native admission or
-source-correspondence obligations.
-
-Interface-ready host, producer, protocol and adapter work can proceed beside
-their proof foundations, with actual implementations required at integration.
-Q34f/g/h establish the complete minimal Wasm workflow before Q34j selects any
-optional acceleration against a recorded workload need. Every shipped form
-retains the complete language, both engine theorems and native resource/yield
-bounds, and the final product limits remain release requirements. A minimal
-checkpoint records a performance miss rather than concealing it or requiring
-every speculative optimization in advance. The conditional allowance is moved
-out of baseline work without claiming measured engineering savings. Optional
-module, ensemble, browser and next-standard work stays priced but does not hold
-the software MVP or acquire a first-release dependency. The bounded CIC
-foundation and the complete Wasm proof remain large open obligations: no new
-drop-in proof found in this review justifies discounting their theorem work.
-
-Q6a's credible supply decision precedes broad laptop-specific implementation,
-while the existing scalar MVP tracks continue. An adverse verdict returns to
-Q10 without silently reducing the workload or physical threat claims. Q39's
-qualified producer identity and Q43's genuine reuse precede the final shared
-M7 target capture, preventing another identity-bound replay. The first actual
-consumer proof exercises each shared foundation before its clients multiply;
-Q35d and Q34g's collector client are the existing scoped consumers. Dependency
-compatibility work retains the locked safe prover and audits exact assumptions.
-The guest-producer and shared-lowering alternatives remain future reviews at
-their owning contracts and language requirements, with concessions stated before
-any adoption.
+- **Reuse fixtures and qualify producers.** Q34g supplies the official Wasm corpus adapter, generator and reducer. Q34f and Q34h reuse fixture identities and add host and producer evidence. Rebuild prepared data from validated modules to avoid a persistent IR admission path (R-14-013h). Q34h tries an existing small native C-to-Wasm compiler first. Q30b/Q30c share pilots and qualify diagnostic and direct-GEMM sources before replacing them. Acquisition and adaptation still owe Core 3.0, confinement, native admission and source correspondence.
+- **Build to interfaces and qualify at integration.** Hosts, producers, protocols and adapters can proceed beside their proof foundations once interfaces are ready. Q34f/g/h establish the minimal Wasm workflow before Q34j considers acceleration for a measured need. Every shipped form requires the whole language, both engine theorems, native resource and yield bounds, and product limits. Record performance misses at the minimal checkpoint. Conditional allowances confer no measured savings. Optional module, ensemble, browser and next-standard work remains priced outside MVP dependencies. The bounded CIC foundation and full Wasm proof remain open.
+- **Qualify prerequisites before multiplying consumers.** Q6a's supply decision precedes broad laptop work while scalar MVP tracks proceed. An adverse result returns to Q10 with workload and threat claims intact. Q39's qualified producer and Q43's genuine reuse precede final shared M7 capture. First consumers exercise shared foundations, including Q35d and Q34g's collector client. Keep the locked safe prover and audit exact assumptions during dependency work. Guest producer and shared lowering remain future reviews at their owning contracts, with concessions stated before adoption.
 
 ### The three objections
 
