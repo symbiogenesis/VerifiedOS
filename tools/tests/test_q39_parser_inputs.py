@@ -42,15 +42,29 @@ def _fixture() -> Generator[tuple[inputs.InputSources, Path]]:
         parser = _write(basis / "compiler/Parser.vo", b"Parser")
         extra = _write(basis / "config", b"sealed only")
         lock = _write(basis / "switch.lock", b"locked")
-        history = {parser.path.as_posix(): parser.sha256, inputs._HISTORICAL_LOCK: lock.sha256}
+        original = root / inputs._CATALOG_CANDIDATE
+        receipt = _write(original / "compiler/build-result.json", _json({
+            "revision": "1" * 40,
+            "kernel_profile": "locked-rocq9.3-bytecode-compiler-yes",
+            "kernel_options": ["-bytecode-compiler", "yes"],
+        }))
+        config = _write(original / "compiler/Makefile.config", b"configuration")
+        copied_config = _write(basis / "compiler/Makefile.config", b"configuration")
+        history = {row.path.as_posix(): row.sha256 for row in (parser, receipt, config)}
+        history[inputs._HISTORICAL_LOCK] = lock.sha256
         for name in inputs._HELPERS:
             history[inputs._HISTORICAL_HELPER_DIR + name] = _hash(name.encode())
         seal = _write(basis / "compile-seal.json", _json({
             "schema": "verifiedos-clean-compile-seal/2",
             "kernel_options": ["-bytecode-compiler", "yes"],
+            "kernel_profile": "locked-rocq9.3-bytecode-compiler-yes",
+            "original": original.as_posix(),
             "lock": inputs._HISTORICAL_LOCK,
             "lock_sha256": lock.sha256,
-            "population": {"compiler/Parser.vo": parser.sha256, "config": extra.sha256},
+            "helpers": {name: value for name, value in history.items()
+                        if name.startswith(inputs._HISTORICAL_HELPER_DIR)},
+            "population": {"compiler/Parser.vo": parser.sha256, "config": extra.sha256,
+                           "compiler/Makefile.config": copied_config.sha256},
         }))
         history[seal.path.as_posix()] = seal.sha256
         historical_raw = _json(history)
@@ -118,6 +132,53 @@ def _refuses_substitute_archive_and_blobs() -> None:
             _refused(sources.measure, "Git blob changed")
         conflicting = replace(sources, additional=(FileBinding(root / "gdb", "0" * 64),))
         _refused(conflicting.measure, "conflicting Q39 bindings")
+
+
+def _joins_original_basis() -> None:
+    with _fixture() as (sources, root):
+        original = root / inputs._CATALOG_CANDIDATE
+        receipt = original / "compiler/build-result.json"
+        copied_seal = root / "basis/compile-seal.json"
+        files = {
+            name: {"bytes": path.stat().st_size, "sha256": _hash(path.read_bytes())}
+            for name, path in (("compiler/build-result.json", receipt), ("compile-seal.json", copied_seal))
+        }
+        candidate = {"name": inputs._CATALOG_CANDIDATE, "native_root": original.as_posix(),
+                     "source_revision": "1" * 40, "files": files}
+
+        def bind(rows: list[object]) -> tuple[inputs.InputSources, FileBinding]:
+            catalog = _write(root / "catalog.json", _json({"schema": inputs.CATALOG, "candidates": rows}))
+            return replace(sources, additional=(catalog,)), catalog
+
+        def reject(rows: list[object], message: str) -> None:
+            altered, new_catalog = bind(rows)
+            _refused(lambda: altered.retained_basis(new_catalog, altered.measure()), message)
+
+        selected, catalog = bind([candidate])
+        measured = selected.measure()
+        basis = selected.retained_basis(catalog, measured)
+        ensure(basis.original_root == original and basis.receipt.path == receipt, str(basis))
+        ensure(basis.copied_seal.path == copied_seal and basis.configuration.path.parent == receipt.parent,
+               str(basis))
+        ensure(basis.lock.path == root / "basis/switch.lock" and basis.source_revision == "1" * 40,
+               str(basis))
+        ensure(len(basis.historical_helpers) == 3 and basis.switch == "q39-port", str(basis))
+        _refused(lambda: selected.retained_basis(catalog, sources.measure()), "absent from the measured ledger")
+        refusals: tuple[tuple[list[object], str], ...] = (
+            ([candidate, candidate], "one original candidate"),
+            ([{**candidate, "source_revision": "2" * 40}], "source revision and original root"),
+            ([{**candidate, "native_root": (root / "basis").as_posix()}], "source revision and original root"),
+            ([{**candidate, "files": {**files, "compile-seal.json": {
+                **files["compile-seal.json"], "sha256": "0" * 64
+            }}}], "catalog bytes differ"),
+        )
+        for rows, message in refusals:
+            reject(rows, message)
+
+        selected, catalog = bind([candidate])
+        measured = selected.measure()
+        receipt.write_bytes(b"substituted")
+        _refused(lambda: selected.retained_basis(catalog, measured), "input changed")
 
 
 def _refuses_stale_capture_readings() -> None:
@@ -227,6 +288,7 @@ def cases() -> list[Case]:
         Case("bind the exact unprofiled Parser invocation and qualified debugger tuple", _invocation),
         Case("refuse any stale digest reading in the recorded capture", _refuses_stale_capture_readings),
         Case("rehash the retained manifests, seal and current native bindings", _rehashes_the_union),
+        Case("join the copied Parser seal to the exact original catalog and receipt", _joins_original_basis),
         Case("refuse drift after initial validation", _refuses_changed_native_inputs),
         Case("refuse substituted archive, helper blob and conflicting identities", _refuses_substitute_archive_and_blobs),
     ]
