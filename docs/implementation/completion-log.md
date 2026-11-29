@@ -2661,7 +2661,7 @@ No lowering/emulator execution or whole-system verification is claimed. Composit
 
 ### M2.1 · Fork CHERI-QEMU and narrow compressed capabilities
 
-The separately contained format/library experiment pins compressed-cap `78a34ba5` and CHERI-QEMU `d0bb921c` (QEMU 7.0.0). Its 64+1-bit instantiation agrees with 21,546 Sail-generated vectors and all format properties; the narrowed library passes its complete existing suite. This tree retains gitlinks, not the experiment's source or locally measured artifacts.
+The separately contained format/library experiment pins compressed-cap `78a34ba5` and CHERI-QEMU `d0bb921c` (QEMU 7.0.0). Its 64+1-bit instantiation agrees with 21,546 Sail-generated vectors and all format properties; the narrowed library passes its complete existing suite. The [historical upstream references](../../THIRD-PARTY.md#compiler-and-emulator-references) preserve the selected source editions.
 
 The library implements the profile's explicit exponent, enumerated permission lattice and 36-bit address inside a 64-bit capability. Unsupported fields/accessors remain absent so consumers fail compilation rather than receive invented defaults. Full `qemu-system-riscv64cheri` never linked; consumer adaptation/configure dependencies remained M2.2 work. The Rust device-model option was refused at that old base, pending a future re-pin.
 

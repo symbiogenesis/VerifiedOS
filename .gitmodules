@@ -42,14 +42,6 @@
 	path = upstream/cheriot-ibex
 	url = https://github.com/microsoft/cheriot-ibex
 	branch = main
-[submodule "upstream/cheri-compressed-cap"]
-	path = upstream/cheri-compressed-cap
-	url = https://github.com/CTSRD-CHERI/cheri-compressed-cap
-	branch = master
-[submodule "upstream/qemu"]
-	path = upstream/qemu
-	url = https://github.com/CTSRD-CHERI/qemu
-	branch = qemu-cheri
 [submodule "upstream/rupicola"]
 	path = upstream/rupicola
 	url = https://github.com/mit-plv/rupicola
