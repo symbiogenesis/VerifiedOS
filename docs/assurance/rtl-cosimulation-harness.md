@@ -93,7 +93,9 @@ Read at `core/cva6_rvfi.sv`, `core/cva6_rvfi_probes.sv` and `core/include/rvfi_t
 
 ## 4. What a frame compares, and what it cannot carry
 
-The golden trace is cut to what a frame can say by `rvfi.packet_view`, told that this executor carries the cause: the `T` record is kept, the `S` and `C` records are elided and counted, and a second read or write under one instruction is elided and counted. That is the same cut the RVFI-DII rig makes, less the trap, and the default view that K-85 holds is unchanged.
+For version 1, `rvfi.packet_view` keeps the `T` record and counts the omitted
+`S` and `C` records and the second or later read or write under one instruction.
+The RVFI-DII rig also omits the trap in the default view that K-85 holds.
 
 **Two consequences follow, and both narrow what a green comparison says.** The CSR and special-register writes a trap makes (`mepc`, `mcause`, `mtval`, `MEPCC`) are not compared; the cause is. And an instruction whose golden records hold more than one access compares the first access the golden trace records and no other, so the harness must report that same access for it; the port states nothing about which access it reports for such an instruction.
 
@@ -165,6 +167,13 @@ that omits whole effects and changes its counts still fails full trace
 comparison when the golden stream has those effects. A comparison projects each
 `P` to one `I` and uses the original continuation payloads in their wire order.
 The common normalizer removes the `I` order before adjudication.
+
+`testrig adapt` selects the decoder from the header. Its version-2 result reports
+the hart and compares the complete records. Focused host controls cover
+multi-effect groups, block-width accesses, trap effects, malformed framing and
+changes to carried fields. The checked-in SystemVerilog writer and `testrig carry`
+still emit version 1. The version-2 writer and real-core scalar probes remain
+required for R2.
 
 ## 5. The corpus-green predicate
 

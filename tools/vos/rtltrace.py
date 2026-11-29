@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""RTL RVFI v1 frame codec, commit-trace projection, and golden-trace comparison; see
+"""RTL RVFI frame decoding, commit-trace projection, and golden-trace comparison; see
 [docs/assurance/rtl-cosimulation-harness.md](../../docs/assurance/rtl-cosimulation-harness.md) and
 [docs/assurance/differential-corpus.md](../../docs/assurance/differential-corpus.md).
 
@@ -15,13 +15,14 @@ plus `T` trap-cause records, and adjudicates against the golden trace via [trace
 
 import re
 from dataclasses import dataclass, replace
-from typing import Final
+from typing import Final, cast
 
 from vos import rvfi, trace
 
 FORMAT: Final = "vos-rtl-rvfi"
 VERSION: Final = 1
 HEADER: Final = f"{FORMAT} {VERSION}"
+HEADER_V2: Final = f"{FORMAT} 2"
 
 # `rvfi.Execution.wire` is 0 for retirements decoded from an RTL text frame rather than RVFI-DII v1/v2.
 WIRE: Final = 0
@@ -48,6 +49,12 @@ FIELDS: Final[tuple[tuple[str, int], ...]] = (
 _FLAGS: Final = frozenset({"trap", "rd_tag", "mem_rtag", "mem_wtag"})
 _HEX: Final = {width: re.compile(f"[0-9A-Fa-f]{{{width}}}") for _, width in FIELDS}
 _TRAILER_RE: Final = re.compile(r"E (0|[1-9][0-9]*)")
+_V2_HEAD: Final = re.compile(rf"{HEADER_V2} ([0-9A-F]{{16}})")
+_V2_RETIRE: Final = re.compile(
+    r"P (?P<order>[0-9A-F]{16}) (?P<pc>[0-9A-F]{16}) (?P<next>[0-9A-F]{16})"
+    r" (?P<insn>[0-9A-F]{8}) (?P<trap>[01]) (?P<effects>\S+)"
+)
+_DECIMAL: Final = re.compile(r"0|[1-9][0-9]{0,19}")
 
 # Supported memory access byte widths; capability tags require a full 8-byte granule (R-15-203).
 _WIDTHS: Final = (1, 2, 4, 8)
@@ -240,6 +247,105 @@ def encode(retires: list[Retire]) -> str:
     return "\n".join(out) + "\n"
 
 
+@dataclass(frozen=True)
+class FrameV2:
+    """One hart's complete stream in normalized commit-trace form."""
+
+    hart: int
+    retired: int
+    records: list[str]
+
+
+def _decimal(token: str, line: int, field: str, maximum: int = _WORD) -> int:
+    if not _DECIMAL.fullmatch(token) or (value := int(token)) > maximum:
+        raise FrameError(line, "field", f"{field} must be canonical decimal in 0..{maximum}")
+    return value
+
+
+def _v2_effect(line: str, number: int, order: str, index: int) -> str:
+    fields = line.split(" ", 3)
+    if len(fields) != 4 or fields[0] != "D":
+        raise FrameError(number, "group", f"retirement {order} is missing continuation {index}")
+    _, owner, ordinal, effect = fields
+    if owner != order or _decimal(ordinal, number, "continuation index") != index:
+        raise FrameError(number, "continuation", f"expected continuation {index} of retirement {order}")
+    if not effect or effect[0] not in "XSCRWT" or not trace.COMMIT_RE.fullmatch(effect):
+        raise FrameError(number, "effect", f"invalid commit effect: {effect[:48]!r}")
+    kind, *payload = effect.split(" ")
+    if kind in ("X", "S"):
+        _decimal(payload[0], number, "register number", _REGISTERS - 1)
+    elif kind in ("R", "W"):
+        address, width_text, tag, value = payload
+        width = _decimal(width_text, number, "memory width")
+        if len(address) > 16 or not width or len(value) != 2 * width:
+            raise FrameError(number, "effect", "invalid memory address or value width")
+        if tag == "1" and width != _GRANULE:
+            raise FrameError(number, "effect", "only a whole granule can carry a memory tag")
+    elif kind == "T":
+        _decimal(payload[1], number, "trap cause", _CODE_MASK)
+    return effect
+
+
+def decode_v2(blob: bytes) -> FrameV2:
+    """Read one complete file under [the v2 grammar](../../docs/assurance/rtl-cosimulation-harness.md#411-version-2-wire-format)."""
+    if not blob:
+        raise FrameError(1, "header", f"an empty frame has no {HEADER_V2} header")
+    try:
+        text = blob.decode("ascii")
+    except UnicodeDecodeError as exc:
+        number = blob.count(b"\n", 0, exc.start) + 1
+        raise FrameError(number, "encoding", "version 2 carries ASCII records") from exc
+    if not text.endswith("\n"):
+        raise FrameError(text.count("\n") + 1, "torn", "the frame ends inside a line")
+    lines = text[:-1].split("\n")
+    head = _V2_HEAD.fullmatch(lines[0])
+    if head is None:
+        raise FrameError(1, "header", f"expected {HEADER_V2} and a 16-digit hart identity")
+    hart = int(head[1], 16)
+
+    records: list[str] = []
+    total_effects = 0
+    next_pc: str | None = None
+    tail = enumerate(lines[1:], start=2)
+    for retired, (number, line) in enumerate(tail):
+        if line.startswith("E"):
+            parts = line.split(" ")
+            if len(parts) != 3 or parts[0] != "E":
+                raise FrameError(number, "trailer", "expected E and two decimal counts")
+            retired_count = _decimal(parts[1], number, "trailer retirement count")
+            effect_count = _decimal(parts[2], number, "trailer continuation count")
+            if (retired_count, effect_count) != (retired, total_effects):
+                raise FrameError(number, "trailer", f"expected {retired} retirements and {total_effects} effects")
+            if extra := next(tail, None):
+                raise FrameError(extra[0], "after-trailer", "nothing follows the trailer")
+            return FrameV2(hart, retired, trace.normalize_commit(records))
+
+        match = _V2_RETIRE.fullmatch(line)
+        if match is None:
+            raise FrameError(number, "record", "expected a retirement or trailer")
+        order, pc = match["order"], match["pc"]
+        if int(order, 16) != retired:
+            raise FrameError(number, "order", f"expected retirement {retired}, got {order}")
+        if next_pc is not None and next_pc != pc:
+            raise FrameError(number, CONTINUITY, f"preceding retirement names {next_pc}, got {pc}")
+        effects = _decimal(match["effects"], number, "retirement continuation count")
+        trapping = match["trap"] == "1"
+        if trapping and effects == 0:
+            raise FrameError(number, "trap", "a trapping retirement must carry a trap effect")
+        records.append(f"I {retired} {pc} {match['insn']}")
+        for index in range(effects):
+            item = next(tail, None)
+            if item is None:
+                raise FrameError(len(lines) + 1, "group", f"retirement {retired} is missing continuation {index}")
+            effect = _v2_effect(item[1], item[0], order, index)
+            if effect.startswith("T ") != (trapping and index == effects - 1):
+                raise FrameError(item[0], "trap", "only a trapping retirement ends in a trap effect")
+            records.append(effect)
+        total_effects += effects
+        next_pc = None if trapping else cast("str", match["next"])
+    raise FrameError(len(lines) + 1, "partial", "the frame ended without a trailer")
+
+
 def records(retire: Retire, *, addr_digits: int = rvfi.PHYSADDR_DIGITS) -> list[str]:
     """Project `retire` into commit-trace records (`rvfi.records` followed by `T` when trapping)."""
     out = rvfi.records(retire.packet, addr_digits=addr_digits)
@@ -273,6 +379,7 @@ class Comparison:
     candidate: int
     retired: int
     elided: rvfi.Elided
+    hart: int | None = None
 
     @property
     def complete(self) -> bool:
@@ -289,9 +396,16 @@ class Comparison:
                 f"{self.reference} and a candidate of {self.candidate}: incomplete")
 
 
-def compare(reference: list[str], frame: str, *, context: int = 4) -> Comparison:
+def compare(reference: list[str], frame: str | bytes, *, context: int = 4) -> Comparison:
     """Decode `frame` and adjudicate it against the `reference` golden commit trace."""
-    retires = decode(frame)
+    blob = frame.encode("utf-8") if isinstance(frame, str) else frame
+    if blob.partition(b"\n")[0].split(b" ", 2)[:2] == HEADER_V2.encode("ascii").split():
+        decoded = decode_v2(blob)
+        golden = trace.normalize_commit(reference)
+        projected = decoded.records
+        verdict = trace.adjudicate(golden, projected, context)
+        return Comparison(verdict, len(golden), len(projected), decoded.retired, rvfi.Elided(), decoded.hart)
+    retires = decode(frame if isinstance(frame, str) else blob.decode("utf-8"))
     golden, elided = view(reference)
     return compare_decoded(golden, retires, elided, context=context)
 
