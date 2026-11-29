@@ -21,7 +21,7 @@ from pathlib import Path
 
 from vos.q39_parser_inputs import ContinuationLedger, ParserInvocation, PreparedObservation
 from vos.q39_parser_observation import (
-    TARGET,
+    TARGET_NOTICE,
     Capture,
     Command,
     Observation,
@@ -32,7 +32,7 @@ from vos.q39_parser_observation import (
 )
 from vos.q39_parser_static import FileBinding
 
-_NOTICE = f"checking cst: {TARGET}".encode()
+_NOTICE = TARGET_NOTICE.encode("ascii")
 _DELAY = 100_000_000
 _OUTPUT_CAP = 16 * 1024 * 1024
 

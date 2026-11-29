@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 TARGET = "compcert.cparser.Parser.MenhirLibParser.Complete.Valid.is_validator_forall_items"
+TARGET_NOTICE = f"checking cst:{TARGET}"
 DECLARATION = "camlCoq_checklib__Mod_checking__check_constant_declaration_1269"
 _STOP_DELAY_NS = 100_000_000
 _LAUNCH_CAP_NS = 90_000_000_000
@@ -23,7 +24,7 @@ _STRING = r'"(?:[^"\\]|\\.)*"'
 _TOKEN = re.compile(rf'{_STRING}|[a-zA-Z0-9_-]+|[][{{}},=]')
 _IDENTIFIER = re.compile(r"[a-zA-Z0-9_-]+")
 _CONSOLE_MI = re.compile(r"(?:[0-9]+\^|[=*+][a-z-]+,)")
-_NOTICE = re.compile(r"checking (cst:|module(?: type)?: )(.+)")
+_NOTICE = re.compile(r"checking (?:cst:|module(?: type)?: ).+")
 _SHA256 = re.compile(r"[a-f0-9]{64}")
 _HEX = re.compile(r"0x[0-9a-fA-F]+")
 type MiValue = str | dict[str, MiValue] | list[dict[str, MiValue]]
@@ -117,11 +118,10 @@ def _notice(raw: bytes) -> str:
         line = raw_line.strip()
         if _CONSOLE_MI.match(line):
             raise ReplayError("inferior console contains a debugger record lookalike")
-        if match := _NOTICE.fullmatch(line):
-            notices.append(match.groups())
-    declared_target = ("cst:", TARGET)
-    if notices.count(declared_target) != 1 or notices[-1] != declared_target:
-        last = " ".join(notices[-1]) if notices else "none"
+        if _NOTICE.fullmatch(line):
+            notices.append(line)
+    if notices.count(TARGET_NOTICE) != 1 or notices[-1] != TARGET_NOTICE:
+        last = notices[-1] if notices else "none"
         raise ReplayError(f"the named declaration must appear once as the last notice (read {last})")
     return TARGET
 
