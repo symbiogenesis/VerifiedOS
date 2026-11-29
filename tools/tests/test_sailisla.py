@@ -18,8 +18,10 @@ from unittest.mock import patch
 from jsonschema import Draft202012Validator
 
 from tests.harness import TOOLS, Case, ensure, sandbox_tree
-from vos import env, sailisla
+from vos import env, sail_source, sailisla
 from vos.cli import sail_isla
+
+_SAIL_PIN = (TOOLS.parent / sail_source.PATH).read_text(encoding="utf-8")
 
 
 def _reject(call: Callable[[], object]) -> None:
@@ -165,10 +167,10 @@ def _tracked_lock_override() -> None:
 
 
 def _sail_pin_is_locked_release() -> None:
-    lock = json.loads((TOOLS / "sail-isla/lock.json").read_text(encoding="utf-8"))
+    release = sail_source.load(TOOLS.parent)
 
-    def pin(version: str) -> sailisla.SailPin:
-        return {**lock["sail"], "version": version}
+    def pin(version: str) -> sail_source.Pin:
+        return {**release, "version": version}
 
     installed = 'installed: [\n  "ocaml.5.4.1"\n  "sail.0.20.3"\n  "sail_maker.0.20.3"\n]\n'
     with sandbox_tree({"tools/opam/sail.lock": installed}) as root:
@@ -192,8 +194,7 @@ def _provisioning(root: Path) -> Generator[None]:
     the lane lock, the prerequisites, the platform, the fetched sources and their lock
     override's check, the Rust install, an archive under the tracked Sail pin's
     directory, and the stamp's digests."""
-    directory = json.loads((TOOLS / "sail-isla/lock.json").read_text(encoding="utf-8"))[
-        "sail"]["directory"]
+    directory = sail_source.load(root)["directory"]
 
     def fetch(pin: sailisla.SourcePin, destination: Path, runner: sailisla.Runner) -> None:
         destination.mkdir(parents=True, exist_ok=True)
@@ -220,7 +221,8 @@ def _provisioning(root: Path) -> Generator[None]:
 
 def _provision_uses_fresh_prefix() -> None:
     lock = (TOOLS / "sail-isla/lock.json").read_text(encoding="utf-8")
-    files = {"tools/sail-isla/lock.json": lock, "tools/sail-isla/isla.Cargo.lock": "override",
+    files = {sail_source.PATH: _SAIL_PIN,
+             "tools/sail-isla/lock.json": lock, "tools/sail-isla/isla.Cargo.lock": "override",
              "tools/sail-isla/driver/Cargo.toml": "[package]\n"}
     with sandbox_tree(files) as root:
         environment = env.Environment(root=root, model=root / "model", build_root=root / "native",
@@ -312,8 +314,9 @@ def _runner_answers_no_question() -> None:
     prompt the caller cannot see or answered by the caller's settings; the rest of the
     environment, the root among it, is passed on."""
     lock = (TOOLS / "sail-isla/lock.json").read_text(encoding="utf-8")
-    sail = cast(sailisla.SailPin, json.loads(lock)["sail"])
-    files = {"tools/opam/sail.lock": f'installed: [\n  "sail.{sail["version"]}"\n]\n',
+    sail = sail_source.load(TOOLS.parent)
+    files = {sail_source.PATH: _SAIL_PIN,
+             "tools/opam/sail.lock": f'installed: [\n  "sail.{sail["version"]}"\n]\n',
              "tools/sail-isla/lock.json": lock, "tools/sail-isla/isla.Cargo.lock": "override",
              "tools/sail-isla/driver/Cargo.toml": "[package]\n"}
     answers = {"OPAMYES": "1", "OpamConfirmLevel": "unsafe-yes", "OPAMROOT": "/elsewhere"}

@@ -21,7 +21,8 @@ provisioning record before emptying that prefix leaves qualification nothing to
 accept from an interrupted install. The primary compiler is unchanged.
 
 `lock.json` fixes the standalone Isla revision, isla-testgen revision and its
-different Isla submodule revision, and Sail release archive digest. The shared
+different Isla submodule revision. The [shared Sail release pin](../sail-source.json)
+fixes the archive used by Isla, the LSP, and emitter qualification. The shared
 [Rust toolchain pin](../rust-toolchain.json), which the idealloc candidate build
 also reads, fixes the Rust version with its component digests for Linux aarch64
 and x86_64. Standalone Isla builds in a copy of its pristine checkout with the

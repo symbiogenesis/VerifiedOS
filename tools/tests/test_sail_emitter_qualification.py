@@ -14,7 +14,7 @@ from unittest.mock import patch
 
 from ci import sail_emitter_qualification as emitter
 from tests.harness import TOOLS, Case, ensure
-from vos import env, receipts, rocqterm
+from vos import env, receipts, rocqterm, sail_source
 
 REVISION = "a" * 40
 PROVISIONED: dict[str, rocqterm.Named] = {
@@ -274,7 +274,7 @@ def _copy_preflight_checkout(root: Path, checkout: Path) -> list[str]:
     refresh = emitter.load(root / emitter.REFRESH / "original-generation.json")
     source_paths = [str(rel) for rel in sorted(refresh["inputs"]["sources"]["sha256"])]
     fixed_files = [
-        "tools/sail-lsp/sources.lock.json",
+        sail_source.PATH,
         "model/config/verifiedos.json",
         "model/model/riscv.sail_project",
         "model/model/CMakeLists.txt",
@@ -338,18 +338,19 @@ def preflight_drift_controls() -> None:
             expect_refusal(Path(rel).name)
             shutil.copyfile(root / rel, target)
 
-        lock_path = checkout / "tools/sail-lsp/sources.lock.json"
+        lock_path = checkout / sail_source.PATH
         for key, value, diagnostic in (
             ("version", "0.20.99", "locked Sail version"),
             ("revision", REVISION, "locked Sail source revision"),
         ):
             lock_data = emitter.load(lock_path)
-            for row in lock_data["sources"]:
-                if row["name"] == "sail":
-                    row[key] = value
+            if key == "version":
+                for field in ("directory", "url"):
+                    lock_data[field] = lock_data[field].replace(lock_data[key], value)
+            lock_data[key] = value
             lock_path.write_text(json.dumps(lock_data), encoding="utf-8")
             expect_refusal(diagnostic)
-            shutil.copyfile(root / "tools/sail-lsp/sources.lock.json", lock_path)
+            shutil.copyfile(root / sail_source.PATH, lock_path)
 
 
 def cases() -> list[Case]:

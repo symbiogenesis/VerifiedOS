@@ -24,7 +24,7 @@ from contextlib import chdir
 from pathlib import Path
 from typing import Literal, TypedDict, cast
 
-from vos import env, oracle, rust_toolchain, sailrig
+from vos import env, oracle, rust_toolchain, sail_source, sailrig
 from vos.receipts import digest as sha
 
 ASSETS = Path("tools/sail-isla")
@@ -48,17 +48,10 @@ class TestgenPin(SourcePin):
     isla_revision: str
 
 
-class SailPin(SourcePin):
-    version: str
-    sha256: str
-    directory: str
-
-
 class Lock(TypedDict):
     version: int
     isla: IslaPin
     testgen: TestgenPin
-    sail: SailPin
 
 
 class Stamp(TypedDict):
@@ -112,10 +105,11 @@ class IslaError(ValueError):
 
 def asset_digest(root: Path) -> str:
     """Every tracked build input: this tool's assets, the baseline lock, the shared
-    Rust pin and the recipes that read them."""
+    Sail and Rust pins and the recipes that read them."""
     paths = sorted(p for p in (root / ASSETS).rglob("*") if p.is_file())
     paths += [root / "tools/opam/sail.lock", root / rust_toolchain.PATH, Path(__file__),
               Path(rust_toolchain.__file__),
+              *(root / name for name in sail_source.INPUTS),
               *(root / "tools" / "vos" / name for name in
                 ("receipts.py", "proofenv.py", "atomic.py"))]
     digest = hashlib.sha256()
@@ -173,8 +167,7 @@ class Runner:
 
 def _load_lock(root: Path) -> Lock:
     lock = cast(Lock, json.loads((root / ASSETS / "lock.json").read_text(encoding="utf-8")))
-    # Version 2 moved the Rust pin to the shared rust_toolchain owner.
-    if lock["version"] != 2 or "rust" in lock:
+    if lock["version"] != 3 or "rust" in lock or "sail" in lock:
         raise IslaError("unsupported optional tool lock version")
     return lock
 
@@ -217,7 +210,7 @@ def check_lock_override(upstream: str, override: str, versions: dict[str, str]) 
         raise IslaError(str(exc)) from exc
 
 
-def baseline_packages(root: Path, sail: SailPin) -> set[str]:
+def baseline_packages(root: Path, sail: sail_source.Pin) -> set[str]:
     """The locked baseline opam inventory, which must install the lane's Sail release.
 
     The lane builds Sail from the release archive of that same version, so a Sail
@@ -229,12 +222,12 @@ def baseline_packages(root: Path, sail: SailPin) -> set[str]:
         raise IslaError("cannot read baseline opam inventory")
     expected = {str(name) for name in re.findall(r'"([^"]+)"', block[1])}
     if f"sail.{sail['version']}" not in expected:
-        raise IslaError(f"the Isla lock's Sail {sail['version']} archive is not the Sail "
+        raise IslaError(f"the shared Sail {sail['version']} archive is not the Sail "
                         "release tools/opam/sail.lock installs")
     return expected
 
 
-def _prerequisites(e: env.Environment, runner: Runner, sail: SailPin) -> Path:
+def _prerequisites(e: env.Environment, runner: Runner, sail: sail_source.Pin) -> Path:
     expected = baseline_packages(e.root, sail)
     for tool in ("opam", "git", "cc", "ar"):
         if shutil.which(tool) is None:
@@ -320,8 +313,10 @@ def provision(e: env.Environment, jobs: int = 2) -> Stamp:
     base.mkdir(parents=True, exist_ok=True)
     with env.hold_lock(base, "optional Isla provisioning"):
         runner = Runner(e, "provision")
+        identity = asset_digest(e.root)
         lock = _load_lock(e.root)
-        z3_lib = _prerequisites(e, runner, lock["sail"])
+        sail = sail_source.load(e.root)
+        z3_lib = _prerequisites(e, runner, sail)
         triple = {"aarch64": "aarch64-unknown-linux-gnu",
                   "x86_64": "x86_64-unknown-linux-gnu"}.get(platform.machine())
         if platform.system() != "Linux" or triple is None:
@@ -345,26 +340,23 @@ def provision(e: env.Environment, jobs: int = 2) -> Stamp:
                     "isla"], testgen)
         _fetch({"url": lock["isla"]["url"], "revision": lock["testgen"]["isla_revision"]},
                testgen / "isla", runner)
-        directory = lock["sail"]["directory"]
-        if Path(directory).name != directory or directory in ("", ".", ".."):
-            raise IslaError("the Sail source directory must be one archive member name")
         archive = base / "sail.archive"
-        _download(lock["sail"]["url"], lock["sail"]["sha256"], archive)
-        sail_source = base / directory
+        _download(sail["url"], sail["sha256"], archive)
+        sail_tree = base / sail["directory"]
         # A fresh tree: no member of an earlier archive survives into the dune build.
-        if sail_source.exists():
-            shutil.rmtree(sail_source)
+        if sail_tree.exists():
+            shutil.rmtree(sail_tree)
         with tarfile.open(archive) as compressed:
             compressed.extractall(base, filter="data")
         prefix = _fresh_prefix(base)
         opam = ["opam", "exec", f"--switch={env.SAIL_SWITCH}", "--"]
         runner.run([*opam, "dune", "build", "-p", "sail,sail_maker,libsail", "@install",
-                    "-j", str(jobs)], sail_source, process)
+                    "-j", str(jobs)], sail_tree, process)
         runner.run([*opam, "dune", "install", "--prefix", str(prefix),
-                    "sail", "sail_maker", "libsail"], sail_source, process)
+                    "sail", "sail_maker", "libsail"], sail_tree, process)
         (prefix / "share/libsail/plugins").mkdir(parents=True, exist_ok=True)
         switch = runner.run(["opam", "var", "prefix", f"--switch={env.SAIL_SWITCH}"],
-                            sail_source).strip()
+                            sail_tree).strip()
         plugin_env = {**process, "OCAMLPATH": f"{prefix / 'lib'}:{switch}/lib"}
         runner.run([*opam, "dune", "build", "--release", "-j", str(jobs)],
                    isla / "isla-sail", plugin_env)
@@ -384,7 +376,9 @@ def provision(e: env.Environment, jobs: int = 2) -> Stamp:
         shutil.copytree(e.root / ASSETS / "driver", driver)
         runner.run(["cargo", "build", "--release", "--locked", "-j", str(jobs)], driver,
                    {**process, "CARGO_TARGET_DIR": str(base / "target-testgen")})
-        stamp: Stamp = {"version": 1, "assets_sha256": asset_digest(e.root),
+        if asset_digest(e.root) != identity:
+            raise IslaError("optional tool build inputs changed during provisioning")
+        stamp: Stamp = {"version": 1, "assets_sha256": identity,
                         "binaries": {str(path): sha(path)
                                      for path in _binaries(base, e.lane_root, z3_lib)}}
         _write(base / "provision.json", json.dumps(stamp, indent=2) + "\n")
@@ -489,7 +483,8 @@ def qualify(e: env.Environment) -> Report:
         report_path = work / "report.json"
         report_path.unlink(missing_ok=True)
         runner = Runner(e, "qualify")
-        z3_lib = _prerequisites(e, runner, _load_lock(e.root)["sail"])
+        _load_lock(e.root)
+        z3_lib = _prerequisites(e, runner, sail_source.load(e.root))
         stamp_path = base / "provision.json"
         if not stamp_path.is_file():
             raise IslaError("optional tools are absent; run sail-isla provision")

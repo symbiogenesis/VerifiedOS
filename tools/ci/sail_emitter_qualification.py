@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from vos import env, receipts, rocqterm
+from vos import env, receipts, rocqterm, sail_source
 
 EVIDENCE = Path("docs/implementation/retained-evidence")
 SCOPED = EVIDENCE / "q35o-scope-20261023"
@@ -53,18 +53,14 @@ def command(argv: list[str], checkout: Path, log: Path, *, timeout: int,
                        stdout=stream, stderr=subprocess.STDOUT)
 
 
-def _locked_sail_source(checkout: Path) -> tuple[Path, dict[str, Any]]:
-    source_lock = checkout / "tools/sail-lsp/sources.lock.json"
-    sail_rows = [row for row in load(source_lock)["sources"] if row["name"] == "sail"]
-    if len(sail_rows) != 1:
-        raise ValueError("tools/sail-lsp/sources.lock.json must name exactly one sail source")
-    sail_source = sail_rows[0]
-    if sail_source["version"] != env.SAIL_VERSION:
+def _locked_sail_source(checkout: Path) -> tuple[Path, sail_source.Pin]:
+    pin = sail_source.load(checkout)
+    if pin["version"] != env.SAIL_VERSION:
         raise ValueError("the checked release source differs from the locked Sail version")
     qualified = load(evidence_input(checkout / SCOPED, "qualification.json"))
-    if sail_source["revision"] != qualified["source_revision"]:
+    if pin["revision"] != qualified["source_revision"]:
         raise ValueError("the locked Sail source revision differs from the qualified Rocq backend")
-    return source_lock, sail_source
+    return checkout / sail_source.PATH, pin
 
 
 def _retained_source_inputs(checkout: Path) -> tuple[Path, Path, Path]:

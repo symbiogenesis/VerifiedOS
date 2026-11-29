@@ -8,7 +8,10 @@ import sys
 import tempfile
 from pathlib import Path
 
+from jsonschema import Draft202012Validator, validators
 from jsonschema.exceptions import SchemaError
+from jsonschema_rs import Draft202012Validator as CompiledValidator
+from referencing import Registry
 
 from tests.harness import Case, ensure
 from vos.schema import strict_integer_validator, validate
@@ -60,10 +63,47 @@ def _caller_schema_policy() -> None:
 def _lazy_import() -> None:
     done = subprocess.run(
         [sys.executable, "-c", "import sys; import vos.schema; "
-         "raise SystemExit(any(n == 'jsonschema' or n.startswith('jsonschema.') "
+         "raise SystemExit(any(n.partition('.')[0] in {'jsonschema', 'jsonschema_rs'} "
          "for n in sys.modules))"], capture_output=True, text=True, check=False,
         env={**os.environ, "PYTHONPATH": str(Path(__file__).resolve().parents[1])})
     ensure(done.returncode == 0, f"schema helper eagerly loads jsonschema: {done.stderr}")
+
+
+def _engine_boundaries() -> None:
+    def is_integer(checker: object, value: object) -> bool:
+        return type(value) is int
+
+    authority = validators.extend(
+        Draft202012Validator,
+        type_checker=Draft202012Validator.TYPE_CHECKER.redefine("integer", is_integer))
+    fixtures: list[tuple[dict[str, object], object]] = [
+        ({"type": "integer"}, 1.0),
+        ({"type": "integer"}, True),
+        ({"type": "integer", "minimum": 2**128}, 2**128),
+        ({"type": "integer", "minimum": 2**128 + 1}, 2**128),
+        ({"multipleOf": 0.1}, 0.3),
+        ({"type": "array"}, ()),
+        ({"pattern": "a$"}, "a\n"),
+        ({"pattern": r"^\w+$"}, "\u00e9"),
+        ({"not": {"pattern": r"^\w+$"}}, "\u00e9"),
+        ({"propertyNames": {"pattern": r"^\w+$"}}, {"\u00e9": 42}),
+        ({"patternProperties": {r"^\w+$": False}}, {"\u00e9": 42}),
+        ({"if": {"const": "resolve"}, "then": {"$ref": "https://example.invalid/outside"}},
+          "branch is dormant"),
+    ]
+    unadapted = CompiledValidator({"type": "integer"}, offline=True)
+    ensure(unadapted.is_valid(1.0), "strict integer probe no longer distinguishes the engines")
+    compiled = strict_integer_validator({"pattern": r"^\w+$"})._compiled
+    ensure(compiled is not None and compiled.is_valid("\u00e9"),
+           "ordinary schema patterns must retain accelerated Python-compatible acceptance")
+    for schema, value in fixtures:
+        expected = authority(schema, registry=Registry())
+        actual = strict_integer_validator(schema)
+        expected_errors = [(e.json_path, e.message) for e in expected.iter_errors(value)]
+        actual_errors = [(e.json_path, e.message) for e in actual.iter_errors(value)]
+        ensure(actual_errors == expected_errors
+               and actual.is_valid(value) == (not expected_errors),
+               f"compiled/Python decisions or diagnostics disagree for {schema!r} on {value!r}")
 
 
 def _authored_schema() -> None:
@@ -86,7 +126,8 @@ def _authored_schema() -> None:
         for contents in (None, "{", '{"type":"object","type":"array"}',
                          '{"type":"unknown"}', "null", "[]", "\ufffd",
                          '{"$ref":"#/$defs/missing"}',
-                         '{"$ref":"https://example.invalid/unavailable.schema.json"}'):
+                         '{"$ref":"https://example.invalid/unavailable.schema.json"}',
+                         '{"$dynamicRef":"https://example.invalid/unavailable.schema.json"}'):
             if contents is None:
                 path.unlink()
             else:
@@ -115,5 +156,6 @@ def _authored_schema() -> None:
 def cases() -> list[Case]:
     return [Case("generated-strict-integer-values", _integer_values),
             Case("caller-schema-policy-and-diagnostics", _caller_schema_policy),
+            Case("compiled-and-python-engine-boundaries", _engine_boundaries),
             Case("authored-schema-refusals", _authored_schema),
             Case("lazy-jsonschema-import", _lazy_import)]

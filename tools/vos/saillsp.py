@@ -17,7 +17,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from vos import env
+from vos import env, sail_source
 from vos.receipts import digest as sha256
 
 NOTICE = "Experimental live feedback; the locked batch compiler and existing model gates remain authoritative."
@@ -35,7 +35,7 @@ def home(e: env.Environment) -> Path:
 
 def lock_identity(root: Path) -> str:
     digest = hashlib.sha256()
-    for relative in (LOCK, "tools/opam/sail.lock", "tools/vos/saillsp.py",
+    for relative in (LOCK, *sail_source.INPUTS, "tools/opam/sail.lock", "tools/vos/saillsp.py",
                      "tools/vos/receipts.py", "tools/vos/proofenv.py", "tools/vos/atomic.py",
                      "tools/sail-lsp/dependency-refresh.patch"):
         digest.update(relative.encode())
@@ -54,10 +54,9 @@ def _base_inventory(root: Path) -> list[str]:
     if match is None:
         raise ValueError("the base Sail lock has no installed package closure")
     expected = sorted(re.findall(r'"([^"\n]+)"', match.group(1)))
-    sail = [spec for spec in json.loads((root / LOCK).read_text(encoding="utf-8"))["sources"]
-            if spec["name"] == "sail"]
-    if len(sail) != 1 or f"sail.{sail[0]['version']}" not in expected:
-        raise ValueError("the LSP lock's Sail archive is not the Sail release "
+    sail = sail_source.load(root)
+    if f"sail.{sail['version']}" not in expected:
+        raise ValueError("the shared Sail archive is not the Sail release "
                          "tools/opam/sail.lock installs")
     # A read with its output captured, so it is given no standard input and no answer
     # (`env.declining_environment`): a root-format upgrade it would ask about is declined.
@@ -106,6 +105,18 @@ def _source(spec: dict[str, Any], directory: Path) -> Path:
     with tarfile.open(archive) as source:
         source.extractall(directory, filter="data")
     return target
+
+
+def _source_specs(root: Path) -> list[dict[str, Any]]:
+    lock = json.loads((root / LOCK).read_text(encoding="utf-8"))
+    if lock["version"] != 2:
+        raise ValueError("unsupported optional LSP source recipe version")
+    specs = lock["sources"]
+    sail = [spec for spec in specs if spec["name"] == "sail"]
+    pin = sail_source.load(root)
+    if len(sail) != 1 or set(pin).intersection(sail[0]):
+        raise ValueError("the LSP recipe must use the shared Sail archive identity")
+    return [{**spec, **pin} if spec["name"] == "sail" else spec for spec in specs]
 
 
 def _fresh(directory: Path) -> Path:
@@ -195,7 +206,7 @@ def install(e: env.Environment) -> dict[str, Any]:
         else:
             if current["installed"]:
                 return current
-        specs = json.loads((e.root / LOCK).read_text(encoding="utf-8"))["sources"]
+        specs = _source_specs(e.root)
         sources = location / "sources"
         sources.mkdir(exist_ok=True)
         # The receipt goes first, so an interrupted rebuild leaves nothing to use.
