@@ -42,7 +42,7 @@ Sail-generated vectors through the authored capability package.
 
 ## 3. What each has been held to, and what it has not
 
-No file here is verified and none claims to be. What has been run is stated per file so that a reader does not have to infer it:
+Current evidence consists of elaboration, generator checks, standalone simulations and capability vector comparisons. RTL refinement remains open.
 
 - **Curated elaboration.** The [accepted run](../docs/hardware/scalar-width-transform-contract.md#acceptance-evidence)
   completed the baseline and curated arms at its recorded pins. It observed the
@@ -51,7 +51,7 @@ No file here is verified and none claims to be. What has been run is stated per 
   for a current one. [Register-width reads and capability encodings](../docs/hardware/scalar-width-transform-contract.md#the-next-layer)
   remain open before the staged core can compute the required PC, jump target,
   data address and integer CSR values.
-- **The address map is a function of the composition and nothing here decides a placement.** Every base, every size and every permission in the map package is read out of [the frozen profile's composition](../model/config/verifiedos.json), which is what R-15-002b makes the artifact that fixes them; K-88 holds the tracked bytes against what the emitter writes, on the host, at every landing. Its apertures are found by shape rather than by a list of names, so a window a composition gains arrives without an edit, which is the defect K-94 already reports one language over in the model's own whole-map check. One declared window is outside it: the revocation sidecar's extent is a model constant rather than a configuration key, so it is carried as a base alone and named as such.
+- **Address map.** The generator reads region bases, sizes and permissions from the frozen composition. It discovers apertures by schema shape. The revocation sidecar contributes only a base because the model defines its extent separately. K-88 compares the generated package with the tracked bytes. [Frozen composition](../model/config/verifiedos.json)
 - **Address decode and routing.** The decoder reports complete-access region
   containment, PMA permission and aperture containment independently. Fetch,
   load and store select the executable, readable and writable bits,
@@ -63,7 +63,7 @@ No file here is verified and none claims to be. What has been run is stated per 
 - **The capability package lints, and it runs.** It compiles clean under every warning a package can answer, and [`tools/run.py rtl crosscheck`](../tools/vos/cli/rtl.py) builds it under Verilator behind a testbench that replays the model's own vectors, so the functions the vectors name are executed rather than merely compiled. Five are named by no vector, and each is a one-line wrapper over one that is: `set_cap_perms`, `clear_tag`, `clear_tag_if_sealed`, `get_cap_base` and `update_cap_with_integer_pc`. The curated build selects the package, and its elaboration decides no instruction's semantics.
 - **The capability package's declared parameters are held against the model, and its functions are held against the model's own answers.** Rule K-79 reads the frozen format out of `cap_format.sail` and `cap_common.sail` and holds every width, every derived figure and both packings against it, on the host, before anything is built. The cross-check decides the rest: the model is compiled with a generator that calls its capability functions and prints what they return, and this package has to reproduce every line, the vectors crossing as text so that no adapter sits between the two implementations. Two of its sweeps are exhaustive over their own domain rather than sampled, decode over the whole 19-bit bounds encoding and the narrowing search over every mask a permission bitmap can take.
 - **The adapter and scalar-width package pass their standalone checks.** The curated-only substitution and transformation contracts bind exact selected inputs and retain source-to-staged diffs. The scalar probe checks the transport/register/PCC widths and every bit/lane of store rotation. No compatibility alias fills the remaining functional interfaces; instruction refinement remains open.
-- **The configuration package is not checked against the model, and no file here is proved against it.** What a cross-check decides is agreement over the vectors it ran, which is a measurement. The Sail model is the definition, the RTL is the third implementation of it after the model and the emulator fork, and the instrument that decides agreement for a *core* is the capability-widened commit trace of the co-simulation gate. Until that runs, no claim here reaches past the format's own algebra and the map's own arithmetic.
+- **Core comparison.** The capability cross-check establishes agreement for its vectors. The core-level comparison requires capability-aware commit traces from the RTL and Sail emulator. [Co-simulation harness](../docs/assurance/rtl-cosimulation-harness.md)
 
 ## 4. What is owed
 
@@ -81,7 +81,7 @@ Beyond the format, three pieces of the curation are authoring work that no confi
 
 - **The core-facing half waits on the curated datapath.** A top binds the core's port list, and [the delta's §2.2](../docs/hardware/rtl-reparameterization-delta.md) books that list as sites the width collapse and the mode deletion move: the top-level data and `PCLEN` ports follow `CLEN` onto `XLEN` and the `int_mode` and `clr_cap_level` wires go. So a top authored against the imported core today is a top the datapath curation rewrites, and what is authored here is the half that faces the map instead.
 - **The device-facing half still needs SoC integration.** [The provenance record's §4b](synthesis-provenance.md#4b-the-platform-devices-route-and-what-the-reference-carries-that-this-design-does-not) owns the reference selection, standalone-wrapper evidence and remaining production-device gaps.
-- **Nothing holds the decode against the model.** The format has a cross-check because the model prints what its own functions return; the map has no such generator yet, so the decode module's agreement with `pmaCheck` is an unmeasured claim rather than a measured one.
+- **Decode comparison remains open.** Whole-map comparison must exercise the RTL decoder against Sail's `pmaCheck` and the selected routing policy.
 
 ## 5. Running it
 

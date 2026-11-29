@@ -62,7 +62,8 @@ These are not absence-contract rows. An RTL implementing any of them fails ordin
 
 ## 4. What no parameter reaches, and what that costs
 
-**Three residues, and they arrive by two different doors.** **Rows A-09 and A-10 carry `n/a` on the second of the three grounds [§1](#1-how-to-read-this) separates**, which is the one that is work rather than a fact about the imported core: A-09 and A-10, the two caches, which the first item below takes together. The other two items are rows a parameter *does* take, where the value removes the array and leaves the structure around it standing, so the row is bound and a residue sits beside it. All three are authoring work that no configuration reaches, and the count is over the items below rather than over the rows above.
+The imported configuration leaves cache replacement, PMP wrapper removal and
+capability-mode signal removal to the curated RTL.
 
 - **The caches, A-09 and A-10.** They are the largest single item, and no configuration the imported core admits removes them. What replaces them is flat SRAM at fixed latency, which is authored rather than configured.
 - **The PMP shells.** Zeroing the entries removes the comparator array and leaves two wrapper modules standing.
@@ -70,13 +71,12 @@ These are not absence-contract rows. An RTL implementing any of them fails ordin
 
 ## 4a. The tag fabric's route, recorded so it is not derived twice
 
-The curated scalar build also applies [the guarded width transformations](../docs/hardware/scalar-width-transform-contract.md)
-to exact pinned inputs in its native build directory. The registry checks source
-and output identities and replacement counts, retains notices and emits diffs.
-This staging is distinct from the module-substitution/absence mechanism above.
-The frozen transport/store probe and standalone package checks pass, and the
-curated arm elaborates; that settles names, members and widths, and no
-whole-core absence or correspondence receipt follows.
+The curated build applies guarded width transformations to exact pinned sources
+in its native build directory. The registry checks source and output identities
+and replacement counts, retains notices and emits diffs. The transport and
+store probe, standalone package checks and curated elaboration cover names,
+members and widths. Whole-core absence and correspondence require separate
+checks. [Scalar width contract](../docs/hardware/scalar-width-transform-contract.md)
 
 **The capability- and tag-carrying interconnect is curated here as a functional reference and authored under route (a) afterwards**, and that disposition is written down because both readings are otherwise equally available from the artifacts. R-15-092 requires the net-new blocks authored in a formal-semantics HDL and proven, and names the DMA fabric among them; the pinned `axi-cheri-tagcontroller` is described in [THIRD-PARTY.md](../THIRD-PARTY.md) as the functional reference for exactly that block. Whether elaborating the pinned tree is the act R-15-092 forbids is a question neither artifact answers.
 
@@ -104,7 +104,9 @@ to the selected routing policy before a whole-SoC comparison.
 
 **What the ROM controller carries that this design does not take is named here rather than discovered at integration.** The reference's `rom_ctrl` is OpenTitan's measured-boot ROM whole: address and data scrambling under a nonce and a key the bring-up SoC states as literals in its own top package and marks as needing replacement before any real deployment, a KMAC-backed digest of the ROM contents, an alert path, and a report to the power and key managers. None of that is this platform's measured boot. R-09-002 puts every stage's measurement in the RoT and R-09-003 puts the first instruction in the RoT's on-die metal-mask ROM, which is a different ROM from the one `platform.boot_rom` places; the KMAC the reference instantiates beside it is configured with masking off and for the ROM check alone, where R-05-004a's masking obligations stand over this design's own crypto core. So what transfers is a ROM behind a bus port, and the integrity construction around it is the reference's own.
 
-**What the platform boot ROM is fetched by is nothing, on the register's own chain.** R-09-006 has the RoT verify the boot payload, place the verified M-mode image in main SRAM, and release the boot core into the measured chain, so the application core's first fetch is into main memory. That is why the region holding this ROM is readable and not executable and why that is a statement about the die rather than a gap: an SoC boot ROM that a bring-up flow would put a reset vector in is an affordance this chain replaces.
+R-09-006 requires the RoT to verify the boot payload and place the verified
+M-mode image in main SRAM before releasing the boot core. The core fetches its
+first instruction from that image. The platform ROM region is read-only data.
 
 ## 5. Where the enumeration is taken
 

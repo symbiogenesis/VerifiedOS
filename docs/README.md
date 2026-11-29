@@ -1,9 +1,10 @@
 # Documentation
 
-Start with the [project overview](../README.md) and
-[implementation summary](../PLAN.md#current-summary) to see the design and what
-exists today. Use the tables below to find each topic's defining document.
-For independent review, follow the [reviewer onramp](assurance/reviewer-onramp.md).
+The project overview describes the design. The implementation summary records
+completed work and open milestones. The reviewer onramp explains how to audit
+the requirements and evidence. [Project overview](../README.md) ·
+[Implementation summary](../PLAN.md#current-summary) ·
+[Reviewer onramp](assurance/reviewer-onramp.md)
 
 ## Specification and companions
 
@@ -75,7 +76,7 @@ Design entry points: [release scope](spec.md#r-18-004a),
 | Scalar compiler | [Assembly comparison](implementation/comparisons/compiler-assembly.md), [Resident backend distribution screening](implementation/comparisons/resident-backend-distribution.md), [component comparison](implementation/contracts/compiler-component.md), [purecap ABI](implementation/contracts/purecap-abi.md), [prerequisite qualification](implementation/contracts/compiler-prerequisites.md), [kind handoff](implementation/contracts/compiler-kind-handoff.md), [source values](implementation/contracts/compiler-source-values.md), [preserved-kind interface](implementation/contracts/compiler-kind-interface.md), [constant floor-division reference](implementation/contracts/constant-floor-division.md) |
 | Application execution | [Elastic domain](implementation/contracts/elastic-domain.md), [isolated desktop composition](implementation/isolated-desktop-composition.md), [pool and heap reference](implementation/elastic-pool-reference.md), [application host](implementation/contracts/application-host.md), [Wasm execution](implementation/contracts/wasm-execution.md), [web application pilot](implementation/contracts/web-application-profile.md), [userspace porting](implementation/userspace-porting.md), [library callbacks and runtime teardown](implementation/contracts/runtime-boundary-hardening.md) |
 | Workflow and compatibility | [Workflow profiles and hibernation](implementation/workflow-profiles.md), [finite workflow model](implementation/contracts/workflow-formal.md), [editor-driven native test cycle](implementation/contracts/compatibility.md) |
-| Upstream contributions and adoption | [PR tracker](implementation/upstream-prs.md), including submitted status, review notes and TBD candidates; [merged-upstream review](implementation/upstream-merged-review.md) for recent changes and local adoption opportunities; [bounded adoption](implementation/upstream-adoption.md) for selected implementation and acceptance |
+| Upstream contributions and adoption | [PR status and candidates](implementation/upstream-prs.md), [review of merged upstream changes](implementation/upstream-merged-review.md), [selected adoptions and acceptance criteria](implementation/upstream-adoption.md) |
 | Compute and graphics compatibility | [Compute contract](implementation/compute-compatibility.md), [graphics frontend assessment](implementation/compute-compatibility.md#graphics-api-surface), [feature map](implementation/compute-feature-map.md), [semantic contract](implementation/contracts/compute-semantic.md), [upstream review](implementation/compute-upstream-review.md), [matrix margin](implementation/contracts/matrix-margin.md) |
 | Services, storage and packages | [Backup and migration](implementation/contracts/backup-migration.md), [Service authoring](implementation/contracts/service-authoring.md), [object transactor](implementation/contracts/object-transactor.md), [storage recovery](implementation/storage-recovery-policy.md), [resident object reads](implementation/contracts/resident-object-reads.md), [storage index comparison](implementation/comparisons/storage-index.md), [package-layer comparison](implementation/comparisons/package-layer.md), [attested TLS](implementation/attested-tls-protocol.md) |
 | Boot and composition | [Roster and boot recipe](implementation/contracts/boot-roster.md), [fixed native packages and proof reuse](implementation/contracts/fixed-packages.md), [production admission prerequisites](implementation/contracts/production-admission.md), [boot handoff](implementation/contracts/boot-handoff.md), [supervisor context slots](implementation/contracts/supervisor-context.md), [generated supervisor manifest](../supervisor/README.md#generated-manifest-target), [kernel instance](../kernel/README.md), [roster measurements](implementation/contracts/roster-measurement.md), [schedule record](implementation/contracts/schedule-record.md), [device registers](implementation/contracts/device-registers.md) |

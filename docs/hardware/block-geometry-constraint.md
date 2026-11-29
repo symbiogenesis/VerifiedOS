@@ -1,8 +1,8 @@
 # The Welded Block Size: Its Constraint Set and the Shape of an Answer
 
-> A derived view, governed by [R-15-014a (vii)](../requirements-register.md).
-> It decides nothing. It states what constrains the one parameter four instructions share, which of those constraints can be evaluated today and which are owed to a measurement, and what an admissible answer looks like when the freeze's second act takes it.
-> Where this document and [the register](../requirements-register.md) disagree, the register wins and this document is defective.
+> This view defines how final freeze selects the block size shared by four
+> instructions. Selection requires measurements of both memory classes.
+> [Governing requirements](../requirements-register.md#15-hardware-platform)
 
 ## How to read this
 

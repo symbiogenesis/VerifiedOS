@@ -12,23 +12,19 @@ for the [VerifiedOS ISA profile](../docs/hardware/isa-profile.md).
 
 ## What is Sail?
 
-[Sail](https://github.com/rems-project/sail) is a language for describing the instruction-set architecture
-(ISA) semantics of processors: the architectural specification of the behaviour of machine instructions. Sail is an
-engineer-friendly language, much like earlier vendor pseudocode, but more precisely defined and with tooling to support a wide range of use-cases.
-
-Given a Sail specification, the tool can type-check it, generate documentation snippets (in LaTeX or AsciiDoc), generate executable emulators, show specification coverage, generate versions of the ISA for relaxed memory model tools, support automated instruction-sequence test generation, generate theorem-prover definitions for
-interactive proof (in Rocq), support proof about binary code (in Islaris), and (in progress) generate a reference ISA model in SystemVerilog that can be used for formal hardware verification.
+Sail describes instruction encodings and the architectural effects of executing
+them. Its tools can type-check a model, build an emulator, record test coverage,
+and emit definitions for proof and verification tools. This repository uses the
+C++ emulator for executable comparisons and generates Rocq definitions from the
+frozen scalar composition. [Rocq emission](#generating-theorem-prover-definitions)
 
 <img width="800" src="https://www.cl.cam.ac.uk/~pes20/sail/overview-sail.png?raw=true">
 
 ## Using the Sail RISC-V specification
 
-The Sail components of the model are a Sail project file
-[`riscv.sail_project`](model/riscv.sail_project) and several
-associated files of Sail source code. The Sail compiler translates
-these components into a C++ model (`sail_riscv_model.{h,cpp}`), which
-is then wrapped in a C++ harness and compiled into a `sail_riscv_sim`
-executable binary to give an RISC-V emulator.
+The Sail project lists the model's source modules. The compiler generates a C++
+model (`sail_riscv_model.{h,cpp}`), which is built with the C++ harness as the
+`sail_riscv_sim` emulator. [Sail project](model/riscv.sail_project)
 
 Pass a JSON configuration to the emulator with `--config FILE`. For the
 VerifiedOS scalar profile, use [`verifiedos.json`](config/verifiedos.json).
@@ -36,15 +32,9 @@ With no configuration file, the emulator uses its compiled-in default.
 Use `--print-default-config` to print that JSON or inspect the
 [CMake configuration template](config/config.json.in).
 
-The Sail compiler also generates a JSON schema
-(`sail_riscv_config_schema.json`) for the configuration file from the
-Sail sources; every configuration file is validated against this
-schema before use. This file will be in the directory containing the
-build artifacts after a build of the model, and the emulator prints it
-with the `--print-config-schema` option.
-
-More information on using the emulator is available using its `-h`
-help command-line option.
+The emulator validates configurations against `sail_riscv_config_schema.json`,
+which Sail generates during the build. Use `--print-config-schema` to print the
+schema and `-h` to list emulator options.
 
 The Sail model can also be used to generate `JSON` and `HTML`
 artifacts for documentation. A prototype of their use to annotate the
@@ -55,24 +45,17 @@ unprivileged volume of the RISC-V specification is available
 
 ### Building the model from source
 
-Upstream's [binary releases](https://github.com/riscv/sail-riscv/releases)
-build upstream's model rather than this curated one, so this tree is
-built from source.
+From the repository root, run `python tools/run.py model build` on Windows or
+`python3 tools/run.py model build` on Linux. The runner builds this curated tree
+from source using the locked Sail switch. [Tool guide](../tools/README.md) ·
+[Locked Sail switch](../tools/opam/README.md)
 
-Install [Sail](https://github.com/rems-project/sail/). On Linux you can download a [binary release](https://github.com/rems-project/sail/releases) (strongly recommended), or you can install from source [using opam](https://github.com/rems-project/sail/blob/sail2/INSTALL.md). Then:
-
-```
-$ ./build_simulator.sh
-```
-
-will build the simulator at `build/c_emulator/sail_riscv_sim`.
-Within this repository the model is built with `python tools/run.py model build`
-against the locked Sail switch that [the opam guide](../tools/opam/README.md) names.
-
-If you get an error message saying `sail: unknown option '--require-version'.` it's because your Sail compiler is too old. You need the version in [`cmake/sail_required_version.txt`](cmake/sail_required_version.txt) or later.
-
-By default [`build_simulator.sh`](./build_simulator.sh) will download and build [libgmp](https://gmplib.org).
-To use a system installation of libgmp, run `env DOWNLOAD_GMP=FALSE ./build_simulator.sh` instead.
+For a standalone build from `model/`, install a Sail release that meets the
+CMake version requirement and run `./build_simulator.sh`. It writes
+`build/c_emulator/sail_riscv_sim` and builds GMP by default. Set
+`DOWNLOAD_GMP=FALSE` to use a system installation of GMP.
+[Minimum Sail version](cmake/sail_required_version.txt) ·
+[Standalone build script](build_simulator.sh)
 
 ### Executing test binaries
 
@@ -226,18 +209,19 @@ choices.
 
 ### Use for specification coverage measurement in testing
 
-The Sail-generated emulator can measure specification branch
-coverage of any executed tests, displaying the results as per-file
-tables and as html-annotated versions of the model source.
+Build with CMake's `COVERAGE` option to collect Sail branch coverage when
+executing tests. The coverage tools can report per-file tables and annotate the
+model source in HTML.
 
 ### Use as test oracle in tandem verification
 
 For tandem verification of random instruction streams, the tools support the
 protocols used in [TestRIG](https://github.com/CTSRD-CHERI/TestRIG) to
 directly inject instructions into the emulator and produce trace
-information in RVFI format. This has been used for cross testing
-against spike and the [RVBS](https://github.com/CTSRD-CHERI/RVBS)
-specification written in Bluespec SystemVerilog.
+information in RVFI format. Upstream used the protocol to compare Sail with Spike and the Bluespec RVBS
+model. VerifiedOS uses the differential corpus for the profile's own comparison
+boundary. [Differential corpus](../docs/assurance/differential-corpus.md) ·
+[RVBS](https://github.com/CTSRD-CHERI/RVBS)
 
 ## Concurrent execution
 
