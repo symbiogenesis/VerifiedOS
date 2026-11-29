@@ -15,6 +15,7 @@ from itertools import batched
 from pathlib import Path
 from typing import cast
 
+from vos.compiler_relocation import CATALOG
 from vos.jsonutil import unique_object
 from vos.q39_parser_observation import Capture, DigestLedger, Observation, ReplayError, replay
 from vos.q39_parser_static import FileBinding, StaticEvidence, derive_static_map, replay_static_map
@@ -42,6 +43,7 @@ _DEBUGGER_ENVIRONMENT = {
 }
 _INFERIOR_TERMINAL = {"COLUMNS": "80", "LINES": "24"}
 _PARSER_MODULE = "compcert.cparser.Parser"
+_CATALOG_CANDIDATE = "vm-clean-rebuild-1"
 _RETAINED_ROWS = {
     _RETIRED + name: name for name in (
         "phase-controls-separated/control.c",
@@ -191,6 +193,24 @@ class ParserInvocation:
 
 
 @dataclass(frozen=True)
+class RetainedBasis:
+    """The original compiler inputs and the sealed copy selected for observation."""
+
+    catalog: FileBinding
+    candidate: str
+    source_revision: str
+    original_root: Path
+    receipt: FileBinding
+    copied_seal: FileBinding
+    lock: FileBinding
+    configuration: FileBinding
+    kernel_profile: str
+    opam_root: Path
+    switch: str
+    historical_helpers: tuple[tuple[str, str, str], ...]
+
+
+@dataclass(frozen=True)
 class InputSources:
     """Independently selected source bytes and bindings for the contracted operation."""
 
@@ -232,6 +252,73 @@ class InputSources:
             measured.append((path.as_posix(), actual))
         _remaining(deadline)
         return tuple(sorted(measured))
+
+    def retained_basis(self, catalog: FileBinding, measured: DigestLedger) -> RetainedBasis:
+        """Connect the sealed Parser copy to the original catalog candidate and receipt."""
+        identities = dict(measured)
+        if identities.get(catalog.path.as_posix()) != catalog.sha256:
+            raise ReplayError("Q39 catalog is absent from the measured ledger")
+        raw = _object(_bound_bytes(catalog))
+        revision = _object(_bound_bytes(self.historical_operation)).get("source_revision")
+        members = raw.get("candidates")
+        if raw.get("schema") != CATALOG or not isinstance(members, list):
+            raise ReplayError("invalid Q39 compilation catalog")
+        candidates = [
+            cast("dict[str, object]", member) for member in cast("list[object]", members)
+            if isinstance(member, dict) and member.get("name") == _CATALOG_CANDIDATE
+        ]
+        if len(candidates) != 1 or not isinstance(revision, str) or not _REVISION.fullmatch(revision):
+            raise ReplayError("Q39 catalog must identify one original candidate and source revision")
+        candidate, = candidates
+        native_root = candidate.get("native_root")
+        files = candidate.get("files")
+        if (candidate.get("source_revision") != revision or not isinstance(native_root, str)
+                or _absolute(native_root) != _BASIS.with_name(_CATALOG_CANDIDATE)
+                or not isinstance(files, dict)):
+            raise ReplayError("Q39 catalog does not bind the Parser source revision and original root")
+        original = _absolute(native_root)
+        refs = cast("dict[str, object]", files)
+
+        def checked_file(path: Path, reference: str) -> tuple[FileBinding, bytes]:
+            expected = refs.get(reference)
+            measured_digest = identities.get(path.as_posix())
+            if measured_digest is None or not isinstance(expected, dict):
+                raise ReplayError(f"missing Q39 catalog and measured binding for {reference}")
+            row = cast("dict[str, object]", expected)
+            binding = FileBinding(path, measured_digest)
+            data = _bound_bytes(binding)
+            if (set(row) != {"bytes", "sha256"} or row["sha256"] != measured_digest
+                    or type(row["bytes"]) is not int or row["bytes"] != len(data)):
+                raise ReplayError(f"Q39 catalog bytes differ from the measured {reference}")
+            return binding, data
+
+        receipt, receipt_bytes = checked_file(original / "compiler/build-result.json", "compiler/build-result.json")
+        seal, seal_bytes = checked_file(_BASIS / "compile-seal.json", "compile-seal.json")
+        producer = _object(receipt_bytes)
+        sealed = _object(seal_bytes)
+        lock_digest = identities.get((_BASIS / "switch.lock").as_posix())
+        config_path = original / "compiler/Makefile.config"
+        config_digest = identities.get(config_path.as_posix())
+        copied_config = _BASIS / "compiler/Makefile.config"
+        profile = sealed.get("kernel_profile")
+        helpers = _hashes(sealed.get("helpers"))
+        if (producer.get("revision") != revision or producer.get("kernel_profile") != profile
+                or producer.get("kernel_options") != sealed.get("kernel_options")):
+            raise ReplayError("Q39 original receipt does not describe the selected Parser producer")
+        if (sealed.get("original") != native_root or not isinstance(profile, str) or not profile
+                or lock_digest is None or sealed.get("lock_sha256") != lock_digest
+                or config_digest is None
+                or identities.get(copied_config.as_posix()) != config_digest
+                or helpers != {name: identities.get(name) for name in
+                               (_HISTORICAL_HELPER_DIR + item for item in _HELPERS)}):
+            raise ReplayError("Q39 seal does not bind the original root, configuration, lock and helpers")
+        return RetainedBasis(
+            catalog, _CATALOG_CANDIDATE, revision, original, receipt, seal,
+            FileBinding(_BASIS / "switch.lock", lock_digest), FileBinding(config_path, config_digest),
+            profile, _SWITCH.parent, _SWITCH.name,
+            tuple((_HISTORICAL_HELPER_DIR + name, f"{revision}:test/verifiedos-q39/{name}",
+                   helpers[_HISTORICAL_HELPER_DIR + name]) for name in _HELPERS),
+        )
 
     def _historical_files(self, history: dict[str, str], operation: dict[str, object],
                           deadline: float) -> tuple[dict[Path, str], dict[str, str]]:
@@ -298,6 +385,7 @@ class PreparedObservation:
     mod_checking: FileBinding
     typeops: FileBinding
     static: StaticEvidence
+    basis: RetainedBasis | None = None
 
     def invocation(self, *, lane_root: Path, cwd: Path) -> ParserInvocation:
         """Plan from measured inputs in a fresh directory owned by the caller's lane."""
@@ -347,10 +435,12 @@ class PreparedObservation:
         return replay(capture, self.static.sites)
 
 
-def prepare(sources: InputSources, *, objdump: FileBinding, addr2line: FileBinding) -> PreparedObservation:
+def prepare(sources: InputSources, *, catalog: FileBinding, objdump: FileBinding,
+            addr2line: FileBinding) -> PreparedObservation:
     """Bind the contracted checker and derive its actual static evidence before launch."""
-    sources = replace(sources, additional=(*sources.additional, objdump, addr2line))
+    sources = replace(sources, additional=(*sources.additional, catalog, objdump, addr2line))
     before = sources.measure()
+    basis = sources.retained_basis(catalog, before)
     measured = dict(before)
     checker = _SWITCH / "bin/coqchk"
     runtime = _SWITCH / "lib/rocq-runtime"
@@ -366,7 +456,7 @@ def prepare(sources: InputSources, *, objdump: FileBinding, addr2line: FileBindi
     typeops = bound(runtime / "kernel/typeops.ml")
     static = derive_static_map(checker=checker_file, mod_checking=mod_checking, typeops=typeops,
                                objdump=objdump, addr2line=addr2line)
-    return PreparedObservation(sources, before, checker_file, mod_checking, typeops, static)
+    return PreparedObservation(sources, before, checker_file, mod_checking, typeops, static, basis)
 
 
 def _remaining(deadline: float) -> float:
