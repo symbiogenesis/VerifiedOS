@@ -244,17 +244,34 @@ def _raise_stack_limit() -> None:
     resource.setrlimit(resource.RLIMIT_STACK, (want, hard))
 
 
+def _z3_bin() -> Path:
+    return _env_path("VOS_Z3_BIN", Z3_PREFIX / "bin")
+
+
 def _prepend_z3_path() -> None:
-    """Prepend `VOS_Z3_BIN` (default `Z3_PREFIX / "bin"`) to `PATH`, warning if absent."""
-    z3_bin = _env_path("VOS_Z3_BIN", Z3_PREFIX / "bin")
+    """Place the managed solver directory ahead of system tools when installed."""
+    z3_bin = _z3_bin()
     if z3_bin.is_dir():
         prefix = str(z3_bin)
         entries = [entry for entry in os.environ.get("PATH", "").split(os.pathsep)
                    if entry != prefix]
         os.environ["PATH"] = os.pathsep.join([prefix, *entries])
-    else:
-        print(f"WARNING {z3_bin} is absent: typechecking will use the z3 on PATH and "
-              f"cache its answers", file=sys.stderr)
+
+
+def pinned_z3() -> Path:
+    """Require the project's installed Z3 release at Sail's selected PATH entry."""
+    wanted = _z3_bin() / "z3"
+    selected = shutil.which("z3")
+    if (not wanted.is_absolute() or selected is None or not wanted.is_file()
+            or Path(selected).absolute() != wanted.absolute()):
+        raise ValueError(f"the pinned Z3 solver is not selected at {wanted}; "
+                         "run `run.py provision` for the installation route")
+    result = subprocess.run([str(wanted), "--version"], capture_output=True, text=True,
+                            check=False, timeout=30)
+    version = re.match(r"^Z3 version (\d+\.\d+\.\d+)(?:[.\s]|$)", result.stdout)
+    if result.returncode or version is None or version[1] != Z3_VERSION:
+        raise ValueError(f"the solver at {wanted} must report Z3 version {Z3_VERSION}")
+    return wanted
 
 
 def log_root() -> Path:

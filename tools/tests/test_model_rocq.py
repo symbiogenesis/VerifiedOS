@@ -114,6 +114,7 @@ def run(at: Lane, listing: str, build: Callable[[list[str]], int]) -> tuple[int,
 
     said = io.StringIO()
     with (patch.object(model, "_require"), patch.object(model, "_seed_tree"),
+          patch.object(env, "pinned_z3", return_value=Path(TOOLS["z3"]["path"])),
           patch.object(model, "_configure", return_value=0),
           patch.object(model, "_ninja_commands", return_value=listing),
           patch.object(env, "build_lock", return_value=None),
