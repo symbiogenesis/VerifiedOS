@@ -359,7 +359,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/crypto-core.json",
-        "sha256": "3d9638f556bb38360bd7d2633a4aa694280f1d3c7c98ba3bd2b5a02e5c96ff0b"
+        "sha256": "0cccd67c999a4b04876f793266a450e4d0f219b7112287be74db450e33215d2b"
       },
       "artifact_slot": "crypto-core-artifact",
       "entry": null,
@@ -391,7 +391,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/storage.json",
-        "sha256": "1b24c56f3b2f14ad4a6a435fdf9e96125eea4bfc52efb8a7f7198afa3e3b0acd"
+        "sha256": "481b1238eb01654d82a1a67de04f0648dec734d11c364c4750ecb8ce09ce8107"
       },
       "artifact_slot": "storage-artifact",
       "entry": null,
@@ -975,7 +975,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/composer.json",
-        "sha256": "e860d8e1ea68b32e3d8abeaae782fa1a6c83f94ea138ab6b672379b30103ac43"
+        "sha256": "becdcf68ac8f24b92838c27d47295fb64679141b10ad49ad0be326221e7e1105"
       },
       "artifact_slot": "composer-artifact",
       "entry": null,
@@ -1179,7 +1179,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/admission.json",
-        "sha256": "96406c1378b575b42b60947ba45d6c9a74a837a86e46bda5a6e8e48c68fcae52"
+        "sha256": "396ac582f3ae8d6508eff92ac798b53c850971ad8ad0c6427f25f38949a2167c"
       },
       "artifact_slot": "admission-artifact",
       "entry": null,

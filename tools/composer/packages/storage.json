@@ -12,7 +12,7 @@
     },
     {
       "path": "storage/src/tree_update.c",
-      "sha256": "fb4629d3ae8b9590bb5899e22465644df408bb55c13d1c8aa6517d982b1914b1"
+      "sha256": "8c662a630bd5727508a0f5c12e41b38fe25a7d405ad5256faf8beb057a9211f3"
     },
     {
       "path": "storage/src/resident_reads.c",
@@ -120,7 +120,7 @@
       "id": "storage-boundary",
       "source": {
         "path": "storage/README.md",
-        "sha256": "3c4543c308e5a27d12858d2b5eaa2081aee7c7dbac7ad2d17a8773ea5402a58a"
+        "sha256": "69b3e7ec25fd325e616d1b20084813dbbc419507dc47bc85b671b92461cbff5a"
       }
     },
     {
@@ -148,7 +148,7 @@
       "id": "storage-compartment",
       "source": {
         "path": "docs/implementation/contracts/boot-roster.md",
-        "sha256": "05883af517ee39fc9ad150b118b3ddc889ea8ed2db0648fe456f872c624c7de2"
+        "sha256": "df046f7bd8091fd0bdf52280793825ba519ad191c4826af234e6919689167728"
       }
     },
     {
