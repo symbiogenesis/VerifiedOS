@@ -76,6 +76,49 @@ changed capture bytes must refuse. These measurements serve R-08-008a; they chan
 no containment bound, reservation or reuse rule under R-08-006 through R-08-008.
 Observed reuse times supply no proof that retired authority is dead.
 
+### Scalar retirement observations
+
+The [scalar lifecycle observer](../../../tools/vos/scalar_join.py#observations)
+pairs a supervisor RETIRE request with the kernel's bitmap store and its
+sequence-last acknowledgment. Each row records the request and acknowledgment
+trace orders, the observed bitmap word and store order, the request and reported
+epochs, the member mask, the acknowledgment clock sample and the reported
+status. One complete scalar run has one such pair. The reader refuses missing
+or ambiguous associations and requires a successful acknowledgment to advance
+the epoch once, report the retired phase and remove the selected members from
+the started set. The [retained scalar aggregate](../retained-evidence/root/build/scalar-join/report.json)
+includes a refusal that still advances the epoch. Its incomplete status remains
+visible even when bitmap publication succeeded.
+
+The [scalar integration contract](boot-roster.md#2a-scalar-integration-and-producer-joins)
+keeps the private copy-service allocation continuously owned. Its clear loop
+erases data and tags while the abandoned image is retired. The
+[kernel's replacement path](../../../kernel/README.md#bounded-scalar-effects-and-fault-restart)
+installs disjoint fresh roots and keeps the retired bitmap bits set. Neither
+observation provides the corresponding retired extent's reuse tick or the
+scheduled sweep's attributed footprint and service. Trace order sequences
+operations. The acknowledgment clock sample serves the reactor's backoff.
+
+The full producer joins these observations to the installed allocator and
+sweeper using the retired allocation identity and the composition's accounting
+bucket. It records the tick and extent bytes entering quarantine at retirement,
+the completion of the containment barrier, and the tick when that same extent
+returns to the reusable pool. For each scheduled sweep quantum it records the
+dispatch and stop ticks. Completed groups in the post-barrier pass supply
+coverage and footprint attribution, while the quantum's service includes time
+spent on a group discarded at preemption. Use the composition's tick frequency,
+periods, background reservations and quarantine capacities for the whole
+observation window.
+
+A complete capture requires both endpoints of every quarantine interval in that
+window and all sweep quanta charged to it. Missing clock or reservation inputs,
+an open quarantine, an unmatched retirement or reuse, and a trace cut before
+the observation ends withhold `complete: true`. A cutoff after installing
+replacement roots and a retirement whose only completion evidence is a changed
+epoch are refusal controls for the capture producer. The bounded scalar run
+supplies retirement evidence for this join. The full-roster capture and M7.2's
+limits verdict remain open.
+
 ## Ring parameters
 
 The capture additionally contains `declaration_sha256`,
