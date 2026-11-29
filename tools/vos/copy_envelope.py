@@ -45,6 +45,12 @@ class LoadSegment:
 
 
 @dataclass(frozen=True)
+class FixedElfLoads:
+    entry: int
+    segments: tuple[LoadSegment, ...]
+
+
+@dataclass(frozen=True)
 class ElfImage:
     """Validated position-fixed ELF64 RISC-V executable with disjoint RX and RW segments."""
 
@@ -121,8 +127,8 @@ def _is_return_insn(word: int) -> bool:
     return (word & 0x707F) == 0x67 and ((word >> 7) & 0x1F) == 0
 
 
-def read_elf(raw: bytes) -> ElfImage:
-    """Validate and extract the RX text and RW data segments from an ELF64 RISC-V image."""
+def read_fixed_loads(raw: bytes) -> FixedElfLoads:
+    """Read disjoint, fully initialized physical loads from the fixed ELF image."""
     _require(len(raw) >= image.EHDR_SIZE, "ELF header is truncated")
     header = struct.unpack_from("<16sHHIQQQIHHHHHH", raw)
     ident, kind, machine, version = header[0], header[1], header[2], header[3]
@@ -146,25 +152,36 @@ def read_elf(raw: bytes) -> ElfImage:
         )
         if seg_kind == image.PT_LOAD:
             _require(
-                physical == virtual and file_size == memory_size > 0 and offset + file_size <= len(raw),
+                physical == virtual and file_size == memory_size > 0
+                and offset + file_size <= len(raw) and physical + memory_size <= 1 << 64,
                 "unexpected ELF load segment extent",
             )
+            _require(flags in (image.PF_R, image.PF_R | image.PF_X, image.PF_R | image.PF_W),
+                     "unexpected ELF load segment permissions")
             loads.append(LoadSegment(physical, flags, raw[offset : offset + file_size]))
     loads.sort(key=lambda seg: seg.address)
+    _require(all(left.address + len(left.data) <= right.address
+                 for left, right in itertools.pairwise(loads)),
+             "ELF load segments overlap")
+    return FixedElfLoads(entry, tuple(loads))
+
+
+def read_elf(raw: bytes) -> ElfImage:
+    """Require the standalone copy envelope's single RX and single RW load."""
+    fixed = read_fixed_loads(raw)
+    loads = fixed.segments
     _require(
-        len(loads) == 2
-        and loads[0].address + len(loads[0].data) <= loads[1].address
-        and [seg.flags for seg in loads] == [image.PF_R | image.PF_X, image.PF_R | image.PF_W],
+        [seg.flags for seg in loads] == [image.PF_R | image.PF_X, image.PF_R | image.PF_W],
         "image must have disjoint RX text and RW data load segments",
     )
-    _require(entry == loads[0].address, "ELF entry differs from executable text base")
+    _require(fixed.entry == loads[0].address, "ELF entry differs from executable text base")
     return ElfImage(
-        entry=entry,
+        entry=fixed.entry,
         text_base=loads[0].address,
         text=loads[0].data,
         data_base=loads[1].address,
         data=loads[1].data,
-        segments=tuple(loads),
+        segments=loads,
     )
 
 
