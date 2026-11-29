@@ -38,27 +38,21 @@ UTF library, and the UTF library's build helper. Compiler, dune, Yojson, and
 other build dependencies come from the existing exact lock without solving
 another package graph. Sources and license notices remain in the native lane.
 
-`status` checks the recipe identity and SHA-256 of installed artifacts. It
-refuses a stale recipe, an unreadable receipt, and a missing or changed
-artifact, naming `install` as the repair. The recipe identity covers
-[sources.lock.json](sources.lock.json), `tools/opam/sail.lock`, the installer
-module `tools/vos/saillsp.py` and the dependency-refresh patch, so a change to
-any of them, the installer's own code included, makes `status` refuse each
-lane's installation as stale until `install` rebuilds it. `install` returns an
-installation `status` accepts and otherwise builds one, first printing any
-refusal it repairs. A recipe input the checkout cannot read is not such a
-refusal: `install` stops before removing anything, and `status` accepts the
-installation again once the checkout is restored. `install` downloads again
-any source archive that is missing or differs from its pin, keeps a download
-only once its SHA-256 matches, and extracts each source into a fresh tree. It
-removes the previous receipt first and installs into an emptied prefix and
-configuration, so nothing a superseded recipe installed is loaded or hashed as
-an artifact, and an interrupted rebuild leaves no installation for `status` to
-accept. Native install and qualification outputs remain in the assigned build
-lane; build logs use its assigned native log location. Installation receipts
-retain source hashes, license-file hashes, the complete inherited package
-inventory, and artifact hashes. These detect accidental changes, not malicious
-substitution of both artifacts and receipts.
+`status` verifies the receipt, current recipe identity and installed artifact
+hashes. The recipe binds the archive and Sail locks, installer and
+dependency-refresh patch. A change to any input makes the installation stale.
+`install` reuses a valid installation or reports why it needs rebuilding.
+Unreadable recipe inputs stop installation before cleanup.
+[Archive lock](sources.lock.json) · [Sail lock](../opam/sail.lock) ·
+[Installer](../vos/saillsp.py) · [Dependency patch](dependency-refresh.patch)
+
+A rebuild verifies each archive's SHA-256, downloads missing or corrupt
+archives again, and extracts the sources into fresh trees. It removes the old
+receipt before emptying the prefix and configuration, so `status` can accept
+only a completed rebuild. The native lane holds the installation, qualification
+output and logs. The receipt records sources, licenses, inherited packages and
+installed artifact hashes to detect drift. It relies on the integrity of the
+local receipt.
 
 [dependency-refresh.patch](dependency-refresh.patch) is the maintained local
 change to [upstream handler.ml at the source pin](https://github.com/rems-project/sail/blob/3df54034910b31a1e00d948ee965b2e9603d68e0/src/sail_lsp/handler.ml).
