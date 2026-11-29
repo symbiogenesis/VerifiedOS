@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-/*
- * Original GC-free C17 group & elastic executive + general CSR restoration
- * (M4.4b-ii-a), authored against [ElasticDispatch.v](../../proofs/ElasticDispatch.v)
- * and [PartitionContext.v](../../proofs/PartitionContext.v).
- */
+/* GC-free C17 group and elastic dispatch with general CSR restoration (M4.4b-ii-a).
+ * [ElasticDispatch.v](../../proofs/ElasticDispatch.v)
+ * [PartitionContext.v](../../proofs/PartitionContext.v) */
 #include "vos_elastic_exec.h"
 
 static uint64_t u64_abs(int64_t x)
@@ -137,9 +135,7 @@ int vos_rat_eq(struct vos_rat a, struct vos_rat b)
   return vos_rat_cmp(a, b) == 0;
 }
 
-/* ------------------------------------------------------------------------
- * General CSR restoration & StaticSlotManifest
- * ------------------------------------------------------------------------ */
+/* General CSR restoration and static-slot admission. */
 
 enum vos_elastic_status vos_elastic_machine_validate(const struct vos_machine *m)
 {
@@ -273,9 +269,7 @@ enum vos_elastic_status vos_elastic_static_slot_switch(const struct vos_machine 
   return vos_elastic_verify_restore(m, succ, pre, post, perform_vmclear, 1, out_receipt);
 }
 
-/* ------------------------------------------------------------------------
- * R-11-023 permutation & R-11-024 atomic table swap at frame boundary
- * ------------------------------------------------------------------------ */
+/* Tenant permutation (R-11-023) and atomic boundary swap (R-11-024). */
 
 enum vos_elastic_status vos_frame_check_tenant_permutation(const struct vos_frame *base_frame,
                                                            const struct vos_frame *perm_frame)
@@ -378,9 +372,7 @@ enum vos_elastic_status vos_elastic_table_advance(struct vos_elastic_table_exec 
   return VOS_ELASTIC_OK;
 }
 
-/* ------------------------------------------------------------------------
- * R-07-037b same-label group rotation without cross-label zeroization
- * ------------------------------------------------------------------------ */
+/* Same-label rotation without cross-label zeroization (R-07-037b). */
 
 enum vos_elastic_status vos_group_validate(const struct vos_same_label_group *g)
 {
@@ -420,9 +412,7 @@ enum vos_elastic_status vos_group_rotate_next(struct vos_same_label_group *g,
   return VOS_ELASTIC_OK;
 }
 
-/* ------------------------------------------------------------------------
- * R-07-037g cooperative EEVDF elastic dispatch (ElasticDispatch.v)
- * ------------------------------------------------------------------------ */
+/* Cooperative EEVDF dispatch (R-07-037g). */
 
 static uint32_t is_focus(const struct vos_elastic_domain_state *st, uint32_t i)
 {

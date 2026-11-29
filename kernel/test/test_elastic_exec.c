@@ -220,14 +220,14 @@ static int test_eevdf_dispatch_vmclear_boundary_and_leave(void)
   CHECK_MSG(vos_rat_eq(vos_elastic_sum_competing_lag(&d, &st), vos_rat_make(0, 1)),
             "fresh zero-sum lag");
 
-  /* Launch request: member 2 is not dormant on core 0 -> refused; member 1 -> ok. */
+  /* Member 2 has no dormant placement on core 0. */
   st.contexts[0].sm.request_cell =
       (struct vos_session_request){.kind = VOS_SREQ_LAUNCH, .member = 2u, .core = 0u};
   CHECK_MSG(vos_elastic_enact_session_request(&d, &st) == VOS_ELASTIC_ERR_NOT_PLACED &&
                 !st.contexts[2].dispatch.active,
             "unplaced launch must refuse");
 
-  /* Initial yield selects earliest deadline: member 1 (coop_req=8, w=2 -> dl=4 < 8). */
+  /* Member 1's deadline is 8 / 2 = 4, earlier than member 0's 8. */
   enum vos_yield_outcome out = VOS_YIELD_CONTINUE;
   int32_t next = -1;
   struct vos_context post = {0};
@@ -237,13 +237,13 @@ static int test_eevdf_dispatch_vmclear_boundary_and_leave(void)
                 out == VOS_YIELD_SWITCHED && next == 1,
             "initial dispatch selects member 1");
 
-  /* Tentative yield with used=2 < req=4 and rem=100 >= 11 -> Continue. */
+  /* Two ticks used of four requested, with at least eleven left. */
   CHECK_MSG(vos_elastic_invoke_pc_yield(&d, &st, 1, 2u, 100u, &out, &next, &post, &receipt) ==
                 VOS_ELASTIC_OK &&
                 out == VOS_YIELD_CONTINUE && st.current == 1,
             "tentative yield continues within request and boundary");
 
-  /* Boundary overrun (rem=10 < 11) must refuse Continue and block real yield! */
+  /* Ten ticks left cannot cover the eleven-tick boundary bound. */
   CHECK_MSG(vos_elastic_invoke_pc_yield(&d, &st, 1, 2u, 10u, &out, &next, &post, &receipt) ==
                 VOS_ELASTIC_OK &&
                 out == VOS_YIELD_SWITCH_REQUESTED && st.current == 1,
@@ -252,8 +252,7 @@ static int test_eevdf_dispatch_vmclear_boundary_and_leave(void)
                 VOS_ELASTIC_ERR_BOUNDARY,
             "boundary overrun must be refused on dispatch step");
 
-  /* Second tentative yield backstop enacts switch from member 1 (app 20) to member 0 (app 10).
-   * Cross-application switch MUST execute vmclear! */
+  /* The second tentative yield switches from app 20 to app 10 and runs vmclear. */
   CHECK_MSG(vos_elastic_invoke_pc_yield(&d, &st, 1, 2u, 100u, &out, &next, &post, &receipt) ==
                 VOS_ELASTIC_OK &&
                 out == VOS_YIELD_SWITCHED && next == 0,
@@ -268,19 +267,16 @@ static int test_eevdf_dispatch_vmclear_boundary_and_leave(void)
                 receipt.vmclear_executed == 0u && post.csr[1] == st.contexts[0].arch.csr[1],
             "same-app step elides vmclear");
 
-  /* Starvation control for EEVDF published leave adjustment:
-   * Member 1 runs with used=6 (ahead of vtime by +1: vtime=2, elig[1]=3, lag[1]=-2;
-   * elig[0]=0, lag[0]=+2). Then member 0 leaves!
-   *Wait: let's have member 0 leave? No: if member 0 (lag=+2) leaves, vtime increases by +2/2=+1 -> vtime=3==elig[1],
-   * so member 1 (the ONLY remaining competing member!) becomes immediately eligible (select == 1) and never starves!
-   * Without the EEVDF leave adjustment, vtime stays 2 < elig[1]=3, so select == -1 (starvation)! */
+  /* Charging member 1 six ticks gives vtime 2, eligibility (0, 3) and
+   * lag (+2, -2). When member 0 leaves, add its lag / remaining weight
+   * (2 / 2) to vtime. Member 1 becomes eligible at 3. Without the adjustment,
+   * vtime stays at 2 and the selector returns -1. */
   struct vos_elastic_domain_state leave_st;
   CHECK_MSG(vos_elastic_init_state(&d, &leave_st, 0u, 0x3u) == VOS_ELASTIC_OK, "leave init");
   leave_st.current = 1;
   CHECK_MSG(vos_elastic_invoke_pc_yield(&d, &leave_st, 0, 6u, 100u, &out, &next, &post, &receipt) ==
                 VOS_ELASTIC_OK,
             "charge member 1");
-  /* After used=6: vtime = 6/3 = 2, elig[1] = 6/2 = 3, lag[1] = 2*(2-3) = -2, lag[0] = 1*(2-0) = +2. */
   CHECK_MSG(vos_elastic_published_leave(&d, &leave_st, 0u) == VOS_ELASTIC_OK,
             "published leave of member 0");
   CHECK_MSG(vos_rat_eq(vos_elastic_sum_competing_lag(&d, &leave_st), vos_rat_make(0, 1)),
