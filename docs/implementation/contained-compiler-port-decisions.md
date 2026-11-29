@@ -447,9 +447,9 @@ passes the bounded C and locked native OCaml stack controls, including phase
 discrimination and interrupted replay. The
 [single-stop Parser predicate](contracts/contained-checker-observation.md#one-stopped-parser-observation)
 selects the exact live phase hypothesis, input bindings, source-site/name
-correlation and bounded capture. The single live attempt reached its cap before
-the target notice reported by the controller. The repaired trigger uses the
-retained checker's exact spelling. Verify the original native streams first to
-decide whether the target reached the console. Q39 and Q43 retain their complete
-qualification and reuse predicates.
-[Parser notice repair and proposed reachability check](contracts/contained-checker-observation.md#parser-notice-repair-and-proposed-reachability-check)
+correlation and bounded capture. The bound live console contains the complete
+target notice. The earlier trigger used a different spelling, and the command
+ledger shows no interrupt or stack request. A fresh bounded capture with the
+repaired trigger still owes the timed stop and classified stack. Q39 and Q43
+retain their complete qualification and reuse predicates.
+[Parser notice repair and retained replay](contracts/contained-checker-observation.md#parser-notice-repair-and-retained-replay)

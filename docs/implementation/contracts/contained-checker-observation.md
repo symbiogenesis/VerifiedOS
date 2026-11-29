@@ -657,80 +657,41 @@ In the dedicated checkout in `VerifiedOS-Restored`, use
 `python3 tools/run.py compiler-build observe-parser --source <private-checkout> --revision <public-commit> --owner <worker> --lane-root <native-lane>`
 to check the committed inputs and planned invocation without launching a checker.
 
-The reviewed invocation at `ceba57c9` used the single `--capture` allowance.
-The unprofiled checker reached its 90-second launch cap before the target
-notice. The last complete notice named the module
-`compcert.cparser.Parser.MenhirLibParser.Complete.Valid.StateProdPosMap.Raw.Proofs.L.PX.MO.OrderTac`.
-The command ledger contains one inferior launch, zero interrupt requests and
-zero stack requests. The inferior exited by SIGTERM and was reaped within
-the cleanup window. GDB exited zero and no forced termination was needed.
-All 17,783 bound inputs matched after capture. The phase hypothesis remains
-unresolved. [Retained stopped Parser attempt](../retained-evidence/q39/parser-live-20261129/manifest.json), SHA256 `2066fa62e7f177a44d5cf81964a7173a8cee564b4873654a288a54f14c45a6f2`.
+The invocation at `ceba57c9` used the single `--capture` allowance and
+reached its 90-second launch cap. The command ledger records one inferior
+launch and zero interrupt and stack requests. The inferior exited on SIGTERM
+and was reaped within the cleanup window. GDB exited zero, and the independent
+input ledger still matched. [Retained Parser attempt](../retained-evidence/q39/parser-live-20261129/manifest.json), SHA256 `2066fa62e7f177a44d5cf81964a7173a8cee564b4873654a288a54f14c45a6f2`.
 
-### Parser notice repair and proposed reachability check
+### Parser notice repair and retained replay
 
-The older checker log contains the module notice named by the live report,
-then notices for its constants, then the target declaration. The target line
-has no space after
-`checking cst:`. The former live controller required a space there, while the
-replay classifier required the actual spelling. Both now use the same exact
-target notice. The focused controller control feeds the original final line
-from the checked-in log across two chunks, rejects an added space and checks
-duplicate refusal and preservation of the raw stream. The amended controller
-remains untried on a live checker. The last complete notice reported by the
-retained live run precedes the target in the older log, so the spelling defect
-alone does not explain where the live run stopped.
-[Retained checker log](../retained-evidence/q39/bounded-parser-profile-20261013/parser.log.gz) · [Live controller](../../../tools/vos/q39_parser_capture.py#observe) · [Focused control](../../../tools/tests/test_q39_parser_capture.py#cases)
+The replay verifies the native console, MI, debugger stderr, command ledger,
+cleanup and post-input records against the retained report's lengths and
+SHA-256 digests. The console's complete checker notices match the older
+profiled run through the target. Its last complete notice is the unique
+`checking cst:compcert.cparser.Parser.MenhirLibParser.Complete.Valid.is_validator_forall_items`.
+The report's scoped-notice summary ends at an earlier module. The raw console
+continues through cleanup and contains no notice timestamps, so the target's
+arrival time relative to the cap remains unknown. The command and MI records
+confirm that no stack was collected. The replay reads the native archive in
+`VerifiedOS-Restored` at
+`/root/build/fanout-retained/197afdb854c6b9425037/plan-q39-live-20261129/lane/parser-observation`.
+[Live report](../retained-evidence/q39/parser-live-20261129/report.json) · [Retained checker log](../retained-evidence/q39/bounded-parser-profile-20261013/parser.log.gz)
 
-First, independently verify the hashes of the retained native console, MI and
-command ledger against their recorded identities.
-Replay the scoped notices as complete newline-terminated records, retaining
-the first divergence from the historical Parser module's notice sequence up to
-the target. Keep the original bytes and report the exact last complete notice
-and target count. Require the MI and command ledger to agree with the reported
-owned inferior launch and absence of an interrupt and stack request. Missing
-or changed streams, inconsistent ledgers, a partial target line or a duplicate
-target leave reachability unresolved. A unique complete target in these bytes
-shows that the old trigger missed it and releases review of a fresh bounded
-GDB observation with the repaired trigger. Its absence puts the launch path,
-the checker's work before that notice and stream delivery ahead of phase checking.
-The older profiled launch changed several conditions at once and serves only as
-an ordering reference. Allow sixty seconds for this read-only review.
-[Live report](../retained-evidence/q39/parser-live-20261129/report.json)
+The old live controller required a space after `checking cst:`. The live
+controller and replay classifier now share the checker's exact spelling.
+The focused control feeds the final line from the checked-in historical log
+across two chunks, rejects an added space and checks duplicate refusal and
+raw stream preservation.
+[Live controller](../../../tools/vos/q39_parser_capture.py#observe) · [Focused control](../../../tools/tests/test_q39_parser_capture.py#cases)
 
-If those streams authenticate and contain no complete target notice, the next
-candidate is one matched launch without GDB. This is a proposal that needs
-review and a fresh allowance before execution. Bind the repaired controller and
-the same restored checker, sealed Parser object, ordered arguments, inferior
-environment, address-space and CPU limits, and raw pseudo-terminal settings.
-Use a fresh lane-local directory and record the resulting working directory and
-temporary path. Supply the tested terminal geometry and input/output routing,
-and record the effective address randomization and resource settings. Verify
-the full input ledger independently before and after the launch. Record the
-actual child executable and start identity, timestamp complete scoped notices
-on the monotonic clock and retain separately bounded stdout/stderr if the
-selected terminal configuration exposes them separately. Keep the native raw
-streams so an independent reader can reproduce the notice decisions.
-
-Give the child the existing 90-second launch window, 90 CPU seconds, 512 MiB
-address-space limit and 16 MiB combined output cap. Disable core dumps. Stop on
-the complete target, child exit, collection failure or a cap. On forced exit
-send SIGTERM to the owned child and allow one second before SIGKILL for an owned
-survivor. Reap within two seconds and record actual exits. Keep the existing
-sixty-second window for each identity reading and the ten-second replay window.
-Before the launch, independent fixture controls must reproduce the exact
-notice and process bindings, early exit, timeout, truncated notice, duplicate
-target and cleanup refusal. A timeout or refusal spends the attempt. If the
-target does not leave room for the existing 100-millisecond stop delay within
-the launch window, record the last authenticated notice and return to Q39.
-
-A timely target with these settings establishes one direct reachability case.
-It releases review of one subsequent launch with the one-worker GDB observer
-at the same limits and the repaired trigger, for the existing three-way phase
-decision. Record every launch difference, including any terminal, scheduling
-or debugger setting that prevents a matched comparison. If the target is
-missing only under the debugger, the observed difference narrows the next
-review to the launch and observation conditions. A single pair supplies no
-causal timing diagnosis. An unresolved stack or a repeated cap returns to Q39.
-All outcomes leave the complete kernel qualification and Q43 reuse predicate
-open. [Continuation ledger](contained-compiler-reuse.md#continuation-from-an-isolated-public-lane)
+The next diagnostic is one matched capture for review under the
+[single-stop predicate](#one-stopped-parser-observation). Bind the repaired
+controller, retained checker and sealed Parser input, ordered arguments,
+one-worker debugger and original resource limits. Use a fresh native lane
+directory and remeasure the input ledger before and after the capture. A
+decision requires the exact live notice, the existing 100-millisecond stop
+delay within the launch cap, a classified stack and certified cleanup. A late
+or missing notice, incomplete stack or failed cleanup spends the attempt and
+returns to Q39. The bounded capture leaves whole-kernel qualification and Q43
+reuse open. [Continuation ledger](contained-compiler-reuse.md#continuation-from-an-isolated-public-lane)
