@@ -34,8 +34,10 @@ python tools/run.py composer package-store out/package-request.json --producer-i
 The image and base options are required together. Import checks complete physical
 load bytes and permissions, the entry, and every declared export's defined ELF
 symbol and actual loaded section. Producer section names may differ from the
-package's composed section names. The returned `producer_image` binds exact image
-bytes and base; the artifact identity remains independent of transport paths.
+package's composed section names. Export names must match the ELF symbols byte
+for byte, including underscores in C ABI names such as `vos_copy_submit`. The
+returned `producer_image` binds exact image bytes and base. The artifact identity
+is independent of transport paths.
 Exact request, transport and image snapshots are rechecked after acquiring the
 store lock and immediately before publishing a new artifact root or returning a
 retained hit. Refusal leaves existing store bytes intact; unreferenced new objects
@@ -353,8 +355,21 @@ resulting RX bytes and named copy-service symbols to match the retained member
 extents, confirms the absence of an initializer in this standalone population,
 and rechecks the inputs before returning canonical JSON on standard output.
 The export includes the code bytes, relative member extents and public ABI
-offsets. A qualified producer, installed activation and capability wiring, final
-image, correspondence and production admission remain open.
+offsets. Use the same archive to publish or check the raw code object for a
+future package transport request.
+
+```text
+python tools/run.py composer export-staged-copy ARCHIVE --code-object out/copy-service.bin
+python tools/run.py composer export-staged-copy ARCHIVE --check-code-object out/copy-service.bin
+```
+
+Both commands report the same path, byte count and digest alongside the retained
+entry offsets. Publication checks the staged output and rechecks every consumed
+input before replacement. Read-only replay checks the complete bytes against the
+authenticated archive. An output alias, changed archive input or substituted
+code object refuses. The raw object carries no initializer or installed entry.
+A qualified producer, installed activation and capability wiring, final image,
+correspondence and production admission remain open.
 
 ### Placement and build bindings
 
