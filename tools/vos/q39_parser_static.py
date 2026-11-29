@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from itertools import pairwise
 from pathlib import Path
 
-from vos.q39_parser_observation import DECLARATION, Phase, Refused, SiteMap, TextSegment
+from vos.q39_parser_observation import DECLARATION, Phase, ReplayError, SiteMap, TextSegment
 from vos.receipts import digest
 
 _CLOSURE = "camlConversion__ccnv_2642"
@@ -33,10 +33,10 @@ class FileBinding:
 
     def verify(self, data: bytes | None = None) -> None:
         if not self.path.is_absolute():
-            raise Refused(f"static map requires an absolute input path: {self.path}")
+            raise ReplayError(f"static map requires an absolute input path: {self.path}")
         actual = digest(self.path) if data is None else hashlib.sha256(data).hexdigest()
         if actual != self.sha256:
-            raise Refused(f"static map input changed: {self.path}")
+            raise ReplayError(f"static map input changed: {self.path}")
 
 
 @dataclass(frozen=True)
@@ -66,14 +66,14 @@ _SITES = (
 
 def _segments(elf: bytes) -> tuple[TextSegment, ...]:
     if len(elf) < _ELF_HEADER.size:
-        raise Refused("truncated checker ELF header")
+        raise ReplayError("truncated checker ELF header")
     ident, kind, machine, version, _, offset, _, _, size, entry_size, count, *_ = (
         _ELF_HEADER.unpack_from(elf)
     )
     if (ident[:7] != b"\x7fELF\x02\x01\x01" or kind != 3 or machine != 183 or version != 1
             or size != _ELF_HEADER.size or entry_size != _PROGRAM_HEADER.size
             or offset < size or offset + count * entry_size > len(elf)):
-        raise Refused("expected the retained AArch64 PIE program header layout")
+        raise ReplayError("expected the retained AArch64 PIE program header layout")
     segments = []
     for entry in range(count):
         kind, flags, start, address, _, file_size, memory_size, _ = _PROGRAM_HEADER.unpack_from(
@@ -81,29 +81,29 @@ def _segments(elf: bytes) -> tuple[TextSegment, ...]:
         )
         if kind == 1 and flags & 1:
             if not 0 < file_size <= memory_size or start + file_size > len(elf):
-                raise Refused("invalid executable checker load extent")
+                raise ReplayError("invalid executable checker load extent")
             segments.append(TextSegment(start, file_size, address))
     if not segments:
-        raise Refused("checker has no executable load segment")
+        raise ReplayError("checker has no executable load segment")
     for attr in ("file_offset", "virtual_address"):
         if any(getattr(left, attr) + left.file_size > getattr(right, attr)
                for left, right in pairwise(sorted(segments, key=lambda seg: getattr(seg, attr)))):
-            raise Refused("overlapping executable checker load extents")
+            raise ReplayError("overlapping executable checker load extents")
     return tuple(segments)
 
 
 def _symbol_extents(raw: bytes, names: set[str]) -> dict[str, tuple[int, int]]:
-    extents = {}
+    extents: dict[str, tuple[int, int]] = {}
     for line in raw.decode("utf-8").splitlines():
         if match := _SYMBOL.fullmatch(line):
             address, size, name = match.groups()
             if name in names:
                 start, length = int(address, 16), int(size, 16)
                 if name in extents or length == 0:
-                    raise Refused(f"missing or ambiguous checker function extent: {name}")
+                    raise ReplayError(f"missing or ambiguous checker function extent: {name}")
                 extents[name] = (start, start + length)
     if names != extents.keys():
-        raise Refused("checker symbol table is missing a selected function")
+        raise ReplayError("checker symbol table is missing a selected function")
     return extents
 
 
@@ -115,7 +115,7 @@ def _call_sites(elf: bytes, segments: tuple[TextSegment, ...], disassembly: byte
         if start % _INSTRUCTION_SIZE or not any(
             seg.virtual_address <= start < end <= seg.virtual_address + seg.file_size for seg in segments
         ):
-            raise Refused(f"checker function extent lies outside executable bytes: {name}")
+            raise ReplayError(f"checker function extent lies outside executable bytes: {name}")
     caller_start, caller_end = extents[DECLARATION]
     sites: dict[str, int] = {}
     for line in disassembly.decode("utf-8").splitlines():
@@ -124,7 +124,7 @@ def _call_sites(elf: bytes, segments: tuple[TextSegment, ...], disassembly: byte
             if callee in callees:
                 address = int(address_text, 16)
                 if callee in sites or not caller_start <= address < address + _INSTRUCTION_SIZE < caller_end:
-                    raise Refused(f"missing or ambiguous declaration call site: {callee}")
+                    raise ReplayError(f"missing or ambiguous declaration call site: {callee}")
                 segment = next(seg for seg in segments
                                if seg.virtual_address <= address < seg.virtual_address + seg.file_size)
                 offset = segment.file_offset + address - segment.virtual_address
@@ -136,12 +136,12 @@ def _call_sites(elf: bytes, segments: tuple[TextSegment, ...], disassembly: byte
                 if (address % _INSTRUCTION_SIZE or word != int(word_text, 16)
                         or word >> 26 != 0b100101 or target != int(target_text, 16)
                         or address + _INSTRUCTION_SIZE * displacement != target):
-                    raise Refused(f"declaration call does not match the bound checker ELF: {callee}")
+                    raise ReplayError(f"declaration call does not match the bound checker ELF: {callee}")
                 sites[callee] = address
     if sites.keys() != callees or any(
         earlier >= later for earlier, later in pairwise(sites[site.callee] for site in _SITES)
     ):
-        raise Refused("expected four distinct ordered declaration call sites")
+        raise ReplayError("expected four distinct ordered declaration call sites")
     return caller_end, ((_CLOSURE, *extents[_CLOSURE]),), sites
 
 
@@ -152,11 +152,11 @@ def _check_source_lines(raw: bytes, addresses: dict[str, int], sources: dict[str
                          f"{site.debug_path}:{site.line}"))
         lines = sources[site.debug_path].splitlines()
         if len(lines) < site.line or site.fragment not in lines[site.line - 1]:
-            raise Refused(f"installed source does not resolve {site.callee}")
+            raise ReplayError(f"installed source does not resolve {site.callee}")
     # Body inference is inlined in the caller, but its decoded line belongs to the wrapper.
     mod_lines = sources[_MOD_CHECKING].splitlines()
     if raw.decode("utf-8").splitlines() != expected or b"Typeops.infer env" not in mod_lines[91]:
-        raise Refused("debug line evidence does not match the four installed source sites")
+        raise ReplayError("debug line evidence does not match the four installed source sites")
 
 
 def _inspect(tool: Path, *args: str) -> bytes:
@@ -164,9 +164,9 @@ def _inspect(tool: Path, *args: str) -> bytes:
         result = subprocess.run([str(tool), *args], check=True, capture_output=True, timeout=10,
                                 env={"LC_ALL": "C", "DEBUGINFOD_URLS": ""})
     except (OSError, subprocess.SubprocessError) as error:
-        raise Refused(f"static checker inspection failed: {tool}") from error
+        raise ReplayError(f"static checker inspection failed: {tool}") from error
     if result.stderr:
-        raise Refused(f"static checker inspection reported diagnostics: {tool}")
+        raise ReplayError(f"static checker inspection reported diagnostics: {tool}")
     return result.stdout
 
 

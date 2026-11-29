@@ -11,7 +11,7 @@ from unittest.mock import patch
 
 from tests.harness import Case, ensure
 from vos import q39_parser_static as static
-from vos.q39_parser_observation import DECLARATION, Refused, SiteMap, TextSegment
+from vos.q39_parser_observation import DECLARATION, ReplayError, SiteMap, TextSegment
 
 _CLOSURE = "camlConversion__ccnv_2642"
 _CALLS = (
@@ -69,7 +69,7 @@ def _derive(bindings: dict[str, static.FileBinding],
 def _refused(action: Callable[[], object], diagnostic: str) -> None:
     try:
         action()
-    except Refused as error:
+    except ReplayError as error:
         ensure(diagnostic in str(error), f"expected {diagnostic!r}, got {error}")
     else:
         raise AssertionError(f"static mapping accepted {diagnostic!r}")
