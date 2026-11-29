@@ -220,9 +220,14 @@ That run supplies instruction-order coordinates for the adapter's entry and
 epilogue and a nonempty sampled queue. The observer derives the completed
 request and payload length from memory effects at the caller's assembled output
 addresses. The image-bound reader reproduces the take, drain and terminal
-observations for both development ELF replicas, using the image and trace
+observations for both standalone development ELF replicas, using the image and trace
 digests in the [notification report](../retained-evidence/holdfast-q25bb-standalone-runtime-20261125/report.json)
 and the [archived image envelope](../retained-evidence/holdfast-q25bb-target-envelope-20261126/archived-notification-envelope.json).
+The [retained fixed-package replays](boot-roster.md#fixed-package-image-observation)
+supply two translated images with separate caller and copy-service executable
+loads. Both layouts reproduce the queue high water, completed request,
+notification orders and terminal observation. For each layout the reader
+refuses a changed caller or service instruction after rehashing the raw trace.
 The roster measurement still requires accepted composition identities, actual
 activation boundaries and clock ticks, complete per-request charge observations
 and workload captures across the roster.
