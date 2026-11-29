@@ -180,11 +180,15 @@ def _retained_inputs() -> tuple[bytes, CopyRingInputs, str, int]:
     ensure(hashlib.sha256(raw).hexdigest() == report["raw_log_sha256"], "retained raw trace drift")
     config = copy_service.configuration(root)
     summary = envelope_report["trace_summary"]
-    ensure(summary["trace_sha256"] == report["runtime_observed"]["trace_sha256"],
+    normalized_sha = summary["trace_sha256"]
+    retired_instructions = summary["retired_instructions"]
+    if not isinstance(normalized_sha, str) or type(retired_instructions) is not int or retired_instructions <= 0:
+        raise ValueError("retained trace summary has an invalid digest or instruction count")
+    ensure(normalized_sha == report["runtime_observed"]["trace_sha256"],
            "retained normalized trace receipts disagree")
     expected = CopyRingInputs(report["elf_sha256"], report["raw_log_sha256"], layout,
                               config.capacity, config.span)
-    return raw, expected, summary["trace_sha256"], summary["retired_instructions"] - 1
+    return raw, expected, normalized_sha, retired_instructions - 1
 
 
 def _retained_notification() -> None:
