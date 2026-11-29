@@ -17,7 +17,7 @@ from tests.test_composition import (
     _write,
 )
 from tests.test_composition_build_cli import PROJECT, _build, _check, _products
-from vos import composer
+from vos import boot, composer
 from vos import composition as c
 
 
@@ -52,8 +52,17 @@ def _real_component_identities() -> None:
     ensure({item["id"]: item["source"]["path"] for item in copy["interfaces"]} == {
         "ring-reference": "interfaces/ring-reference.json",
         "copy-service-boundary": "copy-service/README.md"}, "copy boundary owners are existing artifacts")
-    ensure(all(slot["package"]["handler_graph"] is None for slot in slots.values()),
-           "real package identity does not invent handler intents or manifest bounds")
+    non_image_roles = {"rot-firmware": "rot", "composer": "offline", "admission": "offline"}
+    roster = boot.load_roster(ROOT, boot.CONTRACT)
+    ensure({member.id: member.kind for member in roster.members if member.kind != "image"} == non_image_roles,
+           "the actual roster supplies all independent boot and offline roles")
+    for name, slot in slots.items():
+        handler = slot["package"]["handler_graph"]
+        if name in non_image_roles:
+            ensure(handler == {"package_id": name, "desc_manifest": 0, "desc_edges": []},
+                   f"{name}: no main-die manifest or handler edges")
+        else:
+            ensure(handler is None, f"{name}: unselected handler intents and manifest bounds stay unresolved")
     ensure(output["payload"]["document"] is None and output["production_admission"] is False,
            "unresolved real roster yields neither a graph nor admission")
     package_sources = {item["member"]: item["sources"] for item in output["binding"]["package_sources"]}
@@ -116,6 +125,29 @@ def _unresolved_wrapped_graph() -> None:
                "one null wrapped handler slot withholds graph despite otherwise complete test descriptors")
         ensure(projected["descriptor_slots"][3]["package"]["handler_graph"] is None,
                "unresolved slot survives normalized projection")
+
+
+def _non_image_role_refusals() -> None:
+    with _sandbox() as (root, raw):
+        baseline = _resolve_descriptors(root, raw)
+        storage_path, storage = _inventory(root, raw, "storage")
+        storage_edge = storage["desc_edges"][0]
+        for name in ("rot-firmware", "composer", "admission"):
+            index = next(index for index, member in enumerate(raw["members"]) if member["id"] == name)
+            path, member = _inventory(root, raw, name)
+            _save(root, raw, storage_path, {**storage, "desc_edges": [{**storage_edge, "edge_target": index}]})
+            _refused(lambda: c.projections(root), f"storage: handler edge targets non-image member {name}")
+            _save(root, raw, storage_path, storage)
+            _save(root, raw, path, {**member, "desc_edges": [{**storage_edge, "edge_owner": index}]})
+            _refused(lambda: c.projections(root), f"{name}: non-image member cannot own a handler edge")
+            _save(root, raw, path, member)
+        graph = json.loads(c.projections(root)["graph-input.json"])["payload"]["document"]
+        ensure(composer.graph_bytes(composer.parse_document(graph)) == baseline,
+               "the valid main-die edge and full roster retain their original graph bytes")
+
+        raw["graph"] = None
+        _save(root, raw, storage_path, {**storage, "desc_edges": [{**storage_edge, "edge_target": 0}]})
+        _refused(lambda: c.projections(root), "storage: handler edge targets non-image member rot-firmware")
 
 
 def _wrapped_graph_agreement() -> None:
@@ -273,6 +305,7 @@ def cases() -> list[Case]:
             Case("roster-package-source-and-interface-owners", _roster_inventory_owners),
             Case("roster-package-source-drift", _roster_inventory_source_drift),
             Case("unresolved-handler-slot-withholds-graph", _unresolved_wrapped_graph),
+            Case("handler-endpoints-require-main-die-members", _non_image_role_refusals),
             Case("wrapped-direct-graph-agreement", _wrapped_graph_agreement),
             Case("package-schema-and-identity", _inventory_shape_and_identity),
             Case("transitive-source-publication-drift", _transitive_source_drift),

@@ -248,14 +248,20 @@ None of these inventories carries a target product, producer qualification,
 refinement, derivation or admission verdict.
 
 Each inventory has a closed versioned shape, its roster package identity, source
-bindings, uniquely named interface bindings and a `handler_graph` slot. These
-components leave that slot null: their declared boundaries
-do not choose the register's open handler intents or ambiguity policy. Null remains
-unresolved when every package inventory is present or a graph context is declared.
-It never converts to an empty accepted descriptor. A resolved slot supplies the
-existing numeric `desc_manifest` and `desc_edges`; the adapter applies the same
-owner, roster and twelve-conjunct checks as a direct reference descriptor. Direct
-reference descriptors retain their comparison format.
+bindings, uniquely named interface bindings and a `handler_graph` slot. The RoT
+firmware runs on the independent RoT composition. The composer and admission
+checker run offline. Their source-bound descriptors declare zero manifest
+budget and zero edges for main-die handler routing. They retain their package
+identities and indices in the graph's roster. Production checks refuse edges
+owned by or routed to these non-image members, including while other descriptors
+or the graph context remain unresolved. [Roster contract](../../docs/implementation/contracts/boot-roster.md#2-the-roster)
+
+The main-die image inventories leave the slot null pending the closed intent
+vocabulary, ambiguity policy and package choices. Null remains unresolved when
+every inventory is present or a graph context is declared. A resolved slot
+supplies the numeric `desc_manifest` and `desc_edges`, checked against the
+owner, roster and twelve conjuncts. Direct reference descriptors retain their
+comparison format.
 
 `graph-input.json` projects the normalized package inventories beside their
 descriptor source bindings, preserving package identity while withholding an
