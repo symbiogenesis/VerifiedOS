@@ -296,12 +296,43 @@ def _batch_delete_and_compact(binary: Path) -> None:
                "malformed batch must refuse without mutating arena")
 
 
+def _workspace_boundaries(binary: Path) -> None:
+    fan, height, capacity = 16, 16, 128
+    size = 32 + 16 * fan
+    original = {2 * key: 100 * key for key in range(fan)}
+    blocks = _leaf(fan, list(original), list(original.values()))
+    for node_id in range(1, height + 1):
+        branch = b"VOSNODE1" + struct.pack("<IIQQQ", 1, 1, node_id, 0, node_id - 1)
+        blocks += branch.ljust(size, b"\0")
+    arena = Arena(fan, blocks.ljust(capacity * size, b"\0"), [0] * capacity,
+                  used=height + 1, root=height, height=height)
+    ensure(_map(arena) == original, "invalid maximum-height input")
+    batch = [(2 * key + 1, key) for key in range(64)]
+    for mode in ("batch", "batch-path"):
+        updated = _accepted(_invoke(binary, arena, 0, 0, mode=mode, batch=batch), arena, 1)
+        ensure(updated.height == height and _map(updated) == original | dict(batch),
+               "maximum-height and maximum-batch update differs from the input and changes")
+    kept = _accepted(_invoke(binary, arena, 0, 77, mode="insert-path"), arena, 1)
+    ensure(kept.height == height and _map(kept) == original | {0: 77},
+           "maximum-height single-key path lost a retained key")
+    removed = _accepted(_invoke(binary, arena, 0, 0, mode="delete"), arena, 1)
+    ensure(removed.height == 0 and _map(removed) == {k: v for k, v in original.items() if k != 0},
+           "maximum-height lazy deletion did not preserve the surviving values and collapse the root")
+    compacted = _accepted(_invoke(binary, arena, 0, 0, mode="compact"), arena, 1)
+    ensure(compacted.height == 0 and _map(compacted) == original,
+           "maximum-height traversal did not compact all keys into the canonical leaf")
+    refused = _invoke(binary, arena, 0, 77, depth=height - 1, untouched=True)
+    ensure(refused.returncode == 2 and not refused.stdout,
+           "depth-limit refusal touched the input or published a result")
+
+
 def _native_campaign() -> None:
     work = toolenv.environment(ROOT, sys.platform).parent / "storage-update-tests"
     work.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="native-", dir=work) as temporary:
         binary = _build(Path(temporary))
         _population(binary)
+        _workspace_boundaries(binary)
         _refusals(binary)
         _batch_delete_and_compact(binary)
         aliases = subprocess.run([binary, "--compact-alias-controls"],
@@ -333,7 +364,7 @@ def _compiled_controls() -> None:
             result = _invoke(mutated, arena, key, value)
             ensure(result.returncode in (2, 4), f"compiled {name} defect escaped its update witness")
         # Additional compiled controls for lazy deletion, sorted-batch order, path-local pruning, and deadlist classification.
-        del_target = "if (node.keys[i] == update->key)"
+        del_target = "if (node->keys[i] == update->key)"
         ensure(source.count(del_target) == 1, "ambiguous delete mutation site")
         del_mutant = _build(directory / "delete-skip", source.replace(del_target, "if (0)"))
         seeded = _accepted(_invoke(pristine, _empty(2), 9, 90), _empty(2), 1)

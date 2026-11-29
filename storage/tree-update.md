@@ -37,6 +37,16 @@ copied and each modified node on the union of paths is allocated in `generation`
 at most once per transaction. Unsorted, duplicate-key, empty or oversized batches
 refuse before any block is appended.
 
+Single-key insertion and deletion decode one saved frame per level, then rebuild
+the path from the leaf toward the root. Batch insertion keeps one child cursor,
+entry slice and output prefix per level and resumes the parent after each touched
+child, preserving left-to-right publication. Each level needs at most one fanout
+of old entries or children plus one slot per new key. A leaf contributes at most
+one extra item per insertion. On ascent, an updated child publishes at most one
+node per extra input item in addition to its original slot, since a split either
+produces two nodes or fills the first chunk before emitting the remaining chunks.
+These bounds use the existing maximum fanout, batch size and tree depth.
+
 `vos_tree_delete` removes a key using Rodeh-style lazy copy-on-write deletion
 without sibling underflow borrows or merges (R-10-010). It rewrites only the
 root-to-leaf path, prunes child subtrees whose count drops to zero (updating the
@@ -71,6 +81,11 @@ whether the block can be reclaimed immediately or must join a retained snapshot'
 deadlist, and `vos_tree_classify_reclaim` partitions every arena node reachable
 from `old_root` that is no longer reachable from `new_root` into `reclaimed_ids`
 and `deadlist_ids` without a reference-count B+ tree (R-10-010).
+
+Compaction and reachability classification traverse in the same depth-first
+order with one cursor per level. Compaction passes a full branch to the next
+level in a bounded loop. The reclaim classifier still charges every visited
+reference and reports each retired node once in first-visit order.
 
 `vos_tree_compact_into` reads a stable source arena and writes separate candidate
 backing using explicitly available identities. It can therefore compact an arena

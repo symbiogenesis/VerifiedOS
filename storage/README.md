@@ -440,10 +440,41 @@ The extracted target helper's equal-base, disjoint-base and distinct-offset
 cases pass on Sail. The compiler refuses the helper if its profile and
 composition bindings are absent. Reclamation keeps visit counters separate
 from its bounded ID arrays, and batch insertion alternates two level workspaces.
-The current codec, reader and updater unit reaches the Mach refusal for a
-recursive call path without an admitted finite stack bound.
+The prior numeric unit reached the Mach refusal for a recursive call path
+without an admitted finite stack bound.
 [Numeric updater lowering preflight](../docs/implementation/retained-evidence/m53d-numeric-updater-lowering-20261129/manifest.json),
 SHA256 `ceec6373f872171bf247d2f277728df8f632db4d1b6f6cff8c95c21301be10d4`.
+
+The [bounded updater](tree-update.md) uses explicit depth frames for insertion,
+deletion, batch insertion, compaction and reachability. The matched development
+preflight reproduces the prior recursion refusal, then emits and assembles
+50,652 bytes of numeric text with all 15 public tree entries. Native updater and
+authenticated publication controls pass, including maximum-depth and
+maximum-batch updates.
+[Bounded numeric updater lowering](../docs/implementation/retained-evidence/m53d-numeric-finite-lowering-20261129/manifest.json),
+SHA256 `73dbda6d35a90884bc9acb2e1d368af0d0e77ce84f02bfa26f8e6cbc1a43574c`.
+
+The direct-call audit of that assembly accounts for all 55 emitted functions.
+Within the numeric unit, the maximum static stack-pointer displacement is
+72,112 bytes from `vos_tree_classify_reclaim` and 31,216 bytes from each
+batch entry. The sums cover each entry’s deepest direct call path. Installed
+stack sizing still needs the caller, switcher and interrupt paths, the typed
+publication and device closure, and representable capability bounds. The
+[M8a composition](../tools/composer/m8a-composition.json) leaves the storage
+producer, entry, placement and imports unset. No storage stack is assigned
+for that product.
+[Numeric updater static stack audit](../docs/implementation/retained-evidence/m53d-numeric-stack-20261129/manifest.json),
+SHA256 `1de76e5b9ae074773a13fbcd199b156369507753198f7c4ad0ccb799ee29f174`.
+
+The typed-entry codec emits independently. The complete typed-entry and typed-tree
+unit stops during preprocessing because the retained compiler cannot use the
+host C library header. A declarations-only header isolates a second refusal at
+by-value key ranges in `within` and `walk_node` and at the aggregate return from
+`prefix_image`. The next source step is to express the bounded byte and element
+copies directly, pass key ranges by pointer and fill caller-owned prefix-image
+storage before checking traversal and frame bounds.
+[Typed tree development source preflight](../docs/implementation/retained-evidence/m53d-typed-tree-source-boundary-20261129/manifest.json),
+SHA256 `e81238f7b7e0fb3c0d36374fba5526000f248253795e240bfb504c7081b0f4aa`.
 
 The storage-wide preflight at `e03f4a58` reproduced the kernel control's assembly
 digest and located the remaining source boundaries. These include aggregate

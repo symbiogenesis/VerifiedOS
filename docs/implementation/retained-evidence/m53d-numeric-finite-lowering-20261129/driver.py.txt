@@ -1,0 +1,108 @@
+"""Compile the prior and bounded numeric update units in an isolated native lane."""
+import hashlib
+import json
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+root, compiler = map(Path, sys.argv[1:3])
+prior, candidate = sys.argv[3:5]
+sys.path.insert(0, str(root / "tools"))
+from vos.asm import Assembler
+from vos.compiler_diff import normalize
+
+
+def sha(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def blob(revision, path):
+    return subprocess.check_output(["git", "-C", str(root), "show", f"{revision}:{path}"])
+
+
+def compile_unit(label, revision):
+    source, preprocessed, assembly = (Path(f"{label}.{suffix}") for suffix in ("c", "i", "s"))
+    updater = Path(label + "-tree_update.c")
+    updater.write_bytes(blob(revision, "storage/src/tree_update.c"))
+    source.write_text(
+        '#include "node_image.c"\n#include "tree_image.c"\n'
+        f'#include "{updater.name}"\n', encoding="utf-8",
+    )
+    command = [str(compiler / "ccomp"), "-conf", str(compiler / "compcert.ini"), "-fverifiedos-typed"]
+    subprocess.run(
+        command + ["-I" + str(root / "storage/include"), "-I" + str(root / "storage/src"),
+                   "-DVOS_STORAGE_TARGET", "-E", str(source), "-o", str(preprocessed)],
+        check=True, timeout=30,
+    )
+    completed = subprocess.run(
+        command + ["-fverifiedos-profile", str(profile), "-fverifiedos-composition", str(composition),
+                   "-S", str(preprocessed), "-o", str(assembly)],
+        capture_output=True, text=True, check=False, timeout=240,
+    )
+    return {
+        "revision": revision,
+        "updater_sha256": sha(updater.read_bytes()),
+        "unit_sha256": sha(source.read_bytes()),
+        "preprocessed_sha256": sha(preprocessed.read_bytes()),
+        "exit": completed.returncode,
+        "diagnostic": completed.stderr.strip(),
+    }, assembly
+
+
+profile = root / "model/config/verifiedos.json"
+composition = Path("composition.json")
+composition.write_text('{"target_hart":0}\n', encoding="utf-8")
+paths = [
+    "model/config/verifiedos.json", "storage/src/node_image.c", "storage/src/tree_image.c",
+    "storage/include/vos_node_image.h", "storage/include/vos_tree_image.h",
+    "storage/include/vos_tree_update.h", "tools/vos/asm.py", "tools/vos/compiler_diff.py",
+]
+inputs = {}
+for path in paths:
+    current = (root / path).read_bytes()
+    assert current == blob(prior, path) == blob(candidate, path), path
+    inputs[path] = sha(current)
+assert (root / "storage/src/tree_update.c").read_bytes() == blob(candidate, "storage/src/tree_update.c")
+compiler_inputs = {name: sha((compiler / name).read_bytes()) for name in ("ccomp", "compcert.ini")}
+before, _ = compile_unit("prior", prior)
+assert before["exit"] != 0 and "recursive call path has no admitted finite stack bound" in before["diagnostic"], before
+after, stream = compile_unit("bounded", candidate)
+assert after["exit"] == 0, after
+assembly = stream.read_bytes()
+text = assembly.decode("utf-8")
+assembler = Assembler(normalize(text), stream.name)
+sections, _, _ = assembler.assemble()
+entries = sorted(symbol for symbol in assembler.symbol_section if symbol.startswith("vos_tree_"))
+assert len(entries) == 15 and all(assembler.symbol_section[symbol] == ".text" for symbol in entries)
+
+
+def frame_size(name):
+    match = re.search(rf"^{name}:\n\tcmove c30, c2\n\tli x31, -(\d+)\n\tcincoffset c2, c2, x31",
+                      text, re.MULTILINE)
+    assert match is not None, name
+    return int(match[1])
+
+
+frames = {name: frame_size(name) for name in ("insert_batch_node", "vos_tree_classify_reclaim")}
+assert all((compiler / name).is_file() and sha((compiler / name).read_bytes()) == digest
+           for name, digest in compiler_inputs.items())
+assert all(sha((root / path).read_bytes()) == digest for path, digest in inputs.items())
+after.update(
+    assembly_sha256=sha(assembly), assembler="passed", public_tree_entries=entries,
+    sections={section.name: {"bytes": len(section.data), "sha256": sha(section.data)}
+              for section in sections},
+    direct_frame_bytes=frames,
+)
+report = {
+    "qualified_producer": False,
+    "compiler_location": str(compiler),
+    "compiler_sha256": compiler_inputs,
+    "matched_input_sha256": inputs,
+    "composition_sha256": sha(composition.read_bytes()),
+    "scope": "Uninstalled numeric translation unit. Direct frames exclude callees. No target execution.",
+    "prior": before,
+    "bounded": after,
+}
+Path("report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+print(f"prior finite-stack refusal reproduced; candidate assembled, frames {frames}")
