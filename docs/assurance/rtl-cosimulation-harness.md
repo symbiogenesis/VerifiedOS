@@ -2,7 +2,7 @@
 
 *R2's contract: how the curated scalar core's retirements reach the one adjudicator the corpus already uses, what the retirement frame carries and refuses, the bounded model-checking smoke the harness owes under R-15-094, and the revocation join it takes as a specified input. Section numbers here are this document's own.*
 
-> **What exists and what does not.** The adapter exists on both sides of the frame: a SystemVerilog writer that turns one retirement into one line, and a decoder that refuses a malformed or partial frame and projects the rest onto the commit trace. Both are exercised against the golden model's own traces and against seeded field changes. **No co-simulation result exists.** The curated core elaborates, but it does not yet compute a correct PC, jump target, data address or integer CSR value and the co-simulation gate has not run ([the RTL tree's own account](../../rtl/README.md#3-what-each-has-been-held-to-and-what-it-has-not)), so no frame has been written by a core, no corpus member has been compared against one, and no bounded model check has run. Everything below that concerns the core is an obligation, not a measurement.
+> **What exists and what does not.** The adapter has SystemVerilog writers and a decoder that refuses malformed or partial frames and projects complete frames onto the commit trace. Version 1 has golden-model and fixture evidence. Version 2 has typed fixture and seeded transport controls. **No co-simulation result exists.** The curated core elaborates, but it does not yet compute a correct PC, jump target, data address or integer CSR value and the co-simulation gate has not run ([the RTL tree's own account](../../rtl/README.md#3-what-each-has-been-held-to-and-what-it-has-not)), so no frame has been written by a core, no corpus member has been compared against one, and no bounded model check has run. Everything below that concerns the core is an obligation, not a measurement.
 
 ## 1. The two halves of one comparison
 
@@ -10,8 +10,9 @@ The golden half is the commit trace of [the differential corpus's schema, versio
 
 | Piece | Where | What it does |
 | --- | --- | --- |
-| Frame writer | [tools/rvfi-harness/vos_rvfi_frame.sv](../../tools/rvfi-harness/vos_rvfi_frame.sv) | One line per retirement, in the frame of section 2, converting the destination's register form to its memory encoding through the authored format package's `cap_reg_to_cap_mem` |
-| Frame decoder | [tools/vos/rtltrace.py](../../tools/vos/rtltrace.py) | Refuses every frame that breaks its protocol, and projects the rest onto commit records through [rvfi.py](../../tools/vos/rvfi.py)'s projection |
+| Version-1 frame writer | [vos_rvfi_frame.sv](../../tools/rvfi-harness/vos_rvfi_frame.sv) | One line per retirement, in the frame of section 2, converting the destination's register form to its memory encoding through the authored format package's `cap_reg_to_cap_mem` |
+| Version-2 frame writer | [vos_rvfi_frame_v2.sv](../../tools/rvfi-harness/vos_rvfi_frame_v2.sv) | One header per hart, ordered retirement and continuation records, and one trailer under the [version-2 wire format](#411-version-2-wire-format) |
+| Frame decoder | [tools/vos/rtltrace.py](../../tools/vos/rtltrace.py) | Refuses frames that break their protocol, projects version 1 through [rvfi.py](../../tools/vos/rvfi.py) and carries version-2 effects directly into the commit record stream |
 | Adjudicator | [tools/vos/trace.py](../../tools/vos/trace.py) | `trace.adjudicate`, unchanged, which the corpus, the RVFI-DII rig and this adapter all call |
 
 **The corpus uses actual fetch and a retirement frame; generated streams use the
@@ -171,9 +172,17 @@ The common normalizer removes the `I` order before adjudication.
 `testrig adapt` selects the decoder from the header. Its version-2 result reports
 the hart and compares the complete records. Focused host controls cover
 multi-effect groups, block-width accesses, trap effects, malformed framing and
-changes to carried fields. The checked-in SystemVerilog writer and `testrig carry`
-still emit version 1. The version-2 writer and real-core scalar probes remain
-required for R2.
+changes to carried fields. The [version-2 writer](../../tools/rvfi-harness/vos_rvfi_frame_v2.sv)
+serializes the probe-supplied order, PCs and typed effects in port order. Its
+[scalar inputs](../../tools/rvfi-harness/vos_rvfi_frame_v2_pkg.sv) carry memory
+encodings for register writes and preserve per-access widths, addresses, tags and
+payloads. The writer checks its configured effect capacity and refuses widths or
+address padding that cannot represent the supplied memory effect. The decoder
+checks wire grammar and per-hart continuity. `testrig framesim` compares the typed
+fixture with the expected commit effects and exercises malformed producer order and
+writer bounds under `--controls`. The `testrig carry` golden-model population still
+uses version 1. Version-2 corpus carrying capacity and real-core scalar probes
+remain required for R2.
 
 ## 5. The corpus-green predicate
 
@@ -292,7 +301,7 @@ complete that duty.
 | --- | --- | --- |
 | `python tools/run.py testrig adapt FRAME TRACE` | either | one frame against one golden trace: refused, divergent, incomplete or complete |
 | `python tools/run.py testrig carry` | guest | the frame's carrying capacity over the corpus's golden traces, and that every seeded single-field change is reported |
-| `python tools/run.py testrig framesim --controls --corpus` | guest | that the SystemVerilog writer's frames decode field for field as its stimulus stated, that compiled assertions stay enabled under locked runtime controls, that each seeded writer mutant is reported by that stimulus, and that every member `carry` holds whole comes back whole through it |
+| `python tools/run.py testrig framesim --controls --corpus` | guest | that both SystemVerilog writers' fixture frames decode field for field, that compiled assertions stay enabled under locked runtime controls, that the seeded writer mutants are detected, and that every member `carry` holds whole comes back whole through the version-1 writer |
 | `python tools/run.py testrig bmc` | either | the smoke's plan and its instruction scope; it runs nothing |
 | `python tools/run.py test --only rtltrace` | either | the protocol refusals, the projection, the seeds, `carry`'s totals and their scopes, the writer mutants' anchors, the stimulus layout against its bench and this document's field table against the decoder |
 
