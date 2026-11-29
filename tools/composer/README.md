@@ -385,10 +385,12 @@ code, pass `--check-composed RECIPE STORE ELF` to bind it to the standalone
 export. For a translated placement, also pass the member's exact code address
 to `--check-placement`. This read-only check replays the complete recipe,
 stored objects, and actual ELF load map. It requires one named `copy-service`
-package with the complete retained RX bytes and package-declared public ABI
-exports at the expected translated addresses. The report binds the recipe,
-ELF, artifact, code and absolute ABI addresses. Activation, capability wiring,
-qualified compiler provenance and production admission remain open.
+package whose sole load region contains the complete retained RX bytes. All
+declared exports must equal the retained public ABI at the translated addresses,
+and the package entry must select one of those exports. The report binds the
+recipe, ELF, artifact, code extent, absolute ABI addresses and declared entry.
+Runtime activation, capability wiring, qualified compiler provenance and
+production admission remain open.
 
 ### Placement and build bindings
 

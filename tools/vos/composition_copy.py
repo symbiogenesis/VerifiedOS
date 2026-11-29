@@ -151,19 +151,22 @@ def _bind_composed(root: Path, composed: ComposedImage, layout: _Layout) -> dict
         if len(matches) != 1:
             raise production.CompositionError("copy development image requires one named copy-service package")
         placement = matches[0]
-        sections = [section for section in placement.sections if section.executable]
-        if len(sections) != 1 or sections[0].data != executable:
+        if len(placement.sections) != 1 or not placement.sections[0].executable:
+            raise production.CompositionError("composed copy-service load population must be the single retained RX region")
+        code, = placement.sections
+        if code.data != executable:
             raise production.CompositionError("composed copy-service RX region differs from retained development bytes")
-        code = sections[0]
         if code.addr not in permitted:
             raise production.CompositionError("composed copy-service code base lacks a retained placement replay")
         expected = {name: code.addr + offset for name, offset in layout["public_entry_offsets"].items()}
-        exports = {name: address for name, address in placement.exports
-                   if name in expected or code.addr <= address < code.addr + len(code.data)}
-        if exports != expected:
+        if dict(placement.exports) != expected:
             raise production.CompositionError("composed copy-service code exports differ from retained public ABI")
-        member.update(artifact=placement.artifact.identity, code_base=code.addr, code_sha256=region["sha256"],
-                      public_abi_addresses=expected)
+        entry = next((name for name, address in expected.items() if address == placement.entry), None)
+        if entry is None:
+            raise production.CompositionError("composed copy-service entry must be a retained public ABI entry")
+        member.update(artifact=placement.artifact.identity, code_base=code.addr, code_bytes=region["length"],
+                      code_sha256=region["sha256"], public_abi_addresses=expected,
+                      declared_entry={"name": entry, "address": placement.entry})
 
     binding = fixed_composition.validate(root, composed.recipe, composed.store, composed.path,
                                          check_members=check_members)
