@@ -129,6 +129,16 @@ epoch are refusal controls for the capture producer. The bounded scalar run
 supplies retirement evidence for this join. The full-roster capture and M7.2's
 limits verdict remain open.
 
+The development lifecycle probe compiles the actual kernel and supervisor
+consumer and runs the shared clear loop over its 64-byte owned span in Sail.
+Both cases join the initial bitmap read, publication and readback to eight
+consecutive untagged zero stores before the completion call. The normal case
+acknowledges success. The incomplete case advances the same epoch and
+acknowledges incomplete retirement after clearing the span. This probe leaves
+the full copy-service allocation and scheduled sweep and reuse observations
+to the roster capture.
+[Development scalar lifecycle reset replay](../retained-evidence/m72-scalar-lifecycle-reset-20261129/manifest.json), SHA256 `ac05097a70b9655c54b6373488684831040b97cde5ec4605090bcc60a5406e8a`.
+
 ## Ring parameters
 
 The capture additionally contains `declaration_sha256`,
