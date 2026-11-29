@@ -250,7 +250,9 @@ def _bootstrap_prerequisites() -> None:
 
 
 def _bootstrap_requires_project_interpreter() -> None:
-    for version in ((3, 12, 9), (3, 13, 1), (3, 15, 0)):
+    expected = pyversion.supported_minor(_ROOT)
+    major, minor = map(int, expected.split("."))
+    for version in ((major, minor - 2, 9), (major, minor - 1, 1), (major, minor + 1, 0)):
         errors = StringIO()
         with patch.object(pyversion.sys, "version_info", version), \
                 patch.object(toolenv.sys, "stderr", errors), \
@@ -260,7 +262,7 @@ def _bootstrap_requires_project_interpreter() -> None:
                    "a different Python minor must refuse before environment setup")
             environment.assert_not_called()
             launch.assert_not_called()
-        ensure(f"Python {pyversion.supported_minor(_ROOT)}" in errors.getvalue()
+        ensure(f"Python {expected}" in errors.getvalue()
                and "found " + ".".join(map(str, version)) in errors.getvalue(),
                "the refusal must name the manifest's version and the running version")
 
