@@ -2674,18 +2674,17 @@ independent comparison instruments at their existing assurance boundaries.
   imported remaining libraries and keep any compatibility fallback bounded by
   the demonstrated difference. **Join:** Host CI and hosted timing on unchanged
   corpus inputs, including the separately governed native census.
-- **Single validation path per input contract. Start:** the dual-engine adapter
-  and the native census's environment-dependent fast path. **Owns:** one
-  offline Python validator for the shared API and one stdlib schema plan for
-  the native census. Remove the Rust binding from the tool lock and review
-  inventory. **Check:** shared callers retain decoded integer typing, numeric
-  and regex behavior, lazy references, optional meta-schema checks, duplicate
-  key refusals and existing error paths and order. The census retains its
-  whole-float integer policy, local references, complete validation and
-  diagnostics for both default and supplied schemas. Focused fixtures exercise
-  these boundaries. **Join:** local validation handoff, Host CI and the hosted
-  comparisons on unchanged inputs. The native replay stays under its
-  [performance and validation contract](#native-sail-census-validation).
+- **Rust-only schema qualification. Start:** the shared validator, native census
+  and [upstream conditional-reference fix](https://github.com/Stranger6667/jsonschema/pull/2057).
+  **Owns:** disable implicit retrieval in the census path and qualify newer
+  `jsonschema-rs` releases after the [release cooldown](tools/README.md#running-them)
+  with the existing Python implementation as the oracle. Keep authored-schema
+  duplicate-key refusal and the current pin until the candidate is eligible.
+  **Check:** the upgrade preserves each caller's acceptance, local reference
+  behavior and diagnostic paths. Remove `jsonschema` only after a published
+  wheel contains the upstream fix and Rust-only validation meets the existing
+  caller and census contracts. **Join:** focused controls, Host CI and the
+  hosted comparison on unchanged inputs.
 - **Dependency inventory and release evidence. Start:** the exact dependency
   owners, release receipt formats and R-13-029. **Owns:** generated release SBOM
   binding and proof-artifact verification, recurring exact-lock advisory reports,
