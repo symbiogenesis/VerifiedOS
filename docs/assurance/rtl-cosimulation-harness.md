@@ -132,6 +132,40 @@ framing and comparison. The schema can be fixed and current scalar probes
 qualified without a multi-hart composition. Device monitoring and ordered replay
 across harts remain the later qualification of section 8.
 
+#### 4.1.1 Version-2 wire format
+
+Each file is an ASCII byte stream for one hart. Lines end with LF. Fields use one
+ASCII space and no leading or trailing whitespace. Hexadecimal is uppercase with
+no prefix. Decimal fields use `0` or a nonzero digit followed by digits and fit in
+an unsigned 64-bit value unless a smaller bound is stated.
+
+| Line | Meaning |
+| --- | --- |
+| `vos-rtl-rvfi 2 <hart>` | One header. `hart` is a 16-digit hexadecimal hart identity. |
+| `P <order> <pc> <next-pc> <insn> <trap> <effects>` | One retirement. `order`, `pc` and `next-pc` have 16 hex digits, and `insn` has eight. `trap` is `0` or `1`. `effects` is the decimal continuation count. |
+| `D <order> <index> <effect>` | One continuation carrying a complete commit effect. `order` repeats the retirement's 16-digit hexadecimal order. Decimal `index` counts from zero inside that retirement. |
+| `E <retirements> <effects>` | One final trailer with decimal counts of all retirements and continuations in the file. |
+
+A retirement's declared continuations immediately follow its `P` line in
+execution order. `effect` is one exact `X`, `S`, `C`, `R`, `W` or `T`
+[commit-trace record](differential-corpus.md#4-the-commit-trace-schema-version-1).
+Register numbers in `X` and `S` fit in five bits. A memory address has one to
+sixteen hexadecimal digits and retains its producer's padding. The memory
+value has exactly twice its positive byte width in hex digits. A memory access
+tag of `1` applies only to an eight-byte granule. A trap cause fits in 63 bits.
+The trap flag is set exactly when a `T` continuation is present, and that
+continuation is the last effect of its retirement.
+
+The first `P` has order zero and each later order increments by one. After a
+non-trapping retirement the next `P` must start at the preceding `next-pc`. On
+a trapping retirement `next-pc` is carried but supplies no continuity check.
+The decoder refuses unattached, repeated, reordered or missing continuations,
+count mismatches, malformed fields and any bytes after the trailer. A producer
+that omits whole effects and changes its counts still fails full trace
+comparison when the golden stream has those effects. A comparison projects each
+`P` to one `I` and uses the original continuation payloads in their wire order.
+The common normalizer removes the `I` order before adjudication.
+
 ## 5. The corpus-green predicate
 
 **For each corpus member in the declared scope:**
