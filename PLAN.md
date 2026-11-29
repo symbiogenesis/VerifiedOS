@@ -2631,6 +2631,64 @@ Prioritize measured mutation-test and census-replay costs through their existing
 owners. Optional model-build and live-session tools remain optional until their
 own qualification and end-to-end measurements justify a change of default.
 
+## Dependency review implementation
+
+The dependency review starts at `ff192beee8296c41ddca6fbeeb2320129dc495cc`.
+Keep the emulator libraries, the separate compatible opam switches and the
+independent comparison instruments at their existing assurance boundaries.
+
+- **Sail evidence and build profiles. Start:** the model build assurance
+  contract and hosted solver cache policy. **Owns:** pinned Z3 in the model
+  evidence path, identity-bound local build and property memos, and a
+  generator-only CMake profile for `model emit` and `model rocq`. **Check:**
+  missing, changed and unlabelled solver contexts cannot seed evidence; exact
+  contexts reuse memos. Source-only configuration works offline without the
+  emulator archives or test corpus and preserves emitted bytes, identities,
+  and acceptance of the ordinary model build. **Join:** cold model and RTL CI
+  and the hosted Sail emitter comparison.
+- **Emulator and oracle distribution. Start:** the hosted model snapshot and
+  the locked Wasm oracle. **Owns:** dynamic system GMP by default for standalone
+  builds, retirement or equivalent qualification of inherited binary packaging,
+  and the reviewed Node 26.13.1 LTS pin and archive identities. **Check:** the
+  maintained packaging route retains the snapshot's notice and library checks;
+  the explicit static build is confined to development. Node archive identities
+  match the release's own manifest and the oracle's positive and refusal
+  controls retain their outcomes. **Join:** hosted snapshot and native oracle.
+- **Guest provisioning and host shell checks. Start:** the existing Guest CI
+  bootstrap, boot-target cache consumers and actionlint. **Owns:** selected
+  toolchains and shared cache layers by consumer, exact reviewed opam repository
+  metadata in installation and cache identity, and pinned ShellCheck for workflow
+  shell blocks and maintained scripts. **Check:** model retains Sail, Z3 and Rocq;
+  RTL retains Sail, Z3 and Verilator; proof and boot routes receive their needed
+  tools. Cold installs refuse unexpected metadata and cache identity changes with
+  its input; hosted boot cache restores still have a verified fallback. Shell
+  lint covers workflow blocks and scripts with the reviewed binary. **Join:**
+  Host CI, every cold Guest lane and boot target workflows.
+- **Schema engine selection. Start:** the existing shared validator, native
+  census acceleration and every current caller. **Owns:** a differential
+  comparison of both engines and consolidation wherever acceptance is equivalent.
+  **Check:** preserve actual Python integer typing, arbitrary-precision numbers,
+  schema checks, duplicate keys, offline references, complete diagnostic paths,
+  and the current caller and census controls. Prefer the compiled engine if the
+  contract can be met without an independent schema interpreter. Declare directly
+  imported remaining libraries and keep any compatibility fallback bounded by
+  the demonstrated difference. **Join:** Host CI and hosted timing on unchanged
+  corpus inputs, including the separately governed native census.
+- **Dependency inventory and release evidence. Start:** the exact dependency
+  owners, release receipt formats and R-13-029. **Owns:** generated release SBOM
+  binding and proof-artifact verification, recurring exact-lock advisory reports,
+  one Sail release archive owner, and retirement of unused default hook, proof
+  root and struck-emulator checkout dependencies. **Check:** manifests bind the
+  actual released set, reject missing or changed SBOM/proof bytes, and distinguish
+  report failures and unsupported environments from clean advisory results.
+  Existing local links and qualified proof consumers retain their checks.
+  Historical source identities remain available. **Join:** focused controls and
+  hosted release, dependency report and affected model/proof checks.
+
+The integrator owns shared dependency licence records, derived views and the
+settled local validation handoff. Hosted, cold and performance acceptance
+remains user-managed under the [validation handoff](AGENTS.md#tool-execution-and-validation).
+
 ## Standard-tool guardrail replacements
 
 The replacements are landed: typecheck passes indexed filenames to locked tools; uv checks locked resolution; authored registry/release identities generate views; `requires-python` selects the interpreter. Maintained Markdown parsing, table lint and offline link validation replace handwritten syntax/reference checks. The [generated rule reference](tools/check-rules.md) and [tool guide](tools/README.md#checking-the-tools-themselves) name owners and retained refusals. Retired IDs remain permanent.
