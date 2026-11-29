@@ -656,7 +656,13 @@ in `VerifiedOS-Restored`. The fan-out retains the metadata export
 In the dedicated checkout in `VerifiedOS-Restored`, use
 `python3 tools/run.py compiler-build observe-parser --source <private-checkout> --revision <public-commit> --owner <worker> --lane-root <native-lane>`
 to check the committed inputs and planned invocation without launching a checker.
-After independent controller review, `--capture` selects the single allowance.
-The controller records under a fresh `parser-observation` directory in the
-assigned lane. The observation stays open until the actual stopped capture can
-replay.
+
+The reviewed invocation at `ceba57c9` used the single `--capture` allowance.
+The unprofiled checker reached its 90-second launch cap before the target
+notice. The last complete notice named the module
+`compcert.cparser.Parser.MenhirLibParser.Complete.Valid.StateProdPosMap.Raw.Proofs.L.PX.MO.OrderTac`.
+The command ledger contains one inferior launch, zero interrupt requests and
+zero stack requests. The inferior exited by SIGTERM and was reaped within
+the cleanup window. GDB exited zero and no forced termination was needed.
+All 17,783 bound inputs matched after capture. The phase hypothesis remains
+unresolved. [Retained stopped Parser attempt](../retained-evidence/q39/parser-live-20261129/manifest.json), SHA256 `2066fa62e7f177a44d5cf81964a7173a8cee564b4873654a288a54f14c45a6f2`.
