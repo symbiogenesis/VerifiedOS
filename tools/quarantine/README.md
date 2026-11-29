@@ -20,6 +20,11 @@ The two **contracts** remain in [docs/](../../docs/) as normative derived views:
 
 ## How it is run
 
+Use the Python environment prepared by `run.py`. In Windows PowerShell, set
+`$env:PYTHONUTF8 = '1'` for the reports and their child processes, then use
+`out/venv-win32/Scripts/python.exe` for `python` below. On Linux, use the
+configured environment's `bin/python`. [Environment paths](../README.md#where-a-file-lives-and-which-lane-touches-it)
+
 ```console
 $ python tools/quarantine/gate.py           # rules, floors, registry, mutants, and tests
 $ python tools/quarantine/bank-dse.py       # score candidate second-class bank counts
