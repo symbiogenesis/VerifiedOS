@@ -48,11 +48,22 @@ INPUTS = ("supervisor/include", "supervisor/src", "supervisor/test/context_join.
           "tools/vos/compiler_diff.py", "tools/vos/supervisor.py")
 
 
-class ManifestTrace:
-    """Bind initialized manifest bytes and supervisor loads to the checked projection."""
+_MANIFEST_LOAD_FORMS: dict[int, tuple[dialect.Row, ...]] = {
+    1: (dialect.TABLE["lb"], dialect.TABLE["lbu"]),
+    2: (dialect.TABLE["lh"], dialect.TABLE["lhu"]),
+    4: (dialect.TABLE["lw"], dialect.TABLE["lwu"]),
+    8: (dialect.TABLE["ld"],),
+}
 
-    def __init__(self, address: int, expected: bytes) -> None:
-        self.address = address
+
+class ManifestTrace:
+    """Bind initialized bytes and scalar loads during each supervisor reaction."""
+
+    def __init__(self, symbols: dict[str, int], expected: bytes) -> None:
+        self.address = symbols["supervisor_manifest"]
+        self.entry_pc = symbols["supervisor_entry"]
+        self.text_base = symbols["supervisor_text_base"]
+        self.text_end = symbols["supervisor_text_end"]
         self.expected = expected
         self.bytes = bytearray(len(expected))
         self.written: set[int] = set()
@@ -61,6 +72,24 @@ class ManifestTrace:
         self.unchanged = True
         self.reads: list[bool] = []
         self.reads_match = True
+        self.in_supervisor_text = False
+        self.reaction_open = False
+        self.load_word: int | None = None
+
+    def instruction(self, pc: int, word: int) -> None:
+        self.in_supervisor_text = self.text_base <= pc < self.text_end
+        if pc == self.entry_pc:
+            self.entries.append(len(self.written) == len(self.expected) and self.untagged and
+                                self.bytes == self.expected)
+            self.reads.append(False)
+            self.reaction_open = True
+        elif not self.in_supervisor_text:
+            self.end_reaction()
+        self.load_word = word if self.reaction_open else None
+
+    def end_reaction(self) -> None:
+        self.load_word = None
+        self.reaction_open = False
 
     def write(self, address: int, width: int, tag: int, value: int) -> None:
         offset = address - self.address
@@ -75,20 +104,19 @@ class ManifestTrace:
             self.untagged &= tag == 0
 
     def read(self, address: int, width: int, tag: int, value: int) -> None:
+        if not self.in_supervisor_text:
+            return
+        word, self.load_word = self.load_word, None
         offset = address - self.address
         if offset + width <= 0 or offset >= MANIFEST_SLOT:
             return
         end = offset + width
-        if (not self.reads or tag or width <= 0 or not 0 <= offset < end <= len(self.expected)
+        if (word is None or not any(word & row.mask == row.word for row in _MANIFEST_LOAD_FORMS.get(width, ()))
+                or tag or not 0 <= offset < end <= len(self.expected)
                 or value != int.from_bytes(self.expected[offset:end], "little")):
             self.reads_match = False
         else:
             self.reads[-1] = True
-
-    def entry(self) -> None:
-        self.entries.append(len(self.written) == len(self.expected) and self.untagged and
-                            self.bytes == self.expected)
-        self.reads.append(False)
 
     def facts(self, *, require_reads: bool) -> dict[str, bool]:
         return {
@@ -550,8 +578,7 @@ def observations(log: Path, symbols: dict[str, int], windows: tuple[int, int],
     digest = hashlib.sha256()
     buffers = {name: bytearray(size) for name, size in
                (("request", 512), ("acknowledgment", 256), ("lifecycle_owned_span", 64))}
-    manifest = (ManifestTrace(symbols["supervisor_manifest"], expected_manifest)
-                if expected_manifest is not None else None)
+    manifest = ManifestTrace(symbols, expected_manifest) if expected_manifest is not None else None
     slots = {name: {} for name in ("saved_clear", "restore_context")}
     requests, acknowledgments, entries, releases, traps = [], [], [], [], []
     caps: dict[str, list[int]] = {}
@@ -600,14 +627,14 @@ def observations(log: Path, symbols: dict[str, int], windows: tuple[int, int],
                 previous_pc, pc = pc, fields[0]
                 order = int(text.split()[1])
                 extra_syscall |= fields[1] == 0x73
+                if manifest is not None:
+                    manifest.instruction(pc, fields[1])
                 if pc == symbols["vos_restore_begin"]:
                     restore = {}
                 if pc == symbols["lifecycle_timer_entry"]:
                     timer_order = order
                 if pc == symbols["supervisor_entry"]:
                     entries.append(order)
-                    if manifest is not None:
-                        manifest.entry()
                     reaction_entry = order
                     restore_good.append(
                         set(restore) == set(range(1, 32)) and
@@ -636,6 +663,8 @@ def observations(log: Path, symbols: dict[str, int], windows: tuple[int, int],
             if kind == "T":
                 traps.append({"order": order, "pc": pc, "interrupt": fields[0], "cause": fields[1]})
                 last_trap = fields
+                if manifest is not None:
+                    manifest.end_reaction()
             if kind == "S" and fields[0] == dialect.SCRS["mepcc"]:
                 mepcc = fields[1:]
                 if symbols["lifecycle_retire_mepcc"] <= pc < symbols["lifecycle_resident_observation"]:
@@ -651,7 +680,7 @@ def observations(log: Path, symbols: dict[str, int], windows: tuple[int, int],
                     if pc == symbols[label] and fields[0] == reg:
                         result.append(fields[2])
             if kind == "R":
-                if manifest is not None and symbols["supervisor_text_base"] <= pc < symbols["supervisor_text_end"]:
+                if manifest is not None:
                     manifest.read(*fields)
                 if fields[0] == bitmap[0]:
                     bitmap_reads.append(fields[3])
