@@ -9,10 +9,11 @@ import re
 import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
 from collections.abc import Callable, Mapping
 from contextlib import AbstractContextManager, redirect_stderr, redirect_stdout
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from types import SimpleNamespace
 from typing import IO, cast
@@ -148,7 +149,7 @@ def _solver_available_before_sail() -> None:
             ensure(os.environ["PATH"].split(os.pathsep) == [solver_bin, "existing-tools"],
                    "Sail cannot find the private solver ahead of existing tools")
             observed.append("sail-probe")
-        elif argv[0] == str(root / "opam" / bootstrap.env.ROCQ_SWITCH / "bin" / "rocq"):
+        elif argv[0] == str(root / "opam-rocq" / bootstrap.env.ROCQ_SWITCH / "bin" / "rocq"):
             observed.append("rocq-probe")
         elif "rtl" in argv:
             observed.append("rtl-install")
@@ -183,7 +184,7 @@ def _selected_toolchains_only() -> None:
                 observed.append("solver-probe")
             elif "sail" in argv:
                 observed.append("sail-probe")
-            elif argv[0] == str(root / "opam" / bootstrap.env.ROCQ_SWITCH / "bin" / "rocq"):
+            elif argv[0] == str(root / "opam-rocq" / bootstrap.env.ROCQ_SWITCH / "bin" / "rocq"):
                 observed.append("rocq-probe")
             elif "rtl" in argv:
                 observed.append("rtl-install")
@@ -381,14 +382,14 @@ def _opam_client_has_one_owner() -> None:
 
 
 def _root_prerequisites_come_from_the_owner() -> None:
-    """The packages `opam init` needs are installed before bootstrap creates the root,
-    whatever the selection, and bootstrap reads them from the client's owner rather than
-    restating them."""
-    for selected in (*((name,) for name in bootstrap.TOOLCHAINS), bootstrap.TOOLCHAINS):
+    """Selections using opam inherit its root prerequisites from their owner."""
+    for selected in (("sail",), ("rocq",), bootstrap.TOOLCHAINS):
         missing = [package for package in bootstrap.opam_client.ROOT_PREREQUISITES
                    if package not in bootstrap.packages(selected)]
         ensure(not missing, f"bootstrap installs every root prerequisite for {selected}, "
                             f"lacking {missing}")
+    ensure(not set(bootstrap.opam_client.ROOT_PREREQUISITES) & set(bootstrap.packages(("rtl",))),
+           "Verilator alone must not provision an unused opam root")
     source = Path(bootstrap.__file__).read_text(encoding="utf-8")
     restated = [package for package in bootstrap.opam_client.ROOT_PREREQUISITES
                 if f'"{package}"' in source]
@@ -465,8 +466,8 @@ def _recipe_identity_follows_its_owners() -> None:
 
     # Built through lists, so the patched values are typed as the attributes they replace.
     packages = [*bootstrap.BASE_PACKAGES, "another-package"]
-    repositories = [*bootstrap.opam_client.OPAM_REPOSITORIES, ("mine", "https://example.invalid")]
-    more_packages, more_repositories = tuple(packages), tuple(repositories)
+    more_packages = tuple(packages)
+    pins = bootstrap.opam_client.FROZEN_REPOSITORIES
     moved: dict[str, tuple[AbstractContextManager[object], tuple[bool, bool]]] = {
         "sail.lock's bytes": (changed("sail.lock"), (True, False)),
         "rocq.lock's bytes": (changed("rocq.lock"), (False, True)),
@@ -478,8 +479,13 @@ def _recipe_identity_follows_its_owners() -> None:
                                  (True, True)),
         "the client's SHA-256": (patch.dict(bootstrap.opam_client.OPAM_HASHES, {
             "x86_64": ("x86_64", "0" * 64)}), (True, True)),
-        "the client's repositories": (patch.object(
-            bootstrap.opam_client, "OPAM_REPOSITORIES", more_repositories), (True, True)),
+        "the common metadata archive": (patch.dict(pins, {
+            "default": replace(pins["default"], archive_sha256="0" * 64)}), (True, True)),
+        "the Rocq metadata revision": (patch.dict(pins, {
+            "rocq-released": replace(pins["rocq-released"], revision="0" * 40)}), (False, True)),
+        "the Rocq package definitions": (patch.dict(pins, {
+            "rocq-released": replace(pins["rocq-released"], metadata_sha256="0" * 64)}),
+            (False, True)),
         "the Sail switch's recipe": (patch.object(bootstrap.env, "SAIL_INSTALL", tuple(
             tuple(argument.replace(bootstrap.env.SAIL_SWITCH, "another-switch")
                   for argument in argv) for argv in bootstrap.env.SAIL_INSTALL)),
@@ -516,40 +522,34 @@ def _recipe_identity_follows_its_owners() -> None:
         ensure(not install.called, "an installation without a root reached installation")
 
 
+def _fixture_urls(opam: Path) -> tuple[tuple[str, str], ...]:
+    return bootstrap.opam_client.frozen_urls(opam.parent / "opam-repositories",
+                                              bootstrap.OPAM_METADATA["rocq"])
+
+
 def _repositories_come_from_the_owner() -> None:
-    """The root is created by the owner's one route, on the owner's repositories, the
-    first as the default; bootstrap spells no opam command of its own for it."""
+    """A cold root only receives the archives its selected switch requires."""
+    client = bootstrap.opam_client
     launched: list[tuple[str, ...]] = []
-    with (tempfile.TemporaryDirectory() as directory,
-          patch.object(bootstrap, "run", side_effect=lambda argv, log: launched.append(argv))):
-        how = bootstrap.initialize_repositories(Path(directory) / "opam", io.StringIO())
-    ensure(how == "created" and launched == list(bootstrap.opam_client.CREATE_ROOT),
-           f"bootstrap runs the owner's root-creation route where no root stands, "
-           f"ran {launched} and says {how}")
-    source = Path(bootstrap.__file__).read_text(encoding="utf-8")
-    ensure('"init"' not in source and '"repository"' not in source,
-           "bootstrap must run the owner's route, not restate its commands")
-    (default, url), *others = bootstrap.opam_client.OPAM_REPOSITORIES
-    ensure(launched[0][:2] == ("opam", "init") and launched[0][-2:] == (default, url),
-           f"the root is initialized on the default repository, ran {launched[0]}")
-    ensure([argv[3:5] for argv in launched[1:]] == [tuple(pair) for pair in others]
-           and all("--dont-select" in argv for argv in launched[1:]),
-           f"the other repositories are added unselected, ran {launched[1:]}")
-    named = {name for name, _ in bootstrap.opam_client.OPAM_REPOSITORIES}
-    selected = next(arg for arg in bootstrap.env.ROCQ_INSTALL[0] if arg.startswith("--repos="))
-    ensure(set(selected.removeprefix("--repos=").split(",")) <= named,
-           f"the prover switch resolves only from configured repositories, got {selected}")
-
-
-def _stamped(suffix: str) -> dict[str, str]:
-    """A stamp for each owned repository, telling the run that read it apart."""
-    return {name: f"{name}-{suffix}" for name, _ in bootstrap.opam_client.OPAM_REPOSITORIES}
+    for toolchain in ("sail", "rocq"):
+        names = bootstrap.OPAM_METADATA[toolchain]
+        launched.clear()
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            sources = root / "opam-repositories"
+            urls = client.frozen_urls(sources, names)
+            with (patch.object(bootstrap, "run", side_effect=lambda argv, log: launched.append(argv)),
+                  patch.object(client, "prepare_frozen_repository") as prepare):
+                how = bootstrap.initialize_repositories(root / "absent", io.StringIO(), sources, names)
+            ensure(how == "created" and launched == list(client.create_route(urls)),
+                   f"bootstrap runs the owner route for {toolchain}: {launched}")
+            ensure([call.args[2] for call in prepare.call_args_list] == list(names),
+                   f"{toolchain} fetched unrelated definitions: {prepare.call_args_list}")
 
 
 @dataclass(frozen=True)
 class _Installed:
-    """What one `install` over a fixture opam root did: its exit code, its record, every
-    command it launched, and whether any toolchain was installed."""
+    """Records from a fixture run through the real opam initialization selection."""
 
     code: int
     record: dict[str, object]
@@ -560,23 +560,40 @@ class _Installed:
     def opam_commands(self) -> list[tuple[str, ...]]:
         return [argv for argv in self.commands if argv and Path(argv[0]).name == "opam"]
 
+    @property
+    def rocq_record(self) -> dict[str, object]:
+        return cast("dict[str, dict[str, object]]", self.record["opam_roots"]).get("rocq", {})
+
+
+def _fixture_root(opam: Path, urls: tuple[tuple[str, str], ...] | None = None, *,
+                  stamps: dict[str, str] | None = None, layout: str = "flat") -> None:
+    configured = _fixture_urls(opam) if urls is None else urls
+    if stamps is None:
+        stamps = {name: bootstrap.opam_client.FROZEN_REPOSITORIES[name].revision
+                  for name, _ in configured if name in bootstrap.opam_client.FROZEN_REPOSITORIES}
+    opam_root(opam, layout, stamps=stamps, configured=configured)
+    if layout == "flat":
+        for name, _ in configured:
+            # Move the fixture opam's metadata into the local backend's layout.
+            packed = opam / "repo" / f"{name}.tar.gz"
+            target = opam / "repo" / name
+            with tarfile.open(packed, "r:gz") as archive:
+                archive.extractall(target, filter="data")
+            packed.unlink()
+
 
 def _install_over(standing: Callable[[Path], None] | None,
-                  route: Callable[[Path], None] = lambda opam: None) -> _Installed:
-    """`install` with every step standing in but bootstrap's handling of the opam root:
-    `standing` writes the root that stands where the private root keeps it before the
-    run, where one does, and `route` the root the root-creation route leaves there once
-    its last step runs."""
+                  route: Callable[[Path], None] = _fixture_root) -> _Installed:
     commands: list[tuple[str, ...]] = []
     with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {}, clear=True):
         root = Path(directory)
-        opam = root / "opam"
+        opam = root / "opam-rocq"
         if standing is not None:
             standing(opam)
 
         def launch(argv: tuple[str, ...], log: IO[str]) -> None:
             commands.append(tuple(argv))
-            if tuple(argv) == bootstrap.opam_client.CREATE_ROOT[-1]:
+            if tuple(argv) == bootstrap.opam_client.create_route(_fixture_urls(opam))[-1]:
                 shutil.rmtree(opam, ignore_errors=True)
                 route(opam)
 
@@ -592,6 +609,8 @@ def _install_over(standing: Callable[[Path], None] | None,
               patch.object(bootstrap.platform, "machine", return_value="x86_64"),
               patch.object(bootstrap.receipts, "download",
                            side_effect=lambda url, target, expected: target.write_bytes(b"")),
+              patch.object(bootstrap.opam_client, "prepare_frozen_repository"),
+              patch.object(bootstrap.opam_client, "_verified_metadata"),
               patch.object(bootstrap, "run", side_effect=launch),
               patch.object(bootstrap, "install_toolchains") as toolchains,
               patch.object(bootstrap, "retain_logs"),
@@ -603,144 +622,83 @@ def _install_over(standing: Callable[[Path], None] | None,
 
 
 def _repository_state_is_recorded() -> None:
-    """bootstrap.json names the metadata the snapshots were resolved against, read from
-    a root in the layout the reviewed client leaves: 2.6's, each repository tarred flat."""
-    run = _install_over(None, lambda opam: opam_root(opam, "flat"))
-    record = run.record
-    ensure(run.code == 0 and record["exit_code"] == 0 and run.installed,
-           f"the fixture installs, got {record}")
-    ensure(run.opam_commands == list(bootstrap.opam_client.CREATE_ROOT)
-           and record["opam_root_action"] == "created",
+    run = _install_over(None)
+    ensure(run.code == 0 and run.installed, f"the fixture installs, got {run.record}")
+    ensure(run.rocq_record["action"] == "created" and len(run.opam_commands) == 2,
            f"where no root stands the route creates one, ran {run.opam_commands}")
-    ensure(record["opam_repositories"] == [
-               {"name": name, "url": url, "stamp": f"{name}-stamp"}
-               for name, url in bootstrap.opam_client.OPAM_REPOSITORIES],
-           f"the repositories' URLs and stamps are recorded beside the client, "
-           f"got {record.get('opam_repositories')}")
-    ensure(record["opam"] == bootstrap.opam_client.OPAM_VERSION
-           and record["opam_root_format"] == bootstrap.opam_client.OPAM_ROOT_FORMAT,
-           "the client recorded is the reviewed one, and the root is in its format")
+    ensure(run.rocq_record["format"] == bootstrap.opam_client.OPAM_ROOT_FORMAT
+           and run.record["opam"] == bootstrap.opam_client.OPAM_VERSION,
+           f"the client's format and version must be recorded: {run.record}")
+    repositories = cast("list[dict[str, str]]", run.rocq_record["repositories"])
+    ensure({repo["name"]: repo["stamp"] for repo in repositories} ==
+           {name: pin.revision for name, pin in bootstrap.opam_client.FROZEN_REPOSITORIES.items()},
+           f"the reviewed metadata revisions are recorded: {repositories}")
+    ensure(all(entry["url"].startswith("file:") for entry in repositories),
+           f"fixture bootstrap unexpectedly reads a rolling feed: {repositories}")
 
 
 def _complete_root_is_kept() -> None:
-    """A complete root that stands, as Guest CI restores one with its switches, is kept:
-    no opam command runs over it, since adding a repository it carries fetches that one
-    again, and the record carries the stamps the restored switches were resolved
-    against rather than a refetched one."""
-    restored = _stamped("restored")
-    run = _install_over(lambda opam: opam_root(opam, "flat", restored),
-                        lambda opam: opam_root(opam, "flat", _stamped("refetched")))
-    ensure(run.code == 0 and run.record["exit_code"] == 0 and run.installed,
-           f"a complete root installs, got {run.record}")
-    ensure(not run.opam_commands and run.record["opam_root_action"] == "kept",
-           f"a complete root runs no opam command, ran {run.opam_commands}")
-    ensure(run.record["opam_repositories"] == [
-               {"name": name, "url": url, "stamp": restored[name]}
-               for name, url in bootstrap.opam_client.OPAM_REPOSITORIES],
-           f"the restored stamps are recorded, got {run.record.get('opam_repositories')}")
+    run = _install_over(_fixture_root)
+    ensure(run.code == 0 and run.installed and not run.opam_commands
+           and run.rocq_record["action"] == "kept",
+           f"a complete root is verified without rewriting it: {run.record}")
 
 
 def _resumable_root_is_finished() -> None:
-    """A root in the shape the route's leading steps leave, one whose last addition was
-    stopped during its fetch among them, is finished by the route's remaining steps,
-    which never run `opam init` over it and fetch only the repositories they add."""
-    owned = bootstrap.opam_client.OPAM_REPOSITORIES
-    default = owned[0][0]
-    finished = _stamped("fetched") | {default: f"{default}-restored"}
-    run = _install_over(
-        lambda opam: opam_root(opam, "flat", {default: f"{default}-restored"}, owned[:1]),
-        lambda opam: opam_root(opam, "flat", finished))
-    ensure(run.code == 0 and run.installed and run.record["opam_root_action"] == "finished"
-           and run.opam_commands == list(bootstrap.opam_client.CREATE_ROOT[1:]),
-           f"a resumable root is finished by the route's remaining steps, ran "
-           f"{run.opam_commands}, "
-           f"got {run.record}")
-    ensure(run.record["opam_repositories"] == [
-               {"name": name, "url": url, "stamp": finished[name]} for name, url in owned],
-           f"the finished root's stamps are recorded, got {run.record.get('opam_repositories')}")
-    # An addition stopped during its fetch leaves its repository configured and unread;
-    # the same step run again fetches it.
-    stopped = _install_over(
-        lambda opam: opam_root(opam, "flat", {default: f"{default}-restored"}),
-        lambda opam: opam_root(opam, "flat", finished))
-    ensure(stopped.code == 0 and stopped.installed
-           and stopped.record["opam_root_action"] == "finished"
-           and stopped.opam_commands == list(bootstrap.opam_client.CREATE_ROOT[1:]),
-           f"a root whose addition stopped during its fetch is finished by adding it "
-           f"again, ran {stopped.opam_commands}, got {stopped.record}")
-
-
-def _unfetched_default(opam: Path) -> None:
-    """What `opam init` leaves where its first fetch fails in a directory that was not
-    empty: its config and the default repository configured, with no metadata."""
-    owned = bootstrap.opam_client.OPAM_REPOSITORIES
-    opam_root(opam, "flat", {}, owned[:1])
-    (opam / "repo" / f"{owned[0][0]}.tar.gz").unlink()
+    default = bootstrap.opam_client.FROZEN_REPOSITORIES["default"].revision
+    for configured in (False, True):
+        run = _install_over(lambda opam, configured=configured: _fixture_root(
+            opam, _fixture_urls(opam) if configured else _fixture_urls(opam)[:1],
+            stamps={"default": default}))
+        ensure(run.code == 0 and run.installed and run.rocq_record["action"] == "finished"
+               and len(run.opam_commands) == 1 and run.opam_commands[0][1:4] ==
+               ("repository", "add", "rocq-released"),
+               f"the interrupted root finishes only its remaining step: {run.record}")
 
 
 def _incomplete_root_is_refused() -> None:
-    """Any other standing root is refused before any opam command runs over it or any
-    toolchain is resolved against it, and the record says what it lacks, each gap the
-    first failed check leaves unstated among it."""
-    owned = bootstrap.opam_client.OPAM_REPOSITORIES
-    (default, url), *others = owned
-    roots: dict[str, tuple[Callable[[Path], None], str]] = {
-        "default configured but unfetched": (_unfetched_default,
-                                             f"no metadata stamp for {default}"),
-        "another format": (lambda opam: opam_root(opam, "nested"),
-                           f"format 2.2, not the reviewed client's "
-                           f"{bootstrap.opam_client.OPAM_ROOT_FORMAT}"),
-        "an unstamped first repository": (
-            lambda opam: opam_root(opam, "flat", {name: "s" for name, _ in others}),
-            f"no metadata stamp for {default}"),
-        "a repository the owner does not name": (
-            lambda opam: opam_root(opam, "flat",
-                                   configured=(*owned, ("mine", "https://example.invalid"))),
-            "is configured with"),
-        "a repository at another URL": (
-            lambda opam: opam_root(opam, "flat", configured=((default, url + "/elsewhere"),
-                                                             *others)),
-            "is configured with"),
-        "no repositories": (lambda opam: opam_root(opam, "flat", configured=()),
-                            "no repositories"),
-    }
-    for what, (standing, reason) in roots.items():
-        run = _install_over(standing, lambda opam: opam_root(opam, "flat"))
-        ensure(run.code == 1 and run.record["exit_code"] == 1 and not run.installed
-               and not run.opam_commands and "opam_repositories" not in run.record
-               and "opam_root_action" not in run.record,
-               f"a root with {what} must fail the bootstrap untouched and unrecorded, "
-               f"ran {run.opam_commands}, got {run.record}")
-        error = str(run.record.get("error"))
-        ensure(reason in error and "left as it is" in error,
-               f"a root with {what}: the record says what it lacks, got {error}")
+    roots: list[tuple[Callable[[Path], None], str]] = [
+        (lambda opam: _fixture_root(opam, layout="nested"), "format 2.2"),
+        (lambda opam: _fixture_root(opam, stamps={}), "no metadata stamp"),
+        (lambda opam: _fixture_root(opam, _fixture_urls(opam)[:1], stamps={}),
+         "no metadata stamp for default"),
+        (lambda opam: _fixture_root(opam, (*_fixture_urls(opam), ("extra", "file:///extra"))),
+         "is configured with"),
+        (lambda opam: _fixture_root(opam, (("default", "file:///elsewhere"),
+                                          _fixture_urls(opam)[1])), "is configured with"),
+        (lambda opam: _fixture_root(opam, ()), "no repositories"),
+        (lambda opam: _fixture_root(opam, stamps=dict.fromkeys(
+            bootstrap.opam_client.FROZEN_REPOSITORIES, "wrong")),
+         "unexpected metadata stamp"),
+    ]
+    for standing, reason in roots:
+        run = _install_over(standing)
+        ensure(run.code == 1 and not run.installed and not run.opam_commands
+               and not run.rocq_record and reason in str(run.record.get("error"))
+               and "left as it is" in str(run.record.get("error")),
+               f"a standing root with {reason} must be refused untouched: {run.record}")
 
 
-def _root_in_another_format_is_refused() -> None:
-    """A root the reviewed client did not write in its own format is not the one the
-    record names: the recorded format would otherwise drift from the client's unseen."""
-    run = _install_over(None, lambda opam: opam_root(opam, "nested"))
-    ensure(run.code == 1 and not run.installed and "opam_root_format" not in run.record
-           and f"format 2.2, not the reviewed client's {bootstrap.opam_client.OPAM_ROOT_FORMAT}"
-           in str(run.record.get("error")),
-           f"a 2.2-format root fails the bootstrap and says so, got {run.record}")
-
-
-def _unread_repository_state_is_refused() -> None:
-    """A root whose repositories cannot be read fails the bootstrap before any toolchain
-    is resolved against it, rather than recording an empty or unstamped state."""
-    (default, _), *others = bootstrap.opam_client.OPAM_REPOSITORIES
-    for what, route in (
-            ("an empty listing", lambda opam: None),
-            ("an unstamped repository",
-             lambda opam: opam_root(opam, "flat", {name: "s" for name, _ in others}))):
+def _unverified_fresh_root_is_refused() -> None:
+    for route, reason in (
+            (lambda opam: None, "root format"),
+            (lambda opam: _fixture_root(opam, stamps={}), "no metadata stamp"),
+            (lambda opam: _fixture_root(opam, layout="nested"), "format 2.2")):
         run = _install_over(None, route)
-        ensure(run.code == 1 and run.record["exit_code"] == 1 and not run.installed
-               and "opam_repositories" not in run.record,
-               f"{what} must fail the bootstrap unrecorded, got {run.record}")
-        ensure(("no repositories" if what == "an empty listing"
-                else f"no metadata stamp for {default}") in str(run.record.get("error")),
-               f"{what}: the record says what was not read, got {run.record.get('error')}")
+        ensure(run.code == 1 and not run.installed and not run.rocq_record
+               and reason in str(run.record.get("error")),
+               f"a fresh root with {reason} must fail before installed tools: {run.record}")
+
+
+def _layer_environment_isolated() -> None:
+    root = Path.home() / "guest-bootstrap-toolchain-fixture"
+    model = bootstrap.environment(root, 2, ("sail", "rocq"))
+    proofs = bootstrap.environment(root, 2, ("rocq",))
+    ensure(model["OPAMROOT"] == str(root / "opam") and proofs["OPAMROOT"] == str(root / "opam-rocq"),
+           "model and proof commands must use their primary private roots")
+    ensure(model["VOS_ROCQ"] == proofs["VOS_ROCQ"] == str(
+        root / "opam-rocq" / bootstrap.env.ROCQ_SWITCH / "bin" / "rocq"),
+        "both consumers must see the same private Rocq layer")
 
 
 def _job_arguments() -> None:
@@ -808,6 +766,6 @@ def cases() -> list[Case]:
         Case("a complete root is kept without the route", _complete_root_is_kept),
         Case("a resumable root is finished by the route", _resumable_root_is_finished),
         Case("an incomplete root is refused untouched", _incomplete_root_is_refused),
-        Case("unread repository state is refused", _unread_repository_state_is_refused),
-        Case("a root in another format is refused", _root_in_another_format_is_refused),
+        Case("unverified fresh root is refused", _unverified_fresh_root_is_refused),
+        Case("layers select the proper stable opam roots", _layer_environment_isolated),
     ]

@@ -220,8 +220,7 @@ jobs:
 
       # The analyzers read only the checked-out workflow files, so one runner decides
       # them. zizmor is locked in tools/uv.lock's workflows group, outside the gate's
-      # environment; actionlint.sh verifies its pinned release archive. No pinned
-      # shellcheck or pyflakes is provisioned, so actionlint runs without either.
+      # environment. Actionlint and ShellCheck use verified release archives.
       - name: Identify the actionlint archive
         id: actionlint
         if: ${{ !cancelled() && steps.dispatch.outcome != 'failure' && matrix.platform == 'Ubuntu' && matrix.shard == 'unpartitioned' }}
@@ -245,7 +244,13 @@ jobs:
           status=0
           uv run --project tools --locked --exact --only-group workflows --no-python-downloads \
             zizmor --offline .github || status=1
-          sh tools/ci/actionlint.sh -shellcheck= -pyflakes= || status=1
+          if shellcheck=$(python3 tools/ci/shellcheck.py --root "$ACTIONLINT_ROOT" --executable); then
+            sh tools/ci/actionlint.sh -shellcheck="$shellcheck --severity=warning" -pyflakes= || status=1
+            python3 tools/ci/shellcheck.py --root "$ACTIONLINT_ROOT" --tracked || status=1
+          else
+            sh tools/ci/actionlint.sh -shellcheck= -pyflakes=
+            status=1
+          fi
           exit "$status"
 
       - name: Save the verified actionlint archive

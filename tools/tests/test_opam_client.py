@@ -10,6 +10,7 @@ named for it as a 2.2-format root keeps it, and tarred flat, its `repo` file at 
 of the archive, as the 2.6 format rewrites it.
 """
 
+import hashlib
 import io
 import itertools
 import re
@@ -429,8 +430,43 @@ def _install_verifies_and_never_replaces() -> None:
                "a different file at the destination is kept, not replaced")
 
 
+def _frozen_metadata_refuses_changed_definitions() -> None:
+    with tempfile.TemporaryDirectory(prefix="vos-opam-metadata-") as temporary:
+        folder = Path(temporary)
+        revision = "a" * 40
+        opam = folder / "opam"
+        urls = opam_client.frozen_urls(folder / "sources", ("default",))
+        opam_root(opam, "unpacked", stamps={"default": revision}, configured=urls)
+        projection = opam / "repo" / "default"
+        files = ("packages/p/p.1/opam", "repo")
+        identity = hashlib.sha256()
+        for relative in files:
+            content = (projection / relative).read_bytes()
+            identity.update(relative.encode() + b"\0" + hashlib.sha256(content).digest())
+        pin = opam_client.FrozenRepository("upstream/repository", revision, "0" * 64,
+                                           identity.hexdigest())
+        listed = opam_client.initialized_repositories(opam, urls)
+        with patch.dict(opam_client.FROZEN_REPOSITORIES, {"default": pin}):
+            opam_client.verified_frozen_repositories(opam, listed)
+            for path in (projection / files[0], projection / "packages" / "undeclared"):
+                before = path.read_bytes() if path.exists() else None
+                path.write_bytes(b"changed")
+                try:
+                    opam_client.verified_frozen_repositories(opam, listed)
+                except ValueError as error:
+                    ensure(revision in str(error), f"metadata refusal loses the reviewed identity: {error}")
+                else:
+                    raise AssertionError("a restored definition changed underneath its unchanged stamp")
+                if before is None:
+                    path.unlink()
+                else:
+                    path.write_bytes(before)
+
+
 def cases() -> list[Case]:
     return [
+        Case("frozen opam repository definitions are rechecked",
+             _frozen_metadata_refuses_changed_definitions),
         Case("reads-every-layout", _reads_every_layout),
         Case("reports-what-it-could-not-read", _reports_what_it_could_not_read),
         Case("initialized-root-is-complete", _initialized_root_is_complete),
