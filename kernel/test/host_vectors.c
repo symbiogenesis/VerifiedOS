@@ -1,27 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-/*
- * The kernel C's host-model differential against the Gallina front.
+/* Host differential (VOS_HOST_MODEL). Parse stdin vectors, reconstruct kernel
+ * records and compare every implemented column by family, line and column.
+ * The trace reader handles kt. Invalid input, unknown or missing families,
+ * and mismatches cause a nonzero exit. [Vector producer](../../tools/quickchick/KernelVectors.v)
  *
- * Reads the vectors tools/quickchick/KernelVectors.v prints, one per line on
- * standard input, rebuilds each line's inputs as the kernel's own records,
- * recomputes every column the kernel implements, and names each disagreement
- * by family, line and column. The `kt` lines belong to the trace reader and
- * are skipped here. Compiled with VOS_HOST_MODEL; nothing here is target code.
- *
- * Fail-closed: an unparsable line, an unknown family, a family with no lines
- * and any disagreement each make the exit status nonzero.
- *
- * Three kinds of expectation are counted apart, because only the first is
- * the Gallina definitions' answer:
- *   - a Gallina disagreement: a column the vector line carries;
- *   - a release expectation: the instant the cursor releases an accepted
- *     table's entry at, which CyclicExecutive.v does not define and this
- *     harness states from R-11-014a and R-11-014d;
- *   - a consumer control: partition.c's refusals of purecap-abi.md section
- *     7, which have no Gallina counterpart and run after the vectors as a
- *     short fixed campaign.
- * Each kind prints its own FAIL total, so a caller can say which one moved.
- */
+ * Count Gallina column mismatches, cursor release times (R-11-014a, R-11-014d)
+ * and fixed descriptor refusals separately. The latter two are harness controls.
+ * [Kernel entry interface](../../docs/implementation/contracts/purecap-abi.md#7-the-kernel-entry-interface) */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -102,8 +87,7 @@ static void differ_u(struct family *f, const char *column, unsigned long long wa
   differ(f, column, a, b);
 }
 
-/* A release expectation this harness states, counted apart from the Gallina
- * columns (see the head of this file). */
+/* The harness counts release-time failures separately from Gallina columns. */
 static void expect_u(const char *column, unsigned long long want, unsigned long long got)
 {
   expectations++;
@@ -167,9 +151,7 @@ static int expect(int at, const char *word)
   return at < ntok && strcmp(tok[at], word) == 0;
 }
 
-/* ------------------------------------------------------------------------
- * kx: kx MF w0 o0 w1 o1 w2 o2 -> D I0 I1 I2 TW | t:i ...
- * ------------------------------------------------------------------------ */
+/* kx: kx MF w0 o0 w1 o1 w2 o2 -> D I0 I1 I2 TW | t:i ... */
 static int check_kx(void)
 {
   struct family *f = &fam_kx;
@@ -274,10 +256,8 @@ static int check_kx(void)
   if (st == VOS_TABLE_OUTSIDE_FRAME && all_in) {
     differ(f, "validate", "in frame", "outside frame");
   }
-  /* For an accepted table, the entry the executive releases at each slot's
-   * table instant is the slot Gallina's time-to-slot map names there (a
-   * Gallina column), and the instants themselves are this harness's reading
-   * of R-11-014a and R-11-014d (release expectations). */
+  /* Gallina supplies the slot index. The harness checks the entry's release
+   * instant under R-11-014a and R-11-014d. */
   if (st == VOS_OK) {
     struct vos_exec e;
     vos_exec_start(&e);
@@ -298,10 +278,8 @@ static int check_kx(void)
   return 1;
 }
 
-/* ------------------------------------------------------------------------
- * kc: kc n z sw rot mask count sp pp succ R*32 csr C*count pre R*32 csr C*count
- *        -> S R*32 | c* | p R c* | p
- * ------------------------------------------------------------------------ */
+/* kc: kc n z sw rot mask count sp pp succ R*32 csr C*count pre R*32 csr C*count
+ *        -> S R*32 | c* | p R c* | p */
 static int check_kc(void)
 {
   struct family *f = &fam_kc;
@@ -447,9 +425,7 @@ static int check_kc(void)
   return 1;
 }
 
-/* ------------------------------------------------------------------------
- * kr: kr mask R*31 -> sanitized nostale_image nostale_filtered | tag*31
- * ------------------------------------------------------------------------ */
+/* kr: kr mask R*31 -> sanitized nostale_image nostale_filtered | tag*31 */
 static int check_kr(void)
 {
   struct family *f = &fam_kr;
@@ -557,9 +533,7 @@ static int parse_extent(const char *s, struct vos_extent *out)
   return 1;
 }
 
-/* ------------------------------------------------------------------------
- * ke p A B -> eqb separated compatible | p:w p:w p:w p:w
- * ------------------------------------------------------------------------ */
+/* ke p A B -> eqb separated compatible | p:w p:w p:w p:w */
 static int check_ke_pair(void)
 {
   struct family *f = &fam_ke;
@@ -592,12 +566,9 @@ static int check_ke_pair(void)
   return 1;
 }
 
-/* ------------------------------------------------------------------------
- * ke r SW E0 E1 E2 t T0 T1 T2 -> readable
- *
- * Tenant i declares extent Ei; the frame's three slots, reserved first, name
- * tenants T0 to T2. The kernel answers through the descriptor it validates.
- * ------------------------------------------------------------------------ */
+/* ke r SW E0 E1 E2 t T0 T1 T2 -> readable
+ * Tenant i declares extent Ei. The three slots name tenants T0 through T2,
+ * with slot zero reserved. The kernel uses the validated descriptor. */
 static int check_ke_readable(void)
 {
   struct family *f = &fam_ke;
@@ -636,9 +607,7 @@ static int check_ke_readable(void)
   return 1;
 }
 
-/* ------------------------------------------------------------------------
- * The consumer checks: fixed refusal controls with no Gallina counterpart.
- * ------------------------------------------------------------------------ */
+/* Fixed consumer refusal controls. */
 
 static void base_descriptor(struct vos_init_desc *d)
 {

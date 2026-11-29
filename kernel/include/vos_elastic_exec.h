@@ -1,13 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-/*
- * Original GC-free C17 group & elastic executive + general CSR restoration
- * (M4.4b-ii-a), authored against [ElasticDispatch.v](../../proofs/ElasticDispatch.v)
- * and [PartitionContext.v](../../proofs/PartitionContext.v).
- *
- * Additive consumer of [vos_kernel.h](vos_kernel.h). Introduces no new kernel
- * table or object class: EEVDF per-member and session-manager fields live inside
- * placed partition context records.
- */
+/* GC-free C17 group and elastic dispatch with general CSR restoration (M4.4b-ii-a).
+ * EEVDF and session-manager fields reuse placed partition context records.
+ * [Kernel interface](vos_kernel.h) · [Dispatch model](../../proofs/ElasticDispatch.v)
+ * [Context model](../../proofs/PartitionContext.v) */
 #ifndef VOS_ELASTIC_EXEC_H
 #define VOS_ELASTIC_EXEC_H 1
 
@@ -43,7 +38,7 @@ enum vos_elastic_status {
   VOS_ELASTIC_ERR_CLOCK_HORIZON = 12
 };
 
-/* Exact rational arithmetic without floating point (c-language-profile.md). */
+/* Exact integer-backed rationals. */
 struct vos_rat {
   int64_t num;
   int64_t den; /* strictly positive */
@@ -58,7 +53,8 @@ struct vos_rat vos_rat_abs(struct vos_rat a);
 int vos_rat_cmp(struct vos_rat a, struct vos_rat b);
 int vos_rat_eq(struct vos_rat a, struct vos_rat b);
 
-/* General CSR restoration & StaticSlotManifest (PartitionContext.v, ElasticDispatch.v S5). */
+/* General CSR restoration and
+ * [static-slot admission](../../proofs/ElasticDispatch.v#StaticSlotManifest). */
 struct vos_static_slot_manifest {
   uint8_t vs_off;
   uint8_t xs_off;
@@ -132,7 +128,7 @@ enum vos_elastic_status vos_group_rotate_next(struct vos_same_label_group *g,
                                               struct vos_context *post,
                                               struct vos_restore_receipt *out_receipt);
 
-/* R-07-037g cooperative EEVDF elastic dispatch (ElasticDispatch.v). */
+/* Cooperative EEVDF dispatch (R-07-037g). */
 enum vos_session_req_kind {
   VOS_SREQ_NONE = 0,
   VOS_SREQ_LAUNCH = 1,
