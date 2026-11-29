@@ -306,7 +306,9 @@ class PreparedObservation:
                 or cwd == lane_root or not cwd.is_relative_to(lane_root) or cwd.exists()
                 or cwd.is_symlink()):
             raise ReplayError("Q39 invocation requires a fresh directory in the assigned native lane")
-        if any(Path(name).is_relative_to(cwd) or cwd.is_relative_to(name) for name, _ in self.before):
+        protected = (_BASIS, _SWITCH, self.sources.private_repository,
+                     *(Path(name) for name, _ in self.before))
+        if any(path.is_relative_to(cwd) or cwd.is_relative_to(path) for path in protected):
             raise ReplayError("Q39 invocation directory overlaps a measured input")
         operation = _object(_bound_bytes(self.sources.historical_operation))
         measured = dict(self.before)

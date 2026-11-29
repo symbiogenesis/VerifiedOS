@@ -187,7 +187,7 @@ def _invocation() -> None:
             return _write(lane / "phase.tar.gz", output.getvalue())
 
         archive_file = archive(report)
-        sources = inputs.InputSources(history, history, archive_file, lane, checker, ())
+        sources = inputs.InputSources(history, history, archive_file, lane / "private-source", checker, ())
         ledger = tuple((name, _hash(name.encode())) for name in (
             loader, debugger, (library / "libgdb.so").as_posix(), (data / "init.py").as_posix(),
             (parser / "Parser.vo").as_posix(),
@@ -204,6 +204,9 @@ def _invocation() -> None:
                    "inferior environment drift")
             ensure(not cwd.exists(), "planning created the native execution directory")
             _refused(lambda: prepared.invocation(lane_root=lane, cwd=checker.path.parent), "fresh directory")
+            _refused(lambda: prepared.invocation(lane_root=lane, cwd=basis / "unused"), "overlaps")
+            _refused(lambda: prepared.invocation(lane_root=lane, cwd=sources.private_repository / "unused"),
+                     "overlaps")
             _refused(lambda: replace(prepared, before=ledger[:-1]).invocation(lane_root=lane, cwd=cwd),
                      "selected Parser object is absent")
             _refused(lambda: replace(prepared, before=ledger[1:]).invocation(lane_root=lane, cwd=cwd),
