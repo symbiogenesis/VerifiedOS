@@ -44,19 +44,15 @@ EXAMPLES = TOOLS.parent / "docs" / "implementation" / "phase-service" / "program
 FIXTURES = ("refresh-stall", "joint-loser", "split-run", "path-wait", "boundary-outstanding",
             "worked-tail")
 
-# The campaign is seeded and fixed so a failure is reproducible from this module
-# alone. The size is set by the module's wall-time budget, not by a coverage claim.
+# Fixed seed for replay from this module. Wall-time budget sets the sample size.
 CAMPAIGN_SEED = 20260920
 CAMPAIGN_COUNT = 10000
-# Frames one branch may run, and cycles one walk may take in all, before the walk
-# reports itself as capped; a capped walk decides nothing and the campaign says so.
+# Frame cap per branch and total cycle cap per walk. A capped walk yields no verdict.
 MAX_FRAMES = 64
 MAX_STEPS = 200_000
 
 
-# --------------------------------------------------------------------------
-# Program representation, independent of the module's dataclasses
-# --------------------------------------------------------------------------
+# Program representation independent of the module's dataclasses.
 
 @dataclass(frozen=True)
 class RefBank:
@@ -123,9 +119,7 @@ class Conventions:
 EXACT = Conventions()
 
 
-# --------------------------------------------------------------------------
-# One history's situation, in absolute cycle time
-# --------------------------------------------------------------------------
+# One history's state in absolute cycle time.
 
 @dataclass(frozen=True)
 class Op:
@@ -196,9 +190,7 @@ class Tally:
             self.stops[reason] = cycle
 
 
-# --------------------------------------------------------------------------
-# One cycle
-# --------------------------------------------------------------------------
+# One cycle.
 
 def _alternative(program: RefProgram, h: int, hs: HartSim) -> tuple[RefRequest, ...]:
     return program.slots[h][hs.slot].alternatives[hs.alt]
@@ -433,9 +425,7 @@ def run_cycle(program: RefProgram, sim: Sim, t: int, tally: Tally,
     return successors
 
 
-# --------------------------------------------------------------------------
-# The walk
-# --------------------------------------------------------------------------
+# Exploration.
 
 def _canonical(sim: Sim, t: int) -> Canonical:
     """The situation at boundary `t` with its times shifted to `t`, for the branch cut.
@@ -516,9 +506,7 @@ def simulate(program: RefProgram, conv: Conventions = EXACT) -> Tally:
     return tally
 
 
-# --------------------------------------------------------------------------
-# The differential comparison, one entry per field of the module's report
-# --------------------------------------------------------------------------
+# Compare each report field.
 
 @dataclass(frozen=True)
 class RefSlotReport:
@@ -620,9 +608,7 @@ def compare(program: RefProgram, stalled: Stalled, tally: Tally) -> list[str]:
     return found
 
 
-# --------------------------------------------------------------------------
-# Documents: the fixture reader and the campaign's encoder
-# --------------------------------------------------------------------------
+# Fixture reader and campaign encoder.
 
 def from_json(program_raw: bytes, resources_raw: bytes) -> RefProgram:
     """A tracked fixture, parsed here rather than through the module's reader."""
@@ -748,14 +734,12 @@ def random_program(rng: random.Random) -> RefProgram:
     return RefProgram(harts, limits, tuple(banks), grants, tuple(refresh), tuple(slots))
 
 
-# --------------------------------------------------------------------------
-# Cases
-# --------------------------------------------------------------------------
+# Cases.
 
-# The stall contract's acceptance table and worked occurrence, per (hart, slot):
-# stall_total_max, stall_single_max, boundary_outstanding, boundary_residency_max,
-# drain_max and cut_max, the last zero because every fixture program is fully
-# accepted or holds its head with no successor beside it.
+# Per-(hart, slot) [expected bounds](../../docs/implementation/phase-service/stall-contract.md#acceptance-cases).
+# Fields are stall_total_max, stall_single_max, boundary_outstanding,
+# boundary_residency_max, drain_max and cut_max. Each program accepts fully
+# or holds a head with no successor, so cut_max is zero.
 CONTRACT_TABLE: dict[str, dict[tuple[str, str], tuple[int, int, bool, int, int, int]]] = {
     "refresh-stall": {("X", "sx"): (2, 2, False, 0, 0, 0)},
     "joint-loser": {("X", "sx"): (3, 3, False, 0, 0, 0), ("Y", "sy"): (3, 3, False, 0, 0, 0)},
@@ -800,9 +784,8 @@ OVERRUN = _relation((1, 1), {}, (RefSlot("sx", 0, 1, ((_b0("rd", 0),),)),),
                     (RefSlot("sy", 1, 1, ((_b0("wr", 0),),)),))
 
 
-# The programs on which the two readings of C9's span part, minimised from the
-# campaign's first disagreements: one hart, a second slot whose window lies after an
-# earlier occurrence's operation was issued and before it completes.
+# Minimal C9 span disagreements. A hart's second slot falls after an earlier
+# occurrence issues and before it completes.
 WR3 = RefBank("b0", 0, (("wr", 3),), None)
 RD2 = RefBank("b1", 0, (("rd", 2),), None)
 FAR3 = RefBank("f2", 2, (("rd", 3),), None)
