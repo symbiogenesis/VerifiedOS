@@ -310,7 +310,8 @@ def compare(base: Reading, candidate: Reading) -> list[Difference]:
 
 @functools.cache
 def _reading_validator() -> schema_mod.Validator:
-    schema = cast("dict[str, object]", json.loads(SCHEMA_PATH.read_text(encoding="utf-8")))
+    schema = cast("dict[str, object]", json.loads(SCHEMA_PATH.read_text(encoding="utf-8"),
+                                                object_pairs_hook=unique_object))
     return schema_mod.strict_integer_validator(schema)
 
 

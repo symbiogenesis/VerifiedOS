@@ -316,6 +316,16 @@ def _schema_describes_and_refuses() -> None:
         bad = json.loads(json.dumps(good))
         mutate(bad)
         _refused(lambda bad=bad: proofreading.validate(bad), f"the schema accepted {label}")
+    with tempfile.TemporaryDirectory(prefix="vos-reading-schema-") as temporary:
+        duplicate = Path(temporary) / "reading.schema.json"
+        duplicate.write_text('{"type":"array","type":"object"}', encoding="utf-8")
+        with patch.object(proofreading, "SCHEMA_PATH", duplicate):
+            try:
+                proofreading._reading_validator.__wrapped__()
+            except ValueError as error:
+                ensure("duplicate JSON key" in str(error), f"unexpected schema refusal: {error}")
+            else:
+                raise AssertionError("proof reading schema accepted a duplicate key")
 
 
 def _compare_command_exits_on_the_verdict() -> None:
