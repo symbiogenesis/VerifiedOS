@@ -436,7 +436,7 @@ static int insert_batch_node(struct update *update, uint64_t id, uint32_t height
             }
             ++total;
         } else {
-            struct batch_nodes child = {0};
+            struct batch_nodes child;
             if (!insert_batch_node(update, node.values[i], height - 1u,
                                    entries + at, end - at, &child) ||
                 total + child.count > VOS_BATCH_MAX_ITEMS) {
@@ -468,7 +468,11 @@ static int insert_batch_internal(const struct vos_tree_arena *arena,
                                  struct vos_tree_update_result *output)
 {
     struct update update = {0};
-    struct batch_nodes current = {0};
+    /* Publication fills the active ID and separator prefixes of each level. */
+    struct batch_nodes first_level;
+    struct batch_nodes second_level;
+    struct batch_nodes *current = &first_level;
+    struct batch_nodes *next_level = &second_level;
     struct vos_tree_limits candidate_limits;
     struct vos_tree_image candidate;
     struct vos_tree_update_result accepted;
@@ -498,21 +502,22 @@ static int insert_batch_internal(const struct vos_tree_arena *arena,
         return 0;
     }
     update.generation = generation;
-    if (!insert_batch_node(&update, root, limits->height, entries, entry_count, &current)) {
+    if (!insert_batch_node(&update, root, limits->height, entries, entry_count, current)) {
         return 0;
     }
     accepted.height = limits->height;
-    while (current.count > 1u) {
-        struct batch_nodes next_level = {0};
+    while (current->count > 1u) {
         if (accepted.height >= limits->depth_limit ||
-            !publish_batch(&update, VOS_NODE_BRANCH, current.count,
-                           current.separators, current.ids, &next_level)) {
+            !publish_batch(&update, VOS_NODE_BRANCH, current->count,
+                           current->separators, current->ids, next_level)) {
             return 0;
         }
+        struct batch_nodes *previous_level = current;
         current = next_level;
+        next_level = previous_level;
         ++accepted.height;
     }
-    accepted.root = current.ids[0];
+    accepted.root = current->ids[0];
     accepted.used = update.next;
     candidate = update.input;
     candidate.geometry.arena_nodes = accepted.used;
