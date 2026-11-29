@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "vos_node_image.h"
 
-static const uint8_t magic[8] = {'V', 'O', 'S', 'N', 'O', 'D', 'E', '1'};
+/* VOSNODE1 as a little-endian wire word. */
+#define NODE_MAGIC UINT64_C(0x3145444f4e534f56)
 
 static int geometry_ok(const struct vos_node_geometry *geometry, size_t length)
 {
@@ -55,9 +56,7 @@ int vos_node_encode(const struct vos_node_geometry *geometry,
         !shape_ok(geometry, node)) {
         return 0;
     }
-    for (uint32_t i = 0u; i < 8u; ++i) {
-        output[i] = magic[i];
-    }
+    put_integer(output, NODE_MAGIC, 8u);
     put_integer(output + 8u, node->kind, 4u);
     put_integer(output + 12u, node->count, 4u);
     put_integer(output + 16u, node->node_id, 8u);
@@ -93,10 +92,8 @@ int vos_node_decode(const struct vos_node_geometry *geometry,
     if (!geometry_ok(geometry, length) || bytes == NULL || output == NULL) {
         return 0;
     }
-    for (uint32_t i = 0u; i < 8u; ++i) {
-        if (bytes[i] != magic[i]) {
-            return 0;
-        }
+    if (get_integer(bytes, 8u) != NODE_MAGIC) {
+        return 0;
     }
     decoded.kind = (uint32_t)get_integer(bytes + 8u, 4u);
     decoded.count = (uint32_t)get_integer(bytes + 12u, 4u);

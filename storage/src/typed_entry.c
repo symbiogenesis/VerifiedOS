@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "vos_typed_entry.h"
 
-#include <string.h>
-
 #include "vos_node_image.h"
+
+/* VOSEXT01 as a little-endian wire word. */
+#define EXTENT_MAGIC UINT64_C(0x3130545845534f56)
 
 static void put_word(uint8_t *out, uint64_t value, size_t width, int big_endian)
 {
@@ -58,15 +59,17 @@ int vos_storage_extent_encode(const struct vos_storage_extent *extent,
                               uint8_t *bytes, size_t length)
 {
     if (bytes == NULL || length != VOS_STORAGE_EXTENT_BYTES || !valid_extent(extent)) return 0;
-    memcpy(bytes, "VOSEXT01", 8u);
+    put_word(bytes, EXTENT_MAGIC, 8u, 0);
     put_word(bytes + 8u, extent->block_address, 8u, 0);
     put_word(bytes + 16u, extent->byte_length, 8u, 0);
     put_word(bytes + 24u, extent->node_id, 8u, 0);
     put_word(bytes + 32u, extent->generation, 8u, 0);
     put_word(bytes + 40u, extent->domain_epoch, 4u, 0);
     put_word(bytes + 44u, extent->kind, 4u, 0);
-    memcpy(bytes + 48u, extent->tag, sizeof(extent->tag));
-    memcpy(bytes + 64u, extent->content_digest, sizeof(extent->content_digest));
+    for (size_t i = 0u; i < sizeof(extent->tag); ++i)
+        bytes[48u + i] = extent->tag[i];
+    for (size_t i = 0u; i < sizeof(extent->content_digest); ++i)
+        bytes[64u + i] = extent->content_digest[i];
     return 1;
 }
 
@@ -74,7 +77,7 @@ int vos_storage_extent_decode(const uint8_t *bytes, size_t length,
                               struct vos_storage_extent *extent)
 {
     if (bytes == NULL || extent == NULL || length != VOS_STORAGE_EXTENT_BYTES ||
-        memcmp(bytes, "VOSEXT01", 8u) != 0) return 0;
+        get_word(bytes, 8u, 0) != EXTENT_MAGIC) return 0;
     struct vos_storage_extent decoded = {
         .block_address = get_word(bytes + 8u, 8u, 0),
         .byte_length = get_word(bytes + 16u, 8u, 0),
@@ -84,8 +87,10 @@ int vos_storage_extent_decode(const uint8_t *bytes, size_t length,
         .kind = (uint32_t)get_word(bytes + 44u, 4u, 0)
     };
     if (!valid_extent(&decoded)) return 0;
-    memcpy(decoded.tag, bytes + 48u, sizeof(decoded.tag));
-    memcpy(decoded.content_digest, bytes + 64u, sizeof(decoded.content_digest));
+    for (size_t i = 0u; i < sizeof(decoded.tag); ++i)
+        decoded.tag[i] = bytes[48u + i];
+    for (size_t i = 0u; i < sizeof(decoded.content_digest); ++i)
+        decoded.content_digest[i] = bytes[64u + i];
     *extent = decoded;
     return 1;
 }
