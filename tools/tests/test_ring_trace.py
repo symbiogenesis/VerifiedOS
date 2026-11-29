@@ -4,11 +4,20 @@
 import gzip
 import hashlib
 import json
+import tempfile
 from dataclasses import replace
+from pathlib import Path
 
 from tests.harness import TOOLS, Case, ensure
-from vos import asm, copy_notification, copy_service
-from vos.ring_trace import CompletedTake, CopyRingLayout, DrainObservation, observe_copy_ring
+from vos import asm, copy_notification, copy_service, image
+from vos.ring_trace import (
+    CompletedTake,
+    CopyRingInputs,
+    CopyRingLayout,
+    DrainObservation,
+    observe_bound_copy_ring,
+    observe_copy_ring,
+)
 
 LAYOUT = CopyRingLayout(0x1000, 0x2000, 1, 0x3000,
                         range(0x10, 0x18, 4), range(0x20, 0x24, 4),
@@ -88,7 +97,56 @@ def _refusals() -> None:
         raise AssertionError(f"{name}: invalid observation accepted")
 
 
-def _retained_notification() -> None:
+def _bound_inputs() -> None:
+    layout = replace(LAYOUT, send_address=0x5000)
+    sections, symbols, entry = asm.Assembler(".text\n" + "nop\n" * 30 + ".data\n.space 0x3010\n",
+                                               text_base=0x10, data_base=0x1000).assemble()
+    with tempfile.TemporaryDirectory(prefix="vos-ring-elf-") as directory:
+        path = Path(directory) / "ring.elf"
+        image.write_elf(path, sections, symbols, entry)
+        elf = path.read_bytes()
+
+    effects = [*_reset(), (0x20, _store(layout.ring_base, 1)), *_take(1, 7, 5),
+               (0x80, _store(layout.send_address, 1, 8)), (layout.drain_checkpoint, ""),
+               (0x84, _store(layout.tohost, 1, 8))]
+    raw = "\n".join(_trace(effects)).encode()
+    expected = CopyRingInputs(hashlib.sha256(elf).hexdigest(), hashlib.sha256(raw).hexdigest(),
+                              layout, capacity=2, span=4)
+    result = observe_bound_copy_ring(elf, raw, expected)
+    ensure(result.drains == (DrainObservation(9, 1, (CompletedTake(7, 5),), 1),),
+           "image-bound observation disagrees with the assembled control")
+
+    changed_word = raw.replace(b"0000000000000020 00000013", b"0000000000000020 00000093", 1)
+    wrong_entry = raw.replace(b"0000000000000010 00000013", b"0000000000000014 00000013", 1)
+    outside_text = raw.replace(b"0000000000000084 00000013", b"0000000000000100 00000013", 1)
+    controls = [
+        (elf + b"x", raw, expected, "ELF differs from its expected digest"),
+        (elf, changed_word, expected, "raw scalar trace differs"),
+        (elf, changed_word, replace(expected, raw_trace_sha256=hashlib.sha256(changed_word).hexdigest()),
+         "instruction word differs from ELF text"),
+        (elf, wrong_entry, replace(expected, raw_trace_sha256=hashlib.sha256(wrong_entry).hexdigest()),
+         "starts outside the ELF entry"),
+        (elf, outside_text, replace(expected, raw_trace_sha256=hashlib.sha256(outside_text).hexdigest()),
+         "instruction is outside aligned ELF text"),
+        (elf, raw, replace(expected, layout=replace(layout, take_snapshot=layout.submit)),
+         "disjoint aligned loaded code"),
+        (elf, raw, replace(expected, layout=replace(layout, drain_checkpoint=0x1000)),
+         "checkpoints require aligned loaded instructions"),
+        (elf, raw, replace(expected, layout=replace(layout, request_output=0x6000)),
+         "aligned loaded writable extents"),
+        (elf, raw, replace(expected, layout=replace(layout, send_address=0x2000)),
+         "MMIO outside loaded extents"),
+    ]
+    for candidate_elf, candidate_trace, descriptor, refusal in controls:
+        try:
+            observe_bound_copy_ring(candidate_elf, candidate_trace, descriptor)
+        except ValueError as error:
+            ensure(refusal in str(error), f"unexpected image-bound refusal {error}")
+            continue
+        raise AssertionError(f"image-bound observation omitted refusal {refusal!r}")
+
+
+def _retained_inputs() -> tuple[bytes, CopyRingInputs, str, int]:
     root = TOOLS.parent
     retained = root / "docs/implementation/retained-evidence"
     runtime = retained / "holdfast-q25bb-standalone-runtime-20261125"
@@ -121,15 +179,22 @@ def _retained_notification() -> None:
     raw = gzip.decompress((runtime / "standalone-notification.log.gz").read_bytes())
     ensure(hashlib.sha256(raw).hexdigest() == report["raw_log_sha256"], "retained raw trace drift")
     config = copy_service.configuration(root)
-    result = observe_copy_ring(raw.decode("utf-8").splitlines(), layout,
-                               capacity=config.capacity, span=config.span)
     summary = envelope_report["trace_summary"]
-    ensure(result.normalized_trace_sha256 == report["runtime_observed"]["trace_sha256"]
-           == summary["trace_sha256"],
-           "retained normalized trace drift")
+    ensure(summary["trace_sha256"] == report["runtime_observed"]["trace_sha256"],
+           "retained normalized trace receipts disagree")
+    expected = CopyRingInputs(report["elf_sha256"], report["raw_log_sha256"], layout,
+                              config.capacity, config.span)
+    return raw, expected, summary["trace_sha256"], summary["retired_instructions"] - 1
+
+
+def _retained_notification() -> None:
+    raw, expected, normalized_sha, terminal_order = _retained_inputs()
+    result = observe_copy_ring(raw.decode("utf-8").splitlines(), expected.layout,
+                               capacity=expected.capacity, span=expected.span)
+    ensure(result.normalized_trace_sha256 == normalized_sha, "retained normalized trace drift")
     ensure(result.drains == (DrainObservation(7141, 1, (CompletedTake(7, 1),), 2),),
            "published index, drained request, or paired send accounting disagrees with the harness")
-    ensure(result.terminal_order == summary["retired_instructions"] - 1,
+    ensure(result.terminal_order == terminal_order,
            "expected terminal HTIF write was not observed")
 
 
@@ -199,4 +264,5 @@ def cases() -> list[Case]:
             Case("incomplete and invalid ring traces are refused", _refusals),
             Case("malformed effects and partial device writes are refused", _malformed_effects),
             Case("successful takes require a pair of scoped request and length stores", _take_output_refusals),
+            Case("observations bind exact ELF bytes, layout and retired words", _bound_inputs),
             Case("standalone purecap notification trace", _retained_notification)]
