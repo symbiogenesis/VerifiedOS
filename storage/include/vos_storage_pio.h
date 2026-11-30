@@ -15,14 +15,16 @@ enum vos_storage_pio_result {
     VOS_STORAGE_PIO_RESET_REQUIRED
 };
 
-/* A serialized device owner supplies successful full-width accesses. Word
- * indices are relative to the composed aperture. The transport and its
- * context remain valid until the binding is discarded. */
+#ifndef VOS_STORAGE_TARGET
+/* Native controls supply successful full-width accesses. Word indices are
+ * relative to the aperture. The context remains live until the binding is
+ * discarded. */
 struct vos_storage_pio_bus {
     void *context;
     int (*load)(void *context, size_t word, uint64_t *value);
     int (*store)(void *context, size_t word, uint64_t value);
 };
+#endif
 
 struct vos_storage_pio_mmio {
     volatile uint64_t *words;
@@ -30,7 +32,10 @@ struct vos_storage_pio_mmio {
 };
 
 struct vos_storage_pio_device {
+#ifndef VOS_STORAGE_TARGET
     struct vos_storage_pio_bus bus;
+#endif
+    const struct vos_storage_pio_mmio *mmio;
     size_t block_bytes;
     uint64_t block_count;
     uint32_t completion_reads;
@@ -40,10 +45,13 @@ struct vos_storage_pio_device {
 /* Bind an idle device to its expected geometry and positive polling budget
  * after each command store. The supplied transport, binding and data buffers are
  * disjoint. A failed bind preserves the supplied binding. Direct MMIO uses
- * the caller's aligned device capability and preserves architectural faults. */
+ * the caller's aligned device capability and preserves architectural faults.
+ * Its aperture descriptor remains live until the binding is discarded. */
+#ifndef VOS_STORAGE_TARGET
 enum vos_storage_pio_result vos_storage_pio_bind(
     struct vos_storage_pio_device *device, const struct vos_storage_pio_bus *bus,
     size_t block_bytes, uint64_t block_count, uint32_t completion_reads);
+#endif
 enum vos_storage_pio_result vos_storage_pio_bind_mmio(
     struct vos_storage_pio_device *device, struct vos_storage_pio_mmio *mmio,
     size_t block_bytes, uint64_t block_count, uint32_t completion_reads);
