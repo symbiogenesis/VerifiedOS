@@ -5,6 +5,7 @@ import copy
 import struct
 import tempfile
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 from unittest.mock import patch
@@ -197,11 +198,14 @@ def _image_and_memory_substitutions() -> None:
         elf = root / "image.elf"
         image.write_elf(elf, list(placed.sections), {}, placed.entry)
         good = elf.read_bytes()
-        # Mutating the convenience Section does not change the immutable expected image.
-        placed.sections[0].data[0] ^= 1
+        # A caller's replacement section does not change the expected immutable image.
+        section = placed.sections[0]
+        substituted = replace(section, data=bytes([section.data[0] ^ 1]) + section.data[1:])
+        forged = replace(placed, sections=(substituted, *placed.sections[1:]))
         packages.verify_image(good, [placed])
-        image.write_elf(elf, list(placed.sections), {}, placed.entry)
-        _refused(lambda: packages.verify_image(elf.read_bytes(), [placed]), "bytes or permissions")
+        packages.verify_image(good, [forged])
+        image.write_elf(elf, list(forged.sections), {}, forged.entry)
+        _refused(lambda: packages.verify_image(elf.read_bytes(), [forged]), "bytes or permissions")
         for displacement, fmt, value, detail in (
             (4, "<I", image.PF_R | image.PF_W | image.PF_X, "permissions"),
             (32, "<Q", 0, "extent"),

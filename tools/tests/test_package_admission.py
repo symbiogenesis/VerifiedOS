@@ -352,17 +352,17 @@ def _image_and_input_drift_refuses() -> None:
         finally:
             object.__setattr__(context, "policy", original_policy)
         section = placement.sections[0]
-        original_bytes = bytes(section.data)
+        original_bytes = section.data
 
         def mutate_section() -> None:
-            section.data[0] ^= 1
+            object.__setattr__(section, "data", bytes([original_bytes[0] ^ 1]) + original_bytes[1:])
 
         checks.on_generation = mutate_section
         try:
             _refused(lambda: admission.prepare_generation(requests, actual, b"section drift", checks.checkers()),
                      "placement metadata")
         finally:
-            section.data[:] = original_bytes
+            object.__setattr__(section, "data", original_bytes)
         checks.on_generation = None
         first = admission.prepare_generation(requests, actual, b"first", checks.checkers())
         current = _Current(first.checked_root)

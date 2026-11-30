@@ -8,7 +8,6 @@ cannot supply a trusted prior checked-state root or a checker-success flag.
 """
 
 import json
-import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -55,14 +54,14 @@ def publish_package(root: Path, source: str, store: str, *, producer_image: str 
         if path.is_relative_to(directory) or any(output.exists() and output.samefile(path) for output in outputs):
             raise package_artifacts.PackageError("fixed package store must not overlap its producer image")
         blob = package_artifacts._ordinary_file(path, size=path.stat().st_size)
-        placement = package_artifacts.place(artifact, cast("int", producer_base))
-        package_artifacts.verify_image(blob, [placement], expected_entry=placement.entry)
+        placement = package_artifacts._place(artifact, cast("int", producer_base), artifact.document())
+        package_artifacts._verify_image(blob, [placement], expected_entry=placement.entry)
         package_artifacts.verify_exports(blob, placement)
 
         def recheck() -> None:
             request.recheck()
             try:
-                unchanged = package_artifacts._ordinary_file(path, size=len(blob)) == blob
+                unchanged = package_artifacts._same_file(path, blob)
             except (OSError, package_artifacts.PackageError) as error:
                 raise package_artifacts.PackageError("fixed package producer image changed before publication") from error
             if not unchanged:
@@ -102,6 +101,7 @@ class _Inputs:
     recipe: Path
     original: bytes
     directory: Path
+    store_files: tuple[tuple[Path, bytes], ...]
     placements: tuple[package_artifacts.Placement, ...]
     entry: int
     tohost: tuple[str, int] | None
@@ -113,29 +113,39 @@ def _inputs(root: Path, source: str, store: str) -> _Inputs:
     directory = store_path(root, store)
     placements: list[package_artifacts.Placement] = []
     identities: set[str] = set()
+    objects: dict[str, bytes] = {}
+    store_files: list[tuple[Path, bytes]] = []
     for member in raw["packages"]:
         identity = member["artifact"]
         if identity in identities:
             raise package_artifacts.PackageError("fixed composition repeats an artifact")
         identities.add(identity)
-        artifact = package_artifacts.load(directory, identity)
-        if artifact.document()["context"] != raw["context"]:
+        artifact, document = package_artifacts._load(directory, identity, objects)
+        store_files.append((directory / "manifests" / f"{identity}.json", artifact.manifest))
+        if document["context"] != raw["context"]:
             raise package_artifacts.PackageError("fixed composition artifact context differs from the selected context")
-        placements.append(package_artifacts.place(artifact, member["base"]))
+        placements.append(package_artifacts._place(artifact, member["base"], document))
     if raw["entry"] not in identities:
         raise package_artifacts.PackageError("fixed composition entry must name one placed artifact")
     memory = [package_artifacts.MemoryRegion(**region) for region in raw["memory"]]
-    package_artifacts.validate_memory(placements, memory)
+    package_artifacts._check_roster(placements)
+    package_artifacts._validate_memory(placements, memory)
     entry = next(item.entry for item in placements if item.artifact.identity == raw["entry"])
     tohost = package_artifacts.observation_symbol(placements)
-    return _Inputs(recipe_path, original, directory, tuple(placements), entry, tohost)
+    store_files.extend((directory / "objects" / f"{identity}.bin", data)
+                       for identity, data in objects.items())
+    return _Inputs(recipe_path, original, directory, tuple(store_files), tuple(placements), entry, tohost)
 
 
 def _stable(inputs: _Inputs) -> None:
-    for item in inputs.placements:
-        if package_artifacts.load(inputs.directory, item.artifact.identity) != item.artifact:
-            raise package_artifacts.PackageError("fixed composition stored artifact changed during construction")
-    if _recipe(inputs.recipe)[1] != inputs.original:
+    for path, snapshot in inputs.store_files:
+        if not package_artifacts._same_file(path, snapshot):
+            raise package_artifacts.PackageError("fixed composition stored object digest or byte length differs during construction")
+    try:
+        unchanged = package_artifacts._same_file(inputs.recipe, inputs.original)
+    except (OSError, package_artifacts.PackageError) as error:
+        raise package_artifacts.PackageError("fixed composition recipe changed during construction") from error
+    if not unchanged:
         raise package_artifacts.PackageError("fixed composition recipe changed during construction")
 
 
@@ -157,12 +167,12 @@ def validate(
     inputs = _inputs(root, source, store)
     path = _path(root, image)
     blob = package_artifacts._ordinary_file(path, size=path.stat().st_size)
-    package_artifacts.verify_image(blob, inputs.placements, expected_entry=inputs.entry)
+    package_artifacts._verify_image(blob, inputs.placements, expected_entry=inputs.entry)
     package_artifacts.verify_observation_symbol(blob, inputs.tohost)
     if check_members is not None:
         check_members(inputs.placements)
     _stable(inputs)
-    if package_artifacts._ordinary_file(path, size=len(blob)) != blob:
+    if not package_artifacts._same_file(path, blob):
         raise package_artifacts.PackageError("fixed composition image changed during validation")
     return _report(inputs, image, blob)
 
@@ -174,11 +184,7 @@ def _destination(root: Path, output: str, inputs: _Inputs) -> Path:
             or destination.is_relative_to(inputs.directory) or destination == inputs.recipe):
         raise package_artifacts.PackageError("fixed composition output must be under out/ and protect its inputs/store")
     if destination.exists():
-        protected = {inputs.recipe}
-        for item in inputs.placements:
-            protected.add(inputs.directory / "manifests" / f"{item.artifact.identity}.json")
-            protected.update(inputs.directory / "objects" / f"{identity}.bin"
-                             for identity, _ in item.artifact.objects)
+        protected = (inputs.recipe, *(path for path, _ in inputs.store_files))
         if any(destination.samefile(path) for path in protected):
             raise package_artifacts.PackageError("fixed composition output aliases a recipe or stored input")
     return destination
@@ -189,12 +195,9 @@ def compose(root: Path, source: str, store: str, output: str) -> dict[str, objec
     inputs = _inputs(root, source, store)
     destination = _destination(root, output, inputs)
     sections = [section for item in inputs.placements for section in item.sections]
-    with tempfile.TemporaryDirectory(prefix="vos-fixed-image-") as temporary:
-        interchange = Path(temporary) / "image.elf"
-        symbols = {} if inputs.tohost is None else {"tohost": inputs.tohost}
-        image.write_elf(interchange, sections, symbols, inputs.entry)
-        blob = interchange.read_bytes()
-    package_artifacts.verify_image(blob, inputs.placements, expected_entry=inputs.entry)
+    symbols = {} if inputs.tohost is None else {"tohost": inputs.tohost}
+    blob = image.elf_bytes(sections, symbols, inputs.entry)
+    package_artifacts._verify_image(blob, inputs.placements, expected_entry=inputs.entry)
     package_artifacts.verify_observation_symbol(blob, inputs.tohost)
     _stable(inputs)
     destination.parent.mkdir(parents=True, exist_ok=True)
@@ -204,7 +207,7 @@ def compose(root: Path, source: str, store: str, output: str) -> dict[str, objec
         if _destination(root, output, inputs) != destination:
             raise package_artifacts.PackageError("fixed composition destination changed before publication")
         try:
-            unchanged = package_artifacts._ordinary_file(pending, size=len(blob)) == blob
+            unchanged = package_artifacts._same_file(pending, blob)
         except (OSError, package_artifacts.PackageError) as error:
             raise package_artifacts.PackageError("pending fixed composition image differs from the checked ELF") from error
         if not unchanged:

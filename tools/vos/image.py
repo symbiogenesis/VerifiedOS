@@ -23,6 +23,7 @@ replacement contract.
 """
 
 import struct
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from math import gcd
 from pathlib import Path
@@ -42,15 +43,14 @@ STT_NOTYPE = 0
 EHDR_SIZE, PHDR_SIZE, SHDR_SIZE, SYM_SIZE = 64, 56, 64, 24
 
 
-@dataclass
-class Section:
-    """One loadable section: a name, the address it is composed at, and bytes."""
+class _SectionFlags:
+    @property
+    def writable(self) -> bool:
+        raise NotImplementedError
 
-    name: str
-    addr: int
-    data: bytearray = field(default_factory=bytearray)
-    writable: bool = False
-    executable: bool = False
+    @property
+    def executable(self) -> bool:
+        raise NotImplementedError
 
     @property
     def flags(self) -> int:
@@ -60,6 +60,28 @@ class Section:
     @property
     def p_flags(self) -> int:
         return PF_R | (PF_W if self.writable else 0) | (PF_X if self.executable else 0)
+
+
+@dataclass
+class Section(_SectionFlags):
+    """A loadable section built by a producer."""
+
+    name: str
+    addr: int
+    data: bytearray = field(default_factory=bytearray)
+    writable: bool = False
+    executable: bool = False
+
+
+@dataclass(frozen=True)
+class FixedSection(_SectionFlags):
+    """A placement of immutable package bytes."""
+
+    name: str
+    addr: int
+    data: bytes
+    writable: bool = False
+    executable: bool = False
 
 
 class _Strtab:
@@ -76,9 +98,9 @@ class _Strtab:
         return offset
 
 
-def write_elf(path: Path, sections: list[Section], symbols: dict[str, tuple[str, int]],
-              entry: int) -> None:
-    """Write `sections` as one ELF64 executable.
+def elf_bytes(sections: Sequence[Section | FixedSection], symbols: dict[str, tuple[str, int]],
+              entry: int) -> bytes:
+    """Encode `sections` as one ELF64 executable.
 
     `symbols` maps a name to the section it belongs to and its absolute address.
     A symbol in no section would load as `SHN_UNDEF` and the emulator would skip
@@ -115,27 +137,23 @@ def write_elf(path: Path, sections: list[Section], symbols: dict[str, tuple[str,
     # The file: headers, then each section's bytes at an aligned offset, then
     # the two string tables and the symbol table, then the section headers.
     offset = EHDR_SIZE + PHDR_SIZE * len(sections)
-    blobs: list[tuple[int, bytes]] = []
     sh_offsets: list[int] = []
     for section in sections:
         # Keep file offsets sixteen-byte aligned. The headers below declare
         # only the alignment the section's absolute address also satisfies.
         offset = _align_up(offset, 16)
         sh_offsets.append(offset)
-        blobs.append((offset, bytes(section.data)))
         offset += len(section.data)
 
     tables = []
-    for blob in (bytes(symtab), bytes(strtab.blob), bytes(shstrtab.blob)):
+    for blob in (symtab, strtab.blob, shstrtab.blob):
         offset = _align_up(offset, 8)
         tables.append((offset, blob))
-        blobs.append((offset, blob))
         offset += len(blob)
 
     shoff = _align_up(offset, 8)
 
-    out = bytearray()
-    out += struct.pack(
+    header = struct.pack(
         "<4sBBBBB7xHHIQQQIHHHHHH",
         b"\x7fELF", 2, 1, 1, 0, 0,          # class 64, little-endian, SYSV
         ET_EXEC, EM_RISCV, 1,
@@ -143,35 +161,42 @@ def write_elf(path: Path, sections: list[Section], symbols: dict[str, tuple[str,
         EHDR_SIZE, PHDR_SIZE, len(sections),
         SHDR_SIZE, len(sections) + 4, len(sections) + 3,
     )
+    parts: list[bytes | bytearray] = [header]
     # `sh_offsets` gets one entry per section above, so `strict` is asserting that
     # rather than testing it: a program header written against the wrong section's
     # offset produces an image that loads and is silently wrong.
     for section, file_offset in zip(sections, sh_offsets, strict=True):
-        out += struct.pack("<IIQQQQQQ", PT_LOAD, section.p_flags, file_offset,
+        parts.append(struct.pack("<IIQQQQQQ", PT_LOAD, section.p_flags, file_offset,
                            section.addr, section.addr,
-                           len(section.data), len(section.data), gcd(section.addr, 16))
+                           len(section.data), len(section.data), gcd(section.addr, 16)))
 
-    for at, blob in blobs:
-        out += b"\0" * (at - len(out))
-        out += blob
-    out += b"\0" * (shoff - len(out))
+    cursor = EHDR_SIZE + PHDR_SIZE * len(sections)
+    payloads = zip(sh_offsets, (section.data for section in sections), strict=True)
+    for at, blob in (*payloads, *tables):
+        parts.extend((bytes(at - cursor), blob))
+        cursor = at + len(blob)
+    parts.append(bytes(shoff - cursor))
 
-    out += bytes(SHDR_SIZE)  # the null section header
+    parts.append(bytes(SHDR_SIZE))  # the null section header
     for i, (section, file_offset) in enumerate(zip(sections, sh_offsets, strict=True)):
-        out += struct.pack("<IIQQQQIIQQ", sh_names[i + 1], SHT_PROGBITS,
+        parts.append(struct.pack("<IIQQQQIIQQ", sh_names[i + 1], SHT_PROGBITS,
                            section.flags, section.addr, file_offset,
-                           len(section.data), 0, 0, gcd(section.addr, 16), 0)
+                           len(section.data), 0, 0, gcd(section.addr, 16), 0))
     symtab_off, symtab_blob = tables[0]
     strtab_off, strtab_blob = tables[1]
     shstrtab_off, shstrtab_blob = tables[2]
-    out += struct.pack("<IIQQQQIIQQ", sh_names[-3], SHT_SYMTAB, 0, 0, symtab_off,
-                       len(symtab_blob), len(sections) + 2, 1, 8, SYM_SIZE)
-    out += struct.pack("<IIQQQQIIQQ", sh_names[-2], SHT_STRTAB, 0, 0, strtab_off,
-                       len(strtab_blob), 0, 0, 1, 0)
-    out += struct.pack("<IIQQQQIIQQ", sh_names[-1], SHT_STRTAB, 0, 0, shstrtab_off,
-                       len(shstrtab_blob), 0, 0, 1, 0)
+    parts.append(struct.pack("<IIQQQQIIQQ", sh_names[-3], SHT_SYMTAB, 0, 0, symtab_off,
+                             len(symtab_blob), len(sections) + 2, 1, 8, SYM_SIZE))
+    parts.append(struct.pack("<IIQQQQIIQQ", sh_names[-2], SHT_STRTAB, 0, 0, strtab_off,
+                             len(strtab_blob), 0, 0, 1, 0))
+    parts.append(struct.pack("<IIQQQQIIQQ", sh_names[-1], SHT_STRTAB, 0, 0, shstrtab_off,
+                             len(shstrtab_blob), 0, 0, 1, 0))
+    return b"".join(parts)
 
-    path.write_bytes(bytes(out))
+
+def write_elf(path: Path, sections: Sequence[Section | FixedSection],
+              symbols: dict[str, tuple[str, int]], entry: int) -> None:
+    path.write_bytes(elf_bytes(sections, symbols, entry))
 
 
 def _align_up(value: int, alignment: int) -> int:
