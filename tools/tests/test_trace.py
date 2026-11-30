@@ -186,6 +186,24 @@ def _digest() -> None:
            "the digest is truncated SHA-256 over newline-joined records")
 
 
+def _incremental_digest() -> None:
+    running = trace.CommitDigest()
+    for count in range(len(_RECORDS) + 1):
+        expected = hashlib.sha256("\n".join(_RECORDS[:count]).encode()).hexdigest()
+        raw = (*_REJECTS, *(line + " \r\n" for line in _STREAM[:count + 1]))
+        streamed = trace.commit_digest(iter(raw))
+        ensure(running.records == streamed.records == count, "record count differs")
+        ensure(running.hexdigest() == streamed.hexdigest() == expected, "full digest differs")
+        ensure(running.short_digest() == trace.digest(list(_RECORDS[:count])) == expected[:16],
+               "short digest differs")
+        if count < len(_RECORDS):
+            running.add(_RECORDS[count])
+    seeded = trace.CommitDigest(_RECORDS[:-1])
+    seeded.add(_RECORDS[-1])
+    ensure(seeded.records == running.records and seeded.hexdigest() == running.hexdigest(),
+           "batch input and subsequent streaming use the same framing")
+
+
 def cases() -> list[Case]:
     return [
         Case("commit-shapes", _commit_shapes),
@@ -198,4 +216,5 @@ def cases() -> list[Case]:
         Case("adjudicate-errors", _adjudicate_errors),
         Case("shorter-stream-not-divergence", _shorter_stream_not_divergence),
         Case("digest", _digest),
+        Case("incremental-digest", _incremental_digest),
     ]

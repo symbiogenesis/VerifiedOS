@@ -518,8 +518,8 @@ def _qualify_locked(e: env.Environment, count: int, root: Path,
                               "--trace-commit", "--inst-limit", "1000000", str(elf)], e.root, logs)
             stages.append(record)
             raw = Path(str(record["log"])).read_bytes()
-            records = trace.normalize_commit(raw.decode("utf-8").splitlines())
-            if not records or trace.digest(records) != member.digest or len(records) != member.records:
+            digest = trace.commit_digest(raw.decode("utf-8").splitlines())
+            if not digest.records or digest.short_digest() != member.digest or digest.records != member.records:
                 raise ValueError(f"corpus {member.name} differs from its frozen trace")
             observed.append(raw)
         if observed[0] != observed[1]:

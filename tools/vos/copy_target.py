@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """Accepted scalar C stages joined to the actual fenced ring adapter."""
 
-import hashlib
 import itertools
 import json
 import subprocess
@@ -18,7 +17,7 @@ INPUTS = ("copy-service", "interfaces/ring-reference.json", "tools/vos/copy_serv
           "tools/vos/ring.py", "tools/vos/schema.py",
           "tools/vos/copy_target.py", "tools/vos/cli/copy_service.py",
           "tools/vos/compiler_diff.py", "tools/vos/asm.py", "tools/vos/image.py",
-          "tools/generated/dialect-table.json", "tools/vos/jsonutil.py")
+          "tools/generated/dialect-table.json", "tools/vos/jsonutil.py", "tools/vos/trace.py")
 
 
 def wakeup_litmus(fenced: bool) -> tuple[int, list[tuple[str, ...]]]:
@@ -68,23 +67,19 @@ def execute(simulator: Path, profile: Path, elf: Path, timeout: int) -> dict[str
     with log.open("w", encoding="utf-8") as output:
         done = subprocess.run(argv, cwd=elf.parent, stdout=output, stderr=subprocess.STDOUT,
                               timeout=timeout, check=False)
-    digest = hashlib.sha256()
-    count = 0
+    digest = trace.CommitDigest()
     messages: deque[str] = deque(maxlen=64)
     with log.open(encoding="utf-8") as output:
         for line in output:
-            records = trace.normalize_commit([line])
-            if not records:
+            record = trace.normalize_record(line)
+            if record is None:
                 messages.append(line)
-            for record in records:
-                if count:
-                    digest.update(b"\n")
-                digest.update(record.encode())
-                count += 1
+            else:
+                digest.add(record)
     verdict, code, detail = cd.htif_verdict("".join(messages), done.returncode)
-    if verdict == "pass" and count == 0:
+    if verdict == "pass" and digest.records == 0:
         raise ValueError("target success has no commit trace")
-    return {"verdict": verdict, "code": code, "detail": detail, "records": count,
+    return {"verdict": verdict, "code": code, "detail": detail, "records": digest.records,
             "trace_sha256": digest.hexdigest(), "log": str(log), "argv": argv}
 
 

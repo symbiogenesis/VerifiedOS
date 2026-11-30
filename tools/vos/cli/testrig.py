@@ -452,10 +452,10 @@ def _recorded_golden(e: env.Environment, corpus: differential.Corpus,
     lines, why = _golden_trace(e, elf, work / f"{member.name}.trace", timeout)
     if lines is None:
         return None, why
-    normalized = trace.normalize_commit(lines)
-    digest = trace.digest(normalized)
+    identity = trace.commit_digest(lines)
+    digest = identity.short_digest()
     if digest != member.digest:
-        return None, (f"digest {digest} over {len(normalized)} records against the "
+        return None, (f"digest {digest} over {identity.records} records against the "
                       f"manifest's {member.digest}")
     return lines, ""
 
