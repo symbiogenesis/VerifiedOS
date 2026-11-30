@@ -1,0 +1,394 @@
+{
+  "artifact_accepted": false,
+  "baseline_manifest_sha256": "5fcb9605c1b37bb5db54cbda2765e6dc79fac593b82e4d89c5571bbc36555d85",
+  "baseline_producer_revision": "9bcdb1af2f916becbb9009db61dc4602a9fc6f84",
+  "baseline_qualification_sha256": "1bfc009606ef8b3d7f97a94f92281277cd26ecfed905fb1535a6bf31462e219f",
+  "baseline_retained_bundle": "holdfast-q25ba-9bcdb1a-20261129",
+  "binding_mutations_refused": [
+    "stale-revision",
+    "missing-cold-branch",
+    "missing-foundation-blockers",
+    "missing-pending-checks"
+  ],
+  "compcert_and_sail_outputs_matching_baseline": {
+    "asm_lines": 2410,
+    "asm_sha256": "283b522e51111ced832bf495e026aa761747813eaa22aaa1189a1b133ec43e14",
+    "available": true,
+    "ccomp_path": "/root/build/lane-hf-q25ba-85b9462-20261127/ccomp-readonly/compiler/ccomp",
+    "ccomp_sha256": "3dae6ac7bd5a074053130fdcaaab84c42030bdc24be9fff6a4b244db272252f8",
+    "clight_sha256": "27ba35386cc89758013c5c61ffaa61942426e38794dfc277082eabb9b39ea00b",
+    "interp_exit_code": 0,
+    "sail_cap_roundtrip": true,
+    "sail_records": 43884,
+    "sail_trace_digest": "b8217fc422d43dde",
+    "sail_verdict": "pass"
+  },
+  "execution_input_sha256_matching_baseline": {
+    "ccomp": "3dae6ac7bd5a074053130fdcaaab84c42030bdc24be9fff6a4b244db272252f8",
+    "profile": "7ff6f9dec6fbe0c164d52eea4862cc2cd29fd5d73fe59f498ca6011a1b6f88c2",
+    "python": "590b740e77fd712c89d8910e702d0071709c72fb713084bda84b038e1040769a",
+    "simulator": "dae7008727781fe22368c8a1dbaa7c387e33af10a3e2613ef6c23fcbec11560f"
+  },
+  "focused_test_case_counts": {
+    "test_holdfast_bindings": 6,
+    "test_holdfast_elaborate": 79,
+    "test_holdfast_first_slice": 31,
+    "test_holdfast_packet_entry": 9,
+    "test_holdfast_packet_erasure": 2,
+    "test_holdfast_packet_outcome": 1
+  },
+  "focused_test_cases_skipped": 0,
+  "foundation_inventory": {
+    "blocking_dependencies": {
+      "Q2b": "tools/bedrock2-lowering/DescriptorCheck.v targets BasicC64Semantics (flat byte-array read-only check without destination initialization, byte copy or CHERI capability tags).",
+      "Q35b / Q35o / Q35p": "VerifiedOS reports a strict Rocq 9.3.0 whole-term build and kernel assumption audit of canonical rv64d.v with private tag-outcome support. The sequential emulator isolation check passed for its frozen inputs. Q35o immutable emitter qualification, Q35p semantic binding qualification and Q35b replay with qualified support remain open. The decision on the 31 floating-point axioms remains open (F-480, R-05-164).",
+      "Q35c / Q35m / Q35k / Q35l": "Machine-logic dependency chain (Islaris / Lithium / Katamaran) reached its bounded refusal endpoint at Rocq 9.3.0 (Q35m, F-785, F-786), leaving Q35k (unary safety over rv64d.v) and Q35l (byte-instance laws over rv64d.v) blocked and byte-instance / scoped-resources uncommissioned in docs/hardware/cheri-foundation-map.md.",
+      "Q35d / M1.2g / Q35j": "Mechanized Sail-to-Clight/CompCert refinement and the stock-to-contained Clight bridge remain open.",
+      "Q35n / Q35q": "The native Sail support census and cold production support carriage in the shared proof switch remain open (F-778)."
+    },
+    "carrier_laws": [
+      "LawInhabitedByteCase",
+      "LawAllocZeroedRead",
+      "LawReadOverWriteSame",
+      "LawReadOverWriteOther",
+      "LawLoopFramePreservesDisjointSuffix",
+      "LawFillAndFrame",
+      "LawSymbolicFillFrame",
+      "LawSliceMetadataAndRead",
+      "LawReadOnlyAndInvalidate",
+      "LawDisjointCopyAndFrame",
+      "LawCapacityInvarianceSmall",
+      "LawCapacityInvarianceLarge"
+    ],
+    "carrier_representation": "holdfast_Span (holdfast_ByteStore = nat -> holdfast_u8, Base, Length, Tag, PermRead, PermWrite)",
+    "global_assumptions": "Closed under the global context (0 axioms)",
+    "missing_deployed_evidence": {
+      "packet_functional_result": "Checked packet outcome and destination byte effects for the exact admitted image and entry point",
+      "returned_view_authority": "Checked descriptor validity at entry and read-only destination view bounds, origin and permissions for the exact admitted image and entry point"
+    },
+    "scenario_theorems": [
+      "ValidateEmptyPacketOk",
+      "ValidateFullPacketOk",
+      "ValidatePartialPacketScrubsStaleAndTrailingBytes",
+      "RejectFramingShort",
+      "RejectBadMagic",
+      "RejectLengthOutOfBounds",
+      "RejectChecksumScrubsDestinationAndRestores"
+    ],
+    "solver_trusted_obligations": [],
+    "unrun_or_pending_checks": [
+      "Whole-term rv64d.v strict replay and assumption closure with qualified production support (Q35b / Q35n / Q35o / Q35p / Q35q)",
+      "Q35l byte-instance refinement proof over rv64d.v (blocked by Q35b / Q35k / Q35m)",
+      "Mechanized Sail-to-Clight/CompCert refinement theorem for first_slice.c (owned by Q35d / M1.2g)",
+      "User-managed Host CI and Guest CI runs (deferred to user handoff)"
+    ],
+    "validator_contract_obligations": [
+      "restores_0_Base",
+      "restores_0_Length",
+      "restores_0_Tag",
+      "restores_0_PermRead",
+      "restores_0_PermWrite",
+      "ensures_0",
+      "ensures_1",
+      "ensures_2",
+      "ensures_3",
+      "ensures_4",
+      "ensures_5",
+      "ensures_6",
+      "ensures_7",
+      "ensures_8",
+      "ensures_9"
+    ]
+  },
+  "full_machine_refinement_closed": false,
+  "license_manifest_text_and_development_lock_changes": [],
+  "matching_qualification_outputs": {
+    "assumption_exports_count": 78,
+    "capacity_invariance": {
+      "gallina_bytes": 206153,
+      "kernel_checked": true,
+      "large_capacity": "1_000_000_000usize",
+      "obligation_count": 11,
+      "reduction_steps": 0,
+      "small_capacity": "8usize",
+      "work_steps": 772
+    },
+    "gallina_sha256": "f3867e02783eff6225ff4ddac6ea63f6932b3d6590d723a77ad12a34d65af5f1",
+    "lowered_c_sha256": "0ffc134d43bf1fb4dc25b1f81bf0a6d39f73e887df8905a77f10926044c767bb",
+    "negative_controls": [
+      {
+        "category": "type",
+        "column": 5,
+        "line": 4,
+        "message": "cannot prove Span index is within Span.Length bounds",
+        "name": "oob-read",
+        "parsed_surface": true
+      },
+      {
+        "category": "type",
+        "column": 5,
+        "line": 4,
+        "message": "cannot prove Span.Write index is within Span.Length bounds",
+        "name": "oob-write",
+        "parsed_surface": true
+      },
+      {
+        "category": "type",
+        "column": 5,
+        "line": 4,
+        "message": "cannot prove Span.Slice subrange (offset + count <= Span.Length) is in bounds",
+        "name": "oob-slice",
+        "parsed_surface": true
+      },
+      {
+        "category": "type",
+        "column": 5,
+        "line": 4,
+        "message": "cannot prove Span.Fill subrange (offset + count <= Span.Length) is in bounds",
+        "name": "oob-fill",
+        "parsed_surface": true
+      },
+      {
+        "category": "type",
+        "column": 8,
+        "line": 4,
+        "message": "integer addition on 'usize' may overflow (18446744073709551616..18446744073709551616 is not within 0..18446744073709551615); prove the range or use WrappingAdd, SaturatingAdd or CheckedAdd",
+        "name": "overflow-slice-extent",
+        "parsed_surface": true
+      },
+      {
+        "category": "type",
+        "column": 8,
+        "line": 4,
+        "message": "integer addition on 'usize' may overflow (18446744073709551616..18446744073709551616 is not within 0..18446744073709551615); prove the range or use WrappingAdd, SaturatingAdd or CheckedAdd",
+        "name": "overflow-fill-extent",
+        "parsed_surface": true
+      },
+      {
+        "category": "type",
+        "column": 5,
+        "line": 7,
+        "message": "cannot mutate a read-only 'in Span<byte>' borrow",
+        "name": "mutate-in-borrow",
+        "parsed_surface": true
+      },
+      {
+        "category": "type",
+        "column": 5,
+        "line": 5,
+        "message": "cannot prove Span has valid tag and write permission (Span.CanWrite)",
+        "name": "mutate-readonly-view",
+        "parsed_surface": true
+      },
+      {
+        "category": "type",
+        "column": 5,
+        "line": 7,
+        "message": "cannot mutate a read-only 'in' parameter 'v'",
+        "name": "mutate-readonly-record-view",
+        "parsed_surface": true
+      },
+      {
+        "category": "type",
+        "column": 5,
+        "line": 5,
+        "message": "cannot prove Span has valid tag and read permission (Span.CanRead)",
+        "name": "read-invalidated-view",
+        "parsed_surface": true
+      },
+      {
+        "category": "type",
+        "column": 5,
+        "line": 5,
+        "message": "cannot prove Span.CopyPrefix source and destination extents are disjoint",
+        "name": "overlapping-copyprefix",
+        "parsed_surface": true
+      },
+      {
+        "category": "type",
+        "column": 5,
+        "line": 5,
+        "message": "Span.Restore requires a slice derived from its parent",
+        "name": "foreign-restore",
+        "parsed_surface": true
+      },
+      {
+        "category": "type",
+        "column": 42,
+        "line": 2,
+        "message": "assertion could not be established; terms or dependent indices are not definitionally equal",
+        "name": "broken-restores-contract",
+        "parsed_surface": true
+      },
+      {
+        "category": "type",
+        "column": 5,
+        "line": 8,
+        "message": "cannot return a view borrowed from a span that was already restored",
+        "name": "restore-then-return-view",
+        "parsed_surface": true
+      },
+      {
+        "category": "type",
+        "column": 12,
+        "line": 4,
+        "message": "Span.AllocZeroed(base, length) is a specification constructor and cannot fabricate a capability from an integer address in an executable function",
+        "name": "capability-fabrication",
+        "parsed_surface": true
+      },
+      {
+        "category": "type",
+        "column": 5,
+        "line": 3,
+        "message": "callable mutates parameter 'dst' not declared in effects writes(...)",
+        "name": "missing-write-effect",
+        "parsed_surface": true
+      },
+      {
+        "category": "type",
+        "column": 5,
+        "line": 8,
+        "message": "assertion could not be established; terms or dependent indices are not definitionally equal",
+        "name": "wrong-expected-byte",
+        "parsed_surface": true
+      },
+      {
+        "category": "type",
+        "column": 5,
+        "line": 10,
+        "message": "assertion could not be established; terms or dependent indices are not definitionally equal",
+        "name": "stale-input-leak",
+        "parsed_surface": true
+      },
+      {
+        "category": "type",
+        "column": 9,
+        "line": 11,
+        "message": "loop invariant could not be established on loop inductive step",
+        "name": "loop-frame-overlap",
+        "parsed_surface": true
+      }
+    ],
+    "source_sha256": "230642a312daf7e0eacceda57588f0fbe79fb221785fd51f96cb034a1f425f23",
+    "statements_sha256": "bb3b5519b725a0e1ec6496b879feabd3e57ee68db71fbc14d24092e7674bd659"
+  },
+  "negative_controls_match_baseline": 19,
+  "packet_observer": {
+    "focused_cases_checkout_path": "tools/tests/test_holdfast_packet_entry.py",
+    "focused_cases_sha256": "4250c09e00040243fdde84aaf360a0278ecae372a79083c7570b265db00ddb04",
+    "observer_checkout_path": "tools/toolchain/packet_entry.py",
+    "observer_sha256": "3e6d5cc2eb39c4847e1ee9ec1d555a9e68b910ffc79e6ef5be2c39c697558d80"
+  },
+  "parser_output_changes": {},
+  "parser_toolchain_changes": {},
+  "perturbed_controls_match_baseline": 7,
+  "producer_revision": "37f792516eb0d7de5aae1987813150c9715539e1",
+  "production_admission": false,
+  "program_inputs_and_image_sizes_matching_baseline": [
+    {
+      "expect": 0,
+      "image_bytes": 25616,
+      "name": "first_slice",
+      "preprocessed_sha256": "82e1e6a4c2bc48b9dbd7a394ef116344632be873f1934b9c3bc81541b2383348",
+      "source_sha256": "0ffc134d43bf1fb4dc25b1f81bf0a6d39f73e887df8905a77f10926044c767bb"
+    },
+    {
+      "expect": 4,
+      "image_bytes": 25716,
+      "name": "perturbed-empty-view-origin",
+      "preprocessed_sha256": "4f0b963afd8ebd2f8b5a8c054e4c5a7904ec6ca7b7ba52425ef61bd67de5b632",
+      "source_sha256": "bff879a0c4a9aadc60d7bbd7869f0bef45917d3f01b8d600d0a05e4aa0a9ae31"
+    },
+    {
+      "expect": 6,
+      "image_bytes": 25720,
+      "name": "perturbed-full-view-origin",
+      "preprocessed_sha256": "ff602dc646454803618667f4054b2f3daf5dbf6b83779651006fc0d4e64dd9d6",
+      "source_sha256": "ca9d53d830bebcc967f1153779af8f9396141978488a7b2c873e0b8a03a9143a"
+    },
+    {
+      "expect": 7,
+      "image_bytes": 25616,
+      "name": "perturbed-wrong-payload-byte",
+      "preprocessed_sha256": "127fa0a8498ba79d3ca5cdbaa4a71d8f68b1c962d5a9ecb09c090b09e9e17ea4",
+      "source_sha256": "7fb6335f9fa90b876950c40981b77150d72361e1a993cd0a1b59f4a5c7278531"
+    },
+    {
+      "expect": 10,
+      "image_bytes": 25700,
+      "name": "perturbed-writable-partial-view",
+      "preprocessed_sha256": "9765b1d739853d23309ca6087620be95ff89cda4b4114ab89c8170d169cf066e",
+      "source_sha256": "992b1c10879f2d4d676d422be5b1f8afffca29e6f3da0db5be4d60969d6b8838"
+    },
+    {
+      "expect": 12,
+      "image_bytes": 25620,
+      "name": "perturbed-stale-trailing-byte",
+      "preprocessed_sha256": "5b0c534e36e572084d87f7ab55ef8df9042e1b450efd859f4804ac49928f4fa9",
+      "source_sha256": "fb8d3d35ecc1be69dc9dab8070e4b9297ef050623aaa9360c7a44d527aca7851"
+    },
+    {
+      "expect": 16,
+      "image_bytes": 25616,
+      "name": "perturbed-checksum-error-code",
+      "preprocessed_sha256": "dcbf9a4e4b8b84a0dafdf2f2f8a811132bd5ce97e3dec284686f3d923e522010",
+      "source_sha256": "3eddfa610409c03e7e5cd3c781c7cd3792cce25f1f2e15b89b3fe563dbaa4c0f"
+    },
+    {
+      "expect": 17,
+      "image_bytes": 25620,
+      "name": "perturbed-unscrubbed-checksum-dst",
+      "preprocessed_sha256": "456285b753544c85b8b0475d2ace906fd74582061af139ee07fde019eba6340c",
+      "source_sha256": "72438dfddd5c841d0da650eb5f7e78df215c85676cb9bac7d2c97db5777d9199"
+    }
+  ],
+  "prover_toolchain_changes": {},
+  "purecap_controls_match_baseline": 5,
+  "qualification_sha256": "3dfb621e840a2657bd07a3aa9fd4c6c1c5c1b2a113ab9db5cb38bb01ebff3d90",
+  "replay_command": [
+    "python3",
+    "tools/run.py",
+    "holdfast-parser",
+    "first-slice",
+    "--ccomp",
+    "/root/build/lane-hf-q25ba-85b9462-20261127/ccomp-readonly/compiler/ccomp"
+  ],
+  "replay_environment": {
+    "UV_OFFLINE": "1",
+    "VOS_BUILD_DIR": "/root/build/q25b-simulator-1125/build",
+    "VOS_BUILD_ROOT": "/root/build/lane-holdfast-37f7925-packet/build",
+    "VOS_MODEL": "/mnt/c/Users/symbi/source/repos/VerifiedOS/.worktrees/holdfast-37f7925-packet/model"
+  },
+  "replay_inputs_changed_from_baseline": {
+    "tools/toolchain/elaborate_borrows.py": {
+      "baseline": "c44b962ec626320e5f0f24fb6f89a39cf96e622d9af7a832a8d6cb4cb92130e2",
+      "current": "c5e5df0aee77cf1a67f3b00bb24cf63e12200c3475f86bc1872872298d3146fa"
+    },
+    "tools/toolchain/graded_inference.py": {
+      "baseline": "093973a55fd49f97460b3a43afa262a1277bb530e8dc786cd06a3f5c2139ef59",
+      "current": "0650e757addcbec3bd537945da71fec1c2ddbd1e1f9d8f67c5500503487b72bc"
+    },
+    "tools/toolchain/graded_source.py": {
+      "baseline": "2d60cf0cf364008b7f6081efb87cbfa3401f172beb2b149b510ef051e2c89f14",
+      "current": "96dd29c9afee54e0c3fc60c219c7e9ead676656a4629f694f57498bd1da7513b"
+    },
+    "tools/toolchain/packet_entry.py": {
+      "baseline": "d1548b1379372dfa0ef2a6969ae05f47f77d603ebbbf0ea0ad0ee61352cc52b5",
+      "current": "3e6d5cc2eb39c4847e1ee9ec1d555a9e68b910ffc79e6ef5be2c39c697558d80"
+    }
+  },
+  "reuse_toml_sha256": "a477072c67eeaba90607923e39cf92fd61e2eddd1b969bf415a2bcd8e2448bf0",
+  "scalar_cold_branch": {
+    "elf_sha256": "963eb9483ef91b8b713b4bef49a4e3bceedffee80f37dc8ba65fcfb3c5eaf375",
+    "log_sha256": "a64ecf0d72bfc7b9c94025f38df5eb17192a8dbcfef3baa4261275694ce51f7f",
+    "pc": 2147484068,
+    "target_returncode": 0,
+    "word": 35750103
+  },
+  "schema": 1,
+  "scope": "pinned HoldFast packet-validator development replay",
+  "solver_trusted_count": 0,
+  "source_correspondence": false,
+  "target_entry_observations_match_baseline": 9,
+  "verifiedos_validation_revision": "d7ea01be7143f987e23847cd4e04c15d080e848b"
+}
