@@ -97,3 +97,9 @@ A passing decision admits the instruction surface through the existing profile
 gate before Sail implementation, capability checks and guest evidence. A failing
 decision applies the register's deletion arm and updates its affected consumers.
 An incomplete report or an unresolved cutoff authorizes neither outcome.
+
+## Vector-only release comparison
+
+Q48h consumes the reviewed margin report above and a matched composition of the release workload. Use each arm's actual topology and fixed placement and record its VLEN, vector extensions, bank grants, clock, revocation traffic, and sustained time and energy evidence. In the vector-only arm, bind the dense compute work and its second-class bandwidth reservation to a named vector island and run it concurrently with the scanout, compositor, decode, webcam and build traffic. Score both arms against the same timing, capacity, bandwidth and area predicates. [Laptop workload and floors](../../spec.md#r-18-004b)
+
+An adverse matrix margin exercises R-15-116's deletion arm. Removing the class from the laptop composition also requires a reviewed register decision for the dense-compute bandwidth reservation, which the release requirement assigns to the M-class island. Preserve the 8 GB/s dense-compute reservation and the 20 GB/s concurrent aggregate when evaluating the vector-only arm. The comparison is pending the composed inference workload, both retained generated kernels, and matched sustained measurement receipts.

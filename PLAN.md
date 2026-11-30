@@ -378,7 +378,7 @@ These figures cover the priced reference-build, assessment and named hardening b
 | Completed scope h | 1,404.8 |
 | Complete by estimate % | 30.3 |
 | Remaining h | 3,228.9 |
-| Committed remaining h | 1,806.9 |
+| Committed remaining h | 1,792.9 |
 | Open class I h | 540 |
 | Open class X h | 2,688.9 |
 | Retained completion estimate h | 802 |
@@ -386,8 +386,8 @@ These figures cover the priced reference-build, assessment and named hardening b
 | Calibrated total h | 5,606.4 |
 | Committed M8a open h | 55 |
 | Committed M8b open h | 105.5 |
-| Other committed open h | 1,646.4 |
-| Conditional open h | 1,008 |
+| Other committed open h | 1,632.4 |
+| Conditional open h | 1,022 |
 | Unfunded option open h | 414 |
 | Committed M8a open class X h | 0 |
 | Committed M8a open range h | 35–75 |
@@ -1348,12 +1348,15 @@ No assessment completion automatically increases a performance estimate. For an 
     * **Start:** landed M7.1a-i and [the fixed composition producer](tools/vos/fixed_composition.py). **Owns:** eliminate redundant byte copies and placement work within each stable input snapshot and write final ELF bytes through existing atomic staging. **Execute:** reuse immutable inputs and maintain independent image validation and fresh stability sampling. **Check:** exact output bytes, exports, address and extent validation, stale/tampered-input refusals, atomic publication and lower copied bytes or peak storage on matched inputs. **Join:** retained fixed-layout replay and the real M7.1a-ii recipe.
   * [ ] **Q48e · Limit intermediate proof-checker environments to dependency closures** · 4 h, range 2–6 · I
     * **Start:** landed Q38j and [the proof runner](tools/vos/cli/proofs.py). **Owns:** select a module's checked transitive dependency environment for intermediate kernel workers. **Execute:** preserve whole-roster final checking, serial recovery, exact identity/assumption receipts and warm evidence validation. **Check:** diamond, independent and warm/changed input controls, identical retained verdicts, and matched hosted elapsed time and resident memory. **Join:** full Guest CI proof acceptance.
+    * **Local candidate:** `fad15d0b` reuses one source index and restricts the intermediate workers to their transitive imports. On the current 81-module graph, a cold schedule targeting eight equal-weight ordinary batches and isolating HmacDrbg makes nine invocations and reduces the sum of their local root counts from 425 to 192. The final invocation still loads all 81. In WSL, `test --only proofcache --slow` passes 23 cases, including the native incremental and joint-kernel controls, and `test --only proofaudit --slow` passes 30. Full-roster receipt comparison and matched elapsed-time and resident-memory readings remain with hosted acceptance.
   * [ ] **Q48f · Stream full-fidelity RTL trace comparison** · 4 h, range 2–6 · I
     * **Start:** [the co-simulation harness contract](docs/assurance/rtl-cosimulation-harness.md). **Owns:** incremental v2 frame comparison at the harness entry points. **Execute:** retain bounded mismatch context, validate both inputs to completion and preserve v1 evidence replay. **Check:** identical frame bytes, comparison semantics and precedence for malformed suffixes, trailer and EOF, with memory bounded independently of the frame's record count. **Join:** R2's live writer and actual-fetch corpus comparison.
   * [ ] **Q48g · Compare direct wire-backed resident proof terms** · 6 h, range 3–9 · X
     * **Start:** M6.2b-0a's actual serialized dependency closure and [the wire and arena contract](docs/assurance/cic-checker-qualification.md#bounded-wire-and-arena-contract). **Owns:** compare materialized terms with indexed byte-backed terms, including backward references where the binder context permits sharing. **Execute:** preserve canonical decoding and the same committed environment, judgment and resource bounds. **Check:** use actual exports and malformed neighbors, compare complete evidence size, arena and charged conversion work, and specify the serializer and checking correspondence before a format change. **Join:** M6.2b-0a/0b's qualification and M6.2b-ii's concrete refinement. Missing actual input leaves the representation decision open.
+    * **Pending input:** [the corpus reader](tools/vos/cli/cic_corpus.py) records compiled-object features and dependencies. M6.2b-0a still owes the committed environment, actual serializer/decoder correspondence and sealed-constant fixture that the [byte-backed comparison](docs/assurance/cic-checker-qualification.md#byte-backed-term-comparison) consumes.
   * [ ] **Q48h · Evaluate the vector-only laptop compute roster** · 8 h, range 4–12 · X
     * **Start:** [the matrix margin and denominator](docs/hardware/isa-profile.md#3-custom-and-fork-and-frozen-instructions) and [the composed laptop workload](docs/spec.md#r-18-004b). **Owns:** compare the strongest admitted RVV dense-GEMM route with the matrix candidate and assess concurrent vector-only placement. **Execute:** apply R-15-116's admission decision only on matched sustained measurements and reconcile the release clause through the register before changing the roster. **Check:** same workloads, placement, frequency basis, timing, memory/revocation traffic and sustained release floors, with geometry and extension identities recorded. **Join:** M0.8c and the physical/process and workload qualification owners. Missing measurements leave the decision open.
+    * **Pending input:** [the vector-only comparison](docs/implementation/contracts/matrix-margin.md#vector-only-release-comparison) uses M0.8c's real same-work GEMM report and the release workload's concurrent placement and bandwidth evidence. The existing checker can read a margin report once the composed inference workload, matched kernels and calibrated receipts exist.
 
 **Q subtotal:** 2,805.2 h · 61% · 555.2 h complete · open range 1,282–3,218 h.
 
