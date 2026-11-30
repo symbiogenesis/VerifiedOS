@@ -244,6 +244,36 @@ The R2 plan must report each of these mnemonics as owing a model while keeping i
 3. The curated scalar core (R1b)—which currently elaborates under Verilator ([rtl/README.md](../../rtl/README.md#3-what-each-has-been-held-to-and-what-it-has-not))—elaborating through the formal front end with working PC, jump, address, and CSR datapaths.
 4. The RVFI port obligations of section 3.
 
+### RV64M register result candidates
+
+[The result module](../../tools/rvfi-harness/vos_bmc_m_results.sv) supplies
+candidate register values for `div`, `rem`, `divw`, `remw` and `remuw` from
+the [curated M-extension execute clauses](../../model/model/extensions/M/mext_insts.sail).
+Signed operations compute at the instruction width before result selection.
+Word operations read only the low 32 bits of each operand and sign-extend the
+32-bit result, including the unsigned remainder. The zero-divisor and signed
+overflow cases select the defined architectural values. The future wrapper
+still has to select each result by instruction and check the corresponding RVFI
+register and PC effects.
+
+[The standalone fixture](../../tools/rvfi-harness/vos_bmc_m_results_tb.sv)
+checks signed truncation, overflow, zero and nonzero divisors at instruction
+width, and word-result sign extension. Run it from the checkout root in WSL
+with the installed Verilator available on `PATH`.
+
+```sh
+build=$(mktemp -d)
+verilator --binary -j 2 --timescale 1ns/1ps -Wall \
+  --top-module vos_bmc_m_results_tb --Mdir "$build/obj" \
+  tools/rvfi-harness/vos_bmc_m_results.sv \
+  tools/rvfi-harness/vos_bmc_m_results_tb.sv &&
+  "$build/obj/Vvos_bmc_m_results_tb"
+```
+
+The fixture checks register values in simulation. Formal front-end reading,
+integration with riscv-formal, and a core retirement within the bound remain
+part of the smoke predicate.
+
 ### Formal front-end candidate
 
 Read on 2026-10-10: trial [sv-elab's 2026-09-08 release](https://github.com/povik/sv-elab/releases/tag/2026-09-08),
