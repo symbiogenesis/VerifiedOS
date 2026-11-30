@@ -316,6 +316,13 @@ plugin populations and between stock repeats. [Pinned Sail option](https://githu
 
 ## Bound and remaining acceptance
 
+The HoldFast `317936a` handoff repeats the four-module replay and reproduces the
+frozen assumption audit and both recursive contexts. The emulator comparison
+still binds the same model inputs and live stock and patched toolchain
+identities. The HoldFast Q25am start predicate is unchanged.
+[Pin-bound handoff](../implementation/retained-evidence/holdfast-q35-317936a-20261129/manifest.json),
+SHA256 `08bab3d336fa17645f457811d1f208d3c93340c31fda7089c81ce5b03d25e777`.
+
 The [canonical candidate replay](sail-rocq-emission.md#canonical-candidate-replay)
 establishes strict whole-term compilation, recursive kernel context and compiled
 size with private support. Q35p's isolated 29-module support comparison, V1
