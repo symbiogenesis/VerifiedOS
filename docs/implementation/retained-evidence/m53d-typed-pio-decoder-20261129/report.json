@@ -1,0 +1,63 @@
+{
+  "scope": "Matched single-translation-unit development compiler replay.",
+  "qualified_producer": false,
+  "flags": [
+    "/root/build/lane-hf-q25ba-85b9462-20261127/ccomp-readonly/compiler/ccomp",
+    "-conf",
+    "/root/build/lane-hf-q25ba-85b9462-20261127/ccomp-readonly/compiler/compcert.ini",
+    "-fverifiedos-typed",
+    "-DVOS_STORAGE_TARGET",
+    "-Istorage/include"
+  ],
+  "tool_sha256": {
+    "/root/build/lane-hf-q25ba-85b9462-20261127/ccomp-readonly/compiler/ccomp": "3dae6ac7bd5a074053130fdcaaab84c42030bdc24be9fff6a4b244db272252f8",
+    "/root/build/lane-hf-q25ba-85b9462-20261127/ccomp-readonly/compiler/compcert.ini": "e0efcb8f02d749b406ed243e21408307f2189af136ae562a48b0d2044581550f",
+    "/usr/lib/llvm-21/bin/clang": "3d91c53a01052091b2d6624ff1008f89748ac45d7cfb2709ad618bf399882eb1"
+  },
+  "baseline": {
+    "revision": "ba311fdcc852c8f8fb8d2fb312bc4dee716b1b53",
+    "input_sha256": {
+      "storage/include/vos_crypto_client.h": "65883932ff10de5d345e79ac833258190e0b8bf31bbe2ac2b0a5fd62be1d9f1f",
+      "storage/include/vos_crypto_core.h": "679eccc29b72d1c934065e1f996de69ac4de6b5144d2084abdf2743ddfa10499",
+      "storage/include/vos_node_image.h": "0c9bd066a3e2f42eec2b38b4b6f59c535a795b2216bc4102410ae7ec24270359",
+      "storage/include/vos_resident_reads.h": "96920793aecabafef2ef80508b1bea9bcffa7aec1e917a491cb808c6b156ce95",
+      "storage/include/vos_resident_scalar.h": "1066192700ec93a79ccee7f66e4cf20420655b4921f97b727a2d76d852dfd7a2",
+      "storage/include/vos_storage_pio.h": "aef31ffce4c79b3be917b0854304f9bd0f316aac1f226b6a4df4152dca03bdc3",
+      "storage/include/vos_storage_publish.h": "69d2c3948c2911f8682e51b09691de5ec645cc57c3d5ea203f6909d1aaa7b08d",
+      "storage/include/vos_storage_typed_pio.h": "4fff76f0f4004d8a201444f54dcac4f6c4b2962a6ff5f32089cd7a687db61bea",
+      "storage/include/vos_storage_wire.h": "eb63e8387446aacd5ffb4e435267189e2251e3352efa4a33b6984c0347e27e7d",
+      "storage/include/vos_tree_image.h": "19a78534dc3d9d40cf9f26cee7c67d580014543909b1979bbcb3ab4327319c06",
+      "storage/include/vos_tree_update.h": "2075969ec56e2d72864f4bafad8a1b97dfe30ec61426554f8149a84977a5dc0b",
+      "storage/include/vos_typed_entry.h": "73e7c0753a988247ec187a7410586928a1e83fa3024f0d02c68186ed47050728",
+      "storage/include/vos_typed_tree.h": "622c3134083580fa312dc8599358a987495addcbd577bfd1c66822b684346fbb",
+      "storage/src/storage_typed_pio.c": "618349d0cf8030ca1b49ad197d7af616fcffe40a38e9c09be0d298c9bb42a93a"
+    },
+    "preprocess_exit": 0,
+    "preprocessed_sha256": "cb76f46fc95728072f4245a9812e2eb247437c857310574753477aeb7a631778",
+    "compile_exit": 2,
+    "diagnostic": "storage_typed_pio.i: error: typed scalar refusal [Clight-code]: indirect call lacks one exact represented source function\n1 error detected."
+  },
+  "candidate": {
+    "revision": "a17861aaab767f13ce8d9165cace31898900bce5",
+    "input_sha256": {
+      "storage/include/vos_crypto_client.h": "65883932ff10de5d345e79ac833258190e0b8bf31bbe2ac2b0a5fd62be1d9f1f",
+      "storage/include/vos_crypto_core.h": "679eccc29b72d1c934065e1f996de69ac4de6b5144d2084abdf2743ddfa10499",
+      "storage/include/vos_node_image.h": "0c9bd066a3e2f42eec2b38b4b6f59c535a795b2216bc4102410ae7ec24270359",
+      "storage/include/vos_resident_reads.h": "96920793aecabafef2ef80508b1bea9bcffa7aec1e917a491cb808c6b156ce95",
+      "storage/include/vos_resident_scalar.h": "1066192700ec93a79ccee7f66e4cf20420655b4921f97b727a2d76d852dfd7a2",
+      "storage/include/vos_storage_pio.h": "aef31ffce4c79b3be917b0854304f9bd0f316aac1f226b6a4df4152dca03bdc3",
+      "storage/include/vos_storage_publish.h": "69d2c3948c2911f8682e51b09691de5ec645cc57c3d5ea203f6909d1aaa7b08d",
+      "storage/include/vos_storage_typed_pio.h": "4fff76f0f4004d8a201444f54dcac4f6c4b2962a6ff5f32089cd7a687db61bea",
+      "storage/include/vos_storage_wire.h": "eb63e8387446aacd5ffb4e435267189e2251e3352efa4a33b6984c0347e27e7d",
+      "storage/include/vos_tree_image.h": "19a78534dc3d9d40cf9f26cee7c67d580014543909b1979bbcb3ab4327319c06",
+      "storage/include/vos_tree_update.h": "2075969ec56e2d72864f4bafad8a1b97dfe30ec61426554f8149a84977a5dc0b",
+      "storage/include/vos_typed_entry.h": "73e7c0753a988247ec187a7410586928a1e83fa3024f0d02c68186ed47050728",
+      "storage/include/vos_typed_tree.h": "622c3134083580fa312dc8599358a987495addcbd577bfd1c66822b684346fbb",
+      "storage/src/storage_typed_pio.c": "e72ee05fe648bc57d3436888d7228fde407d41fbf18ef6922466343ba859856f"
+    },
+    "preprocess_exit": 0,
+    "preprocessed_sha256": "89eff88d7731b99c1b6807d82ed5e7605ed2007b20ac59f7e9cf4b6497220107",
+    "compile_exit": 2,
+    "diagnostic": "storage_typed_pio.i: error: typed scalar refusal [Clight]: external call has no admitted implementation\n1 error detected."
+  }
+}

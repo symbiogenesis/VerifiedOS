@@ -499,11 +499,19 @@ edges, and a branch that bypasses restoration.
 The typed device codec and PIO writer pass span records by pointer. The codec
 represents its three wire tags as little-endian words, and the two-volume
 native controls check their exact bytes across persistence and recovery.
-Matched development compilation reproduces the prior aggregate-call
-refusals. The revised device unit reaches the composition requirement for code
-authority, and the PIO unit reaches the requirement for an exact target of the
-indirect decode call.
+The development preflight cleared the aggregate-call refusals and found the
+device unit's requirement for composition-bound code authority.
 [Typed device lowering preflight](../docs/implementation/retained-evidence/m53d-typed-device-lowering-20261129/manifest.json), SHA256 `68d7777e9e0523c4b9ad40cf2cec87c3c9e1a85414cb0e3f5def62862b19bcb8`.
+
+PIO reopen installs the canonical typed operation table and directly calls
+[the canonical decoder](src/typed_tree.c#vos_typed_node_decode) when reconstructing
+the protected extent boundary. The matched development compiler replay
+reproduces the old indirect-target refusal. The direct-call unit reaches the
+external implementation check and emits no assembly. The native two-volume
+campaign passes, including allocation protection when the ciphertext is all
+zero. The target source closure still needs to supply the external
+implementations and composition-bound code authority.
+[Typed PIO decoder lowering replay](../docs/implementation/retained-evidence/m53d-typed-pio-decoder-20261129/manifest.json), SHA256 `dabf41c50846edff4b19df5598f8954b05e213bed231026bbc2dfd59ca2b385d`.
 
 Installed sizing needs the exact targets and frames for the
 [typed publication operation table](include/vos_storage_publish.h) and the
