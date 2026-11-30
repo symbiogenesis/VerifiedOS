@@ -685,13 +685,20 @@ across two chunks, rejects an added space and checks duplicate refusal and
 raw stream preservation.
 [Live controller](../../../tools/vos/q39_parser_capture.py#observe) · [Focused control](../../../tools/tests/test_q39_parser_capture.py#cases)
 
-The next diagnostic is one matched capture for review under the
-[single-stop predicate](#one-stopped-parser-observation). Bind the repaired
-controller, retained checker and sealed Parser input, ordered arguments,
-one-worker debugger and original resource limits. Use a fresh native lane
-directory and remeasure the input ledger before and after the capture. A
-decision requires the exact live notice, the existing 100-millisecond stop
-delay within the launch cap, a classified stack and certified cleanup. A late
-or missing notice, incomplete stack or failed cleanup spends the attempt and
-returns to Q39. The bounded capture leaves whole-kernel qualification and Q43
-reuse open. [Continuation ledger](contained-compiler-reuse.md#continuation-from-an-isolated-public-lane)
+### Matched stop and phase decision
+
+The matched capture at `25267a9c` reached the unique target notice, requested
+one stop 101.12 ms after observing it, and collected the stack 6.27 ms later.
+The debugger exited zero, the inferior was reaped after SIGTERM, and the
+17,783 bound input readings agreed before and after the capture.
+
+The saved stack contains the checker's recursive `eqwhnf` comparison below
+the declaration caller. The native entry to conversion can tail-transfer
+through `eqappr`, leaving no `ccnv` frame. The live classifier required the
+entry symbol and refused the capture. Replay binds both conversion symbol
+extents in the exact checker ELF. It maps the saved declaration return to
+`0x3da8b0`, immediately after the bound `infer_hconstr` call. The sampled
+conversion was in body inference, which rejects the final-comparison
+hypothesis at this stop. Compared-term identity, root cause, termination,
+whole-kernel qualification and Q43 reuse remain open.
+[Matched Parser stop and offline phase replay](../retained-evidence/q39/parser-matched-20261129/manifest.json), SHA256 `7c331dc8b8c3c0d24fb8c9c06d64f7f7f8fd540a2573f155eac186bae9c44a00`.
