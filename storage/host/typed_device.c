@@ -439,8 +439,10 @@ static int exercise(uint32_t index, uint32_t crypto_slot, uint32_t mode)
     }
     REQUIRE(observe_prefix(capture));
     REQUIRE(live_read_controls(capture, &tx.entries[1].key));
+    const uint8_t *journal_state = capture->durable + BLOCK;
     const uint8_t *checkpoint = capture->durable + 2u * BLOCK;
     const uint8_t *redo = capture->durable + 20u * BLOCK;
+    REQUIRE(memcmp(journal_state, "VOSTJST1", 8u) == 0);
     REQUIRE(memcmp(checkpoint, "VOSTCHK1", 8u) == 0 && checkpoint[32] == 2u);
     REQUIRE(memcmp(redo, "VOSTJFR1", 8u) == 0 && redo[24] == 2u);
     if (mode == VOS_STORAGE_COMMIT_FRESH) {

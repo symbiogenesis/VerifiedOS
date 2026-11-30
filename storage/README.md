@@ -496,6 +496,15 @@ exercise ordinary calls, tail calls after frame restoration, unresolved and indi
 edges, and a branch that bypasses restoration.
 [Typed tree static stack audit](../docs/implementation/retained-evidence/m53d-typed-stack-20261129/manifest.json), SHA256 `45cda94bd6c27902657a27024ec93cb9a783be850cef75da110de473d9e185f3`.
 
+The typed device codec and PIO writer pass span records by pointer. The codec
+represents its three wire tags as little-endian words, and the two-volume
+native controls check their exact bytes across persistence and recovery.
+Matched development compilation reproduces the prior aggregate-call
+refusals. The revised device unit reaches the composition requirement for code
+authority, and the PIO unit reaches the requirement for an exact target of the
+indirect decode call.
+[Typed device lowering preflight](../docs/implementation/retained-evidence/m53d-typed-device-lowering-20261129/manifest.json), SHA256 `68d7777e9e0523c4b9ad40cf2cec87c3c9e1a85414cb0e3f5def62862b19bcb8`.
+
 Installed sizing needs the exact targets and frames for the
 [typed publication operation table](include/vos_storage_publish.h) and the
 [persistence callback installed by PIO](src/storage_typed_pio.c). It also

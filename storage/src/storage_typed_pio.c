@@ -57,11 +57,11 @@ static int recover_extent_boundary(
 
 static int write_span(
     struct vos_storage_typed_pio *pio, uint64_t first_block,
-    struct vos_storage_typed_device_span span)
+    const struct vos_storage_typed_device_span *span)
 {
     const size_t block_bytes = pio->profile->block_bytes;
-    for (size_t i = 0u; i < span.block_count; ++i) {
-        const size_t block = span.first_block + i;
+    for (size_t i = 0u; i < span->block_count; ++i) {
+        const size_t block = span->first_block + i;
         uint8_t *prior = pio->snapshot + block * block_bytes;
         const uint8_t *next = pio->encoding + block * block_bytes;
         if (!equal_bytes_ct(prior, next, block_bytes)) {
@@ -108,28 +108,28 @@ static int persist(void *context, const struct vos_storage_typed_medium *medium)
         return 0;
     }
     const uint64_t first = profile->stores[index].first_block;
-    if (!write_span(pio, first, layout->nonce) ||
-        !write_span(pio, first, layout->extents)) {
+    if (!write_span(pio, first, &layout->nonce) ||
+        !write_span(pio, first, &layout->extents)) {
         return 0;
     }
     pio->protected_extent_bytes = staged_end;
     /* Active redo must reach the medium before the checkpoint. Recovered redo
      * remains available until its arena bytes and the reusable marker persist. */
     if (!medium->journal_reusable &&
-        (!write_span(pio, first, layout->redo) ||
-         !write_span(pio, first, layout->journal_state))) {
+        (!write_span(pio, first, &layout->redo) ||
+         !write_span(pio, first, &layout->journal_state))) {
         return 0;
     }
-    if (!write_span(pio, first, layout->checkpoint) ||
-        !write_span(pio, first, layout->arena)) {
+    if (!write_span(pio, first, &layout->checkpoint) ||
+        !write_span(pio, first, &layout->arena)) {
         return 0;
     }
     if (medium->journal_reusable &&
-        (!write_span(pio, first, layout->journal_state) ||
-         !write_span(pio, first, layout->redo))) {
+        (!write_span(pio, first, &layout->journal_state) ||
+         !write_span(pio, first, &layout->redo))) {
         return 0;
     }
-    return write_span(pio, first, layout->fallback) &&
+    return write_span(pio, first, &layout->fallback) &&
            vos_storage_pio_flush(pio->device) == VOS_STORAGE_PIO_OK;
 }
 
