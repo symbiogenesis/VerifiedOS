@@ -702,3 +702,39 @@ conversion was in body inference, which rejects the final-comparison
 hypothesis at this stop. Compared-term identity, root cause, termination,
 whole-kernel qualification and Q43 reuse remain open.
 [Matched Parser stop and offline phase replay](../retained-evidence/q39/parser-matched-20261129/manifest.json), SHA256 `7c331dc8b8c3c0d24fb8c9c06d64f7f7f8fd540a2573f155eac186bae9c44a00`.
+
+### Application argument at the saved stop
+
+An offline reading of the same stop locates the sample in the cumulative
+type check for an argument of an application. `Typeops.apply_rec` compares
+the inferred argument type with the instantiated parameter type at
+`typeops.ml:226`. The sampled call has entered closure conversion and is
+reducing the right-hand side of a nested comparison in the fallback for two
+flexible heads. A surrounding frame is checking a let body.
+
+Match `stop.json`, `mi.log`, `inferior.maps` and `continuation.json` to the
+native artifact identities in the [matched stop report](../retained-evidence/q39/parser-matched-20261129/report.json).
+Check the ELF, installed sources and the two binutils against the continuation
+ledger. For the stopped frame, subtract the executable mapping base
+`0xb6fac7fc0000` from its saved PC. For a caller, subtract a further four
+bytes from its saved AArch64 return address. `addr2line -a -f -i` resolves the
+selected addresses below. Read each caller instruction with `objdump -d` and
+compare its target and source line with the saved stack and installed sources.
+
+| Frame | ELF address | Bound source site | Observation |
+| --- | --- | --- | --- |
+| 0 | `0x44be78` | `cClosure.ml:773` | Stopped in `zip` |
+| 1 | `0x45880c` | `cClosure.ml:2322` | `whd_stack` calls `zip` |
+| 2 | `0x47f8f0` | `conversion.ml:488` | `eqwhnf` calls `whd_stack` on the right-hand unfolding |
+| 4 | `0x47f4d8` | `conversion.ml:449` | Outer `eqwhnf` calls `convert_stacks` |
+| 7 | `0x4a82cc` | `conversion.ml:1050` | `Typeops.apply_rec` calls `gen_conv_inner` via the inlined typed conversion |
+| 8 | `0x4ab170` | `typeops.ml:677` | `execute_aux` calls `execute` for the let body |
+| 48 | `0x3da8ac` | `typeops.ml:855` | Declaration checker calls `infer_hconstr` |
+
+The capture supplies control-flow locations. Application identity, argument
+index, compared terms and environment still require observation. To
+distinguish time in one argument conversion from time across successive
+arguments, associate the same application activation and argument index with
+entry, completion or an explicitly interrupted interval. A future diagnostic
+needs a landed capture method and bound under the
+[continuation handoff](contained-compiler-reuse.md#continuation-from-an-isolated-public-lane).
