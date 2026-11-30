@@ -108,7 +108,7 @@
     },
     {
       "path": "storage/src/storage_typed_pio.c",
-      "sha256": "618349d0cf8030ca1b49ad197d7af616fcffe40a38e9c09be0d298c9bb42a93a"
+      "sha256": "e72ee05fe648bc57d3436888d7228fde407d41fbf18ef6922466343ba859856f"
     },
     {
       "path": "storage/include/vos_storage_typed_pio.h",
@@ -120,7 +120,7 @@
       "id": "storage-boundary",
       "source": {
         "path": "storage/README.md",
-        "sha256": "c021c01ad2df82fa737d55d8ffc8b120e1f6020b0a57759f4ffa293153fe8db9"
+        "sha256": "4f93bffb06eafa3ad44fbd32d95409f894454667936aed4e4f9701d44874ebdf"
       }
     },
     {
@@ -148,7 +148,7 @@
       "id": "storage-compartment",
       "source": {
         "path": "docs/implementation/contracts/boot-roster.md",
-        "sha256": "c5c8d8272886121723333da8cacea7c7d5b4a6bad01b79fb74e361c7b7e27e6e"
+        "sha256": "010f2086077016fa3f468877f65670d475ea74e779b4238a9947a3b16d736345"
       }
     },
     {

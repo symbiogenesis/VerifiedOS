@@ -88,7 +88,7 @@
     },
     {
       "path": "tools/vos/boot.py",
-      "sha256": "ad1deee28be200a08845ad721f087cf1e17370844bb4a124eebf6ec6b9c498ff"
+      "sha256": "6b793deab3208c2a3ad6bc28f14c6b680b3deba6064a6d8d1ea550db45e062a2"
     },
     {
       "path": "tools/vos/cli/__init__.py",
@@ -199,7 +199,7 @@
       "id": "composition-projections",
       "source": {
         "path": "docs/implementation/contracts/boot-roster.md",
-        "sha256": "c5c8d8272886121723333da8cacea7c7d5b4a6bad01b79fb74e361c7b7e27e6e"
+        "sha256": "010f2086077016fa3f468877f65670d475ea74e779b4238a9947a3b16d736345"
       }
     }
   ],
