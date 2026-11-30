@@ -11,6 +11,7 @@ from collections.abc import Callable, Generator
 from contextlib import contextmanager, redirect_stdout
 from pathlib import Path
 from typing import cast
+from unittest.mock import patch
 
 from tests.harness import TOOLS, Case, ensure
 from vos import asm, boot, env, toolenv, trace
@@ -496,9 +497,14 @@ def _against_expected() -> None:
 
 
 _FAKE = '''
-import json, sys, time
+import hashlib, json, sys, time
+from pathlib import Path
+
 plan = json.load(open(sys.argv[1], encoding="utf-8"))
 args = sys.argv[2:]
+if expected := plan.get("input_digests"):
+    paths = (Path(args[args.index("--config") + 1]), Path(args[-1]))
+    assert [hashlib.sha256(path.read_bytes()).hexdigest() for path in paths] == expected
 with open(args[args.index("--terminal-log") + 1], "wb") as console:
     console.write(plan["console"].encode())
 time.sleep(plan.get("sleep", 0))
@@ -620,6 +626,104 @@ def _command() -> None:
     ensure(code == 2, f"an unreadable recipe is exit 2: {said}")
 
 
+def _run_input_bindings() -> None:
+    with _scratch() as root:
+        out = root / "out"
+        recipe_path = root / FIXTURE
+        recipe = boot.load_recipe(root, FIXTURE)
+        record = boot.compose(root, recipe, out)
+        record_path = out / "record.json"
+        record_sha = boot.digest_file(record_path)
+        configuration = root / recipe.configuration
+        elf = out / "image.elf"
+        config_bytes, elf_bytes = configuration.read_bytes(), elf.read_bytes()
+        fake = root / "fake.py"
+        fake.write_text(_FAKE, encoding="utf-8")
+        plan = root / "plan.json"
+        lines = [f"I {index} {entry:016X} 00000013"
+                 for index, entry in enumerate(boot.entries_of(record))]
+        plan.write_text(json.dumps({"console": "", "lines": [*lines, _w(recipe.tohost, 1), "SUCCESS"],
+                                    "input_digests": [boot.digest_bytes(config_bytes),
+                                                      boot.digest_bytes(elf_bytes)]}),
+                        encoding="utf-8")
+        simulator = root / "simulator"
+        simulator.write_bytes(b"selected process")
+        argv = ["run", FIXTURE, "--out", str(out), "--simulator", str(simulator)]
+        observe = boot.boot_image
+        type LaunchInputs = tuple[Path, dict[int, str], int, float, Path | None]
+
+        def launch(command: list[str], console_path: Path, entries: dict[int, str],
+                   tohost: int, timeout: float, trace_path: Path | None) -> boot.Observation:
+            return observe([sys.executable, str(fake), str(plan), *command[1:]],
+                           console_path, entries, tohost, timeout, trace_path)
+
+        def substituted(command: list[str], *args: *LaunchInputs) -> boot.Observation:
+            configuration.write_bytes(b"different configuration during launch")
+            elf.write_bytes(b"different image during launch")
+            try:
+                return launch(command, *args)
+            finally:
+                configuration.write_bytes(config_bytes)
+                elf.write_bytes(elf_bytes)
+
+        with patch.object(cli.corpus, "find_root", return_value=root):
+            with patch.object(boot, "boot_image", side_effect=substituted):
+                code, said = _cli([*argv, "--refresh"])
+            ensure(code == 0, f"staged launch did not reach the exact inputs: {said}")
+            checked = recipe_path.read_bytes()
+            with patch.object(boot, "boot_image", side_effect=launch):
+                code, said = _cli(argv)
+            ensure(code == 0, f"clean replay refused: {said}")
+
+            def staged_change(command: list[str], *args: *LaunchInputs) -> boot.Observation:
+                observation = launch(command, *args)
+                Path(command[-1]).write_bytes(b"different staged image")
+                return observation
+
+            with patch.object(boot, "boot_image", side_effect=staged_change):
+                code, said = _cli([*argv, "--refresh"])
+            ensure(code == 1 and "staged boot inputs changed during the run" in said, said)
+            ensure(recipe_path.read_bytes() == checked, "staged drift changed the reviewed recipe")
+
+            for target, needle in ((configuration, "stale configuration"), (elf, "stale image"),
+                                   (root / recipe.roster, "stale roster"),
+                                   (root / recipe.members[0].source, "stale component"),
+                                   (record_path, "record.json changed during the run"),
+                                   (recipe_path, "fixture-recipe.json changed during the run"),
+                                   (simulator, "simulator changed during the run")):
+                original = target.read_bytes()
+
+                def persistent_change(command: list[str], *args: *LaunchInputs, path: Path = target,
+                                      snapshot: bytes = original) -> boot.Observation:
+                    observation = launch(command, *args)
+                    path.write_bytes(snapshot + b" ")
+                    return observation
+
+                with patch.object(boot, "boot_image", side_effect=persistent_change):
+                    code, said = _cli([*argv, "--refresh"])
+                ensure(code == 1 and needle in said and "--refresh refused" in said, said)
+                result = json.loads((out / "run.json").read_bytes())
+                ensure(result["record_sha256"] == record_sha and result["roster_identity"] is None,
+                       f"drift changed the recorded identity: {result}")
+                ensure(recipe_path.read_bytes() == (checked + b" " if target == recipe_path else checked),
+                       f"drift in {target.name} replaced the reviewed recipe")
+                target.write_bytes(original)
+
+            stale = boot.stale
+
+            def change_before_staging(root: Path, record: dict[str, object],
+                                      out: Path) -> list[str]:
+                findings = stale(root, record, out)
+                elf.write_bytes(b"changed after staleness check")
+                return findings
+
+            with (patch.object(boot, "stale", side_effect=change_before_staging),
+                  patch.object(boot, "boot_image") as process):
+                code, said = _cli([*argv, "--refresh"])
+            ensure(code == 1 and "stale image" in said and not process.called, said)
+            ensure(recipe_path.read_bytes() == checked, "prelaunch drift changed the reviewed recipe")
+
+
 def _golden_emulator() -> None:
     """The tracked fixture boots on this lane's emulator to its recorded digests."""
     environment = env.load()
@@ -654,5 +758,6 @@ def cases() -> list[Case]:
             Case("fake-emulator-stream-timeout-and-refresh", _fake_emulator),
             Case("assembler-placement-and-imports", _assembler_placement),
             Case("command-exits", _command),
+            Case("run-binds-staged-inputs-and-refuses-drift", _run_input_bindings),
             Case("golden-emulator-reproduces-the-fixture", _golden_emulator,
                  slow=True, lane="toolchain")]

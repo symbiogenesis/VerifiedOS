@@ -43,6 +43,7 @@ from pathlib import Path
 from typing import Final, TextIO, cast
 
 from vos import jsonutil, source_bindings
+from vos.atomic import atomic_path
 from vos.receipts import digest as digest_file
 
 from . import admission, asm, composer, image, jsonc, trace
@@ -809,18 +810,24 @@ def compose(root: Path, recipe: Recipe, out: Path) -> dict[str, object]:
 
 
 def load_record(out: Path) -> dict[str, object]:
+    return read_record(out)[0]
+
+
+def read_record(out: Path) -> tuple[dict[str, object], bytes]:
+    """Return the validated record and the exact bytes parsed."""
     path = out / "record.json"
     try:
-        raw = _json(path.read_bytes(), str(path))
+        snapshot = path.read_bytes()
     except OSError:
         raise RecipeError(f"no boot record at {path}; compose the recipe first") from None
+    raw = _json(snapshot, str(path))
     if not isinstance(raw, dict):
         raise RecipeError(f"{path}: expected an object")
     record = cast("dict[str, object]", raw)
     if type(record.get("schema_version")) is not int or record.get("schema_version") not in (1, 2):
         raise RecipeError(f"{path}: schema_version must be 1 or 2")
     _record_shape(record, str(path))
-    return record
+    return record, snapshot
 
 
 def _bound_file(value: object, where: str, digest_key: str = "sha256") -> None:
@@ -1245,18 +1252,24 @@ def expected_block(observation: Observation, image_sha256: str) -> dict[str, obj
             "retired": projection.retired}
 
 
-def refresh_expected(root: Path, recipe: Recipe, block: dict[str, object]) -> bool:
+def refresh_expected(root: Path, recipe: Recipe, block: dict[str, object], *,
+                     snapshot: bytes | None = None) -> bool:
     """Write a run's digests into the recipe's `expected` block; True where they moved.
 
     Every other field is left as it was, on `differential.rewrite`'s ground: a recipe
     declares, and only the measured block is the run's to rewrite.
     """
     path = root / recipe.path
-    before = path.read_text(encoding="utf-8")
-    raw = cast("dict[str, object]", json.loads(before))
+    before = path.read_bytes()
+    if snapshot is not None and before != snapshot:
+        raise RefusalError("the boot recipe changed before expected-value publication")
+    raw = cast("dict[str, object]", _json(before, recipe.path))
     raw["expected"] = block
     text = json.dumps(raw, indent=2) + "\n"
-    if text == before:
+    if text == before.decode("utf-8").replace("\r\n", "\n").replace("\r", "\n"):
         return False
-    path.write_text(text, encoding="utf-8", newline="\n")
+    with atomic_path(path) as pending:
+        pending.write_text(text, encoding="utf-8", newline="\n")
+        if path.read_bytes() != before:
+            raise RefusalError("the boot recipe changed before expected-value publication")
     return True
