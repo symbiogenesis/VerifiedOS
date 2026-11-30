@@ -78,7 +78,7 @@ def _non_acceptance_flag_refusals() -> None:
 def _bindings_and_missing_evidence_refusals() -> None:
     summary, bindings, qualification, qual_sha = q25ba.validate_manifest(LIVE_BUNDLE_DIR)
 
-    for key in q25ba.REQUIRED_MISSING_DEPLOYED_KEYS:
+    for key in ("packet_functional_result", "returned_view_authority"):
         missing_key_b = copy.deepcopy(bindings)
         del missing_key_b["missing_deployed_evidence"][key]
         missing_key_s = copy.deepcopy(summary)
@@ -100,6 +100,37 @@ def _bindings_and_missing_evidence_refusals() -> None:
             ),
             f"missing or blank required key {key!r}",
         )
+
+
+def _current_deployed_claim_refusals() -> None:
+    claims: dict[str, object] = {
+        "entry_descriptor_validity": "Checked before reading descriptor metadata",
+        "packet_functional_result": "Checked packet outcome",
+        "returned_view_authority": "Checked destination view",
+    }
+    bindings = {"missing_deployed_evidence": claims.copy()}
+    inventory = {"missing_deployed_evidence": claims.copy()}
+    qualification = {"inventory": inventory}
+    q25ba.validate_missing_deployed_evidence(bindings, qualification)
+
+    for receipt in (bindings, inventory):
+        original = receipt["missing_deployed_evidence"].pop("entry_descriptor_validity")
+        _refuse(
+            lambda: q25ba.validate_missing_deployed_evidence(bindings, qualification),
+            "missing or blank required key 'entry_descriptor_validity'",
+        )
+        receipt["missing_deployed_evidence"]["entry_descriptor_validity"] = {"native_host_exit": 0}
+        _refuse(
+            lambda: q25ba.validate_missing_deployed_evidence(bindings, qualification),
+            "missing or blank required key 'entry_descriptor_validity'",
+        )
+        receipt["missing_deployed_evidence"]["entry_descriptor_validity"] = original
+
+    inventory["missing_deployed_evidence"]["entry_descriptor_validity"] = "Different target"
+    _refuse(
+        lambda: q25ba.validate_missing_deployed_evidence(bindings, qualification),
+        "bindings and qualification deployed claim inventories disagree",
+    )
 
 
 def _proof_honesty_and_receipt_refusals() -> None:
@@ -334,6 +365,7 @@ def cases() -> list[Case]:
         Case("holdfast-q25ba-live-bundle-passes", _live_bundle_positive),
         Case("holdfast-q25ba-refuses-non-acceptance-flags", _non_acceptance_flag_refusals),
         Case("holdfast-q25ba-refuses-missing-deployed-evidence", _bindings_and_missing_evidence_refusals),
+        Case("holdfast-q25ba-refuses-current-deployed-claim-drift", _current_deployed_claim_refusals),
         Case("holdfast-q25ba-refuses-proof-honesty-and-receipt-drift", _proof_honesty_and_receipt_refusals),
         Case("holdfast-q25ba-refuses-perturbed-and-purecap-drift", _perturbed_and_purecap_refusals),
         Case("holdfast-q25ba-refuses-entry-observer-and-binding-drift", _observer_and_negative_binding_refusals),

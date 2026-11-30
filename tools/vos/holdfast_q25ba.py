@@ -22,10 +22,9 @@ DEFAULT_BUNDLE_REL: Final = "docs/implementation/retained-evidence/holdfast-q25b
 EXPECTED_REUSE_TOML_SHA256: Final = (
     "c5a9383eb3546b2f076b9f1397b7b0d62db75f7d608913d95a4ff97e114c536a"
 )
-REQUIRED_MISSING_DEPLOYED_KEYS: Final[tuple[str, ...]] = (
-    "packet_functional_result",
-    "returned_view_authority",
-)
+_LEGACY_PRODUCER_REVISION: Final = "f594585fed3430e7c385f661ff73e3d70a6b4762"
+_LEGACY_MISSING_DEPLOYED_KEYS: Final = ("packet_functional_result", "returned_view_authority")
+REQUIRED_MISSING_DEPLOYED_KEYS: Final = (*_LEGACY_MISSING_DEPLOYED_KEYS, "entry_descriptor_validity")
 EXPECTED_PURECAP_CONTROLS: Final[dict[str, tuple[str, int, bool]]] = {
     "pass": ("pass", 0, True),
     "bounds-trap": ("trap", 284, False),
@@ -172,14 +171,40 @@ def validate_manifest(
     return loaded["summary.json"], loaded["bindings.json"], loaded["qualification.json.gz"], qual_sha256
 
 
-def _validate_missing_deployed(raw_map: object, label: str) -> None:
+def _validate_missing_deployed(
+    raw_map: object, label: str, required_keys: tuple[str, ...]
+) -> Mapping[str, object]:
     missing = _as_mapping(raw_map, label)
-    for key in REQUIRED_MISSING_DEPLOYED_KEYS:
+    for key in required_keys:
         val = missing.get(key)
         _require(
             isinstance(val, str) and bool(val.strip()),
             f"{label}: missing or blank required key {key!r}",
         )
+    _require(set(missing) == set(required_keys), f"{label}: unexpected deployed claim")
+    return missing
+
+
+def _validate_deployed_claim_maps(
+    bindings: Mapping[str, object], qualification: Mapping[str, object], required_keys: tuple[str, ...]
+) -> None:
+    bound = _validate_missing_deployed(
+        bindings.get("missing_deployed_evidence"), "bindings.missing_deployed_evidence", required_keys
+    )
+    inventory = _as_mapping(qualification.get("inventory"), "qualification.inventory")
+    pending = _validate_missing_deployed(
+        inventory.get("missing_deployed_evidence"),
+        "qualification.inventory.missing_deployed_evidence",
+        required_keys,
+    )
+    _require(bound == pending, "bindings and qualification deployed claim inventories disagree")
+
+
+def validate_missing_deployed_evidence(
+    bindings: Mapping[str, object], qualification: Mapping[str, object]
+) -> None:
+    """Check that the live development receipt and its binding report name the same pending claims."""
+    _validate_deployed_claim_maps(bindings, qualification, REQUIRED_MISSING_DEPLOYED_KEYS)
 
 
 def _validate_proof_honesty(qdoc: Mapping[str, object], label: str) -> None:
@@ -457,13 +482,6 @@ def validate_bundle(
     _require(bindings.get("status") == "matched", f"bindings: status must be 'matched', got {bindings.get('status')!r}")
     summary_bindings = _as_mapping(summary.get("bindings"), "summary.bindings")
     _require(dict(bindings) == dict(summary_bindings), "bindings.json disagrees with summary.bindings")
-    _validate_missing_deployed(bindings.get("missing_deployed_evidence"), "bindings.missing_deployed_evidence")
-    q_inv = _as_mapping(qualification.get("inventory"), "qualification.inventory")
-    _validate_missing_deployed(
-        q_inv.get("missing_deployed_evidence"),
-        "qualification.inventory.missing_deployed_evidence",
-    )
-
     bindings_receipt = _require_sha256_str(bindings.get("receipt_sha256"), "bindings.receipt_sha256")
     summary_receipt = _require_sha256_str(summary_qual.get("receipt_sha256"), "summary.qualification.receipt_sha256")
     _require(
@@ -488,6 +506,10 @@ def validate_bundle(
         qualification.get("producer_revision") == commit,
         f"qualification.producer_revision ({qualification.get('producer_revision')!r}) != holdfast.commit ({commit!r})",
     )
+    if commit == _LEGACY_PRODUCER_REVISION:
+        _validate_deployed_claim_maps(bindings, qualification, _LEGACY_MISSING_DEPLOYED_KEYS)
+    else:
+        validate_missing_deployed_evidence(bindings, qualification)
     _require(
         summary.get("reuse_toml_sha256") == EXPECTED_REUSE_TOML_SHA256
         and holdfast.get("reuse_toml_sha256") == EXPECTED_REUSE_TOML_SHA256,
