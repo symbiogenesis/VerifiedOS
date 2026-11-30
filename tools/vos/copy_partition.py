@@ -47,7 +47,7 @@ CODE = 1080
 TOHOST = 1088
 INPUTS = (*copy_notification.INPUTS, "tools/vos/copy_partition.py",
           "tools/vos/kernel_effects.py", "tools/vos/kernel_restore.py",
-          "tools/vos/kernelrun.py", "tools/vos/trace.py")
+          "tools/vos/kernelrun.py")
 LIMITS = ("Persistent exclusively owned copy allocation and private activation reset; "
           "no public client endpoint, ring bitmap coverage, address reuse, protected-call "
           "composition, scheduler fixed-release bound or complete boot acceptance.")

@@ -1013,8 +1013,8 @@ def project(lines: Iterable[str], entries: dict[int, str], tohost: int, *,
     match its bound executable word before it can contribute an entry event.
     """
     events: list[str] = []
-    running = hashlib.sha256()
-    records = retired = 0
+    running = trace.CommitDigest()
+    retired = 0
     verdict: str | None = None
     htif_exit: int | None = None
     console = bytearray()
@@ -1059,8 +1059,7 @@ def project(lines: Iterable[str], entries: dict[int, str], tohost: int, *,
             elif retired == 0:
                 trace_finding = f"line {number}: commit trace effect precedes its instruction"
         record = trace.ORDER_RE.sub("I ", line)
-        running.update((("\n" if records else "") + record).encode())
-        records += 1
+        running.add(record)
         if kind == "I" and held is not None:
             # An issued zero word places its entry ahead of the events it produced.
             issue(*held, 0)
@@ -1093,7 +1092,7 @@ def project(lines: Iterable[str], entries: dict[int, str], tohost: int, *,
     if held is not None:
         issue(*held, 0)
     events.append(f"EXIT {'none' if htif_exit is None else htif_exit}")
-    return Projection(events, records, retired, running.hexdigest()[:16], verdict, htif_exit,
+    return Projection(events, running.records, retired, running.short_digest(), verdict, htif_exit,
                       bytes(console), instruction_findings, trace_finding)
 
 

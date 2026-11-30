@@ -100,7 +100,7 @@
     },
     {
       "path": "tools/vos/boot.py",
-      "sha256": "6b793deab3208c2a3ad6bc28f14c6b680b3deba6064a6d8d1ea550db45e062a2"
+      "sha256": "c91294f5be86c53ad8c7b4beb0563ff4501cd8f46a750da66db5f054a5f2c3ea"
     },
     {
       "path": "tools/vos/boot_handoff.py",
@@ -148,7 +148,7 @@
     },
     {
       "path": "tools/vos/copy_notification.py",
-      "sha256": "2dab06d82421fa3e6f77507cc0b1818de3f24422a376c1dfe5954b968dd71ef9"
+      "sha256": "d0978b1dccb3dcfcf57df032d50de3e20b1dcef660576271d482a8670371a49a"
     },
     {
       "path": "tools/vos/copy_package.py",
@@ -160,7 +160,7 @@
     },
     {
       "path": "tools/vos/copy_partition.py",
-      "sha256": "867709633a21b047831e20fa509bdf7137b92878c7dd328bd5f1c746cc0a4613"
+      "sha256": "0b6a1e2a67a22f45762ed3a90a1dab54e5864c6cad2c2e7b7e5974306e240529"
     },
     {
       "path": "tools/vos/copy_service.py",
@@ -168,7 +168,7 @@
     },
     {
       "path": "tools/vos/copy_target.py",
-      "sha256": "da6e98d9a288d8e05dd3da58da0a576127c45590dccfec47082ca6e77b25eaa8"
+      "sha256": "95f0115386fe74a8bb6fd5648e365e2a7ba4d4506edce2ae25ce0f280f475488"
     },
     {
       "path": "tools/vos/corpus.py",
@@ -200,7 +200,7 @@
     },
     {
       "path": "tools/vos/image.py",
-      "sha256": "7706737b7eda651c07a26b58ca2b81bab1e2a2273ae5122ca126446f6bd3bba1"
+      "sha256": "439cae4cfba6c5924dacd1d97fc30618fb694520b21ce25b6e78042fed6a6f17"
     },
     {
       "path": "tools/vos/jsonc.py",
@@ -300,7 +300,7 @@
     },
     {
       "path": "tools/vos/trace.py",
-      "sha256": "2213b2acfddd8a1f52f856749a7dfb963d3fbb1a988a533afceabf5ccbba8f35"
+      "sha256": "b5390300475dbc957c66f8e20af179c4255c46c5c3da1f516b49e7d785fb0228"
     }
   ],
   "interfaces": [
