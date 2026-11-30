@@ -980,6 +980,7 @@ class Projection:
     htif_exit: int | None
     console: bytes
     instruction_findings: list[str]
+    trace_finding: str | None
 
     def event_log(self) -> bytes:
         return "".join(f"{event}\n" for event in self.events).encode("ascii")
@@ -990,7 +991,8 @@ class Projection:
 
 
 def project(lines: Iterable[str], entries: dict[int, str], tohost: int, *,
-            image_word: Callable[[int], int | None] | None = None) -> Projection:
+            image_word: Callable[[int], int | None] | None = None,
+            strict_trace: bool = False) -> Projection:
     """The event log, the commit-trace fingerprint and the HTIF reading of one run.
 
     `lines` is the emulator's standard output, read once as a stream because a composed
@@ -999,6 +1001,7 @@ def project(lines: Iterable[str], entries: dict[int, str], tohost: int, *,
     module's `digest` over the same records, so a boot and a corpus member are
     fingerprinted by one definition. Of the other lines only the emulator's own verdict
     is kept, as the second channel the HTIF reading is held against.
+    The composed run also checks the trace envelope before normalization strips order.
 
     `retired` counts `I` records, one per traced step, which includes a step that traps
     and the step that takes an interrupt. That step is traced as an `I` record with a zero
@@ -1016,6 +1019,7 @@ def project(lines: Iterable[str], entries: dict[int, str], tohost: int, *,
     console = bytearray()
     held: tuple[int, int] | None = None
     instruction_findings: list[str] = []
+    trace_finding: str | None = None
 
     def issue(index: int, pc: int, instruction: int) -> None:
         member = entries.get(pc)
@@ -1031,16 +1035,31 @@ def project(lines: Iterable[str], entries: dict[int, str], tohost: int, *,
         if member is not None:
             events.insert(index, f"ENTER {member}")
 
-    for raw in lines:
+    for number, raw in enumerate(lines, 1):
         line = raw.rstrip("\n").rstrip()
         if not trace.COMMIT_RE.match(line):
-            if verdict is None and line.startswith(("SUCCESS", "FAILURE")):
-                verdict = line
+            if line.startswith(("SUCCESS", "FAILURE")):
+                if verdict is None:
+                    verdict = line
+                elif strict_trace and trace_finding is None:
+                    trace_finding = f"line {number}: repeated emulator verdict"
+            elif (strict_trace and trace_finding is None and line
+                  and line[0] in "IXSCRWT" and (len(line) == 1 or line[1].isspace())):
+                trace_finding = f"line {number}: malformed commit trace record"
             continue
+        kind = line[0]
+        if strict_trace and trace_finding is None:
+            if verdict is not None:
+                trace_finding = f"line {number}: commit trace record after emulator verdict"
+            elif kind == "I":
+                order = line.split(" ", 2)[1]
+                if order != str(retired):
+                    trace_finding = f"line {number}: commit trace expected instruction order {retired}"
+            elif retired == 0:
+                trace_finding = f"line {number}: commit trace effect precedes its instruction"
         record = trace.ORDER_RE.sub("I ", line)
         running.update((("\n" if records else "") + record).encode())
         records += 1
-        kind = record[0]
         if kind == "I" and held is not None:
             # An issued zero word places its entry ahead of the events it produced.
             issue(*held, 0)
@@ -1074,7 +1093,7 @@ def project(lines: Iterable[str], entries: dict[int, str], tohost: int, *,
         issue(*held, 0)
     events.append(f"EXIT {'none' if htif_exit is None else htif_exit}")
     return Projection(events, records, retired, running.hexdigest()[:16], verdict, htif_exit,
-                      bytes(console), instruction_findings)
+                      bytes(console), instruction_findings, trace_finding)
 
 
 def verdict_code(verdict: str | None) -> int | None:
@@ -1131,7 +1150,8 @@ def _tee(stream: Iterable[str], sink: TextIO) -> Iterator[str]:
 
 def boot_image(argv: list[str], console_path: Path, entries: dict[int, str], tohost: int,
                timeout: float, trace_path: Path | None = None, *,
-               cwd: Path | None = None, image_word: Callable[[int], int | None] | None = None) -> Observation:
+               cwd: Path | None = None, image_word: Callable[[int], int | None] | None = None,
+               strict_trace: bool = False) -> Observation:
     """Run one image and project its output as it streams past.
 
     `argv` is the whole emulator command line, the console file among its arguments.
@@ -1154,10 +1174,12 @@ def boot_image(argv: list[str], console_path: Path, entries: dict[int, str], toh
             if stream is None:
                 raise RecipeError("the emulator's standard output was not captured")
             if trace_path is None:
-                projection = project(stream, entries, tohost, image_word=image_word)
+                projection = project(stream, entries, tohost, image_word=image_word,
+                                     strict_trace=strict_trace)
             else:
                 with trace_path.open("w", encoding="utf-8", newline="\n") as sink:
-                    projection = project(_tee(stream, sink), entries, tohost, image_word=image_word)
+                    projection = project(_tee(stream, sink), entries, tohost, image_word=image_word,
+                                         strict_trace=strict_trace)
             returncode = proc.wait()
         finally:
             timer.cancel()
@@ -1190,6 +1212,8 @@ def run_findings(observation: Observation, record: dict[str, object]) -> list[st
     if observation.console != projection.console:
         findings.append(f"the console file holds {len(observation.console)} byte(s) and the "
                         f"trace's HTIF writes carry {len(projection.console)} different ones")
+    if projection.trace_finding is not None:
+        findings.append(projection.trace_finding)
     findings += projection.instruction_findings
     findings += boot_order(projection.events, record)
     return findings

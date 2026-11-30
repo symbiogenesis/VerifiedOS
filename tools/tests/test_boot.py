@@ -640,12 +640,18 @@ def _run_input_bindings() -> None:
         fake = root / "fake.py"
         fake.write_text(_FAKE, encoding="utf-8")
         plan = root / "plan.json"
-        lines = [f"I {index} {entry:016X} 00000013"
-                 for index, entry in enumerate(boot.entries_of(record))]
-        plan.write_text(json.dumps({"console": "", "lines": [*lines, _w(recipe.tohost, 1), "SUCCESS"],
-                                    "input_digests": [boot.digest_bytes(config_bytes),
-                                                      boot.digest_bytes(elf_bytes)]}),
-                        encoding="utf-8")
+        instructions = [f"I {index} {entry:016X} 00000013"
+                        for index, entry in enumerate(boot.entries_of(record))]
+        terminal = [_w(recipe.tohost, 1), "SUCCESS"]
+        lines = [*instructions, *terminal]
+
+        def write_plan(output: list[str]) -> None:
+            plan.write_text(json.dumps({"console": "", "lines": output,
+                                        "input_digests": [boot.digest_bytes(config_bytes),
+                                                          boot.digest_bytes(elf_bytes)]}),
+                            encoding="utf-8")
+
+        write_plan(lines)
         simulator = root / "simulator"
         simulator.write_bytes(b"selected process")
         argv = ["run", FIXTURE, "--out", str(out), "--simulator", str(simulator)]
@@ -653,15 +659,18 @@ def _run_input_bindings() -> None:
         type LaunchInputs = tuple[Path, dict[int, str], int, float, Path | None]
 
         def launch(command: list[str], console_path: Path, entries: dict[int, str],
-                   tohost: int, timeout: float, trace_path: Path | None) -> boot.Observation:
+                   tohost: int, timeout: float, trace_path: Path | None, *,
+                   strict_trace: bool) -> boot.Observation:
             return observe([sys.executable, str(fake), str(plan), *command[1:]],
-                           console_path, entries, tohost, timeout, trace_path)
+                           console_path, entries, tohost, timeout, trace_path,
+                           strict_trace=strict_trace)
 
-        def substituted(command: list[str], *args: *LaunchInputs) -> boot.Observation:
+        def substituted(command: list[str], *args: *LaunchInputs,
+                        strict_trace: bool) -> boot.Observation:
             configuration.write_bytes(b"different configuration during launch")
             elf.write_bytes(b"different image during launch")
             try:
-                return launch(command, *args)
+                return launch(command, *args, strict_trace=strict_trace)
             finally:
                 configuration.write_bytes(config_bytes)
                 elf.write_bytes(elf_bytes)
@@ -675,8 +684,37 @@ def _run_input_bindings() -> None:
                 code, said = _cli(argv)
             ensure(code == 0, f"clean replay refused: {said}")
 
-            def staged_change(command: list[str], *args: *LaunchInputs) -> boot.Observation:
-                observation = launch(command, *args)
+            old_digest = json.loads((out / "run.json").read_bytes())["trace_digest"]
+            gap = [lines[0], lines[1].replace("I 1 ", "I 4 ", 1), *lines[2:]]
+            write_plan(gap)
+            with patch.object(boot, "boot_image", side_effect=launch):
+                code, said = _cli(argv)
+            result = json.loads((out / "run.json").read_bytes())
+            ensure(code == 1 and "instruction order 1" in said and result["trace_digest"] == old_digest,
+                   f"instruction order must be checked before normalization: {said}")
+
+            repeated = [lines[0], lines[1].replace("I 1 ", "I 0 ", 1), *lines[2:]]
+            controls = (
+                (gap, "instruction order 1"),
+                (repeated, "instruction order 1"),
+                ([*lines[:-2], "C 300 truncated", *terminal], "malformed commit trace record"),
+                (["C 300 0000000000000000", *lines], "effect precedes its instruction"),
+                ([*lines, "I 3 0000000080002004 00000013"], "record after emulator verdict"),
+                ([*lines, "FAILURE: 1 (0x1)"], "repeated emulator verdict"),
+            )
+            with patch.object(boot, "boot_image", side_effect=launch):
+                for output, needle in controls:
+                    write_plan(output)
+                    code, said = _cli([*argv, "--refresh", "--keep-trace"])
+                    ensure(code == 1 and needle in said and "--refresh refused" in said, said)
+                    ensure(recipe_path.read_bytes() == checked, "trace refusal changed the reviewed recipe")
+                    ensure((out / "trace.log").read_text(encoding="utf-8").splitlines() == output,
+                           "trace refusal should preserve the complete output for review")
+            write_plan(lines)
+
+            def staged_change(command: list[str], *args: *LaunchInputs,
+                              strict_trace: bool) -> boot.Observation:
+                observation = launch(command, *args, strict_trace=strict_trace)
                 Path(command[-1]).write_bytes(b"different staged image")
                 return observation
 
@@ -693,9 +731,10 @@ def _run_input_bindings() -> None:
                                    (simulator, "simulator changed during the run")):
                 original = target.read_bytes()
 
-                def persistent_change(command: list[str], *args: *LaunchInputs, path: Path = target,
+                def persistent_change(command: list[str], *args: *LaunchInputs, strict_trace: bool,
+                                      path: Path = target,
                                       snapshot: bytes = original) -> boot.Observation:
-                    observation = launch(command, *args)
+                    observation = launch(command, *args, strict_trace=strict_trace)
                     path.write_bytes(snapshot + b" ")
                     return observation
 
@@ -727,20 +766,12 @@ def _run_input_bindings() -> None:
 def _golden_emulator() -> None:
     """The tracked fixture boots on this lane's emulator to its recorded digests."""
     environment = env.load()
-    recipe = boot.load_recipe(ROOT, FIXTURE)
     out = environment.lane_root / "boot-tests" / "fixture"
-    record = boot.compose(ROOT, recipe, out)
-    ensure(boot.stale(ROOT, record, out) == [], "fresh")
-    console = out / "console.log"
-    argv = [str(environment.simulator), "--config", str(ROOT / recipe.configuration),
-            "--trace-commit", "--terminal-log", str(console), "--inst-limit",
-            str(recipe.inst_limit), str(out / "image.elf")]
-    observation = boot.boot_image(argv, console, boot.entries_of(record), recipe.tohost, 120)
-    findings = boot.run_findings(observation, record)
-    findings += boot.against_expected(observation,
-                                      cast("dict[str, str]", record["image"])["sha256"],
-                                      recipe.expected)
-    ensure(findings == [], f"the fixture's reference run reproduces: {findings}")
+    code, said = _cli(["compose", FIXTURE, "--out", str(out)])
+    ensure(code == 0, f"fixture compose refused: {said}")
+    code, said = _cli(["run", FIXTURE, "--out", str(out), "--timeout", "120",
+                       "--simulator", str(environment.simulator)])
+    ensure(code == 0, f"the fixture's reference run reproduces: {said}")
 
 
 def cases() -> list[Case]:

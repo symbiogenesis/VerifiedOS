@@ -420,6 +420,15 @@ That count is one per traced step, including a step that traps and the step that
 interrupt, so it is not the architectural retire count. The fingerprint checks that the
 golden emulator reproduces its own run; it is not a cross-executor comparison.
 
+Before accepting the projection, `boot run` checks the raw stream against the
+[commit callback](../../../model/c_emulator/riscv_callbacks_commit.cpp). The first
+instruction order is zero and each subsequent order advances by one. Effects require
+a preceding instruction, and commit records end before the unique emulator verdict.
+A malformed commit record or an invalid sequence refuses the run and prevents an
+expected-digest refresh. The fingerprint retains the corpus normalization, which
+strips instruction order. Effect records carry no sequence numbers, so replay against
+the reviewed fingerprint detects changes to those records.
+
 A run is refused for a timeout, an emulator process that exits nonzero or is killed by a
 signal whatever its output said, a missing or nonzero HTIF exit, an emulator verdict line
 disagreeing with the HTIF exit the trace carries, console channels that disagree, an image
