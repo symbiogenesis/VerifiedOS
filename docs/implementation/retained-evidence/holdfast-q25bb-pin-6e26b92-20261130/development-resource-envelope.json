@@ -1,0 +1,98 @@
+{
+  "authenticated_handoff": false,
+  "development_observation_sha256": "db6722663ba33756cc49f9e01b6b9309e94932086de7fc2077ca064e55e0a3ed",
+  "development_placements": {
+    "lower": {
+      "image_sha256": "880926af2bad781a6d0069e86695f6ce6b529ae1d17fb3534a29b280e612dcc8",
+      "static_load_bytes_by_memory_class": {
+        "FirstClass": 535092,
+        "SecondClass": 0
+      }
+    },
+    "upper": {
+      "image_sha256": "9fcd6e4ba081177ba25bb4b4119211685cf794dc59d94fec70f9221149121135",
+      "static_load_bytes_by_memory_class": {
+        "FirstClass": 535092,
+        "SecondClass": 0
+      }
+    }
+  },
+  "development_report_sha256": "5ac705f1dc28893a3e9afaacf46d17e92d9d23396afa8df2521f72bf1100c97a",
+  "elf_sha256": "a1598ed8877f6ffd51efdd95e50da0eb5d39b5b4a9373922dc2916e921a2c87f",
+  "holdfast_revision": "6e26b92970f250d58b76bfebbe937a92e643eb51",
+  "installed_entry": null,
+  "observed_bytes": {
+    "rw_data_bytes": 557312,
+    "rx_segment_bytes": 10308,
+    "service_text_bytes": 5436
+  },
+  "operations": {
+    "vos_copy_init": {
+      "calls": 0,
+      "observed_max_memory_writes": null,
+      "observed_max_retired_instructions": null,
+      "observed_peak_stack_frame_bytes": null
+    },
+    "vos_copy_init_generation": {
+      "calls": 5,
+      "observed_max_memory_writes": 328,
+      "observed_max_retired_instructions": 5727,
+      "observed_peak_stack_frame_bytes": 32
+    },
+    "vos_copy_notify": {
+      "calls": 0,
+      "observed_max_memory_writes": null,
+      "observed_max_retired_instructions": null,
+      "observed_peak_stack_frame_bytes": null
+    },
+    "vos_copy_poll": {
+      "calls": 0,
+      "observed_max_memory_writes": null,
+      "observed_max_retired_instructions": null,
+      "observed_peak_stack_frame_bytes": null
+    },
+    "vos_copy_prepare_sleep": {
+      "calls": 0,
+      "observed_max_memory_writes": null,
+      "observed_max_retired_instructions": null,
+      "observed_peak_stack_frame_bytes": null
+    },
+    "vos_copy_submit": {
+      "calls": 602,
+      "observed_max_memory_writes": 4156,
+      "observed_max_retired_instructions": 61955,
+      "observed_peak_stack_frame_bytes": 240
+    },
+    "vos_copy_submit_batch": {
+      "calls": 0,
+      "observed_max_memory_writes": null,
+      "observed_max_retired_instructions": null,
+      "observed_peak_stack_frame_bytes": null
+    },
+    "vos_copy_take": {
+      "calls": 593,
+      "observed_max_memory_writes": 4142,
+      "observed_max_retired_instructions": 61924,
+      "observed_peak_stack_frame_bytes": 176
+    }
+  },
+  "per_class_peak_storage_bytes": null,
+  "production_admission": false,
+  "profile_sha256": "7ff6f9dec6fbe0c164d52eea4862cc2cd29fd5d73fe59f498ca6011a1b6f88c2",
+  "qualified_producer": false,
+  "schema": "verifiedos-holdfast-q25bb-development-resource-envelope/1",
+  "simulator_sha256": "dae7008727781fe22368c8a1dbaa7c387e33af10a3e2613ef6c23fcbec11560f",
+  "source_revision": "498127d6be3d1a70581ba4a9cc025c2d923e66f7",
+  "standalone_static_load_bytes_by_memory_class": {
+    "FirstClass": 567620,
+    "SecondClass": 0
+  },
+  "target_model_cycles": null,
+  "threshold_source": {
+    "path": "docs/assurance/workflow-contract.md",
+    "section": "accounting-and-decision-thresholds",
+    "sha256": "df6162ab8f616325b7a775495a440ed88c693ef2b89b6d7b97addfa9f8e4222f"
+  },
+  "trial_acceptance": false,
+  "trial_threshold_verdict": null
+}

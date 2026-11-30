@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: Apache-2.0
+set -euo pipefail
+lane=/root/build/lane-holdfast-6e26b92-copy
+verify=/mnt/c/Users/symbi/source/repos/VerifiedOS/.worktrees/holdfast-6e26b92-copy
+pin=6e26b92970f250d58b76bfebbe937a92e643eb51
+compiler=/root/build/lane-hf-q25ba-85b9462-20261127/ccomp-readonly/compiler/ccomp
+simulator=/root/build/q25b-simulator-1125/build/c_emulator/sail_riscv_sim
+comparison=$(realpath "${1:?absolute compare.py.txt path required}")
+mkdir -p "$lane/q25bb-replay"
+git clone --no-local --no-checkout /mnt/c/Users/symbi/source/repos/HoldFast "$lane/source"
+git -C "$lane/source" checkout --detach "$pin"
+test "$(git -C "$lane/source" rev-parse HEAD)" = "$pin"
+cd "$verify"
+export UV_OFFLINE=1 PYTHONPYCACHEPREFIX="$lane/pycache"
+python3 tools/run.py test --only test_copy_q25bb_client > "$lane/q25bb-replay/focused-tests.log" 2>&1
+"$lane/venv-linux/bin/python" -B tools/vos/copy_q25bb_client.py \
+    --checkout "$verify" --holdfast-repo "$lane/source" --holdfast-revision "$pin" \
+    --compiler "$compiler" --simulator "$simulator" --output "$lane/q25bb-replay/target" \
+    --cc /usr/bin/aarch64-linux-gnu-gcc-15 > "$lane/q25bb-replay/replay-with-venv.log" 2>&1
+"$lane/venv-linux/bin/python" -B "$comparison"

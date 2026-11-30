@@ -1,0 +1,280 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Compare the copy-service replay at 6e26b92 to its retained 37f7925 baseline."""
+
+from hashlib import sha256
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+sys.path.insert(0, os.fspath(Path.cwd() / "tools"))
+from vos import copy_envelope, copy_package, copy_q25bb_client as client, fixed_boot, image
+
+PIN = "6e26b92970f250d58b76bfebbe937a92e643eb51"
+OLD = "37f792516eb0d7de5aae1987813150c9715539e1"
+BASELINE_MANIFEST_SHA256 = "97c1e6eb3bafeca3860638bf2f1c2e1620f1e25f5af35a162de140c754a41df3"
+BASELINE = "holdfast-q25bb-pin-37f7925-20261129"
+ACTIVATION = "m71a-copy-activation-20261129"
+LANE = Path("/root/build/lane-holdfast-6e26b92-copy")
+ROOT = Path.cwd()
+TASK = LANE / "q25bb-replay"
+TARGET = TASK / "target"
+SOURCE = LANE / "source"
+BASELINE_DIR = ROOT / "docs/implementation/retained-evidence" / BASELINE
+EXCLUDED_LOG = "raw_log_sha256"
+ACTIVATION_TRACES = (Path("/root/build/fanout-retained/197afdb854c6b9425037")
+                     / "plan-installed-auth-20261129/lane/retained-copy-activation-final")
+
+
+def digest(raw):
+    return sha256(raw).hexdigest()
+
+
+def git(path, *args):
+    return subprocess.check_output(["git", "-C", str(path), *args], text=True).strip()
+
+
+def checked_member(manifest, name):
+    member = manifest["files"][name]
+    raw = (BASELINE_DIR / name).read_bytes()
+    assert member["path"] == name and member["encoding"] == "identity"
+    assert member["bytes"] == len(raw) and member["sha256"] == digest(raw), name
+    return raw
+
+
+def read(path):
+    return json.loads(path.read_bytes())
+
+
+def save(path, result):
+    path.write_text(json.dumps(result, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+
+
+def except_fields(document, fields):
+    return {key: item for key, item in document.items() if key not in fields}
+
+
+def compare_join(manifest, report, envelope):
+    old_join = json.loads(checked_member(manifest, "fixed-development-join.json"))
+    elf = (TARGET / "q25bb-client.elf").read_bytes()
+    assert digest(elf) == report["elf_sha256"] == old_join["candidate_elf_sha256"]
+    base = int(envelope["static_footprint"]["members"]["compiled C"]["start"], 16)
+    size = envelope["static_footprint"]["service_text_bytes"]
+    loaded = copy_envelope.read_elf(elf)
+    offset = base - loaded.text_base
+    service_code = loaded.text[offset:offset + size]
+    assert len(service_code) == size == old_join["copy_bytes"]
+    assert digest(service_code) == old_join["copy_rx_sha256"]
+    assert set(envelope["operations"]) == set(copy_envelope.PUBLIC_ENTRIES)
+    entries = {name: int(entry["entry_pc"], 16) - base for name, entry in envelope["operations"].items()}
+    assert base == old_join["candidate_code_base"] and entries == old_join["public_abi_offsets"]
+    archived = old_join["fixed_package_development_evidence"]
+    for kind, evidence in archived.items():
+        raw = (ROOT / evidence["report"]).read_bytes()
+        assert digest(raw) == evidence["report_sha256"]
+        old_report = json.loads(raw)
+        for place, placement in evidence["placements"].items():
+            linked = (old_report["results"][place]["artifact_binding"] if kind == ACTIVATION
+                      else old_report["results"][place]["copy_binding"])
+            old_service = linked["copy_service"]
+            addr = placement["code_base"]
+            assert old_service["code_base"] == addr
+            assert old_service["artifact"] == placement["artifact"]
+            assert linked["image"]["sha256"] == placement["image_sha256"]
+            assert linked["recipe_sha256"] == placement["recipe_sha256"]
+            assert {name: value - addr for name, value in old_service["public_abi_addresses"].items()} == entries
+            placed = Path(placement["image_path"]).read_bytes()
+            assert digest(placed) == placement["image_sha256"]
+            segment, = [seg for seg in copy_envelope.read_fixed_loads(placed).segments if seg.address == addr]
+            assert segment.flags == image.PF_R | image.PF_X and segment.data == service_code
+    save(TASK / "fixed-development-join.json", {**old_join, "holdfast_revision": PIN})
+    checker = BASELINE_DIR.with_name("holdfast-q25bb-pin-9bcdb1a-20261129") / "check-activation.py.txt"
+    checker_manifest = (checker.parent / "manifest.json").read_bytes()
+    assert digest(checker_manifest) == "efb21b2ac5283bdf65517ed7213ab365ad23d43b530a2202275b816b98d21a48"
+    checker_member = json.loads(checker_manifest)["files"][checker.name]
+    checker_raw = checker.read_bytes()
+    assert checker_member["path"] == checker.name and checker_member["encoding"] == "identity"
+    assert checker_member["bytes"] == len(checker_raw) and checker_member["sha256"] == digest(checker_raw)
+    images = Path(archived[ACTIVATION]["placements"]["lower"]["image_path"]).parent
+    result = subprocess.run(
+        [sys.executable, "-B", str(checker), "--root", str(ROOT), "--images", str(images),
+         "--traces", str(ACTIVATION_TRACES),
+         "--join", str(TASK / "fixed-development-join.json")],
+        check=True, timeout=120, capture_output=True,
+        env={**os.environ, "PYTHONPATH": str(ROOT / "tools")},
+    )
+    assert not result.stderr
+    (TASK / "activation-footprint.json").write_bytes(result.stdout)
+    scope = {"holdfast_revision", "fixed_development_join_sha256"}
+    assert except_fields(json.loads(result.stdout), scope) == except_fields(
+        json.loads(checked_member(manifest, "activation-footprint.json")), scope,
+    )
+
+
+def static_load_bytes(raw, regions):
+    class_names = {0: "FirstClass", 1: "SecondClass"}
+    counts = dict.fromkeys(class_names.values(), 0)
+    for load in copy_envelope.read_fixed_loads(raw).segments:
+        homes = [region for region in regions if region.base <= load.address
+                 and load.address + len(load.data) <= region.base + region.size]
+        assert len(homes) == 1, f"no unique memory class for load at {load.address:#x}"
+        home = homes[0]
+        assert not (load.flags & image.PF_W) or home.writable
+        assert not (load.flags & image.PF_X) or home.executable
+        counts[class_names[home.memory_class]] += len(load.data)
+    return counts
+
+
+def record_development_envelope(report, envelope):
+    policy_path = "docs/assurance/workflow-contract.md"
+    policy = subprocess.check_output(["git", "-C", str(SOURCE), "show", f"{PIN}:{policy_path}"])
+    assert digest(policy) == digest(subprocess.check_output(
+        ["git", "-C", str(SOURCE), "show", f"{OLD}:{policy_path}"],
+    )), "threshold policy changed from the previous pin"
+    profile = (ROOT / "model/config/verifiedos.json").read_bytes()
+    assert digest(profile) == report["profile_sha256"]
+    join = read(TASK / "fixed-development-join.json")
+    activation = join["fixed_package_development_evidence"][ACTIVATION]
+    activation_report = read(ROOT / activation["report"])
+    profile_input, = [value for path, value in activation_report["inputs"].items()
+                      if path.endswith("/model/config/verifiedos.json")]
+    assert profile_input == digest(profile)
+    regions = fixed_boot._memory(profile)
+    raw = (TARGET / "q25bb-client.elf").read_bytes()
+    assert digest(raw) == report["elf_sha256"]
+    static_counts = static_load_bytes(raw, regions)
+    assert sum(static_counts.values()) == sum(row["bytes"] for row in envelope["load_segments"])
+    placement_counts = {}
+    for name, placement in activation["placements"].items():
+        raw = Path(placement["image_path"]).read_bytes()
+        assert digest(raw) == placement["image_sha256"]
+        placement_counts[name] = {
+            "image_sha256": placement["image_sha256"],
+            "static_load_bytes_by_memory_class": static_load_bytes(raw, regions),
+        }
+    assert placement_counts["lower"]["static_load_bytes_by_memory_class"] == (
+        placement_counts["upper"]["static_load_bytes_by_memory_class"]
+    )
+    operations = envelope["operations"]
+    save(TASK / "development-resource-envelope.json", {
+        "schema": "verifiedos-holdfast-q25bb-development-resource-envelope/1",
+        "holdfast_revision": PIN,
+        "threshold_source": {
+            "path": policy_path,
+            "section": "accounting-and-decision-thresholds",
+            "sha256": digest(policy),
+        },
+        "source_revision": client.FROZEN_SOURCE_REVISION,
+        "development_report_sha256": digest((TARGET / "report.json").read_bytes()),
+        "development_observation_sha256": report["envelope_sha256"],
+        "elf_sha256": report["elf_sha256"],
+        "simulator_sha256": report["simulator_sha256"],
+        "profile_sha256": report["profile_sha256"],
+        "observed_bytes": {
+            key: envelope["static_footprint"][key]
+            for key in ("service_text_bytes", "rx_segment_bytes", "rw_data_bytes")
+        },
+        "operations": {
+            name: {
+                "calls": row["call_count"],
+                "observed_peak_stack_frame_bytes": row["stack_frame_bytes"]["peak"],
+                "observed_max_retired_instructions": row["retired_instructions"]["max"],
+                "observed_max_memory_writes": row["memory_writes"]["max"],
+            }
+            for name, row in operations.items()
+        },
+        "standalone_static_load_bytes_by_memory_class": static_counts,
+        "development_placements": placement_counts,
+        "target_model_cycles": None,
+        "per_class_peak_storage_bytes": None,
+        "authenticated_handoff": False,
+        "trial_threshold_verdict": None,
+        **client.NON_ACCEPTANCE_FLAGS,
+    })
+
+
+def main():
+    raw = (BASELINE_DIR / "manifest.json").read_bytes()
+    assert digest(raw) == BASELINE_MANIFEST_SHA256
+    manifest = json.loads(raw)
+    assert git(SOURCE, "rev-parse", "HEAD") == PIN
+    immutable = (
+        client.HOLDFAST_CLIENT_C, client.HOLDFAST_CLIENT_H,
+        "tools/toolchain/cli/holdfast_copy_trial.py", "tools/toolchain/hashing.py",
+    )
+    assert not git(SOURCE, "diff", "--name-only", OLD, PIN, "--", *immutable)
+    before, old_envelope, old_controls = client.validate_bundle_dir(BASELINE_DIR, expected_revision=OLD)
+    for name in ("report.json", "envelope.json", "controls.json", "native-parity.json"):
+        checked_member(manifest, name)
+    report, envelope, controls = client.validate_bundle_dir(TARGET, expected_revision=PIN)
+    assert except_fields(report, {"holdfast_revision", EXCLUDED_LOG,
+                                  "envelope_sha256", "controls_sha256", "native_parity_sha256"}) == (
+        except_fields(before, {"holdfast_revision", EXCLUDED_LOG,
+                               "envelope_sha256", "controls_sha256", "native_parity_sha256"}))
+    assert except_fields(envelope, {EXCLUDED_LOG}) == except_fields(old_envelope, {EXCLUDED_LOG})
+    assert except_fields(controls, {"controls"}) == except_fields(old_controls, {"controls"})
+    assert controls["controls"].keys() == old_controls["controls"].keys()
+    for name, row in controls["controls"].items():
+        assert except_fields(row, {EXCLUDED_LOG}) == except_fields(old_controls["controls"][name], {EXCLUDED_LOG}), name
+    parity = read(TARGET / "native-parity.json")
+    assert except_fields(parity, {"holdfast_revision"}) == except_fields(
+        json.loads(checked_member(manifest, "native-parity.json")), {"holdfast_revision"},
+    )
+    try:
+        client.validate_bundle_dir(TARGET, expected_revision=OLD)
+    except ValueError as error:
+        refusal = str(error)
+        assert refusal == "report: HoldFast revision differs from requested pin"
+    else:
+        raise AssertionError("copy replay accepted a stale HoldFast pin")
+    prepared = TARGET / "prepared"
+    source_record = (prepared / copy_package.RECORD).read_bytes()
+    assert source_record == checked_member(manifest, "source-record.json")
+    outputs = copy_package.check(ROOT, prepared)["outputs"]
+    assert outputs == client.FROZEN_PREPARED_OUTPUTS
+    syntax = copy_package.check_syntax(ROOT, prepared, TASK / "syntax")
+    old_syntax = json.loads(checked_member(manifest, "syntax.json"))
+    skip = {"root", "working_directory"}
+    assert syntax["returncode"] == 0 and except_fields(syntax, skip) == except_fields(old_syntax, skip)
+    save(TASK / "syntax.json", syntax)
+    compare_join(manifest, report, envelope)
+    record_development_envelope(report, envelope)
+    save(TASK / "pin-replay.json", {
+        "schema": "verifiedos-holdfast-q25bb-pin-replay/1",
+        "holdfast_revision": PIN,
+        "previous_pin": OLD,
+        "previous_target_manifest": {
+            "path": (BASELINE_DIR / "manifest.json").relative_to(ROOT).as_posix(),
+            "sha256": BASELINE_MANIFEST_SHA256,
+        },
+        "holdfast_toolchain_tree": git(SOURCE, "rev-parse", PIN + ":tools/toolchain"),
+        "pinned_snapshot_toolchain_changes": git(
+            SOURCE, "diff", "--name-only", OLD, PIN, "--", "tools/toolchain",
+        ).splitlines(),
+        "verifiedos_validation_revision": git(ROOT, "rev-parse", "HEAD"),
+        "verifiedos_target_driver_sha256": digest((ROOT / "tools/vos/copy_q25bb_client.py").read_bytes()),
+        "frozen_source_revision": client.FROZEN_SOURCE_REVISION,
+        "prepared_source_sha256": digest(source_record),
+        "prepared_outputs_matched": len(outputs),
+        "unchanged_native_driver_and_inputs_sha256": {
+            name: digest((SOURCE / name).read_bytes()) for name in immutable
+        },
+        "standalone_c17_syntax_exit": syntax["returncode"],
+        "target_reexecuted": True,
+        "target_envelope_reproduced_ignoring": [EXCLUDED_LOG],
+        "target_controls_reproduced_ignoring": [EXCLUDED_LOG],
+        "negative_controls": len(controls["controls"]),
+        "native_report_matched": True,
+        "native_cases_matched": len(parity["parity_checks"]),
+        "stale_pin_validation_refusal": refusal,
+        "activation_footprint_sha256": digest((TASK / "activation-footprint.json").read_bytes()),
+        "fixed_development_join_sha256": digest((TASK / "fixed-development-join.json").read_bytes()),
+        **client.NON_ACCEPTANCE_FLAGS,
+    })
+    print(f"{len(outputs)} frozen outputs, strict C17 syntax, {len(controls['controls'])} target controls, "
+          f"{len(parity['parity_checks'])} native-to-target cases; both placements and all four archived traces match")
+
+
+if __name__ == "__main__":
+    main()
