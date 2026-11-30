@@ -108,9 +108,8 @@ A retirement the frame cannot hold is still written, carrying the part that fits
 
 The first accepted attachment to the real scalar core uses frame version 2.
 Specify and exercise its decoder, writer and current scalar probes before
-expanding the core campaign. Version 1 remains the format of the existing
-fixtures and recorded carrying-capacity evidence; those results establish no
-version-2 or real-core acceptance.
+expanding the core campaign. Version 1 remains available for the earlier fixture
+and carrying-capacity comparisons.
 
 Version 2 carries the complete commit-trace schema: each retirement's ordered
 register, capability special-register, CSR, memory and trap effects. Its header
@@ -187,8 +186,15 @@ and fills the next PC from the following trace entry, using the final PC for the
 last retirement. For each continuation field it samples valid substitutions
 from the sites present in the trace. A protocol error in a seeded frame counts
 as a stillborn seed. `cap-memory`, `cap-select`, `cap-reclaim` and `cap-trap`
-exercise the block, multiple-write, reclaim and trap paths. Complete corpus
-transport qualification and real-core scalar probes remain required for R2.
+exercise the block, multiple-write, reclaim and trap paths.
+
+The full manifest passed version-2 carry on the restored Sail executable. The
+replay verified each golden digest and detected every sampled continuation-field
+change. The record binds the executable, profile, manifest, transport sources
+and emitted traces. The local fixture command stopped before compilation
+because the active guest lacked pinned Verilator 5.054. Pinned writer
+qualification, actual scalar probes and real-core comparison remain open.
+[Digest-checked version-2 corpus transport](../implementation/retained-evidence/r2-frame-v2-carry-20261129/manifest.json), SHA256 `c9473d7d944dcc4d7d26bee2f33f4157ae5cb84c9ac2b540436f8b923dc6d875`.
 
 ## 5. The corpus-green predicate
 
@@ -306,7 +312,8 @@ complete that duty.
 | Command | Lane | What it decides |
 | --- | --- | --- |
 | `python tools/run.py testrig adapt FRAME TRACE` | either | one frame against one golden trace: refused, divergent, incomplete or complete |
-| `python tools/run.py testrig carry` | guest | the frame's carrying capacity over the corpus's golden traces, and that every seeded single-field change is reported |
+| `python tools/run.py testrig carry --frame-version 2` | guest | the full frame round trip over digest-checked golden traces and detection of sampled continuation-field changes |
+| `python tools/run.py testrig carry` | guest | the version-1 frame's carrying capacity and seeded single-field detections over the corpus's golden traces |
 | `python tools/run.py testrig framesim --controls --corpus` | guest | that both SystemVerilog writers' fixture frames decode field for field, that compiled assertions stay enabled under locked runtime controls, that the seeded writer mutants are detected, and that every member `carry` holds whole comes back whole through the version-1 writer |
 | `python tools/run.py testrig bmc` | either | the smoke's plan and its instruction scope; it runs nothing |
 | `python tools/run.py test --only rtltrace` | either | the protocol refusals, the projection, the seeds, `carry`'s totals and their scopes, the writer mutants' anchors, the stimulus layout against its bench and this document's field table against the decoder |

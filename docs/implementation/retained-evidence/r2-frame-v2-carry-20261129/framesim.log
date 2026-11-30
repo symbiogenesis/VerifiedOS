@@ -1,0 +1,2 @@
+FAIL verilator is not installed; python tools/run.py rtl install
+framesim exit 1
