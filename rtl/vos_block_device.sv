@@ -28,8 +28,9 @@ module vos_block_device #(
   localparam logic [1:0] Read = 1, Write = 2, Flush = 3;
   logic [1:0] status_q, command_q;
   logic [2:0] result_q;
+  logic [2:0] command_result;
   logic [63:0] block_q, pending_block_q;
-  logic [BlockBytes*8-1:0] staging_q, payload_q;
+  logic [BlockBytes*8-1:0] block_data_q;
   logic [Words-1:0] written_q;
   int unsigned remaining_q;
   logic accepted, data_window, final_step;
@@ -53,7 +54,15 @@ module vos_block_device #(
                          && (reset_i || (final_step && backend_error_i));
   assign backend_command_o = command_q;
   assign backend_block_o = pending_block_q;
-  assign backend_payload_o = payload_q;
+  // Reset requests a tear with the in-flight bytes before the edge clears them.
+  assign backend_payload_o = status_q == Busy && command_q == Write ? block_data_q : '0;
+
+  always_comb begin
+    if (req_data_i < 1 || req_data_i > 3) command_result = 1;
+    else if (req_data_i != 3 && block_q >= 64'(BlockCount)) command_result = 2;
+    else if (req_data_i == 2 && !(&written_q)) command_result = 3;
+    else command_result = 0;
+  end
 
   always_comb begin
     rsp_error_o = 1'b1;
@@ -76,7 +85,7 @@ module vos_block_device #(
           BLK_BLOCK: begin rsp_error_o = 0; rsp_data_o = block_q; end
           default: if (data_window && status_q == Done && command_q == Read) begin
             rsp_error_o = 0;
-            rsp_data_o = staging_q[word_index*64 +: 64];
+            rsp_data_o = block_data_q[word_index*64 +: 64];
           end
         endcase
       end
@@ -88,8 +97,7 @@ module vos_block_device #(
     result_q <= 0;
     block_q <= 0;
     pending_block_q <= 0;
-    staging_q <= '0;
-    payload_q <= '0;
+    block_data_q <= '0;
     written_q <= '0;
     command_q <= 0;
     remaining_q <= 0;
@@ -104,27 +112,24 @@ module vos_block_device #(
           remaining_q <= 0;
           status_q <= backend_error_i ? Error : Done;
           result_q <= backend_error_i ? 3'd4 : 3'd0;
-          if (!backend_error_i && command_q == Read) staging_q <= backend_read_i;
-          else staging_q <= '0;
-          payload_q <= '0;
+          block_data_q <= !backend_error_i && command_q == Read ? backend_read_i : '0;
         end
       end
       if (accepted && req_write_i) begin
         case (req_offset_i)
           BLK_ACK: clear_volatile();
-          BLK_BLOCK: begin block_q <= req_data_i; staging_q <= '0; written_q <= '0; end
+          BLK_BLOCK: begin block_q <= req_data_i; block_data_q <= '0; written_q <= '0; end
           BLK_COMMAND: begin
-            staging_q <= '0;
+            // [Command acceptance](../interfaces/block-device-contract.md#command-completion-and-error-transitions)
+            // closes MMIO access to the bank while the backend owns the payload.
+            if (command_result != 0 || req_data_i != 2) block_data_q <= '0;
             written_q <= '0;
-            result_q <= 0;
-            if (req_data_i < 1 || req_data_i > 3) begin status_q <= Error; result_q <= 1; end
-            else if (req_data_i != 3 && block_q >= 64'(BlockCount)) begin status_q <= Error; result_q <= 2; end
-            else if (req_data_i == 2 && !(&written_q)) begin status_q <= Error; result_q <= 3; end
+            result_q <= command_result;
+            if (command_result != 0) status_q <= Error;
             else begin
               status_q <= Busy;
               command_q <= req_data_i[1:0];
               pending_block_q <= block_q;
-              payload_q <= req_data_i == 2 ? staging_q : '0;
               case (req_data_i[1:0])
                 Read: remaining_q <= ReadSteps;
                 Write: remaining_q <= WriteSteps;
@@ -134,7 +139,7 @@ module vos_block_device #(
             end
           end
           default: if (data_window) begin
-            staging_q[word_index*64 +: 64] <= req_data_i;
+            block_data_q[word_index*64 +: 64] <= req_data_i;
             written_q[word_index] <= 1'b1;
           end
         endcase
