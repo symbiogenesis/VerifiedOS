@@ -1,0 +1,239 @@
+import gzip
+from copy import deepcopy
+from hashlib import sha256
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+
+lane = Path("/root/build/lane-holdfast-9bcdb1a-packet")
+source = lane / "source"
+repo = Path("/mnt/c/Users/symbi/source/repos/VerifiedOS/.worktrees/holdfast-9bcdb1a-packet")
+pin = "9bcdb1af2f916becbb9009db61dc4602a9fc6f84"
+prior = repo / "docs/implementation/retained-evidence/holdfast-q25ba-9cdf5ce-20261129"
+receipt = lane / "build/holdfast-first-slice/qualification.json"
+export = repo / "out/q25ba-9bcdb1a"
+export.mkdir(parents=True, exist_ok=True)
+env = {
+    **os.environ,
+    "VOS_BUILD_ROOT": str(lane / "build"),
+    "VOS_BUILD_DIR": "/root/build/q25b-simulator-1125/build",
+    "VOS_MODEL": str(repo / "model"),
+    "UV_OFFLINE": "1",
+}
+command = ["python3", "tools/run.py"]
+background = ("artifact_accepted", "production_admission", "source_correspondence",
+              "full_machine_refinement_closed")
+modules = (
+    "test_holdfast_bindings", "test_holdfast_elaborate", "test_holdfast_first_slice",
+    "test_holdfast_packet_entry", "test_holdfast_packet_erasure", "test_holdfast_packet_outcome",
+)
+
+
+def file_json(path, payload):
+    path.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+
+
+def digest(raw):
+    return sha256(raw).hexdigest()
+
+
+def run(args):
+    return subprocess.run(args, cwd=source, env=env, capture_output=True, text=True, timeout=300)
+
+
+def git(root, *args):
+    return subprocess.check_output(["git", "-C", str(root), *args], text=True).strip()
+
+
+def fields(doc, names):
+    return {name: doc[name] for name in names}
+
+
+def omit(doc, keys):
+    return {key: value for key, value in doc.items() if key not in keys}
+
+
+def differences(before, after):
+    return {
+        key: {"baseline": before.get(key), "current": after.get(key)}
+        for key in sorted(before.keys() | after.keys())
+        if before.get(key) != after.get(key)
+    }
+
+
+def binding(path):
+    argv = [*command, "holdfast-parser", "first-slice-bindings", str(path)]
+    result = run(argv)
+    return {
+        "command": argv,
+        "returncode": result.returncode,
+        "stdout": result.stdout,
+        "stderr": result.stderr,
+    }
+
+
+def require_refusal(refusal, expected):
+    assert refusal["returncode"] == 1 and not refusal["stdout"], refusal
+    assert expected in refusal["stderr"], refusal
+
+
+def control(label, mutate, expected):
+    corrupted = deepcopy(current)
+    mutate(corrupted)
+    path = lane / f"qualification-{label}.json"
+    file_json(path, corrupted)
+    result = binding(path)
+    require_refusal(result, expected)
+    file_json(export / f"binding-{label}.json", {
+        **result,
+        "producer_revision": pin,
+        "qualification_sha256": digest(raw),
+        "refused_receipt_sha256": digest(path.read_bytes()),
+        "refusal_control": label,
+    })
+
+
+raw = receipt.read_bytes()
+prior_manifest_raw = (prior / "manifest.json").read_bytes()
+assert digest(prior_manifest_raw) == "7ec063d0cdff2937c658cefe51e51bfc73f1cbfc1c36307f5f47f86137308b92"
+prior_entry = json.loads(prior_manifest_raw)["files"]["qualification.json.gz"]
+prior_stored = (prior / "qualification.json.gz").read_bytes()
+assert len(prior_stored) == prior_entry["stored_bytes"]
+assert digest(prior_stored) == prior_entry["stored_sha256"]
+old_raw = gzip.decompress(prior_stored)
+assert len(old_raw) == prior_entry["bytes"] and digest(old_raw) == prior_entry["sha256"]
+current, baseline = json.loads(raw), json.loads(old_raw)
+prior_pin = baseline["producer_revision"]
+observer_source = "tools/toolchain/packet_entry.py"
+observer_tests = "tools/tests/test_holdfast_packet_entry.py"
+observer_hash = digest((source / observer_source).read_bytes())
+assert current["inputs"][observer_source] == observer_hash
+assert baseline["inputs"][observer_source] != observer_hash
+observer_evidence = {
+    "observer_checkout_path": observer_source,
+    "observer_sha256": observer_hash,
+    "focused_cases_checkout_path": observer_tests,
+    "focused_cases_sha256": digest((source / observer_tests).read_bytes()),
+}
+assert git(source, "rev-parse", "HEAD") == current["producer_revision"] == pin
+assert current["status"] == "passed" and current["accepted"] is True and current["kernel_checked"] is True
+assert current["proof_corruption_refused"] is True
+assert current["solver_trusted_count"] == 0 and current["solver_trusted_axioms"] == []
+assert all(current[key] is False for key in background)
+assert current["negative_controls_count"] == len(current["negative_controls"]) == 19
+
+frozen = fields(current, (
+    "assumption_exports_count", "capacity_invariance", "gallina_sha256", "lowered_c_sha256",
+    "source_sha256", "statements_sha256", "negative_controls",
+))
+assert frozen == fields(baseline, frozen)
+assert frozen["assumption_exports_count"] == 78
+calls = current["target_entry_observations"]["first_slice"]["calls"]
+assert len(calls) == 9 and all(call["mismatches"] == [] for call in calls)
+assert current["target_entry_observations"] == baseline["target_entry_observations"]
+current_cs, prior_cs = current["compcert_sail"], baseline["compcert_sail"]
+compcert = omit(current_cs, {"clight_path", "programs", "perturbed_controls"})
+assert compcert == omit(prior_cs, {"clight_path", "programs", "perturbed_controls"})
+assert compcert["available"] is True and compcert["sail_verdict"] == "pass"
+assert compcert["interp_exit_code"] == 0 and compcert["sail_cap_roundtrip"] is True
+assert current_cs["perturbed_controls"] == prior_cs["perturbed_controls"]
+assert len(current_cs["perturbed_controls"]) == 7
+programs = [omit(row, {"processes"}) for row in current_cs["programs"]]
+assert programs == [omit(row, {"processes"}) for row in prior_cs["programs"]]
+purecap = {key: omit(row, {"process"}) for key, row in current["purecap_cheri_runs"].items()}
+assert purecap == {key: omit(row, {"process"}) for key, row in baseline["purecap_cheri_runs"].items()}
+assert len(purecap) == 5
+execution = {key: row["sha256"] for key, row in current["execution_inputs"]["files"].items()}
+old_execution = {key: row["sha256"] for key, row in baseline["execution_inputs"]["files"].items()}
+assert execution == old_execution
+assert current["execution_inputs"]["python_version"].split()[0] == "3.15.2"
+assert git(source, "diff", "--name-only", prior_pin, pin, "--",
+           "REUSE.toml", "COPYRIGHT.md", "LICENSES", "tools/opam") == ""
+
+positive = binding(receipt)
+assert positive["returncode"] == 0 and not positive["stderr"], positive
+checked = json.loads(positive["stdout"])
+assert checked["status"] == "matched" and checked["receipt_sha256"] == digest(raw), checked
+assert all(checked[key] is False for key in ("proof_replayed", "artifact_accepted", "production_admission"))
+assert checked["missing_deployed_evidence"] == current["inventory"]["missing_deployed_evidence"]
+(export / "bindings.json").write_text(positive["stdout"], encoding="utf-8")
+
+stale = lane / "qualification-stale-revision.json"
+stale.write_bytes(old_raw)
+result = binding(stale)
+require_refusal(result, "first-slice receipt source inputs or producer revision changed")
+file_json(export / "binding-stale-revision.json", {
+    **result, "producer_revision": pin, "stale_revision": prior_pin,
+    "refused_receipt_sha256": digest(old_raw),
+})
+control("missing-cold-branch", lambda doc: doc.pop("scalar_cold_branch"),
+        "first-slice receipt scalar error-branch mutation changed or is missing")
+control("missing-foundation-blockers", lambda doc: doc["inventory"].pop("blocking_dependencies"),
+        "first-slice receipt foundation inventory differs from the checkout or retained assumption ledger")
+control("missing-pending-checks", lambda doc: doc["inventory"].pop("unrun_or_pending_checks"),
+        "first-slice receipt foundation inventory differs from the checkout or retained assumption ledger")
+assert binding(receipt) == positive
+
+counts = {}
+for module in modules:
+    result = run([*command, "test", "--jobs", "2", "--only", module])
+    log = result.stdout + result.stderr
+    (export / f"{module}.log").write_text(log, encoding="utf-8")
+    assert result.returncode == 0 and "the tools behave as their tests hold them to." in log, (module, log)
+    summary = re.search(
+        r"^(\d+) case\(s\) run; 0 slow case\(s\) skipped; 0 case\(s\) skipped for unavailable lanes\.$",
+        log, re.MULTILINE,
+    )
+    assert summary, (module, log)
+    counts[module] = int(summary.group(1))
+    print(f"{module}: {counts[module]} focused cases passed", flush=True)
+
+cold_branch = current["scalar_cold_branch"]
+cold_elf = Path(current["directory"], "scalar-cold-branch/vector-error-branch.elf")
+assert cold_branch["process"]["returncode"] == 0 and cold_elf.is_relative_to(receipt.parent)
+assert digest(cold_elf.read_bytes()) == current["artifacts_sha256"][str(cold_elf)]
+report = {
+    **fields(current, background),
+    "baseline_manifest_sha256": digest((prior / "manifest.json").read_bytes()),
+    "baseline_producer_revision": prior_pin,
+    "baseline_qualification_sha256": digest(old_raw),
+    "baseline_retained_bundle": prior.name,
+    "binding_mutations_refused": [
+        "stale-revision", "missing-cold-branch", "missing-foundation-blockers", "missing-pending-checks",
+    ],
+    "compcert_and_sail_outputs_matching_baseline": compcert,
+    "execution_input_sha256_matching_baseline": execution,
+    "focused_test_case_counts": counts,
+    "focused_test_cases_skipped": 0,
+    "foundation_inventory": current["inventory"],
+    "packet_observer": observer_evidence,
+    "license_manifest_text_and_development_lock_changes": [],
+    "matching_qualification_outputs": frozen,
+    "negative_controls_match_baseline": current["negative_controls_count"],
+    "parser_output_changes": differences(baseline["parser_outputs"], current["parser_outputs"]),
+    "parser_toolchain_changes": differences(baseline["parser"]["toolchain"], current["parser"]["toolchain"]),
+    "perturbed_controls_match_baseline": len(current_cs["perturbed_controls"]),
+    "producer_revision": pin,
+    "program_inputs_and_image_sizes_matching_baseline": programs,
+    "prover_toolchain_changes": differences(baseline["toolchain"], current["toolchain"]),
+    "purecap_controls_match_baseline": len(purecap),
+    "qualification_sha256": digest(raw),
+    "replay_command": [*command, "holdfast-parser", "first-slice", "--ccomp", current_cs["ccomp_path"]],
+    "replay_environment": fields(env, ("VOS_BUILD_DIR", "VOS_BUILD_ROOT", "VOS_MODEL", "UV_OFFLINE")),
+    "replay_inputs_changed_from_baseline": differences(baseline["inputs"], current["inputs"]),
+    "reuse_toml_sha256": digest((source / "REUSE.toml").read_bytes()),
+    "scalar_cold_branch": {
+        "pc": cold_branch["pc"], "word": cold_branch["word"], "elf_sha256": digest(cold_elf.read_bytes()),
+        "log_sha256": cold_branch["process"]["log_sha256"], "target_returncode": cold_branch["process"]["returncode"],
+    },
+    "schema": 1,
+    "scope": "pinned HoldFast packet-validator development replay",
+    "solver_trusted_count": current["solver_trusted_count"],
+    "target_entry_observations_match_baseline": len(calls),
+    "verifiedos_validation_revision": git(repo, "rev-parse", "HEAD"),
+}
+file_json(export / "comparison.json", report)
+(export / "qualification.json.gz").write_bytes(gzip.compress(raw, compresslevel=9, mtime=0))
+print(f"{sum(counts.values())} focused cases, {len(calls)} matching packet calls, receipt {digest(raw)}", flush=True)
