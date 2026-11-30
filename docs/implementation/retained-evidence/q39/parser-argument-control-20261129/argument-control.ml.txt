@@ -1,0 +1,23 @@
+let[@inline never] pause index =
+  Printf.printf "pause %d\n%!" index
+
+let[@inline never] conversion label index =
+  Printf.printf "enter %d %d\n%!" label index;
+  if label = 3 then pause index;
+  Printf.printf "return %d %d\n%!" label index;
+  index + label
+
+let[@inline never] application label len =
+  Printf.printf "application %d\n%!" label;
+  let rec loop i acc =
+    if i = len then acc
+    else
+      let result = conversion label i in
+      loop (i + 1) (result + acc)
+  in
+  loop 0 0
+
+let () =
+  Printf.printf "sum %d\n%!" (application 1 2);
+  Printf.printf "sum %d\n%!" (application 2 2);
+  Printf.printf "sum %d\n%!" (application 3 2)

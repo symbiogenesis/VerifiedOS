@@ -1,0 +1,37 @@
+Breakpoint 1 at 0x4f580: file argument_control.ml, line 10.
+Breakpoint 2 at 0x4f670: file argument_control.ml, line 15.
+Breakpoint 3 at 0x4f674: file argument_control.ml, line 15.
+Breakpoint 4 at 0x4f488: file argument_control.ml, line 1.
+[Thread debugging using libthread_db enabled]
+Using host libthread_db library "/usr/lib/aarch64-linux-gnu/libthread_db.so.1".
+OBS app 1
+application 1
+OBS enter 1 0 0xffffe5c8def0
+enter 1 0
+return 1 0
+OBS return 1 0 0xffffe5c8def0
+OBS enter 1 1 0xffffe5c8def0
+enter 1 1
+return 1 1
+OBS return 1 1 0xffffe5c8def0
+sum 3
+OBS app 2
+application 2
+OBS enter 2 0 0xffffe5c8def0
+enter 2 0
+return 2 0
+OBS return 2 0 0xffffe5c8def0
+OBS enter 2 1 0xffffe5c8def0
+enter 2 1
+return 2 1
+OBS return 2 1 0xffffe5c8def0
+sum 5
+OBS app 3
+application 3
+OBS enter 3 0 0xffffe5c8def0
+enter 3 0
+OBS stopped 3 0 0xffffe5c8def0
+#0  camlArgument_control__pause_267 () at argument_control.ml:1
+#1  0x0000acf0d70cf52c in camlArgument_control__conversion_306 () at argument_control.ml:6
+#2  0x0000acf0d70cf674 in camlArgument_control__loop_314 () at argument_control.ml:15
+[Inferior 1 (process 483) killed]

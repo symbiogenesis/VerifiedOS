@@ -1,0 +1,35 @@
+
+argument_control:     file format elf64-littleaarch64
+
+
+Disassembly of section .text:
+
+000000000004f628 <camlArgument_control__loop_314>:
+   4f628:	d10083ff 	sub	sp, sp, #0x20
+   4f62c:	f9000ffe 	str	x30, [sp, #24]
+   4f630:	aa0003e3 	mov	x3, x0
+   4f634:	f9400390 	ldr	x16, [x28]
+   4f638:	eb10037f 	cmp	x27, x16
+   4f63c:	540002a9 	b.ls	4f690 <camlArgument_control__loop_314+0x68>  // b.plast
+   4f640:	f9401044 	ldr	x4, [x2, #32]
+   4f644:	eb04007f 	cmp	x3, x4
+   4f648:	540000a1 	b.ne	4f65c <camlArgument_control__loop_314+0x34>  // b.any
+   4f64c:	aa0103e0 	mov	x0, x1
+   4f650:	f9400ffe 	ldr	x30, [sp, #24]
+   4f654:	910083ff 	add	sp, sp, #0x20
+   4f658:	d65f03c0 	ret
+   4f65c:	f9000be2 	str	x2, [sp, #16]
+   4f660:	f90003e1 	str	x1, [sp]
+   4f664:	f90007e3 	str	x3, [sp, #8]
+   4f668:	f9400c40 	ldr	x0, [x2, #24]
+   4f66c:	aa0303e1 	mov	x1, x3
+   4f670:	97ffff9a 	bl	4f4d8 <camlArgument_control__conversion_306>
+   4f674:	f94003e9 	ldr	x9, [sp]
+   4f678:	8b090006 	add	x6, x0, x9
+   4f67c:	d10004c1 	sub	x1, x6, #0x1
+   4f680:	f94007ea 	ldr	x10, [sp, #8]
+   4f684:	91000940 	add	x0, x10, #0x2
+   4f688:	f9400be2 	ldr	x2, [sp, #16]
+   4f68c:	17ffffe9 	b	4f630 <camlArgument_control__loop_314+0x8>
+   4f690:	94011567 	bl	94c2c <caml_call_gc>
+   4f694:	17ffffeb 	b	4f640 <camlArgument_control__loop_314+0x18>

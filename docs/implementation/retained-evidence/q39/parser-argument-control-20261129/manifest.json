@@ -1,0 +1,40 @@
+{
+  "files": {
+    "argument-control.ml.txt": {
+      "bytes": 647,
+      "encoding": "identity",
+      "path": "argument-control.ml.txt",
+      "sha256": "f4eabd1b0baca912c2aaa813b617726cd1c31213e35062c1f7754db3a8ec7abf"
+    },
+    "completed.log": {
+      "bytes": 994,
+      "encoding": "identity",
+      "path": "completed.log",
+      "sha256": "b043078f6739bb7d40772112821fe0cbc83b8a8c3531a06ff032bb2dd970337c"
+    },
+    "report.json": {
+      "bytes": 1843,
+      "encoding": "identity",
+      "path": "report.json",
+      "sha256": "019351652311b552db8297a72fbf1496ab0ada62ace75c5059c811cf9778bc0c"
+    },
+    "sites.gdb.txt": {
+      "bytes": 1098,
+      "encoding": "identity",
+      "path": "sites.gdb.txt",
+      "sha256": "b86bb8b2ac7211de702273f75d6f52e9bb2604b91c5e7019fc338a5d01ad3cc6"
+    },
+    "sites.log": {
+      "bytes": 1315,
+      "encoding": "identity",
+      "path": "sites.log",
+      "sha256": "cc5060bc94067100803646013cdc67a12ab40b415f859d80f8cf9bfddaaa2f15"
+    },
+    "stopped.log": {
+      "bytes": 1114,
+      "encoding": "identity",
+      "path": "stopped.log",
+      "sha256": "c3d567549ac8b6b914a65c757af6c03de2281e7b46aa8e284539a2bebceaf753"
+    }
+  }
+}

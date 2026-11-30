@@ -746,8 +746,8 @@ index and delimit its conversion. The
 [matched stop report](../retained-evidence/q39/parser-matched-20261129/report.json)
 binds the continuation ledger, which records the checker, source and `objdump`
 used for this static reading. Inspect `0x4a7fd0` through `0x4a843b` in that ELF.
-`type_of_apply` starts the loop at
-argument zero. The loop saves the tagged OCaml integer at `sp + 48` before using
+`type_of_apply` starts the loop at argument zero. The loop saves the tagged OCaml
+integer at `sp + 48` before using
 it to index both argument arrays. Immediately before the call at `0x4a82cc`
 and at its normal return site `0x4a82d0`, the slot still contains that index.
 Odd words encode a nonnegative index as `(word - 1) / 2`. The success path
@@ -764,6 +764,13 @@ conversion entry and normal return using the application, frame, zero-based
 index and bound return address. Require a live matching conversion frame to
 report an interrupted argument. Refuse an unmatched return, non-integer index,
 unexpected reentry or changed mapped bytes. A partial observation beginning
-inside an application can report only the observed suffix. The existing matched
-capture records the frame and source site. Argument values and timed intervals
-remain open until the observer qualifies.
+inside an application can report only the observed suffix.
+
+On the independent OCaml control, the debugger paired all six conversions with
+the fixture's source markers. The loop reused the same stack address across all
+three applications. A scripted stop in the first conversion of the third
+application retained the live conversion and loop frames, after four completed
+conversions. This exercises index recovery, frame reuse and the incomplete
+prefix. The real checker still needs a bounded timed observer, refusal controls
+and a separate capture decision under the continuation handoff.
+[Locked OCaml argument controls](../retained-evidence/q39/parser-argument-control-20261129/manifest.json), SHA256 `7c36a31e7dc83f58d713811ab8a2aa078e64df100884d9e823c0daa666b1d54c`.

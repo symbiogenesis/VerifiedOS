@@ -1,0 +1,53 @@
+set confirm off
+set $application = 0
+set $pending = 0
+break *camlArgument_control__application_310
+commands
+silent
+if $pending
+  error Application began with a pending conversion
+end
+set $application = $application + 1
+printf "OBS app %d\n", $application
+continue
+end
+break *camlArgument_control__loop_314+72
+commands
+silent
+if $pending
+  error Conversion reentered before return
+end
+set $word = *(unsigned long *)($sp + 8)
+if !($word & 1) || ($word >> 63)
+  error Expected tagged nonnegative index
+end
+set $pending = 1
+set $index = ($word - 1) / 2
+set $frame = $sp
+printf "OBS enter %d %d %p\n", $application, $index, $frame
+continue
+end
+break *camlArgument_control__loop_314+76
+commands
+silent
+if !$pending || $frame != $sp || * (unsigned long *)($sp + 8) != 2 * $index + 1
+  error Conversion return did not match entry
+end
+printf "OBS return %d %d %p\n", $application, $index, $frame
+set $pending = 0
+continue
+end
+break *camlArgument_control__pause_267
+commands
+silent
+if $cut
+  printf "OBS stopped %d %d %p\n", $application, $index, $frame
+  bt 3
+else
+  continue
+end
+end
+run
+if $cut
+  kill
+end
