@@ -2937,6 +2937,12 @@ Implemented: `vos/ring.py` owns parsing/emission and direct library imports; com
   compare existing fixture outputs first and stop at the first replacement gate
   that fails.
 
+The [roster fixture](tools/boot/fixture-recipe.json) reproduces its recorded
+image digest. Binding its exact member bytes and addresses to fixed packages
+refuses overlapping reserved spans. The firmware span must include its data
+above the kernel and service entries. Both translated fixed fixtures pass
+read-only binding. Retain both placement paths under their current contracts.
+
 Join the settled batch through focused checks, typecheck and the local validation
 handoff. Keep paired hosted timing and peak-memory comparisons for changed trace
 and observation paths pending under the [performance contract](tools/performance.md).
