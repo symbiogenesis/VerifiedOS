@@ -192,7 +192,8 @@ def _boot(args: argparse.Namespace, root: Path, recipe: boot.Recipe, record: dic
                 "--terminal-log", str(console_path), "--inst-limit", str(recipe.inst_limit),
                 str(image_path)]
         observation = boot.boot_image(argv, console_path, boot.entries_of(record), recipe.tohost,
-                                      args.timeout, out / "trace.log" if args.keep_trace else None)
+                                      args.timeout, out / "trace.log" if args.keep_trace else None,
+                                      strict_trace=True)
         try:
             if any(path.read_bytes() != snapshot for path, snapshot in staged):
                 drift.append("staged boot inputs changed during the run")
