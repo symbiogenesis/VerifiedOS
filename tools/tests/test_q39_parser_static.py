@@ -14,6 +14,7 @@ from vos import q39_parser_static as static
 from vos.q39_parser_observation import DECLARATION, ReplayError, SiteMap, TextSegment
 
 _CLOSURE = "camlConversion__ccnv_2642"
+_RECURSIVE = "camlConversion__eqwhnf_2644"
 _CALLS = (
     (0x1220, 0x1420, "camlFlags__if_verbose_424", "checker/mod_checking.ml:57"),
     (0x1230, 0x1440, "camlTypeops__infer_type_3318", "checker/mod_checking.ml:73"),
@@ -32,7 +33,8 @@ def _fixture(work: Path) -> tuple[dict[str, static.FileBinding], dict[str, bytes
                      0, 64, 0, 0, 64, 56, 1, 0, 0, 0)
     struct.pack_into("<IIQQQQQQ", image, 64, 1, 5, 0x100, 0x1000, 0, 0x800, 0x800, 0x1000)
     symbols = [f"{0x1200:016x} g     F .text\t0000000000000080 {DECLARATION}",
-               f"{0x1500:016x} g     F .text\t0000000000000020 {_CLOSURE}"]
+               f"{0x1500:016x} g     F .text\t0000000000000020 {_CLOSURE}",
+               f"{0x1520:016x} g     F .text\t0000000000000040 {_RECURSIVE}"]
     disassembly = []
     source_lines = []
     for address, target, name, location in _CALLS:
@@ -82,7 +84,7 @@ def _maps_exact_sites() -> None:
     ensure(result.sites == SiteMap(
         0x1224, 0x1280, (TextSegment(0x100, 0x800, 0x1000),),
         (("type_inference", 0x1234), ("body_inference", 0x1244), ("final_comparison", 0x1254)),
-        ((_CLOSURE, 0x1500, 0x1520),),
+        ((_CLOSURE, 0x1500, 0x1520), (_RECURSIVE, 0x1520, 0x1560)),
     ), str(result.sites))
     ensure((result.disassembly, result.symbols, result.source_lines) == (raw["-d"], raw["-t"], raw["-a"]),
            "raw static inspection evidence was not retained")
@@ -99,6 +101,8 @@ def _refuses_wrong_static_evidence() -> None:
         _refused(lambda: _derive(bindings, raw | {"-a": wrong_line}), "debug line evidence")
         closure_row = raw["-t"].splitlines(keepends=True)[1]
         _refused(lambda: _derive(bindings, raw | {"-t": raw["-t"] + closure_row}), "ambiguous")
+        missing_recursive = raw["-t"].replace(_RECURSIVE.encode(), b"other")
+        _refused(lambda: _derive(bindings, raw | {"-t": missing_recursive}), "missing a selected function")
 
 
 def _refuses_drift_and_malformed_elf() -> None:

@@ -10,6 +10,7 @@ _DECLARATION = ("  checking cst:" + parser.TARGET + "\n").encode()
 _PREVIOUS = b"  checking cst:compcert.cparser.Parser.Previous\n"
 _LATER_MODULE = b"  checking module: compcert.cparser.Parser.Next\n"
 _CLOSURE = "camlConversion__ccnv_2642"
+_RECURSIVE = "camlConversion__eqwhnf_2644"
 _EXE = "/retained/bin/coqchk"
 _PID = 41
 _INTERRUPT = 3_100_000_000
@@ -19,7 +20,7 @@ _SITES = parser.SiteMap(
     segments=(parser.TextSegment(0x1000, 0x1000, 0x1200),),
     caller_returns=(("type_inference", 0x1274), ("body_inference", 0x1304),
                     ("final_comparison", 0x1320)),
-    closure_symbols=((_CLOSURE, 0x16A0, 0x16C0),),
+    closure_symbols=((_CLOSURE, 0x16A0, 0x16C0), (_RECURSIVE, 0x16C0, 0x1700)),
 )
 
 
@@ -127,6 +128,15 @@ def _site_controls() -> None:
     _refused(capture, "known phase", ambiguous)
 
 
+def _recursive_comparison_without_entry_frame() -> None:
+    capture = _capture(caller=0x1304)
+    recursive = capture.mi.replace(_CLOSURE.encode(), _RECURSIVE.encode())
+    _refused(replace(capture, mi=recursive), "outside its bound symbol")
+    recursive = recursive.replace(b"0x8a0004ac", b"0x8a0004d0")
+    result = parser.replay(replace(capture, mi=recursive), _SITES)
+    ensure(result.phase == "body_inference" and not result.supports_hypothesis, str(result))
+
+
 def _digest_controls() -> None:
     capture = _capture()
     _refused(replace(capture, before=capture.before[:-1]), "input bytes changed")
@@ -141,5 +151,6 @@ def cases() -> list[Case]:
         Case("refuse incomplete and mismatched declaration streams", _console_controls),
         Case("require the owned stop, commands and cleanup", _stop_controls),
         Case("refuse wrong or ambiguous mapped caller sites", _site_controls),
+        Case("recognize a bound recursive comparison without its entry frame", _recursive_comparison_without_entry_frame),
         Case("require independently expected and stable digest bindings", _digest_controls),
     ]

@@ -16,7 +16,8 @@ from pathlib import Path
 from vos.q39_parser_observation import DECLARATION, Phase, ReplayError, SiteMap, TextSegment
 from vos.receipts import digest
 
-_CLOSURE = "camlConversion__ccnv_2642"
+# The entry can tail-call the recursive comparison and disappear from the stack.
+_CLOSURE = ("camlConversion__ccnv_2642", "camlConversion__eqwhnf_2644")
 _MOD_CHECKING = "/workspace_root/checker/mod_checking.ml"
 _TYPEOPS = "/workspace_root/kernel/typeops.ml"
 _INSTRUCTION_SIZE = 4
@@ -110,7 +111,7 @@ def _symbol_extents(raw: bytes, names: set[str]) -> dict[str, tuple[int, int]]:
 def _call_sites(elf: bytes, segments: tuple[TextSegment, ...], disassembly: bytes,
                 symbols: bytes) -> tuple[int, tuple[tuple[str, int, int], ...], dict[str, int]]:
     callees = {site.callee for site in _SITES}
-    extents = _symbol_extents(symbols, {DECLARATION, _CLOSURE} | callees)
+    extents = _symbol_extents(symbols, {DECLARATION, *_CLOSURE} | callees)
     for name, (start, end) in extents.items():
         if start % _INSTRUCTION_SIZE or not any(
             seg.virtual_address <= start < end <= seg.virtual_address + seg.file_size for seg in segments
@@ -142,7 +143,7 @@ def _call_sites(elf: bytes, segments: tuple[TextSegment, ...], disassembly: byte
         earlier >= later for earlier, later in pairwise(sites[site.callee] for site in _SITES)
     ):
         raise ReplayError("expected four distinct ordered declaration call sites")
-    return caller_end, ((_CLOSURE, *extents[_CLOSURE]),), sites
+    return caller_end, tuple((name, *extents[name]) for name in _CLOSURE), sites
 
 
 def _check_source_lines(raw: bytes, addresses: dict[str, int], sources: dict[str, bytes]) -> None:
