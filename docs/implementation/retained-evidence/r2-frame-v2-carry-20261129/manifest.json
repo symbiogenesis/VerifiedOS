@@ -1,0 +1,22 @@
+{
+  "files": {
+    "carry.log": {
+      "bytes": 3675,
+      "encoding": "identity",
+      "path": "carry.log",
+      "sha256": "1c1316a9c66d82d8709423d0c1e000a44651df4a837ca6b26d0e43044ff36234"
+    },
+    "framesim.log": {
+      "bytes": 81,
+      "encoding": "identity",
+      "path": "framesim.log",
+      "sha256": "e30f0795cfc369a82b6da2634a75ab5e3911a1ebe91655012248726a15983c28"
+    },
+    "inputs.txt": {
+      "bytes": 4865,
+      "encoding": "identity",
+      "path": "inputs.txt",
+      "sha256": "ee3a5617a0d031d0372cdcda41f83fc88de8acf6d966dd2fb3bd2001bd3a5d16"
+    }
+  }
+}

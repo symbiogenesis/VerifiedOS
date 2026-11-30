@@ -1,0 +1,49 @@
+WHOLE v2 base-integer: 136 retirements, agreed over 231 records, both streams whole
+WHOLE v2 base-memory: 100 retirements, agreed over 198 records, both streams whole
+WHOLE v2 mul-div: 105 retirements, agreed over 188 records, both streams whole
+WHOLE v2 cap-inspect: 92 retirements, agreed over 159 records, both streams whole
+WHOLE v2 cap-derive: 118 retirements, agreed over 210 records, both streams whole
+WHOLE v2 cap-memory: 92 retirements, agreed over 190 records, both streams whole
+WHOLE v2 cap-trap: 143 retirements, agreed over 321 records, both streams whole
+WHOLE v2 cap-control: 68 retirements, agreed over 120 records, both streams whole
+WHOLE v2 bitmanip: 253 retirements, agreed over 462 records, both streams whole
+WHOLE v2 vector-bitcount: 94009 retirements, agreed over 172148 records, both streams whole
+WHOLE v2 atomics: 122 retirements, agreed over 278 records, both streams whole
+WHOLE v2 zicond-csr: 118 retirements, agreed over 221 records, both streams whole
+WHOLE v2 cap-select: 115 retirements, agreed over 207 records, both streams whole
+WHOLE v2 cap-indexed: 134 retirements, agreed over 287 records, both streams whole
+WHOLE v2 cap-revoke: 117 retirements, agreed over 237 records, both streams whole
+WHOLE v2 platform-aia: 86 retirements, agreed over 166 records, both streams whole
+WHOLE v2 cap-reclaim: 115 retirements, agreed over 287 records, both streams whole
+WHOLE v2 platform-scrub: 843 retirements, agreed over 1996 records, both streams whole
+WHOLE v2 platform-memclass: 159 retirements, agreed over 380 records, both streams whole
+WHOLE v2 platform-memseq: 256 retirements, agreed over 470 records, both streams whole
+WHOLE v2 memory-model: 85 retirements, agreed over 154 records, both streams whole
+WHOLE v2 platform-coreclass: 72 retirements, agreed over 139 records, both streams whole
+WHOLE v2 vector-memory: 247 retirements, agreed over 515 records, both streams whole
+WHOLE v2 vector-geometry: 118 retirements, agreed over 296 records, both streams whole
+WHOLE v2 keccak-perm: 204 retirements, agreed over 616 records, both streams whole
+WHOLE v2 fec-surface: 93 retirements, agreed over 196 records, both streams whole
+WHOLE v2 platform-rot: 151 retirements, agreed over 341 records, both streams whole
+WHOLE v2 block-authority: 5907 retirements, agreed over 11533 records, both streams whole
+WHOLE v2 gallina-hello: 2536 retirements, agreed over 5045 records, both streams whole
+WHOLE v2 kernel-instance: 27763 retirements, agreed over 54805 records, both streams whole
+seed v2 X.register   killed 120, stillborn 0, survived 0
+seed v2 X.tag        killed 120, stillborn 0, survived 0
+seed v2 X.value      killed 120, stillborn 0, survived 0
+seed v2 S.register   killed 55, stillborn 0, survived 0
+seed v2 S.tag        killed 55, stillborn 0, survived 0
+seed v2 S.value      killed 55, stillborn 0, survived 0
+seed v2 C.csr        killed 64, stillborn 0, survived 0
+seed v2 C.value      killed 64, stillborn 0, survived 0
+seed v2 R.address    killed 71, stillborn 0, survived 0
+seed v2 R.width      killed 69, stillborn 0, survived 0
+seed v2 R.tag        killed 71, stillborn 0, survived 0
+seed v2 R.value      killed 71, stillborn 0, survived 0
+seed v2 W.address    killed 83, stillborn 0, survived 0
+seed v2 W.width      killed 81, stillborn 0, survived 0
+seed v2 W.tag        killed 82, stillborn 0, survived 0
+seed v2 W.value      killed 83, stillborn 0, survived 0
+seed v2 T.interrupt  killed 41, stillborn 0, survived 0
+seed v2 T.cause      killed 41, stillborn 0, survived 0
+TOTAL v2 30 of 30 members carried whole, 252396 records over 134357 retirements, 1346 killed, 0 stillborn, 0 survived, 0 missing golden runs
