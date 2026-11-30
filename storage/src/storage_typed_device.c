@@ -1,22 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "vos_storage_wire.h"
 
+#define TYPED_DEVICE_CHECKPOINT_MAGIC UINT64_C(0x314b484354534f56) /* VOSTCHK1 */
+#define TYPED_DEVICE_JOURNAL_MAGIC UINT64_C(0x3154534a54534f56) /* VOSTJST1 */
+#define TYPED_DEVICE_FRAME_MAGIC UINT64_C(0x3152464a54534f56) /* VOSTJFR1 */
+
 enum {
     TYPED_DEVICE_NONCE_BYTES = 4u * 8u + VOS_CRYPTO_DIGEST_BYTES,
     TYPED_DEVICE_JOURNAL_STATE_BYTES = 16u,
     TYPED_DEVICE_FRAME_METADATA_BYTES = STORAGE_FRAME_HEADER_BYTES + VOS_CRYPTO_DIGEST_BYTES
 };
 
-static struct vos_storage_typed_device_span typed_device_span(
-    size_t *next, size_t block_bytes, size_t bytes)
+static void typed_device_span(struct vos_storage_typed_device_span *span,
+                              size_t *next, size_t block_bytes, size_t bytes)
 {
     const size_t blocks = (bytes + block_bytes - 1u) / block_bytes;
-    const struct vos_storage_typed_device_span span = {
-        .first_block = *next,
-        .block_count = blocks
-    };
+    span->first_block = *next;
+    span->block_count = blocks;
     *next += blocks;
-    return span;
 }
 
 int vos_storage_typed_plan_device(
@@ -67,14 +68,14 @@ int vos_storage_typed_plan_device(
         const size_t redo_bytes = (size_t)part->redo_frames * frame_bytes;
         struct vos_storage_typed_device_layout *layout = &candidate[i];
         size_t next = 0u;
-        layout->nonce = typed_device_span(&next, attested_block_bytes, TYPED_DEVICE_NONCE_BYTES);
-        layout->journal_state =
-            typed_device_span(&next, attested_block_bytes, TYPED_DEVICE_JOURNAL_STATE_BYTES);
-        layout->checkpoint = typed_device_span(&next, attested_block_bytes, checkpoint_bytes);
-        layout->fallback = typed_device_span(&next, attested_block_bytes, checkpoint_bytes);
-        layout->arena = typed_device_span(&next, attested_block_bytes, arena_bytes);
-        layout->redo = typed_device_span(&next, attested_block_bytes, redo_bytes);
-        layout->extents = typed_device_span(&next, attested_block_bytes, part->extent_bytes);
+        typed_device_span(&layout->nonce, &next, attested_block_bytes, TYPED_DEVICE_NONCE_BYTES);
+        typed_device_span(&layout->journal_state, &next, attested_block_bytes,
+                          TYPED_DEVICE_JOURNAL_STATE_BYTES);
+        typed_device_span(&layout->checkpoint, &next, attested_block_bytes, checkpoint_bytes);
+        typed_device_span(&layout->fallback, &next, attested_block_bytes, checkpoint_bytes);
+        typed_device_span(&layout->arena, &next, attested_block_bytes, arena_bytes);
+        typed_device_span(&layout->redo, &next, attested_block_bytes, redo_bytes);
+        typed_device_span(&layout->extents, &next, attested_block_bytes, part->extent_bytes);
         if (next > part->block_count) {
             return 0;
         }
@@ -123,7 +124,7 @@ static int typed_device_decode_checkpoint(
     const struct vos_storage_typed_device_store_profile *part,
     const uint8_t *bytes, size_t length, struct vos_storage_typed_checkpoint *cp)
 {
-    if (!equal_bytes_ct(bytes, (const uint8_t *)"VOSTCHK1", 8u) ||
+    if (get_le64(bytes) != TYPED_DEVICE_CHECKPOINT_MAGIC ||
         !all_zero(bytes + 80u, 8u + VOS_CRYPTO_DIGEST_BYTES)) {
         return 0;
     }
@@ -179,7 +180,8 @@ static int typed_device_decode_checkpoint(
 static void typed_device_encode_checkpoint(
     const struct vos_storage_typed_checkpoint *cp, uint8_t *bytes)
 {
-    const struct vos_storage_typed_ops ops = vos_storage_typed_default_ops();
+    struct vos_storage_typed_ops ops;
+    vos_storage_typed_init_default_ops(&ops);
     const size_t size = vos_storage_wire_serialize_typed_checkpoint(&ops, cp, bytes);
     copy_bytes(bytes + size, cp->checkpoint_mac, VOS_CRYPTO_DIGEST_BYTES);
 }
@@ -235,7 +237,7 @@ int vos_storage_typed_encode_device_store(
     put_le64(nonce + 24u, medium->nonce_record.max_generation);
     copy_bytes(nonce + 32u, medium->nonce_record.mac, VOS_CRYPTO_DIGEST_BYTES);
     uint8_t *journal = bytes + layout.journal_state.first_block * block_bytes;
-    write_tag8(journal, "VOSTJST1");
+    put_le64(journal, TYPED_DEVICE_JOURNAL_MAGIC);
     put_le32(journal + 8u, medium->journal_count);
     put_le32(journal + 12u, medium->journal_reusable);
     typed_device_encode_checkpoint(&medium->checkpoint,
@@ -280,7 +282,7 @@ int vos_storage_typed_reopen_device_store(
     const uint32_t count = get_le32(journal + 8u);
     const uint32_t reusable = get_le32(journal + 12u);
     if (!all_zero(nonce + TYPED_DEVICE_NONCE_BYTES, block_bytes - TYPED_DEVICE_NONCE_BYTES) ||
-        !equal_bytes_ct(journal, (const uint8_t *)"VOSTJST1", 8u) ||
+        get_le64(journal) != TYPED_DEVICE_JOURNAL_MAGIC ||
         !all_zero(journal + TYPED_DEVICE_JOURNAL_STATE_BYTES,
                   block_bytes - TYPED_DEVICE_JOURNAL_STATE_BYTES) ||
         count > part->redo_frames || reusable > 1u || (count == 0u && reusable == 0u)) {
@@ -313,7 +315,7 @@ int vos_storage_typed_reopen_device_store(
     for (uint32_t i = 0u; i < count; ++i) {
         struct vos_storage_typed_journal_frame *decoded = &medium->journal[i];
         decoded->occupied = (uint32_t)(
-            equal_bytes_ct(frame, (const uint8_t *)"VOSTJFR1", 8u) &&
+            get_le64(frame) == TYPED_DEVICE_FRAME_MAGIC &&
             get_le64(frame + 8u) == part->domain_id &&
             get_le64(frame + 16u) == medium->nonce_record.key_epoch);
         decoded->tx_generation = get_le64(frame + 24u);

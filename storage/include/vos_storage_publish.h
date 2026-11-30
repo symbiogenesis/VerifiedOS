@@ -604,22 +604,28 @@ int vos_storage_typed_read_device_extent(
     const uint8_t *bytes, size_t length,
     uint8_t *plaintext_out, size_t plaintext_capacity, size_t *length_out);
 
+static inline void vos_storage_typed_init_default_ops(struct vos_storage_typed_ops *ops)
+{
+    ops->node_encode = vos_typed_node_encode;
+    ops->node_decode = vos_typed_node_decode;
+    ops->lookup = vos_typed_tree_lookup;
+    ops->lookup_path = vos_typed_tree_lookup_path;
+    ops->insert = vos_typed_tree_insert;
+    ops->insert_batch = vos_typed_tree_insert_batch;
+    ops->del = vos_typed_tree_delete;
+    ops->compact = vos_typed_tree_compact;
+    ops->key_encode = vos_storage_typed_key_encode;
+    ops->extent_encode = vos_storage_extent_encode;
+}
+
+#ifndef VOS_STORAGE_TARGET
 static inline struct vos_storage_typed_ops vos_storage_typed_default_ops(void)
 {
-    const struct vos_storage_typed_ops ops = {
-        .node_encode = vos_typed_node_encode,
-        .node_decode = vos_typed_node_decode,
-        .lookup = vos_typed_tree_lookup,
-        .lookup_path = vos_typed_tree_lookup_path,
-        .insert = vos_typed_tree_insert,
-        .insert_batch = vos_typed_tree_insert_batch,
-        .del = vos_typed_tree_delete,
-        .compact = vos_typed_tree_compact,
-        .key_encode = vos_storage_typed_key_encode,
-        .extent_encode = vos_storage_extent_encode
-    };
+    struct vos_storage_typed_ops ops;
+    vos_storage_typed_init_default_ops(&ops);
     return ops;
 }
+#endif
 
 static inline int vos_storage_typed_format(
     struct vos_storage_typed_medium *medium,
@@ -633,7 +639,8 @@ static inline int vos_storage_typed_format(
     uint64_t initial_generation,
     uint64_t max_generation)
 {
-    const struct vos_storage_typed_ops ops = vos_storage_typed_default_ops();
+    struct vos_storage_typed_ops ops;
+    vos_storage_typed_init_default_ops(&ops);
     return vos_storage_typed_format_ops(medium, store, crypto, crypto_slot,
                                         domain_id, key_epoch, geometry, limits,
                                         initial_generation, max_generation, &ops);
@@ -646,7 +653,8 @@ static inline int vos_storage_typed_reopen(
     uint32_t crypto_slot,
     uint64_t expected_domain_id)
 {
-    const struct vos_storage_typed_ops ops = vos_storage_typed_default_ops();
+    struct vos_storage_typed_ops ops;
+    vos_storage_typed_init_default_ops(&ops);
     return vos_storage_typed_reopen_ops(medium, store, crypto, crypto_slot,
                                         expected_domain_id, &ops);
 }
