@@ -172,11 +172,11 @@
     },
     {
       "path": "tools/vos/fixed_composition.py",
-      "sha256": "6cb5e7b416acd9bc670dd0b5fe3162ece3952346e311c94b41514c4d1ccdfe9f"
+      "sha256": "7231e623f5b6cf2022814db12bb35d43b473fadce58640958e7b26b91278e228"
     },
     {
       "path": "tools/vos/image.py",
-      "sha256": "00693f7a898025ebeb188d0a91cd4441a3085f918f119249e2ecac6b4ab4418f"
+      "sha256": "7706737b7eda651c07a26b58ca2b81bab1e2a2273ae5122ca126446f6bd3bba1"
     },
     {
       "path": "tools/vos/jsonc.py",
@@ -200,7 +200,7 @@
     },
     {
       "path": "tools/vos/package_artifacts.py",
-      "sha256": "2177e68afe015e56692a09337b1fb48580908c5ec53be08c0e28408a778c377c"
+      "sha256": "964e9ddde1e55f61d117190069e8357f8f3989b6a64e087e81407ab8f90da261"
     },
     {
       "path": "tools/vos/proof_staging.py",
@@ -244,7 +244,7 @@
     },
     {
       "path": "tools/vos/trace.py",
-      "sha256": "a445fb0a2b225b7bfe621ab9957a9c2131c515dbcade633b27a33e10466ad8b8"
+      "sha256": "2213b2acfddd8a1f52f856749a7dfb963d3fbb1a988a533afceabf5ccbba8f35"
     }
   ],
   "interfaces": [

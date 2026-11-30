@@ -200,7 +200,7 @@
     },
     {
       "path": "tools/vos/image.py",
-      "sha256": "00693f7a898025ebeb188d0a91cd4441a3085f918f119249e2ecac6b4ab4418f"
+      "sha256": "7706737b7eda651c07a26b58ca2b81bab1e2a2273ae5122ca126446f6bd3bba1"
     },
     {
       "path": "tools/vos/jsonc.py",
@@ -300,7 +300,7 @@
     },
     {
       "path": "tools/vos/trace.py",
-      "sha256": "a445fb0a2b225b7bfe621ab9957a9c2131c515dbcade633b27a33e10466ad8b8"
+      "sha256": "2213b2acfddd8a1f52f856749a7dfb963d3fbb1a988a533afceabf5ccbba8f35"
     }
   ],
   "interfaces": [

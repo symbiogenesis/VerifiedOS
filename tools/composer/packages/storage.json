@@ -92,7 +92,7 @@
     },
     {
       "path": "storage/src/typed_tree.c",
-      "sha256": "71281ef29cd7feb8ff7172028d81716fe67ac2d218ad8df8a80d47bae1bfc90f"
+      "sha256": "5bbd27abbec7d78abceca4d79012a0b3519f48d26c6afe3cf6e6b0f01a841475"
     },
     {
       "path": "storage/include/vos_typed_tree.h",
@@ -155,7 +155,7 @@
       "id": "typed-entry-boundary",
       "source": {
         "path": "storage/typed-entry.md",
-        "sha256": "86b9cea3adf3bdc154a6c7b44f490bba2513a5daf08ea36d02d41c11ba5d65c3"
+        "sha256": "3f6f9751dd0fa7d9a49baeabcbe00cfb5e9c08eb33a4eace02a5367fb4a425bd"
       }
     }
   ],
