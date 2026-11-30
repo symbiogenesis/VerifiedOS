@@ -372,6 +372,13 @@ configuration or image whose bytes no longer match is refused as a stale input, 
 The emulator runs as `--config <configuration> --trace-commit --terminal-log <console>
 --inst-limit <inst_limit> image.elf`, its standard output read as a stream.
 
+The emulator receives private staged copies of the configuration and ELF whose
+bytes match the boot record. The harness checks both staged files before launch
+and after execution, then rechecks the declared inputs and the exact recipe,
+record and simulator identities. The run reports the record, configuration,
+image and simulator digests taken before launch. Drift refuses a clean verdict,
+withholds the roster identity and preserves the reviewed expectations.
+
 **The console digest is the SHA-256 of the console log's bytes.** The trace carries the same
 bytes as the low byte of every eight-byte HTIF write with device 1 and command 1; the two
 channels must agree.
@@ -420,11 +427,11 @@ member never entered, and first entries out of rank order.
 
 **The expected digests are the golden emulator's over the accepted image.** The recipe's
 `expected` block holds `image_sha256`, `console_sha256`, `event_sha256`, `events`,
-`trace_digest` and `retired`. `boot run --refresh` writes it from a clean run only, and a
-refresh is a reviewed act: the reference executor's output becomes the value the rerun and
-R3 reproduce. The block names the image it was measured on, so a changed image is reported
-as an expectation to refresh and not as a digest mismatch. It does not name the emulator,
-so a changed emulator is reported as a mismatch.
+`trace_digest` and `retired`. `boot run --refresh` writes it after a clean run and a
+matching final input check. A reviewed refresh records the reference executor's
+output as the value the rerun and R3 reproduce. The block names the measured
+image. A changed image calls for a reviewed refresh. A changed emulator's
+observations are compared against the recorded digests.
 
 **Boot duration is reported and not decided here.** Each run records its `I` record count
 and wall time. M7.1 reads the composed boot's figures against

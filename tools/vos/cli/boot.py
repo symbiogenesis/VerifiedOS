@@ -13,6 +13,7 @@ unreadable input, missing record, or unavailable simulator.
 import argparse
 import json
 import sys
+import tempfile
 from pathlib import Path
 from typing import cast
 
@@ -89,9 +90,10 @@ def _simulator(args: argparse.Namespace) -> Path | None:
 def cmd_run(args: argparse.Namespace) -> int:
     root = corpus.find_root()
     try:
-        recipe = boot.load_recipe(root, args.recipe)
+        recipe_snapshot = (root / args.recipe).read_bytes()
+        recipe = boot.parse_recipe(recipe_snapshot, args.recipe)
         out = _out(recipe.name, args.out)
-        record = boot.load_record(out)
+        record, record_snapshot = boot.read_record(out)
         composed = cast("dict[str, str]", record["recipe"])["path"]
         if composed != recipe.path:
             print(f"FAIL boot run: {out / 'record.json'} was composed from {composed}, "
@@ -114,8 +116,12 @@ def cmd_run(args: argparse.Namespace) -> int:
               f"`python tools/run.py model build`, or pass --simulator PATH")
         return 2
     try:
-        return _boot(args, root, recipe, record, out, simulator)
-    except OSError as exc:
+        return _boot(args, root, recipe, record, out, simulator,
+                     recipe_snapshot=recipe_snapshot, record_snapshot=record_snapshot)
+    except boot.RefusalError as exc:
+        print(f"FAIL boot run: {exc}")
+        return 1
+    except (boot.RecipeError, OSError) as exc:
         print(f"FAIL boot run: {exc}")
         return 2
 
@@ -154,19 +160,57 @@ def cmd_run_fixed(args: argparse.Namespace) -> int:
 
 
 def _boot(args: argparse.Namespace, root: Path, recipe: boot.Recipe, record: dict[str, object],
-          out: Path, simulator: Path) -> int:
+          out: Path, simulator: Path, *, recipe_snapshot: bytes, record_snapshot: bytes) -> int:
     console_path = out / "console.log"
-    image_sha = cast("dict[str, str]", record["image"])["sha256"]
-    argv = [str(simulator), "--config", str(root / recipe.configuration), "--trace-commit",
-            "--terminal-log", str(console_path), "--inst-limit", str(recipe.inst_limit),
-            str(out / "image.elf")]
-    observation = boot.boot_image(argv, console_path, boot.entries_of(record),
-                                  int(cast("str", record["tohost"]), 16), args.timeout,
-                                  out / "trace.log" if args.keep_trace else None)
+    configuration = cast("dict[str, str]", record["configuration"])
+    image = cast("dict[str, str]", record["image"])
+    if configuration["path"] != recipe.configuration or image["path"] != "image.elf":
+        raise boot.RefusalError("boot record names different configuration or image paths")
+    if int(cast("str", record["tohost"]), 16) != recipe.tohost:
+        raise boot.RefusalError("boot record tohost differs from the recipe")
+    cfg_bytes = (root / recipe.configuration).read_bytes()
+    image_bytes = (out / "image.elf").read_bytes()
+    image_sha = image["sha256"]
+    if boot.digest_bytes(cfg_bytes) != configuration["sha256"]:
+        raise boot.RefusalError("stale configuration: bytes changed before staging")
+    if boot.digest_bytes(image_bytes) != image_sha:
+        raise boot.RefusalError("stale image: bytes changed before staging")
+    simulator_sha = boot.digest_file(simulator)
+    input_snapshots = ((root / recipe.path, recipe_snapshot), (out / "record.json", record_snapshot))
+    if any(path.read_bytes() != snapshot for path, snapshot in input_snapshots):
+        raise boot.RefusalError("boot recipe or record changed before staging")
+    drift: list[str] = []
+    with tempfile.TemporaryDirectory(prefix="vos-boot-") as temporary:
+        cfg_path = Path(temporary) / "configuration.json"
+        image_path = Path(temporary) / "image.elf"
+        staged = ((cfg_path, cfg_bytes), (image_path, image_bytes))
+        for path, snapshot in staged:
+            path.write_bytes(snapshot)
+        if any(path.read_bytes() != snapshot for path, snapshot in staged):
+            raise boot.RefusalError("staged boot inputs differ from the validated bytes before launch")
+        argv = [str(simulator), "--config", str(cfg_path), "--trace-commit",
+                "--terminal-log", str(console_path), "--inst-limit", str(recipe.inst_limit),
+                str(image_path)]
+        observation = boot.boot_image(argv, console_path, boot.entries_of(record), recipe.tohost,
+                                      args.timeout, out / "trace.log" if args.keep_trace else None)
+        try:
+            if any(path.read_bytes() != snapshot for path, snapshot in staged):
+                drift.append("staged boot inputs changed during the run")
+        except OSError as exc:
+            drift.append(f"staged boot inputs: {exc}")
+    try:
+        drift.extend(boot.stale(root, record, out))
+        for path, snapshot in input_snapshots:
+            if path.read_bytes() != snapshot:
+                drift.append(f"boot input {path} changed during the run")
+        if boot.digest_file(simulator) != simulator_sha:
+            drift.append("boot simulator changed during the run")
+    except (boot.RecipeError, OSError) as exc:
+        drift.append(f"boot final binding: {exc}")
     projection = observation.projection
     (out / "events.log").write_bytes(projection.event_log())
 
-    findings = boot.run_findings(observation, record)
+    findings = boot.run_findings(observation, record) + drift
     refreshed: bool | None = None
     if args.refresh:
         # A reference is taken from a clean run or not at all: a failing boot written into
@@ -175,17 +219,24 @@ def _boot(args: argparse.Namespace, root: Path, recipe: boot.Recipe, record: dic
             findings.append("--refresh refused: the expected digests are taken from a clean "
                             "run only")
         else:
-            refreshed = boot.refresh_expected(root, recipe,
-                                              boot.expected_block(observation, image_sha))
+            try:
+                refreshed = boot.refresh_expected(root, recipe,
+                                                  boot.expected_block(observation, image_sha),
+                                                  snapshot=recipe_snapshot)
+            except boot.RefusalError as exc:
+                drift.append(str(exc))
+                findings.append(str(exc))
     else:
         findings += boot.against_expected(observation, image_sha, recipe.expected)
 
-    identity, withheld = boot.roster_identity(record)
+    identity, withheld = ((None, "boot inputs changed during the run") if drift
+                          else boot.roster_identity(record))
     result: dict[str, object] = {
         "schema_version": boot.SCHEMA_VERSION,
-        "record_sha256": boot.digest_file(out / "record.json"),
+        "record_sha256": boot.digest_bytes(record_snapshot),
         "image_sha256": image_sha,
-        "simulator_sha256": boot.digest_file(simulator),
+        "configuration_sha256": configuration["sha256"],
+        "simulator_sha256": simulator_sha,
         "returncode": observation.returncode,
         "timed_out": observation.timed_out,
         "wall_seconds": round(observation.wall_seconds, 3),
