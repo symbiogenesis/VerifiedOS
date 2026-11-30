@@ -1,0 +1,17 @@
+set -euo pipefail
+lane=/root/build/lane-holdfast-6e26b92-packet
+pin=6e26b92970f250d58b76bfebbe937a92e643eb51
+verify=/mnt/c/Users/symbi/source/repos/VerifiedOS/.worktrees/holdfast-6e26b92-packet
+mkdir -p "$lane"
+git clone --no-local --no-checkout /mnt/c/Users/symbi/source/repos/HoldFast "$lane/source"
+git -C "$lane/source" checkout --detach "$pin"
+test "$(git -C "$lane/source" rev-parse HEAD)" = "$pin"
+cd "$lane/source"
+export VOS_BUILD_ROOT="$lane/build"
+export VOS_BUILD_DIR=/root/build/q25b-simulator-1125/build
+export VOS_MODEL="$verify/model"
+export UV_OFFLINE=1
+compiler=/root/build/lane-hf-q25ba-85b9462-20261127/ccomp-readonly/compiler/ccomp
+python3 tools/run.py holdfast-parser first-slice --ccomp "$compiler" > "$lane/first-slice.log" 2>&1
+
+python3 "$verify/docs/implementation/retained-evidence/holdfast-q25ba-6e26b92-20261130/driver.py.txt"
