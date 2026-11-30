@@ -6,7 +6,6 @@ import hmac
 import json
 import re
 import shutil
-import subprocess
 import sys
 import tempfile
 from collections.abc import Callable
@@ -14,6 +13,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 
 from tests.harness import Case, ensure
+from tests.host_c import SANITIZER_FLAGS, check_c17_controls, supports_flags
 from vos import replay_record as rr
 from vos import toolenv
 from vos.proofs import strip_comments
@@ -323,38 +323,6 @@ def _surface_and_proof_contract() -> None:
         )
 
 
-def _supports_flags(compiler: str, flags: list[str], scratch: Path) -> bool:
-    probe_c = scratch / "_probe.c"
-    probe_bin = scratch / "_probe"
-    probe_c.write_text("int main(void) { return 0; }\n", encoding="utf-8", newline="\n")
-    built = subprocess.run(
-        [compiler, *flags, str(probe_c), "-o", str(probe_bin)],
-        capture_output=True, text=True, timeout=30, check=False,
-    )
-    if built.returncode != 0:
-        return False
-    ran = subprocess.run([str(probe_bin)], capture_output=True, text=True, timeout=30, check=False)
-    return ran.returncode == 0
-
-
-def _compile_and_run(compiler: str, flags: list[str], src_c: Path,
-                     out_bin: Path) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
-        [
-            compiler,
-            *flags,
-            f"-I{REPLAY_H.parent}",
-            f"-I{CRYPTO_INCLUDE}",
-            str(src_c),
-            str(CRYPTO_SOURCE),
-            str(REPLAY_TEST_C),
-            "-o",
-            str(out_bin),
-        ],
-        capture_output=True, text=True, timeout=60, check=False,
-    )
-
-
 def _mutants(source: str) -> list[tuple[str, str, str]]:
     def replaced(before: str, after: str, label: str) -> str:
         ensure(source.count(before) == 1, f"mutant anchor missing or non-unique ({label}): {before!r}")
@@ -561,54 +529,18 @@ def _native_c_and_mutation_controls() -> None:
     if clang is None or gcc is None:
         return
 
-    strict_flags = [
-        "-std=c17", "-O2", "-Wall", "-Wextra", "-Werror", "-Wstrict-prototypes", "-pedantic",
-    ]
-    asan_flags = [*strict_flags, "-fsanitize=address,undefined", "-fno-omit-frame-pointer"]
-
     work = toolenv.environment(ROOT, sys.platform).parent / "replay-c-tests"
     work.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="rr-", dir=work) as td:
         tmp = Path(td)
-        ensure(_supports_flags(gcc, asan_flags, tmp), "gcc ASan/UBSan runtime required")
-
-        # 1. Strict Clang C17 build and run
-        clang_bin = tmp / "test_rr_clang"
-        clang_built = _compile_and_run(clang, strict_flags, REPLAY_C, clang_bin)
-        ensure(clang_built.returncode == 0, f"clang strict C17 build failed: {clang_built.stderr}")
-        clang_ran = subprocess.run(
-            [str(clang_bin)], capture_output=True, text=True, timeout=60, check=False,
+        ensure(supports_flags(gcc, SANITIZER_FLAGS, tmp),
+               "gcc ASan/UBSan runtime required")
+        check_c17_controls(
+            tmp, clang, gcc, source=REPLAY_C, include_dirs=(REPLAY_H.parent, CRYPTO_INCLUDE),
+            supporting_sources=(CRYPTO_SOURCE, REPLAY_TEST_C),
+            binaries=("test_rr_clang", "test_rr_gcc_san"), success="replay_record_test: ok",
+            mutants=_mutants, minimum_mutants=10,
         )
-        ensure(clang_ran.returncode == 0 and "replay_record_test: ok" in clang_ran.stdout,
-               f"clang test run failed: {clang_ran.stderr or clang_ran.stdout}")
-
-        # 2. Strict GCC C17 + ASan/UBSan build and run
-        gcc_bin = tmp / "test_rr_gcc_san"
-        gcc_built = _compile_and_run(gcc, asan_flags, REPLAY_C, gcc_bin)
-        ensure(gcc_built.returncode == 0, f"gcc ASan/UBSan build failed: {gcc_built.stderr}")
-        gcc_ran = subprocess.run(
-            [str(gcc_bin)], capture_output=True, text=True, timeout=60, check=False,
-        )
-        ensure(gcc_ran.returncode == 0 and "replay_record_test: ok" in gcc_ran.stdout,
-               f"gcc ASan/UBSan test run failed: {gcc_ran.stderr or gcc_ran.stdout}")
-
-        # 3. Behavioral mutation controls under GCC ASan/UBSan
-        source = REPLAY_C.read_text(encoding="utf-8")
-        mutants = _mutants(source)
-        ensure(len(mutants) >= 10, f"expected >= 10 mutants, got {len(mutants)}")
-        for label, mutated_source, expected_diag in mutants:
-            mutant_c = tmp / f"mutant_{label}.c"
-            mutant_c.write_text(mutated_source, encoding="utf-8", newline="\n")
-            mutant_bin = tmp / f"mutant_{label}"
-            m_built = _compile_and_run(gcc, asan_flags, mutant_c, mutant_bin)
-            ensure(m_built.returncode == 0, f"stillborn mutant {label}: {m_built.stderr}")
-            m_ran = subprocess.run(
-                [str(mutant_bin)], capture_output=True, text=True, timeout=60, check=False,
-            )
-            ensure(
-                m_ran.returncode != 0 and expected_diag in m_ran.stderr,
-                f"mutant survived or missed expected diagnostic ({label}): {m_ran.stderr or m_ran.stdout}",
-            )
 
 
 def cases() -> list[Case]:

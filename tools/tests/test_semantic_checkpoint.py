@@ -6,13 +6,13 @@ import hmac
 import re
 import shutil
 import struct
-import subprocess
 import sys
 import tempfile
 from dataclasses import dataclass, replace
 from pathlib import Path
 
 from tests.harness import Case, ensure
+from tests.host_c import SANITIZER_FLAGS, check_c17_controls, supports_flags
 from vos import toolenv
 from vos.proofs import strip_comments
 
@@ -438,42 +438,6 @@ def _check_python_oracle_and_proof_surface() -> None:
         )
 
 
-def _compile_checkpoint_binary(
-    compiler: str, flags: list[str], cp_source: Path, out_bin: Path
-) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
-        [
-            compiler,
-            *flags,
-            f"-I{CP_H.parent}",
-            f"-I{CRYPTO_INCLUDE}",
-            str(cp_source),
-            str(CRYPTO_SOURCE),
-            str(CP_TEST_C),
-            "-o",
-            str(out_bin),
-        ],
-        capture_output=True,
-        text=True,
-        timeout=60,
-        check=False,
-    )
-
-
-def _supports_flags(compiler: str, flags: list[str], tmp: Path) -> bool:
-    probe_c = tmp / "probe.c"
-    probe_bin = tmp / "probe"
-    probe_c.write_text("int main(void) { return 0; }\n", encoding="utf-8", newline="\n")
-    done = subprocess.run(
-        [compiler, *flags, str(probe_c), "-o", str(probe_bin)],
-        capture_output=True,
-        text=True,
-        timeout=30,
-        check=False,
-    )
-    return done.returncode == 0
-
-
 def _build_mutants(source: str) -> list[tuple[str, str, str]]:
     specs: list[tuple[str, str, str, str]] = [
         (
@@ -599,62 +563,18 @@ def _native_c17_and_mutants() -> None:
     if clang is None or gcc is None:
         return
 
-    strict_flags = [
-        "-std=c17",
-        "-O2",
-        "-Wall",
-        "-Wextra",
-        "-Werror",
-        "-Wstrict-prototypes",
-        "-pedantic",
-    ]
-    asan_flags = [*strict_flags, "-fsanitize=address,undefined", "-fno-omit-frame-pointer"]
-
     work = toolenv.environment(ROOT, sys.platform).parent / "semantic-checkpoint-c-tests"
     work.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="scp-", dir=work) as td:
         tmp = Path(td)
-        ensure(_supports_flags(gcc, asan_flags, tmp), "gcc ASan/UBSan runtime is required")
-
-        clang_bin = tmp / "checkpoint_test_clang"
-        clang_built = _compile_checkpoint_binary(clang, strict_flags, CP_C, clang_bin)
-        ensure(clang_built.returncode == 0, f"clang strict C17 build failed: {clang_built.stderr}")
-        clang_ran = subprocess.run(
-            [str(clang_bin)], capture_output=True, text=True, timeout=60, check=False
+        ensure(supports_flags(gcc, SANITIZER_FLAGS, tmp, name="probe", run=False),
+               "gcc ASan/UBSan runtime is required")
+        check_c17_controls(
+            tmp, clang, gcc, source=CP_C, include_dirs=(CP_H.parent, CRYPTO_INCLUDE),
+            supporting_sources=(CRYPTO_SOURCE, CP_TEST_C),
+            binaries=("checkpoint_test_clang", "checkpoint_test_gcc_asan"), success="checkpoint_test: ok",
+            mutants=_build_mutants, minimum_mutants=10,
         )
-        ensure(
-            clang_ran.returncode == 0 and "checkpoint_test: ok" in clang_ran.stdout,
-            f"clang test run failed: {clang_ran.stderr or clang_ran.stdout}",
-        )
-
-        gcc_bin = tmp / "checkpoint_test_gcc_asan"
-        gcc_built = _compile_checkpoint_binary(gcc, asan_flags, CP_C, gcc_bin)
-        ensure(gcc_built.returncode == 0, f"gcc ASan/UBSan build failed: {gcc_built.stderr}")
-        gcc_ran = subprocess.run(
-            [str(gcc_bin)], capture_output=True, text=True, timeout=60, check=False
-        )
-        ensure(
-            gcc_ran.returncode == 0 and "checkpoint_test: ok" in gcc_ran.stdout,
-            f"gcc ASan/UBSan test run failed: {gcc_ran.stderr or gcc_ran.stdout}",
-        )
-
-        source = CP_C.read_text(encoding="utf-8")
-        mutants = _build_mutants(source)
-        ensure(len(mutants) >= 10, f"expected >= 10 mutants, got {len(mutants)}")
-        for label, mutated_source, expected_diag in mutants:
-            mut_c = tmp / f"mutant_{label}.c"
-            mut_c.write_text(mutated_source, encoding="utf-8", newline="\n")
-            mut_bin = tmp / f"mutant_{label}"
-            m_built = _compile_checkpoint_binary(gcc, asan_flags, mut_c, mut_bin)
-            ensure(m_built.returncode == 0, f"stillborn mutant {label}: {m_built.stderr}")
-            m_ran = subprocess.run(
-                [str(mut_bin)], capture_output=True, text=True, timeout=60, check=False
-            )
-            ensure(
-                m_ran.returncode != 0 and expected_diag in m_ran.stderr,
-                f"mutant survived or missed expected diagnostic ({label}): "
-                f"{m_ran.stderr or m_ran.stdout}",
-            )
 
 
 def cases() -> list[Case]:
