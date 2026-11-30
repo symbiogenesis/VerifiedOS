@@ -317,7 +317,7 @@ def _recheck_joint(root: Path, sources: list[Path],
     with tempfile.TemporaryDirectory(prefix="kernel-", dir=root) as temporary:
         name = "VerifiedOSProofClosure"
         stems = {source.stem for source in sources}
-        while name in stems:
+        while name in stems or (root / PROOFS / f"{name}.vo").exists():
             name += "_"
         join = Path(temporary) / f"{name}.v"
         join.write_text("".join(f"Require {source.stem}.\n" for source in sources),
@@ -377,8 +377,8 @@ def _sealed_reading(root: Path, roots: list[Path],
 
 def _worker_fault(sources: list[Path], admitted: frozenset[str],
                   result: subprocess.CompletedProcess[str],
-                  admitted_axioms: AdmittedAxioms,
-                  sealed_reading: SealedReading) -> tuple[str, frozenset[str], frozenset[str]]:
+                  admitted_axioms: AdmittedAxioms, sealed_reading: SealedReading, *,
+                  local_stems: frozenset[str]) -> tuple[str, frozenset[str], frozenset[str]]:
     """Evaluate a `rocqchk` worker result and return `(fault, covered_by_admission, covered_by_reading)`.
 
     `rocqchk` reports fields of sealed modules in admitted installed libraries as
@@ -393,8 +393,7 @@ def _worker_fault(sources: list[Path], admitted: frozenset[str],
     """
     none = frozenset[str]()
     fault, undeclared = _kernel_axioms(result)
-    stems = {source.stem for source in sources}
-    installed = frozenset(axiom for axiom in undeclared if axiom.split(".", 1)[0] not in stems)
+    installed = frozenset(axiom for axiom in undeclared if axiom.split(".", 1)[0] not in local_stems)
     if fault or not installed:
         return fault or _undeclared(undeclared), none, none
     by_admission = none
@@ -454,7 +453,7 @@ def _split_contiguous(items: list[Path], item_weights: list[float], parts: int) 
 
 
 def _kernel_batches(
-    sources: list[Path],
+    index: proofs_mod.SourceIndex,
     reused: frozenset[str],
     jobs: int,
     *,
@@ -463,8 +462,7 @@ def _kernel_batches(
 ) -> list[list[Path]]:
     """Partition changed modules in topological order across at most `jobs` ordinary batches,
     isolating modules named in `isolated` into singleton batches."""
-    index = proofs_mod.SourceIndex.read(sources)
-    changed = {source for source in sources if source.stem not in reused}
+    changed = {source for source in index.texts if source.stem not in reused}
     if not changed:
         return []
     if jobs <= 1 or len(changed) <= 1:
@@ -530,10 +528,10 @@ def _recheck(
 
     Changed modules are partitioned into a topological DAG sequence of batches (isolating
     heavy modules into singleton batches) and checked concurrently within `jobs` and
-    `memory_budget_mb`. Each batch `i` checks its own targets recursively while admitting
-    `reused` roots and earlier batches `0..i-1`. The final batch loads every module in
-    `sources` (provisionally admitting all earlier batches) to verify combined universe
-    constraints and module identities without a separate consistency pass.
+    `memory_budget_mb`. Each intermediate batch checks its targets with their transitive
+    local imports as its only admitted roots. The final batch loads every module in
+    `sources`, admitting all other batches and reused roots, to verify combined
+    universe constraints and module identities without a separate consistency pass.
     """
     if jobs < 1:
         raise ValueError("kernel jobs must be positive")
@@ -556,7 +554,7 @@ def _recheck(
     def verdict(members: list[Path],
                 admitted: frozenset[str]) -> tuple[str, frozenset[str], frozenset[str]]:
         return _worker_fault(members, admitted, _recheck_joint(root, members, admitted),
-                             admitted_axioms, sealed_reading)
+                             admitted_axioms, sealed_reading, local_stems=stems)
 
     def report(fault: str, by_admission: frozenset[str], by_reading: frozenset[str]) -> str:
         if not fault and by_admission:
@@ -580,7 +578,7 @@ def _recheck(
                     if (memory_budget_mb is not None or changed_count >= 4 * jobs)
                     else min(changed_count, jobs))
     batches = _kernel_batches(
-        sources, reused, batch_target, weights=weights,
+        index, reused, batch_target, weights=weights,
         isolated=frozenset(proofenv.PROOF_KERNEL_MODULE_MIB))
     if len(batches) < 2:
         return report(*verdict(sources, reused))
@@ -596,7 +594,6 @@ def _recheck(
                     raise ValueError("kernel batches must respect Require dependency order")
     products = [source.with_suffix(".vo") for source in sources]
     before = receipts.snapshot(root, products)
-    cached = [source for source in sources if source.stem in reused]
 
     def batch_weight(batch: list[Path]) -> float:
         if weights is not None:
@@ -604,13 +601,15 @@ def _recheck(
         return float(sum(max(1, s.with_suffix(".vo").stat().st_size) for s in batch))
 
     invocations: list[tuple[list[Path], frozenset[str], int, float]] = []
-    prior: list[Path] = []
-    for batch in batches:
-        admitted_i = reused | frozenset(source.stem for source in prior)
-        members_i = sorted([*cached, *prior, *batch])
+    for idx, batch in enumerate(batches):
+        targets = set(batch)
+        if idx == len(batches) - 1:
+            members = set(sources)
+        else:
+            members = targets.union(*(index.imports[source] for source in batch))
+        admitted_i = frozenset(source.stem for source in members - targets)
         mem_i = proofenv.kernel_batch_memory_mb(source.stem for source in batch)
-        invocations.append((members_i, admitted_i, mem_i, batch_weight(batch)))
-        prior.extend(batch)
+        invocations.append((sorted(members), admitted_i, mem_i, batch_weight(batch)))
 
     pending = sorted(range(len(batches)),
                      key=lambda i: (-invocations[i][2], -invocations[i][3], i))

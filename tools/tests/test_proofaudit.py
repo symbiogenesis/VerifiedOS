@@ -203,7 +203,8 @@ def _kernel_verdict_needs_a_clean_summary() -> None:
             return "", {name: [f"{name} : Prop"] for name in names}
         result = subprocess.CompletedProcess([], code, stdout=stdout, stderr=stderr)
         verdict, by_admission, by_reading = gate._worker_fault(
-            [Path("M.v")], frozenset(), result, unreachable, self_reporting)
+            [Path("Other.v")], frozenset(), result, unreachable, self_reporting,
+            local_stems=frozenset({"M", "Other"}))
         ensure(not by_admission and not by_reading,
                "a worker that admitted nothing covered an axiom")
         return verdict
@@ -211,7 +212,7 @@ def _kernel_verdict_needs_a_clean_summary() -> None:
     ensure(fault(0, "", KERNEL_CLEAN) == "", "a clean kernel run was refused")
     ensure(bool(fault(0, "", _KERNEL_HEAD)), "a summary without the indices section passed")
     ensure("eq_rect_eq" in fault(0, "", _LOADED_AXIOM), "a loaded but unused axiom passed")
-    # Only the installed name is read; the proof module's own axiom is refused unread.
+    # A proof module outside this worker's closure is still a local module.
     ensure(asked == [["Stdlib.Logic.Eqdep.Eq_rect_eq.eq_rect_eq"]],
            f"the compiler's reading was asked {asked}, not the installed name alone")
     for code, stdout, stderr in ((1, "", KERNEL_CLEAN), (0, "chatter", KERNEL_CLEAN),

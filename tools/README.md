@@ -1407,11 +1407,11 @@ The launcher partitions changed modules in topological `Require` order across
 bounded `rocqchk` batches, isolating memory-heavy modules (`HmacDrbg`) into
 singleton batches and balancing contiguous ordinary segments by compile duration (or
 compiled `.vo` size when compile spans are absent); sizes never authorize reuse.
-Each batch `i` type-checks its own targets recursively while admitting validated
-`reused` roots and earlier batches `0..i-1`. The final batch loads every module in
-the proof set, verifying dependency identities and combined universe constraints for
-all roots without a separate consistency pass. External dependencies are checked
-recursively by the earliest batch that reaches them and admitted by later batches.
+Each intermediate batch type-checks its targets recursively and admits the reused
+and earlier targets in their transitive local `Require` closure. An installed
+dependency outside an admitted closure is checked recursively. The final batch
+loads every module in the proof set, verifying dependency identities and combined
+universe constraints for all roots without a separate consistency pass.
 
 The launcher verifies complete, disjoint target coverage and topological batch
 ordering before any worker starts.

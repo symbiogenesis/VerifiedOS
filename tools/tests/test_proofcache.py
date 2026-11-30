@@ -566,9 +566,10 @@ def _kernel_batches_preserve_dependencies() -> None:
             (folder / f"{name}.vo").write_bytes(b"object" * len(name))
         sources = sorted(folder.glob("*.v"))
         index = gate.proofs_mod.SourceIndex.read(sources)
+        reversed_index = gate.proofs_mod.SourceIndex.read(list(reversed(sources)))
         reused = frozenset({"Cached"})
         for jobs in (1, 2, 3, 5, 8):
-            batches = gate._kernel_batches(sources, reused, jobs)
+            batches = gate._kernel_batches(index, reused, jobs)
             groups = [{source.stem for source in batch} for batch in batches]
             flattened = [name for group in groups for name in group]
             ensure(len(batches) == min(jobs, len(set(texts) - reused)) and all(groups),
@@ -582,16 +583,16 @@ def _kernel_batches_preserve_dependencies() -> None:
                         if req in batch_of:
                             ensure(batch_of[req] <= idx,
                                    f"dependency {req.stem} placed after {source.stem}: {groups}")
-            ensure(batches == gate._kernel_batches(list(reversed(sources)), reused, jobs),
+            ensure(batches == gate._kernel_batches(reversed_index, reused, jobs),
                    "kernel scheduling must be deterministic for the same source set")
         # Connected DAGs split across batches and isolated modules get singleton batches.
-        split = gate._kernel_batches(sources, reused, 4, isolated=frozenset({"Base"}))
+        split = gate._kernel_batches(index, reused, 4, isolated=frozenset({"Base"}))
         split_groups = [{source.stem for source in batch} for batch in split]
         ensure(["Base"] in [[s.stem for s in b] for b in split],
                f"isolated module must occupy its own singleton batch: {split_groups}")
         ensure(len(split) >= 4 and not any({"Base", "Left", "Right"} <= g for g in split_groups),
                f"connected DAG must split past hub prerequisites: {split_groups}")
-        ensure(split == gate._kernel_batches(list(reversed(sources)), reused, 4,
+        ensure(split == gate._kernel_batches(reversed_index, reused, 4,
                                              isolated=frozenset({"Base"})),
                "isolated kernel scheduling must be deterministic")
 
@@ -607,12 +608,13 @@ def _parallel_kernel_combines_joint_work_and_waits_for_peers() -> None:
         for name, text in texts.items():
             (folder / f"{name}.v").write_text(text, encoding="utf-8")
         sources = gate._sources(root)
+        index = gate.proofs_mod.SourceIndex.read(sources)
         stems = frozenset(texts)
 
         def exercise(failure: str, reused: frozenset[str]) -> None:
             for source in sources:
                 source.with_suffix(".vo").write_bytes(b"original object")
-            expected_batches = gate._kernel_batches(sources, reused, 2)
+            expected_batches = gate._kernel_batches(index, reused, 2)
             ensure(len(expected_batches) == 2, f"expected 2 batches, got {expected_batches}")
             batch0 = {s.stem for s in expected_batches[0]}
             batch1 = {s.stem for s in expected_batches[1]}
@@ -631,8 +633,10 @@ def _parallel_kernel_combines_joint_work_and_waits_for_peers() -> None:
                     ensure(admitted == stems - batch1,
                            "the final batch must admit reused and earlier changed roots")
                 else:
-                    ensure(admitted == reused and names == (reused | batch0),
-                           "an earlier batch admitted unchecked work or omitted prior roots")
+                    deps = {dep.stem for source in expected_batches[0]
+                            for dep in index.imports[source]} - batch0
+                    ensure(admitted == deps and names == (deps | batch0),
+                           "an earlier batch used roots outside its dependency closure")
                 barrier.wait()
                 if joint:
                     joint_finished.set()
@@ -665,6 +669,41 @@ def _parallel_kernel_combines_joint_work_and_waits_for_peers() -> None:
         for failure in ("none", "exit", "stdout", "stderr", "tamper", "exception", "joint"):
             exercise(failure, frozenset())
             exercise(failure, frozenset({"Cached"}))
+
+
+def _intermediate_kernel_uses_transitive_imports() -> None:
+    with tempfile.TemporaryDirectory(prefix="vos-kernel-imports-") as temporary:
+        root = Path(temporary)
+        folder = root / "proofs"
+        folder.mkdir()
+        texts = {"Base": "Definition a := 0.", "Left": "Require Base.",
+                 "Right": "Require Base.", "Tip": "Require Left Right.",
+                 "Independent": "Definition b := 0.", "Final": "Definition c := 0."}
+        paths = {name: folder / f"{name}.v" for name in texts}
+        for name, path in paths.items():
+            path.write_text(texts[name], encoding="utf-8")
+            path.with_suffix(".vo").write_bytes(name.encode("ascii"))
+
+        calls: dict[frozenset[str], frozenset[str]] = {}
+
+        def recheck(_root: Path, members: list[Path],
+                    admitted: frozenset[str]) -> subprocess.CompletedProcess[str]:
+            targets = frozenset(source.stem for source in members) - admitted
+            calls[targets] = admitted
+            return subprocess.CompletedProcess([], 0, stdout="", stderr=KERNEL_CLEAN)
+
+        for reused in (frozenset(), frozenset({"Base", "Independent"})):
+            first = sorted(set(texts) - reused - {"Tip", "Final"})
+            batches = [[paths[name] for name in first], [paths["Tip"]], [paths["Final"]]]
+            with patch.object(gate, "_kernel_batches", return_value=batches), \
+                    patch.object(gate, "_recheck_joint", side_effect=recheck):
+                ensure(gate._recheck(root, list(paths.values()), reused, jobs=3) == "",
+                       "a valid diamond proof graph was refused")
+            expected = {frozenset(first): frozenset({"Base"}) & reused,
+                        frozenset({"Tip"}): frozenset({"Base", "Left", "Right"}),
+                        frozenset({"Final"}): frozenset(texts) - {"Final"}}
+            ensure(calls == expected, f"unexpected proof kernel environments: {calls}")
+            calls.clear()
 
 
 def _kernel_batches_cannot_omit_provisionally_admitted_work() -> None:
@@ -808,8 +847,10 @@ def _admission_covers_only_the_installed_names_it_repeats() -> None:
                 def recheck(_base: Path, members: list[Path], admitted: frozenset[str],
                             worker: tuple[str, ...] = worker, alone: tuple[str, ...] | None = alone,
                             passes: list[frozenset[str]] = passes) -> subprocess.CompletedProcess[str]:
-                    if {member.stem for member in members} != admitted:
-                        return subprocess.CompletedProcess([], 0, stdout="", stderr=summary(*worker))
+                    loaded_roots = {member.stem for member in members}
+                    if loaded_roots != admitted:
+                        names = worker if "Cached" in loaded_roots else ()
+                        return subprocess.CompletedProcess([], 0, stdout="", stderr=summary(*names))
                     passes.append(admitted)
                     return subprocess.CompletedProcess(
                         [], int(alone is None), stdout="",
@@ -827,12 +868,12 @@ def _admission_covers_only_the_installed_names_it_repeats() -> None:
                 # Only a worker naming an installed axiom pays for a load-only pass, and
                 # workers admitting the same roots share it.
                 expected = ([] if not worker else [reused] if jobs == 1
-                            else [reused, reused | {"Right"}, reused | {"Right", "Left"}])
+                            else [reused, reused | {"Right", "Left"}])
                 ensure(sorted(passes, key=sorted) == sorted(expected, key=sorted),
                        f"load-only passes {passes} differ from {expected}")
                 # The compiler is asked about exactly the installed residue the admission
                 # leaves, by every worker that has one, and about nothing a proof owns.
-                workers = 1 if jobs == 1 else 3
+                workers = 1 if jobs == 1 else 2
                 ensure(asked == ([[loaded]] * workers if read else []),
                        f"the compiler's reading was asked {asked} for {worker} with {jobs} job(s)")
         # With nothing admitted the worker checked every library it names, and a genuine
@@ -886,11 +927,12 @@ def _the_compilers_reading_covers_checked_sealed_fields() -> None:
                 def reading(_root: Path, roots: list[Path], names: list[str],
                             readings: Reading | str = readings, jobs: int = jobs,
                             asked: list[list[str]] = asked) -> tuple[str, dict[str, list[str]]]:
-                    # A single worker loads every root; a peer loads its batch and the
-                    # reusable roots, the joint worker every root.
+                    # A peer loads its targets and dependencies; the joint worker
+                    # loads every root.
                     loaded = {path.stem for path in roots}
-                    ensure(loaded == {"Cached", "Left", "Middle", "Right"} if jobs == 1
-                           else "Cached" in loaded and loaded <= {"Cached", "Left", "Middle", "Right"},
+                    allowed = (proofs,) if jobs == 1 else (
+                        {"Cached"}, {"Cached", "Left", "Right"}, proofs)
+                    ensure(loaded in allowed,
                            f"the reading was not asked over the worker's roots: {loaded}")
                     asked.append(list(names))
                     return (readings, {}) if isinstance(readings, str) else ("", dict(readings))
@@ -1444,6 +1486,8 @@ def cases() -> list[Case]:
             Case("kernel-batches-preserve-dependencies", _kernel_batches_preserve_dependencies),
             Case("parallel-kernel-combines-joint-work",
                  _parallel_kernel_combines_joint_work_and_waits_for_peers),
+            Case("intermediate-kernel-transitive-imports",
+                 _intermediate_kernel_uses_transitive_imports),
             Case("kernel-batches-require-complete-coverage",
                  _kernel_batches_cannot_omit_provisionally_admitted_work),
             Case("memory-aware-kernel-scheduler",
