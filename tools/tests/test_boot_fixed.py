@@ -290,9 +290,10 @@ def _changed_inputs_refuse_refresh() -> None:
             def changed(argv: list[str], console_path: Path, entries: dict[int, str],
                         tohost: int, timeout: float, trace_path: Path | None = None, *,
                         cwd: Path | None = None, image_word: Callable[[int], int | None] | None = None,
+                        strict_trace: bool = False,
                         changed_path: Path = target, changed_bytes: bytes = before) -> boot.Observation:
                 observation = original(argv, console_path, entries, tohost, timeout, trace_path,
-                                       cwd=cwd, image_word=image_word)
+                                       cwd=cwd, image_word=image_word, strict_trace=strict_trace)
                 changed_path.write_bytes(changed_bytes + b" ")
                 return observation
 
@@ -318,12 +319,13 @@ def _staged_simulator_inputs() -> None:
         def substituted(argv: list[str], console_path: Path, entries: dict[int, str],
                         tohost: int, timeout: float, trace_path: Path | None = None, *,
                         cwd: Path | None = None,
-                        image_word: Callable[[int], int | None] | None = None) -> boot.Observation:
+                        image_word: Callable[[int], int | None] | None = None,
+                        strict_trace: bool = False) -> boot.Observation:
             for path in declared:
                 path.write_bytes(b"different bytes during the process invocation")
             try:
                 return observe(argv, console_path, entries, tohost, timeout, trace_path,
-                               cwd=cwd, image_word=image_word)
+                               cwd=cwd, image_word=image_word, strict_trace=strict_trace)
             finally:
                 for path, snapshot in zip(declared, snapshots, strict=True):
                     path.write_bytes(snapshot)
@@ -336,9 +338,10 @@ def _staged_simulator_inputs() -> None:
         def changed(argv: list[str], console_path: Path, entries: dict[int, str],
                     tohost: int, timeout: float, trace_path: Path | None = None, *,
                     cwd: Path | None = None,
-                    image_word: Callable[[int], int | None] | None = None) -> boot.Observation:
+                    image_word: Callable[[int], int | None] | None = None,
+                    strict_trace: bool = False) -> boot.Observation:
             observation = observe(argv, console_path, entries, tohost, timeout, trace_path,
-                                  cwd=cwd, image_word=image_word)
+                                  cwd=cwd, image_word=image_word, strict_trace=strict_trace)
             Path(argv[-1]).write_bytes(b"different staged image")
             return observation
 

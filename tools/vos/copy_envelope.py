@@ -7,13 +7,15 @@ import gzip
 import hashlib
 import itertools
 import json
-import struct
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Final, cast
 
 from vos import image, trace
+from vos.image import FixedElfLoads as FixedElfLoads
+from vos.image import LoadSegment as LoadSegment
+from vos.image import read_fixed_loads as read_fixed_loads
 
 PUBLIC_ENTRIES: Final = (
     "vos_copy_init",
@@ -33,21 +35,6 @@ MEMBER_GROUPS: Final = (
 )
 
 CAP_ADDR_MASK: Final = (1 << 36) - 1
-
-
-@dataclass(frozen=True)
-class LoadSegment:
-    """One verified PT_LOAD segment in the ELF64 executable."""
-
-    address: int
-    flags: int
-    data: bytes
-
-
-@dataclass(frozen=True)
-class FixedElfLoads:
-    entry: int
-    segments: tuple[LoadSegment, ...]
 
 
 @dataclass(frozen=True)
@@ -125,47 +112,6 @@ def _is_call_insn(word: int) -> bool:
 
 def _is_return_insn(word: int) -> bool:
     return (word & 0x707F) == 0x67 and ((word >> 7) & 0x1F) == 0
-
-
-def read_fixed_loads(raw: bytes, *, allow_empty_loads: bool = False) -> FixedElfLoads:
-    """Read disjoint, fully initialized physical loads from the fixed ELF image."""
-    _require(len(raw) >= image.EHDR_SIZE, "ELF header is truncated")
-    header = struct.unpack_from("<16sHHIQQQIHHHHHH", raw)
-    ident, kind, machine, version = header[0], header[1], header[2], header[3]
-    _require(
-        ident[:7] == b"\x7fELF\x02\x01\x01"
-        and kind == image.ET_EXEC
-        and machine == image.EM_RISCV
-        and version == 1
-        and header[8] == image.EHDR_SIZE,
-        "image must be an ELF64 RISC-V executable",
-    )
-    entry, phoff, phentsize, phnum = header[4], header[5], header[9], header[10]
-    _require(
-        phentsize == image.PHDR_SIZE and phnum > 0 and phoff + phentsize * phnum <= len(raw),
-        "ELF program header table is truncated",
-    )
-    loads: list[LoadSegment] = []
-    for index in range(phnum):
-        seg_kind, flags, offset, virtual, physical, file_size, memory_size, _ = struct.unpack_from(
-            "<IIQQQQQQ", raw, phoff + index * phentsize
-        )
-        if seg_kind == image.PT_LOAD:
-            _require(
-                physical == virtual and file_size == memory_size
-                and (memory_size > 0 or allow_empty_loads)
-                and offset + file_size <= len(raw) and physical + memory_size <= 1 << 64,
-                "unexpected ELF load segment extent",
-            )
-            _require(flags in (image.PF_R, image.PF_R | image.PF_X, image.PF_R | image.PF_W),
-                     "unexpected ELF load segment permissions")
-            if memory_size:
-                loads.append(LoadSegment(physical, flags, raw[offset : offset + file_size]))
-    loads.sort(key=lambda seg: seg.address)
-    _require(all(left.address + len(left.data) <= right.address
-                 for left, right in itertools.pairwise(loads)),
-             "ELF load segments overlap")
-    return FixedElfLoads(entry, tuple(loads))
 
 
 def read_elf(raw: bytes) -> ElfImage:

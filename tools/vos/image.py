@@ -23,9 +23,12 @@ replacement contract.
 """
 
 import struct
+from bisect import bisect_right
 from collections.abc import Sequence
 from dataclasses import dataclass, field
+from itertools import pairwise
 from math import gcd
+from operator import itemgetter
 from pathlib import Path
 
 EM_RISCV = 243
@@ -41,6 +44,71 @@ STB_GLOBAL = 1
 STT_NOTYPE = 0
 
 EHDR_SIZE, PHDR_SIZE, SHDR_SIZE, SYM_SIZE = 64, 56, 64, 24
+
+
+@dataclass(frozen=True)
+class LoadSegment:
+    """One verified PT_LOAD segment in the ELF64 executable."""
+
+    address: int
+    flags: int
+    data: bytes
+
+
+@dataclass(frozen=True)
+class FixedElfLoads:
+    entry: int
+    segments: tuple[LoadSegment, ...]
+
+
+def read_fixed_loads(raw: bytes, *, allow_empty_loads: bool = False) -> FixedElfLoads:
+    """Read disjoint, fully initialized physical loads, omitting allowed empty loads."""
+    if len(raw) < EHDR_SIZE:
+        raise ValueError("ELF header is truncated")
+    header = struct.unpack_from("<16sHHIQQQIHHHHHH", raw)
+    ident, kind, machine, version = header[:4]
+    if (ident[:7] != b"\x7fELF\x02\x01\x01" or kind != ET_EXEC
+            or machine != EM_RISCV or version != 1 or header[8] != EHDR_SIZE):
+        raise ValueError("image must be an ELF64 RISC-V executable")
+    entry, phoff, phentsize, phnum = header[4], header[5], header[9], header[10]
+    if phentsize != PHDR_SIZE or phnum <= 0 or phoff + phentsize * phnum > len(raw):
+        raise ValueError("ELF program header table is truncated")
+    loads: list[LoadSegment] = []
+    for index in range(phnum):
+        kind, flags, offset, virtual, physical, file_size, memory_size, _ = struct.unpack_from(
+            "<IIQQQQQQ", raw, phoff + index * phentsize
+        )
+        if kind != PT_LOAD:
+            continue
+        if (physical != virtual or file_size != memory_size
+                or (not memory_size and not allow_empty_loads)
+                or offset + file_size > len(raw) or physical + memory_size > 1 << 64):
+            raise ValueError("unexpected ELF load segment extent")
+        if flags not in (PF_R, PF_R | PF_X, PF_R | PF_W):
+            raise ValueError("unexpected ELF load segment permissions")
+        if memory_size:
+            loads.append(LoadSegment(physical, flags, raw[offset : offset + file_size]))
+    loads.sort(key=lambda seg: seg.address)
+    if any(left.address + len(left.data) > right.address for left, right in pairwise(loads)):
+        raise ValueError("ELF load segments overlap")
+    return FixedElfLoads(entry, tuple(loads))
+
+
+@dataclass(frozen=True)
+class ExecutableImage:
+    """Instruction lookup over validated executable regions in address order."""
+
+    regions: tuple[tuple[int, bytes], ...]
+
+    def word(self, pc: int) -> int | None:
+        index = bisect_right(self.regions, pc, key=itemgetter(0))
+        if not index or pc % 4:
+            return None
+        base, data = self.regions[index - 1]
+        offset = pc - base
+        if offset + 4 > len(data):
+            return None
+        return int.from_bytes(data[offset:offset + 4], "little")
 
 
 class _SectionFlags:
