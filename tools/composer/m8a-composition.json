@@ -129,7 +129,7 @@
         },
         {
           "path": "tools/vos/boot.py",
-          "sha256": "54ddcb4042c7509096a70ea8c6a0b800ab834669eaad24de35ef4c07a9388a94"
+          "sha256": "ad1deee28be200a08845ad721f087cf1e17370844bb4a124eebf6ec6b9c498ff"
         },
         {
           "path": "tools/vos/composer.py",
@@ -359,7 +359,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/crypto-core.json",
-        "sha256": "a460a4594bea4a71c2d242d85e80da1cba4208326943d9f459bb1cfcb24b71a4"
+        "sha256": "179034d2316ee369bf396b0bb8ec50ce8ac04fb10c35a86fada306466b04fc57"
       },
       "artifact_slot": "crypto-core-artifact",
       "entry": null,
@@ -391,7 +391,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/storage.json",
-        "sha256": "bf5df1d57dfc5becc972f02925963bffc5528e8be6b8cde104fe3b1d4922f9e7"
+        "sha256": "e8b6da595c1996a7517d89b7c9c36e723675e497ebc8e6aa5f080dd455c0b11f"
       },
       "artifact_slot": "storage-artifact",
       "entry": null,
@@ -506,7 +506,7 @@
         },
         {
           "path": "tools/vos/boot.py",
-          "sha256": "54ddcb4042c7509096a70ea8c6a0b800ab834669eaad24de35ef4c07a9388a94"
+          "sha256": "ad1deee28be200a08845ad721f087cf1e17370844bb4a124eebf6ec6b9c498ff"
         },
         {
           "path": "tools/vos/boot_handoff.py",
@@ -711,7 +711,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/copy-service.json",
-        "sha256": "cb52df1063bd89adb018f7c38dff1821e2be05a918c59ea72072beb619795783"
+        "sha256": "6a4b1d19135b9c857623a0cfa1c856b4ff4cb4b009a89bb192ec1a2dbba57a92"
       },
       "artifact_slot": "copy-service-artifact",
       "entry": null,
@@ -802,7 +802,7 @@
         },
         {
           "path": "tools/vos/boot.py",
-          "sha256": "54ddcb4042c7509096a70ea8c6a0b800ab834669eaad24de35ef4c07a9388a94"
+          "sha256": "ad1deee28be200a08845ad721f087cf1e17370844bb4a124eebf6ec6b9c498ff"
         },
         {
           "path": "tools/vos/boot_chain.py",
@@ -975,7 +975,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/composer.json",
-        "sha256": "855c802dad0ff211656acafb9cfb37842fce491fa6ed0155fb223471603fefd0"
+        "sha256": "6bdb29a3b4936f1fee850c7d0a357fccc8f68a081a5d552cc37d8dfbb64bb38c"
       },
       "artifact_slot": "composer-artifact",
       "entry": null,
@@ -1078,7 +1078,7 @@
         },
         {
           "path": "tools/vos/boot.py",
-          "sha256": "54ddcb4042c7509096a70ea8c6a0b800ab834669eaad24de35ef4c07a9388a94"
+          "sha256": "ad1deee28be200a08845ad721f087cf1e17370844bb4a124eebf6ec6b9c498ff"
         },
         {
           "path": "tools/vos/cli/__init__.py",
@@ -1179,7 +1179,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/admission.json",
-        "sha256": "9dcb3475554862f782c8b842ea9841e3bb5bf15bf290548b243ae8008b56f407"
+        "sha256": "4747011a04617af7ce5f031388db6058937d9f6ce8fbbdd2ce73fbc2fab73b0d"
       },
       "artifact_slot": "admission-artifact",
       "entry": null,
