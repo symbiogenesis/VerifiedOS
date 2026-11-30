@@ -66,14 +66,18 @@ Selecting any route still leaves `M1.10`'s resident admission and offline self-b
 
 ## 6. Readiness at the pilot pin
 
-HoldFast's packet replay checks live-stack write-before-read and capability spills
-and reloads. It also checks scalar accesses against the retired instructions'
-direction, width, address and encoded source or destination register. The local receipt checker
-verifies the foundation inventory, including blocking producers and pending
-checks. Exact-artifact acceptance still needs checked source correspondence,
-deployed packet results and returned-view authority, and admission.
+HoldFast's packet replay checks live-stack write-before-read, capability spills
+and reloads, and scalar accesses against the retired instructions. It checks
+alignment of the descriptor and result objects in the development calls. The
+receipt identifies the owners of the missing proof inputs and the outstanding
+claims. Exact-artifact acceptance requires checked source correspondence,
+deployed proofs of the packet result, descriptor validity before the first
+metadata read and returned-view authority, and admission of the exact image.
+[Foreign entry](https://github.com/symbiogenesis/HoldFast/blob/5c8482e37838672cb771b79be51d631b1fda8256/docs/language/first-release.md#foreign-entry) · [Deployed claims](https://github.com/symbiogenesis/HoldFast/blob/5c8482e37838672cb771b79be51d631b1fda8256/docs/assurance/compiler-route-contract.md#evidence-for-each-deployed-claim)
+
 The copy-service comparison still needs the qualified installed baseline and its
-frozen target envelopes. [Packet validator](https://github.com/symbiogenesis/HoldFast/blob/5c8482e37838672cb771b79be51d631b1fda8256/PLAN.md#q25ba) · [Copy-service trial](https://github.com/symbiogenesis/HoldFast/blob/5c8482e37838672cb771b79be51d631b1fda8256/PLAN.md#q25bb)
+frozen target envelopes, including per-case cycles and installed per-class storage
+peaks. [Packet validator](https://github.com/symbiogenesis/HoldFast/blob/5c8482e37838672cb771b79be51d631b1fda8256/PLAN.md#q25ba) · [Copy-service trial](https://github.com/symbiogenesis/HoldFast/blob/5c8482e37838672cb771b79be51d631b1fda8256/PLAN.md#q25bb)
 
 `Q25dd` starts with an accepted source interpretation, the target contract and
 reviewed replacement duties. The direct backend still needs the admitted
