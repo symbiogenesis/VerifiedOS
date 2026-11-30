@@ -29,9 +29,9 @@ static int recover_extent_boundary(
             continue;
         }
         struct vos_typed_node node = {0};
-        if (!store->ops.node_decode(geometry, id, auth->generation,
-                                    store->plain_arena + id * geometry->block_bytes,
-                                    geometry->block_bytes, &node)) {
+        if (!vos_typed_node_decode(geometry, id, auth->generation,
+                                   store->plain_arena + id * geometry->block_bytes,
+                                   geometry->block_bytes, &node)) {
             return 0;
         }
         for (uint32_t i = 0u; i < node.count; ++i) {
