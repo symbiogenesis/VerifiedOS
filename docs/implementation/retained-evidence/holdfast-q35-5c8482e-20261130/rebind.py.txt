@@ -1,0 +1,148 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Bind the frozen Q35 producer inputs and fresh caller replay to the pilot pin."""
+
+import argparse
+import hashlib
+import json
+import runpy
+import sys
+from pathlib import Path
+
+
+ROOT = Path.cwd()
+EVIDENCE = ROOT / "docs/implementation/retained-evidence"
+BASE = EVIDENCE / "holdfast-q35-6e26b92-20261130"
+BASE_SHA = "6a4cea211b60d3fc495cfe48f8a2d12a903103dc54a33db5be3235d51a51b484"
+DRIVER = EVIDENCE / "holdfast-q35-37f7925-20261129" / "rebind.py.txt"
+DRIVER_SHA = "6775ec7dbeb336579f221cf34fba4e5cc53b2e65c32a687cf20180350f212f24"
+PREVIOUS_PIN = "6e26b92970f250d58b76bfebbe937a92e643eb51"
+PIN = "5c8482e37838672cb771b79be51d631b1fda8256"
+FOUNDATION_ITEMS = ("q25am", "q25an", "q25ao", "q25aq")
+CONSUMER_ITEMS = ("q25ap", "q25ar")
+CONSUMER_INPUTS = (
+    "docs/assurance/compiler-route-contract.md",
+    "docs/language/first-release.md",
+    "tools/toolchain/first_slice.py",
+)
+
+
+def require(condition, diagnostic):
+    if not condition:
+        raise ValueError(diagnostic)
+
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--holdfast", required=True, type=Path)
+    parser.add_argument("--replay", required=True, type=Path)
+    parser.add_argument("--pin", default=PIN)
+    args = parser.parse_args()
+    require(args.pin == PIN, f"expected current HoldFast pin {PIN}")
+
+    require(digest((BASE / "manifest.json").read_bytes()) == BASE_SHA,
+            "predecessor manifest changed")
+    manifest = json.loads((BASE / "manifest.json").read_bytes())
+    require(digest(DRIVER.read_bytes()) == DRIVER_SHA, "retained driver changed")
+    original = runpy.run_path(str(DRIVER))
+    git, member, section = (original[key] for key in ("git", "member", "section"))
+    previous = member(BASE, manifest, "report.json")
+    require(previous["holdfast"]["revision"] == PREVIOUS_PIN, "wrong previous HoldFast pin")
+
+    holdfast = args.holdfast.resolve()
+    require(git(holdfast, "rev-parse", "HEAD").decode().strip() == PIN,
+            "HoldFast checkout HEAD differs from the pilot pin")
+    require(git(holdfast, "merge-base", PREVIOUS_PIN, PIN).decode().strip() == PREVIOUS_PIN,
+            "HoldFast pin does not descend from the previous pin")
+    plan = (ROOT / "PLAN.md").read_text(encoding="utf-8")
+    require(f"at revision `{PIN}` as the first HoldFast consumer" in plan,
+            "new revision is absent from the VerifiedOS pilot plan")
+    old_plan, new_plan = (git(holdfast, "show", f"{rev}:PLAN.md") for rev in (PREVIOUS_PIN, PIN))
+    clauses = {}
+    for item in (*FOUNDATION_ITEMS, *CONSUMER_ITEMS):
+        before, after = (section(plan, item) for plan in (old_plan, new_plan))
+        if item in FOUNDATION_ITEMS:
+            require(before == after, f"HoldFast foundation acceptance changed: {item}")
+        else:
+            require(before != after, f"expected reviewed HoldFast consumer change: {item}")
+        clauses[item] = {"before": digest(before), "after": digest(after)}
+    blobs = {
+        path: {
+            label: git(holdfast, "rev-parse", f"{revision}:{path}").decode().strip()
+            for label, revision in (("before", PREVIOUS_PIN), ("after", PIN))
+        }
+        for path in CONSUMER_INPUTS
+    }
+
+    raw = EVIDENCE / original["REPLAY_DIR"]
+    closure = original["closure"]
+    closure.require_sha(raw / "manifest.json", original["OLD_MANIFEST"])
+    raw_manifest = json.loads((raw / "manifest.json").read_bytes())
+    preflight = original["emitter"].preflight_checkout(ROOT)
+    require(all(previous["emitter_preflight"][key] == value
+                for key, value in preflight.items() if key != "checkout"),
+            "frozen emitter preflight changed")
+    installed = original["private_replay"](raw, raw_manifest)
+    require(all(previous["private_replay"][key] == value for key, value in installed.items()
+                if key != "status"), "live private inputs differ from predecessor")
+    pair = original["emulator_pair"](raw, raw_manifest, preflight)
+    require(pair["populations"] == previous["emulator_pair"]["bound_populations"],
+            "live emulator pair differs from predecessor")
+
+    replay_files = {}
+    replay = {}
+    for name in ("inputs.json", "assumptions.json", "kernel-check.json",
+                 "installed-comparison.json", "commands.json"):
+        content = (args.replay / name).read_bytes()
+        replay[name] = json.loads(content)
+        replay_files[name] = digest(content)
+    require(replay["inputs.json"] == member(raw, raw_manifest, "inputs.json.gz"),
+            "fresh canonical caller replay inputs changed")
+    recipe = json.loads((ROOT / "tools/sail-tag-outcomes/candidate.json").read_bytes())
+    baseline = recipe["frozen_canonical_conservativity_manifest"]
+    closure.verify_frozen_canonical_closure(
+        ROOT / baseline["path"], baseline["sha256"], replay["assumptions.json"],
+        replay["kernel-check.json"], replay["installed-comparison.json"],
+    )
+    commands = replay["commands.json"]
+    require([row["label"] for row in commands] ==
+            [row["label"] for row in member(raw, raw_manifest, "commands.json.gz")],
+            "fresh canonical caller command inventory changed")
+    require(all(row["exit"] == 0 for row in commands), "fresh canonical caller command failed")
+
+    result = {
+        "schema": "verifiedos-holdfast-q35-rebind/3",
+        "verifiedos_revision": git(ROOT, "rev-parse", "HEAD").decode().strip(),
+        "holdfast": {
+            "revision": PIN,
+            "previous_revision": PREVIOUS_PIN,
+            "dependency_clause_sha256": clauses,
+            "consumer_input_git_blobs": blobs,
+            "reviewed_consumer_changes": {
+                "Q25ap": "Foreign-entry qualification requires valid, disjoint backing, descriptor and result objects before metadata reads.",
+                "Q25ar": "Pre-metadata descriptor validity is a separate deployed claim alongside packet results and returned-view authority.",
+                "first_slice.py": "Development packet lowering, tests and receipts changed. Q35 producer identities and pending production qualification are checked separately.",
+            },
+        },
+        "previous_handoff_manifest_sha256": BASE_SHA,
+        "emitter_preflight": preflight,
+        "emulator_pair": previous["emulator_pair"],
+        "private_replay": {
+            **installed,
+            "status": "replayed",
+            "replay_file_sha256": replay_files,
+        },
+        "q25am_start": previous["q25am_start"],
+        "q25ao_start": previous["q25ao_start"],
+    }
+    print(json.dumps(result, indent=2, sort_keys=True))
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (KeyError, OSError, ValueError) as error:
+        sys.exit(f"Q35 handoff refused: {error}")

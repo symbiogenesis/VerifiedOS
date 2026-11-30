@@ -316,11 +316,16 @@ plugin populations and between stock repeats. [Pinned Sail option](https://githu
 
 ## Bound and remaining acceptance
 
-The HoldFast `6e26b92` handoff recompiles the four private caller modules and
+The HoldFast `5c8482e` handoff recompiles the four private caller modules and
 reproduces the frozen assumption audit and both recursive kernel contexts. The
-emulator comparison binds the same model inputs and the live stock and patched
-toolchain identities.
-[Pin-bound handoff](../implementation/retained-evidence/holdfast-q35-6e26b92-20261130/manifest.json),
+emulator comparison binds the same model inputs and live stock and patched
+toolchain identities. The packet entry and receipt contracts require distinct
+deployed evidence of descriptor validity before the first metadata read.
+[Pin-bound handoff](../implementation/retained-evidence/holdfast-q35-5c8482e-20261130/manifest.json),
+SHA256 `267a0f45abefe8ced076918b62b2a2f3cdecc9bba93882bc1faae408ef8b34a9`.
+
+The handoff compares the bindings and producer identities against the
+[preceding pilot handoff](../implementation/retained-evidence/holdfast-q35-6e26b92-20261130/manifest.json),
 SHA256 `6a4cea211b60d3fc495cfe48f8a2d12a903103dc54a33db5be3235d51a51b484`.
 
 The [canonical candidate replay](sail-rocq-emission.md#canonical-candidate-replay)
