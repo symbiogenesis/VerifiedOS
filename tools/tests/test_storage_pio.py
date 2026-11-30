@@ -12,7 +12,7 @@ INDEPENDENT_CASES = True
 STORAGE = Path(__file__).resolve().parents[2] / "storage"
 
 
-def _native() -> None:
+def _native(*defines: str) -> None:
     cc = shutil.which("cc")
     ensure(cc is not None, "native C compiler unavailable")
     with tempfile.TemporaryDirectory() as tmp:
@@ -20,6 +20,7 @@ def _native() -> None:
         built = subprocess.run(
             [str(cc), "-std=c17", "-O2", "-Wall", "-Wextra", "-Werror",
              "-Wstrict-prototypes", "-pedantic", f"-I{STORAGE / 'include'}",
+             *defines,
              str(STORAGE / "host" / "storage_pio.c"), str(STORAGE / "src" / "storage_pio.c"),
              "-o", str(binary)],
             capture_output=True, text=True, check=False, timeout=60,
@@ -31,5 +32,12 @@ def _native() -> None:
         ensure(ran.returncode == 0, f"PIO client register transcript failed: {ran.stderr}")
 
 
+def _direct() -> None:
+    _native("-DVOS_STORAGE_TARGET")
+
+
 def cases() -> list[Case]:
-    return [Case("storage_pio_register_transcripts", _native, lane="guest")]
+    return [
+        Case("storage_pio_register_transcripts", _native, lane="guest"),
+        Case("storage_pio_direct_registers", _direct, lane="guest"),
+    ]

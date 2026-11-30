@@ -259,9 +259,11 @@ validation is no claim that the complete transaction has logarithmic cost.
 [The C PIO client](src/storage_pio.c) binds the serialized storage service to
 the expected version, idle state and attested block geometry from the [modeled
 device contract](../interfaces/block-device-contract.md#register-layout). Its
-[public interface](include/vos_storage_pio.h) accepts a bounded register
-transport or an aligned device capability for direct volatile 64-bit accesses.
-Direct accesses rely on the [ordered device path](../docs/spec.md#r-15-015b).
+[public interface](include/vos_storage_pio.h) binds an aligned device
+capability for bounded volatile 64-bit register accesses on the
+[ordered device path](../docs/spec.md#r-15-015b). The native campaign can also
+inject a register transport for transcript and fault tests. The
+`VOS_STORAGE_TARGET` build has only the direct route.
 The block buffer supports the existing storage bound of 128 bytes in eight-byte
 increments. The service supplies its admitted polling budget after command
 submission.
@@ -272,7 +274,10 @@ acknowledgment. A reported device I/O error returns failure, including a possibl
 torn write. Timeout, transport and unexpected device states require reset,
 rebinding and recovery before further commands. The driver issues no retries.
 `python3 tools/run.py test --only storage_pio` checks the exact register
-transcripts, refusal paths and direct MMIO adapter in the native guest lane.
+transcripts and refusal paths using the native transport. The direct-only
+native build checks aperture and geometry refusal, preservation of an existing
+binding after a failed rebind, command and staging writes, and reset-required
+handling.
 
 ### Typed device persistence entry
 
@@ -502,6 +507,15 @@ native controls check their exact bytes across persistence and recovery.
 The development preflight cleared the aggregate-call refusals and found the
 device unit's requirement for composition-bound code authority.
 [Typed device lowering preflight](../docs/implementation/retained-evidence/m53d-typed-device-lowering-20261129/manifest.json), SHA256 `68d7777e9e0523c4b9ad40cf2cec87c3c9e1a85414cb0e3f5def62862b19bcb8`.
+
+The [direct PIO accessors](src/storage_pio.c#load_word) retain the typed aperture
+descriptor through binding and issue bounded volatile register accesses. The
+matched development compiler replay reproduces the prior pointer-origin refusal.
+The direct-only source reaches the compiler's unsupported volatile-operation
+check. Removing the volatile qualifier in a diagnostic control emits assembly.
+Installed target access still needs an admitted ordered MMIO binding.
+[Direct PIO development lowering](../docs/implementation/retained-evidence/m53d-direct-pio-20261130/manifest.json),
+SHA256 `c5e84b0808fef66731e144252bdaae8d9b6944aa6df95118f0012d6c0c318263`.
 
 PIO reopen installs the canonical typed operation table and directly calls
 [the canonical decoder](src/typed_tree.c#vos_typed_node_decode) when reconstructing

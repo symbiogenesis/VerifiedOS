@@ -12,6 +12,7 @@
     }                                                                      \
 } while (0)
 
+#ifndef VOS_STORAGE_TARGET
 struct transaction {
     int write;
     size_t offset;
@@ -207,19 +208,43 @@ static int check_binding(void)
     CHECK(complete(&script));
     CHECK(vos_storage_pio_flush(&device) == VOS_STORAGE_PIO_REFUSED);
     CHECK(complete(&script));
+    return 1;
+}
+#endif
 
+static int check_mmio_binding(void)
+{
+    struct vos_storage_pio_device device = {0};
     volatile uint64_t registers[48] = {[0] = 1u, [1] = 128u, [2] = 64u};
     struct vos_storage_pio_mmio mmio = {.words = registers, .word_count = 47u};
+    CHECK(vos_storage_pio_flush(&device) == VOS_STORAGE_PIO_REFUSED);
     CHECK(vos_storage_pio_bind_mmio(&device, &mmio, 128u, 64u, 2u) == VOS_STORAGE_PIO_REFUSED);
     mmio.word_count = 48u;
+    CHECK(vos_storage_pio_bind_mmio(&device, &mmio, 128u, 65u, 2u) ==
+          VOS_STORAGE_PIO_PROTOCOL_ERROR);
     CHECK(vos_storage_pio_bind_mmio(&device, &mmio, 128u, 64u, 2u) == VOS_STORAGE_PIO_OK);
+    CHECK(vos_storage_pio_bind_mmio(&device, &mmio, 64u, 64u, 2u) ==
+          VOS_STORAGE_PIO_PROTOCOL_ERROR);
+    CHECK(device.block_bytes == 128u && device.block_count == 64u);
     CHECK(vos_storage_pio_flush(&device) == VOS_STORAGE_PIO_PROTOCOL_ERROR);
     CHECK(registers[6] == 3u && registers[5] == 0u && registers[7] == 0u);
+    CHECK(vos_storage_pio_flush(&device) == VOS_STORAGE_PIO_RESET_REQUIRED);
+    CHECK(vos_storage_pio_bind_mmio(&device, &mmio, 128u, 64u, 1u) == VOS_STORAGE_PIO_OK);
+    uint8_t block[128] = {[0] = 0x01u, [7] = 0x82u, [127] = 0xf3u};
+    CHECK(vos_storage_pio_write(&device, 63u, block, sizeof(block)) ==
+          VOS_STORAGE_PIO_PROTOCOL_ERROR);
+    CHECK(registers[5] == 63u && registers[6] == 2u && registers[7] == 0u);
+    CHECK(registers[32] == UINT64_C(0x8200000000000001));
+    CHECK(registers[47] == UINT64_C(0xf300000000000000));
     return 1;
 }
 
 int main(void)
 {
+    if (!check_mmio_binding()) {
+        return 1;
+    }
+#ifndef VOS_STORAGE_TARGET
     if (!check_binding() || !check_commands(128u, 0) || !check_commands(64u, 1) ||
         !check_read_failure(VOS_STORAGE_PIO_TIMEOUT, 0) ||
         !check_read_failure(VOS_STORAGE_PIO_PROTOCOL_ERROR, 0) ||
@@ -228,5 +253,6 @@ int main(void)
         !check_read_failure(VOS_STORAGE_PIO_TRANSPORT_ERROR, 1)) {
         return 1;
     }
+#endif
     return 0;
 }
