@@ -1,0 +1,101 @@
+import hashlib
+import json
+from pathlib import Path
+import subprocess
+import sys
+
+from vos import asm, trace
+
+def sha(path):
+    return hashlib.file_digest(path.open("rb"), "sha256").hexdigest()
+
+out = Path(sys.argv[1])
+producer = Path("/root/build/q25b-simulator-1125")
+receipt = json.loads((producer / "simulator-build.json").read_text())
+sim = producer / "build/c_emulator/sail_riscv_sim"
+config = Path("model/config/verifiedos.json")
+assert receipt["passed"] and receipt["exit_code"] == 0
+assert receipt["artifacts"]["c_emulator/sail_riscv_sim"] == sha(sim)
+assert receipt["identity"]["profile_sha256"] == sha(config)
+inputs = receipt["identity"]["model_inputs"]
+assert isinstance(inputs, dict)
+model_inputs = {p: expected for p, expected in inputs.items() if p.startswith("model/")}
+changes = [name for name, expected in model_inputs.items() if not Path(name).is_file() or sha(Path(name)) != expected]
+if changes:
+    print(f"retained model source changes: {changes}", file=sys.stderr)
+    assert not any("zbkx" in name or "zicond" in name for name in changes), changes
+
+mnemonics = ("xperm4", "xperm8", "czero.eqz", "czero.nez")
+pairs = [
+    (0xF1E2D3C4B5A69788,
+     sum(((selector + 31 * lane) & 0xFF) << (8 * lane) for lane in range(8)))
+    for selector in range(256)
+]
+pairs.extend((0xFEDCBA9876543210, condition) for condition in (0, 1, 1 << 32, 1 << 63, 2**64 - 1))
+pairs.extend((0, condition) for condition in (0, 1))
+lines = [".text", "_start:", "cmove c4, c1"]
+for a, b in pairs:
+    lines.extend((f"li a1, 0x{a:016x}", f"li a2, 0x{b:016x}"))
+    lines.extend(f"{name} a3, a1, a2" for name in mnemonics)
+lines.extend((
+    "li t0, 1", "li t1, tohost", "csetaddr c31, c4, t1", "sd t0, 0(c31)",
+    "halt:", "j halt", ".data", ".align 3", "tohost:", ".dword 0",
+))
+source = out / "bit-results.S"
+source.write_text("\n".join(lines) + "\n")
+elf = out / "bit-results.elf"
+sites = []
+asm.assemble_file(source, elf, sites)
+site_map = {site.address: site for site in sites if site.opcode in mnemonics}
+assert len(site_map) == len(pairs) * len(mnemonics)
+ran = subprocess.run(
+    [str(sim), "--config", str(config), "--trace-commit", "--inst-limit", "10000", str(elf)],
+    capture_output=True, text=True, check=True, timeout=60,
+)
+records = trace.normalize_commit(ran.stdout.splitlines() + ran.stderr.splitlines())
+(out / "sail.log").write_text(ran.stdout + ran.stderr)
+assert "SUCCESS" in ran.stdout + ran.stderr
+assert not any(line.startswith("T ") for line in records)
+seen = []
+effects = []
+site = None
+
+def finish_group():
+    if site is not None:
+        assert len(effects) == 1 and effects[0].startswith("X 13 0 "), (site, effects)
+        seen.append((site, int(effects[0].split()[-1], 16)))
+
+for line in records:
+    if line.startswith("I "):
+        finish_group()
+        _, pc, word = line.split()
+        site = site_map.get(int(pc, 16))
+        if site is not None:
+            assert site.word == int(word, 16)
+        effects = []
+    elif site is not None:
+        effects.append(line)
+finish_group()
+assert [site.address for site, _ in seen] == list(site_map)
+vectors = out / "vectors.txt"
+results = [value for _, value in seen]
+vectors.write_text(
+    "".join(
+        " ".join(f"{value:016x}" for value in (a, b, *results[4 * i:4 * i + 4])) + "\n"
+        for i, (a, b) in enumerate(pairs)
+    )
+)
+report = {
+    "source_inputs": len(model_inputs),
+    "differing_source_inputs": changes,
+    "simulator_sha256": sha(sim),
+    "simulator_receipt_sha256": sha(producer / "simulator-build.json"),
+    "profile_sha256": sha(config),
+    "elf_sha256": sha(elf),
+    "vectors_sha256": sha(vectors),
+    "vector_count": len(pairs),
+    "opcode_retirements": len(seen),
+    "trace_digest": trace.digest(records),
+}
+(out / "report.json").write_text(json.dumps(report, indent=2, sort_keys=True) + "\n")
+print(json.dumps(report, sort_keys=True))

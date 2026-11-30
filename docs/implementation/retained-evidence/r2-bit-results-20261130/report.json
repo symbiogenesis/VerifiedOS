@@ -1,0 +1,20 @@
+{
+  "differing_source_inputs": [
+    "model/.markdown-link-check.config",
+    "model/.pre-commit-config.yaml",
+    "model/CMakeLists.txt",
+    "model/README.md",
+    "model/build_simulator.sh",
+    "model/cmake/packaging.cmake",
+    "model/rocq-sail-riscv.opam.in"
+  ],
+  "elf_sha256": "66724105d13d21a4a9a875f0d8be9e46e9a40ae4b11d150267859c94f97c60a9",
+  "opcode_retirements": 1052,
+  "profile_sha256": "7ff6f9dec6fbe0c164d52eea4862cc2cd29fd5d73fe59f498ca6011a1b6f88c2",
+  "simulator_receipt_sha256": "1680c1ec6281102476175f6e84598fe737ef72d7cbb99cd17e7f463e51df6ba5",
+  "simulator_sha256": "dae7008727781fe22368c8a1dbaa7c387e33af10a3e2613ef6c23fcbec11560f",
+  "source_inputs": 764,
+  "trace_digest": "d764606b79bd8393",
+  "vector_count": 263,
+  "vectors_sha256": "e59044d9af5a13bd66dd2f339238725ed1e2b446250ade5adc665e68026ef35c"
+}

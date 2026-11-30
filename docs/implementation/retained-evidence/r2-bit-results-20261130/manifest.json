@@ -1,0 +1,46 @@
+{
+  "files": {
+    "controls.log": {
+      "bytes": 1086,
+      "encoding": "identity",
+      "path": "controls.log",
+      "sha256": "341399c53b073cd933112be06c3ced2d9afe52b781542cb7da9873a2953def98"
+    },
+    "controls.sh.txt": {
+      "bytes": 1850,
+      "encoding": "identity",
+      "path": "controls.sh.txt",
+      "sha256": "364e78ea952e5a2e62266ee9ced53fb9cbeae54d2da4e0164a5ef3056cd2a1b1"
+    },
+    "driver.py.txt": {
+      "bytes": 3868,
+      "encoding": "identity",
+      "path": "driver.py.txt",
+      "sha256": "004ab2042ac245c36ef15c2366bc057d96e2a4101a92ee2ff2ff22a9ac531025"
+    },
+    "report.json": {
+      "bytes": 834,
+      "encoding": "identity",
+      "path": "report.json",
+      "sha256": "54830a34ab1b4490f32c847be4e35c00eab823c39fee0891a85bc2bbe00c222a"
+    },
+    "vectors.log": {
+      "bytes": 359,
+      "encoding": "identity",
+      "path": "vectors.log",
+      "sha256": "6527e7019e3ec0cff1077dcb9c9d30c2ca4ab05da55c5fbf766a9459183360f5"
+    },
+    "verilator-sha256.txt": {
+      "bytes": 319,
+      "encoding": "identity",
+      "path": "verilator-sha256.txt",
+      "sha256": "a4ac3ee5f64136aca69c86a6854189bfbd3802e83db83f9fb33b035cb007ede0"
+    },
+    "verilator-version.txt": {
+      "bytes": 54,
+      "encoding": "identity",
+      "path": "verilator-version.txt",
+      "sha256": "08ceb48998a76139de6bc2c260ee4303ba26d7743b214db00fea2b8e9d7bcd12"
+    }
+  }
+}
