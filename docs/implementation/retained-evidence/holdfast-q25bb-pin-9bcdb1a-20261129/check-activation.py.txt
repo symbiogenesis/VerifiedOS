@@ -1,0 +1,196 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Compare the actual service-entry and memory footprints in retained activation traces."""
+
+import argparse
+from collections import Counter
+import hashlib
+import json
+from pathlib import Path
+import runpy
+
+from vos import copy_envelope, copy_target, image, trace
+
+
+CALL_VIA_C30 = 0x000F00E7
+RETURN_VIA_C1 = 0x00008067
+ACTIVATION = Path("docs/implementation/retained-evidence/m71a-copy-activation-20261129")
+
+
+def digest(raw):
+    return hashlib.sha256(raw).hexdigest()
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def read_member(root, manifest, name):
+    entry = manifest["files"][name]
+    raw = (root / name).read_bytes()
+    require(entry["path"] == name and entry["encoding"] == "identity"
+            and len(raw) == entry["bytes"] and digest(raw) == entry["sha256"], name)
+    return raw
+
+
+def service_footprint(records, code, base, entries, regions):
+    stream = []
+    first_entries = []
+    memory = Counter()
+    registers = {}
+    service_offset = None
+    entry_name = None
+    retired = 0
+    caller_pc = None
+    caller_word = None
+    service_word = None
+    return_pc = None
+    for record in records:
+        kind, *fields = record.split()
+        if kind == "I":
+            pc, word = (int(field, 16) for field in fields)
+            offset = pc - base
+            in_service = 0 <= offset <= len(code) - 4
+            if in_service:
+                require(offset % 4 == 0 and code[offset:offset + 4] == word.to_bytes(4, "little"),
+                        f"retired service word differs at {pc:#x}")
+                if service_offset is None:
+                    require(pc in entries, f"unexpected public entry {pc:#x}")
+                    require(caller_pc is not None and caller_word is not None
+                            and caller_word == CALL_VIA_C30,
+                            f"entry {pc:#x} did not follow the fixture's cjalr c1, c30, 0")
+                    sentry = registers.get(30)
+                    require(sentry is not None and sentry[0] == 1
+                            and sentry[1] & copy_envelope.CAP_ADDR_MASK == pc,
+                            f"entry {pc:#x} did not receive the observed tagged call target")
+                    link = registers.get(1)
+                    require(link is not None and link[0] == 1
+                            and link[1] & copy_envelope.CAP_ADDR_MASK == caller_pc + 4,
+                            f"incorrect return link at entry {pc:#x}")
+                    require(all(registers.get(reg, (-1, 0))[0] == 0 for reg in (3, 4)),
+                            f"ambient constructor root at entry {pc:#x}")
+                    return_pc = caller_pc + 4
+                    entry_name = entries[pc]
+                    first_entries.append(entry_name)
+                    stream.append(("entry", entry_name, sentry[1] >> 36))
+                retired += 1
+                service_word = word
+                stream.append(("I", offset, word))
+            else:
+                if service_offset is not None:
+                    require(pc == return_pc and service_word == RETURN_VIA_C1,
+                            f"service did not return to the original caller at {pc:#x}")
+                caller_pc, caller_word = pc, word
+            service_offset = offset if in_service else None
+        elif kind == "X":
+            reg, tag, bits = fields
+            registers[int(reg)] = int(tag), int(bits, 16)
+        elif kind in ("R", "W") and service_offset is not None:
+            address, width, tag, value = int(fields[0], 16), int(fields[1]), int(fields[2]), int(fields[3], 16)
+            matches = [(name, address - start) for name, start, length, writable in regions
+                       if start <= address and address + width <= start + length
+                       and (kind == "R" or writable)]
+            require(width > 0 and len(matches) == 1, f"service access outside its fixture grants: {record}")
+            region, offset = matches[0]
+            if tag:
+                mask = copy_envelope.CAP_ADDR_MASK
+                value = (value & ~mask, (value & mask) - base)
+            memory[(entry_name, kind, region)] += 1
+            stream.append((kind, service_offset, region, offset, width, tag, value))
+        elif kind == "T":
+            raise ValueError(f"unexpected trap in a successful activation trace: {record}")
+    require(service_offset is None, "activation ended inside the service")
+    require(retired and memory, "activation did not execute and access service memory")
+    return stream, first_entries, retired, memory
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--root", type=Path, required=True)
+    parser.add_argument("--images", type=Path, required=True)
+    parser.add_argument("--traces", type=Path, required=True)
+    parser.add_argument("--join", type=Path, required=True)
+    args = parser.parse_args()
+
+    retained = args.root / ACTIVATION
+    manifest_raw = (retained / "manifest.json").read_bytes()
+    manifest = json.loads(manifest_raw)
+    report_raw = read_member(retained, manifest, "report.json")
+    source = read_member(retained, manifest, "driver.py.txt")
+    controller_path = retained / "driver.py.txt"
+    activation_driver = runpy.run_path(str(controller_path))
+    report = json.loads(report_raw)
+    join_raw = args.join.read_bytes()
+    join = json.loads(join_raw)
+    evidence = join["fixed_package_development_evidence"][ACTIVATION.name]
+    require(evidence["report_sha256"] == digest(report_raw), "joined activation report changed")
+    placements = evidence["placements"]
+    observations = {}
+    common = None
+    final = None
+    for name in ("lower", "upper"):
+        bound = report["results"][name]
+        archive = placements[name]
+        raw = (args.images / f"{name}.elf").read_bytes()
+        require(digest(raw) == archive["image_sha256"] == bound["artifact_binding"]["image"]["sha256"],
+                f"{name}: composed image changed")
+        elf = copy_envelope.read_fixed_loads(raw)
+        base = archive["code_base"]
+        caller, = [seg for seg in elf.segments if seg.address == elf.entry]
+        service, = [seg for seg in elf.segments if seg.address == base]
+        require(service.flags == image.PF_R | image.PF_X and digest(service.data) == join["copy_rx_sha256"],
+                f"{name}: loaded copy code differs from the Q25bb extent")
+        rebuilt, sections, symbols, _ = activation_driver["controller"](
+            args.root, caller.address, join["public_abi_offsets"], name,
+        )
+        require(digest(rebuilt.encode()) == bound["source_sha256"] and sections[0].data == caller.data,
+                f"{name}: placed activation caller differs from the receipt")
+        entries = {base + offset: key for key, offset in join["public_abi_offsets"].items()}
+        regions = [(role, symbols[role][1], length, role != "payload") for role, length in (
+            ("ring", copy_target.RING_BYTES), ("stack", activation_driver["STACK_BYTES"]),
+            ("payload", 8), ("destination", 8), ("signal", 8), ("length", 8), ("request", 8),
+        )]
+        observations[name] = {"image_sha256": digest(raw), "trace_sha256": {}}
+        for run, expected_hash in (("", bound["trace_sha256"]), ("replay", bound["replay_sha256"])):
+            trace_raw = (args.traces / name / run / "trace.log").read_bytes()
+            require(digest(trace_raw) == expected_hash, f"{name} {run}: retained trace differs")
+            records = trace.normalize_commit(trace_raw.decode().splitlines())
+            stream, calls, retired, memory = service_footprint(records, service.data, base, entries, regions)
+            final = calls, retired, memory
+            require(calls == bound["calls"] and retired == bound["retired_service_words"],
+                    f"{name} {run}: actual public call sequence diverged")
+            if common is None:
+                common = stream
+            require(stream == common, f"{name} {run}: placement-relative service observations diverged")
+            observations[name]["trace_sha256"][run or "capture"] = expected_hash
+
+    if common is None or final is None:
+        raise ValueError("no activation traces checked")
+    calls, retired, memory = final
+    result = {
+        "schema": "verifiedos-holdfast-q25bb-activation-footprint/1",
+        "scope": "archived development activation captures and repeated runs",
+        "holdfast_revision": join["holdfast_revision"],
+        "candidate_elf_sha256": join["candidate_elf_sha256"],
+        "copy_rx_sha256": join["copy_rx_sha256"],
+        "fixed_development_join_sha256": digest(join_raw),
+        "activation_manifest_sha256": digest(manifest_raw),
+        "activation_driver_sha256": digest(source),
+        "actual_calls": calls,
+        "retired_service_words_per_run": retired,
+        "service_memory_events_per_run": {
+            call: {f"{kind} {region}": count for (owner, kind, region), count in sorted(memory.items())
+                   if owner == call}
+            for call in calls
+        },
+        "service_footprint_sha256": digest(json.dumps(common, separators=(",", ":")).encode()),
+        "placements": observations,
+        "authenticated_handoff": False,
+        "qualified_producer": False,
+        "production_admission": False,
+    }
+    print(json.dumps(result, indent=2, sort_keys=True))
+
+
+if __name__ == "__main__":
+    main()
