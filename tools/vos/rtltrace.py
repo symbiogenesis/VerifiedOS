@@ -292,7 +292,7 @@ def _v2_effect(line: str, number: int, order: str, index: int) -> str:
 
 
 def _v2_records(
-    rows: Iterator[tuple[int, str]], reading: "_V2Reader",
+    rows: Iterator[tuple[int, str]], reading: _V2Reader,
 ) -> Iterator[str]:
     first = next(rows, None)
     if first is None:
