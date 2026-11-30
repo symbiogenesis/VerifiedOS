@@ -2898,6 +2898,47 @@ Implemented: `vos/ring.py` owns parsing/emission and direct library imports; com
 
 `vos/prooflex.py` shares comment/string traversal. Adapters retain distinct policies: proof reading tolerates unfinished input and recognizes strings inside comments; navigation ignores comment quotes and refuses unmatched endings or unfinished regions. Frozen-lexer and proof-command comparisons, focused differential fixtures and live-source readings preserve both outputs. Require settled-revision Host CI and matching Guest dispatch; reuse an existing dispatch with identical inputs.
 
+### Boot observation and host test simplification
+
+- **Boot observation. Start:** the two run paths in `vos/cli/boot.py` and
+  `vos/fixed_boot.py` and the [boot roster contract](docs/implementation/contracts/boot-roster.md).
+  **Owns:** neutral ELF load decoding and executable-word lookup, with one
+  staging and launch implementation after each command validates its inputs.
+  **Check:** preserve accepted load shapes, permissions, the selected entry,
+  ordered findings, process arguments, report and digest formats, both staged
+  comparisons, original-input revalidation and clean-only refresh. Run focused
+  boot and copy-observer controls. **Join:** the existing roster and fixed
+  package binding paths. **Execute:** reuse the streaming boot observer and keep
+  each caller's validation policy explicit.
+- **Commit trace identity. Start:** `vos/trace.py` and the boot and copy
+  observers. **Owns:** one incremental normalized digest and record count,
+  reused by materialized and streaming callers. **Check:** preserve the exact
+  accepted record population, normalization and separator bytes, empty and
+  partial stream behavior, full and truncated digests, and ordered observer
+  findings. Exercise trace, boot and copy controls. **Join:** the existing raw
+  envelope checks and observation schemas. **Execute:** move hashing into the
+  trace library and stream digest-only consumers without an intermediate list.
+- **Host C test setup. Start:** the repeated compiler probes and compile/link
+  setup in `tools/tests`. **Owns:** common test-only mechanics and migrated
+  callers. **Check:** keep each suite's compiler cases, flags, source and link
+  inputs, smoke-probe and refusal decisions, skip predicates and assertions.
+  **Join:** focused affected test modules and Host CI on both platforms.
+  **Execute:** consolidate equivalent code and leave distinct compiler policies
+  explicit at the caller.
+- **Image placement replay. Start:** roster `boot compose` and the [fixed package
+  composition contract](docs/implementation/contracts/fixed-packages.md).
+  **Owns:** a fixture comparison of complete physical loads, entry and exports,
+  order, provenance and refusal coverage. **Check:** adopt a common placement
+  path only if the existing fixtures retain their artifact identities and
+  decisions and the fixed binder retains its package checks; otherwise record
+  the concrete gap. **Join:** both existing fixture producers. **Execute:**
+  compare existing fixture outputs first and stop at the first replacement gate
+  that fails.
+
+Join the settled batch through focused checks, typecheck and the local validation
+handoff. Keep paired hosted timing and peak-memory comparisons for changed trace
+and observation paths pending under the [performance contract](tools/performance.md).
+
 ## Checked source references
 
 **Start:** Markdown links already written in source comments and Python docstrings,
