@@ -1,0 +1,153 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Compare the frozen Q25bb replay's copy code with both M7.1a development fixtures."""
+
+import argparse
+import hashlib
+import json
+from pathlib import Path
+
+from vos import copy_envelope, image, package_artifacts
+
+
+def digest(blob: bytes) -> str:
+    return hashlib.sha256(blob).hexdigest()
+
+
+def require(condition: bool, message: str) -> None:
+    if not condition:
+        raise ValueError(message)
+
+
+def read_json(path: Path) -> dict:
+    return json.loads(path.read_bytes())
+
+
+def abi_offsets(raw: bytes, base: int, extent: int) -> dict[str, int]:
+    sections, _, symbols = package_artifacts._elf_symbols(raw)
+    offsets = {}
+    for name in copy_envelope.PUBLIC_ENTRIES:
+        matches = [
+            value - base
+            for symbol, _, section, value in symbols
+            if symbol == name.encode()
+            and 0 < section < len(sections)
+            and sections[section][2] & image.SHF_EXECINSTR
+            and base <= value < base + extent
+        ]
+        require(len(matches) == 1, f"expected one symbol within copy code: {name}")
+        offsets[name] = matches[0]
+    return offsets
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--root", type=Path, required=True)
+    parser.add_argument("--candidate", type=Path, required=True)
+    parser.add_argument("--fixed-replay", type=Path, required=True)
+    parser.add_argument("--activation", type=Path, required=True)
+    args = parser.parse_args()
+
+    retained = args.root / "docs/implementation/retained-evidence"
+    report = read_json(args.candidate / "report.json")
+    envelope_path = args.candidate / "envelope.json"
+    envelope = read_json(envelope_path)
+    require(digest(envelope_path.read_bytes()) == report["envelope_sha256"],
+            "candidate envelope differs from replay report")
+    raw = (args.candidate / "q25bb-client.elf").read_bytes()
+    require(digest(raw) == envelope["elf_sha256"] == report["elf_sha256"],
+            "candidate ELF differs from replay report or envelope")
+    elf = copy_envelope.read_elf(raw)
+    footprint = envelope["static_footprint"]
+    members = footprint["members"]
+    require(set(members) == set(copy_envelope.MEMBER_GROUPS),
+            "candidate must declare compiled C and both runtime adapters")
+    cursor = code_base = int(members["compiled C"]["start"], 16)
+    for label in copy_envelope.MEMBER_GROUPS:
+        member = members[label]
+        start, end = int(member["start"], 16), int(member["end_exclusive"], 16)
+        require(
+            start == cursor and elf.text_base <= start < end <= elf.text_base + len(elf.text)
+            and end - start == member["bytes"],
+            f"{label}: candidate RX ranges must be contiguous and exact",
+        )
+        content = elf.text[start - elf.text_base:end - elf.text_base]
+        require(digest(content) == member["sha256"], f"{label}: candidate RX digest differs")
+        cursor = end
+    size = cursor - code_base
+    require(size == footprint["service_text_bytes"], "candidate copy code size differs")
+    code = elf.text[code_base - elf.text_base:cursor - elf.text_base]
+    offsets = abi_offsets(raw, code_base, size)
+
+    results = {}
+    for bundle, binding, archive in (
+        ("m71a-retained-copy-fixed-replay-20261129", "copy_binding", args.fixed_replay),
+        ("m71a-copy-activation-20261129", "artifact_binding", args.activation),
+    ):
+        path = retained / bundle / "report.json"
+        fixture = read_json(path)
+        cases = {}
+        for placement in ("lower", "upper"):
+            recorded = fixture["results"][placement][binding]
+            member = recorded["copy_service"]
+            code_sha = member["code_sha256"]
+            image_path = archive / f"{placement}.elf"
+            blob = image_path.read_bytes()
+            image_sha = digest(blob)
+            require(image_sha == recorded["image"]["sha256"], f"{image_path}: archived image differs")
+            base = member["code_base"]
+            regions = [
+                s for s in copy_envelope.read_fixed_loads(blob).segments
+                if s.address == base and s.flags == image.PF_R | image.PF_X
+            ]
+            require(len(regions) == 1 and digest(regions[0].data) == code_sha,
+                    f"{image_path}: archived RX member differs")
+            require(regions[0].data == code, f"{image_path}: copy code differs from candidate")
+            recipe_path = archive / Path(recorded["recipe"]).name
+            recipe = read_json(recipe_path)
+            require(digest(recipe_path.read_bytes()) == recorded["recipe_sha256"],
+                    f"{recipe_path}: archived recipe differs")
+            selected = {"artifact": member["artifact"], "base": base}
+            require(recipe["packages"].count(selected) == 1,
+                    f"{recipe_path}: copy artifact placement differs")
+            artifact = package_artifacts.load(archive / "store", member["artifact"])
+            placed = package_artifacts.place(artifact, base)
+            require(
+                artifact.package_id == "copy-service" and len(placed.sections) == 1
+                and placed.sections[0].data == code
+                and dict(placed.exports) == member["public_abi_addresses"]
+                and {n: a - base for n, a in placed.exports} == offsets,
+                f"{image_path}: stored copy member or public ABI differs from candidate",
+            )
+            cases[placement] = {
+                "image_path": str(image_path),
+                "image_sha256": image_sha,
+                "code_base": base,
+                "artifact": member["artifact"],
+                "recipe_sha256": recorded["recipe_sha256"],
+            }
+        results[bundle] = {
+            "report": str(path.relative_to(args.root)),
+            "report_sha256": digest(path.read_bytes()),
+            "placements": cases,
+        }
+
+    print(json.dumps({
+        "schema": "verifiedos-holdfast-q25bb-fixed-development-join/1",
+        "scope": "binary copy extent and public ABI comparison",
+        "frozen_source_revision": report["frozen_source_revision"],
+        "holdfast_revision": report["holdfast_revision"],
+        "candidate_elf_sha256": digest(raw),
+        "candidate_code_base": code_base,
+        "copy_bytes": size,
+        "copy_rx_sha256": digest(code),
+        "public_abi_offsets": offsets,
+        "fixed_package_development_evidence": results,
+        "qualified_producer": False,
+        "authenticated_handoff": False,
+        "trial_acceptance": False,
+        "production_admission": False,
+    }, indent=2, sort_keys=True))
+
+
+if __name__ == "__main__":
+    main()
