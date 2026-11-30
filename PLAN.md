@@ -2943,6 +2943,12 @@ refuses overlapping reserved spans. The firmware span must include its data
 above the kernel and service entries. Both translated fixed fixtures pass
 read-only binding. Retain both placement paths under their current contracts.
 
+Both boot commands now share staged observation. The commit-trace library owns
+incremental fingerprints. The C suites share their compiler probes and control
+runs. Focused Windows controls cover boot, image and trace behavior. Focused
+Windows and WSL C checks and a differential compiler-invocation replay preserve
+the selected cases and refusal diagnostics.
+
 Join the settled batch through focused checks, typecheck and the local validation
 handoff. Keep paired hosted timing and peak-memory comparisons for changed trace
 and observation paths pending under the [performance contract](tools/performance.md).
