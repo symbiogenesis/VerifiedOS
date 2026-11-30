@@ -1,0 +1,85 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Compare the old indirect PIO decode with its canonical direct call."""
+
+import hashlib
+import json
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+lane, compiler = (Path(arg).resolve(strict=True) for arg in sys.argv[1:3])
+baseline, candidate = sys.argv[3:5]
+root = Path.cwd()
+source = "storage/src/storage_typed_pio.c"
+unit = "storage_typed_pio"
+tools = [compiler / "ccomp", compiler / "compcert.ini", Path("/usr/bin/clang").resolve()]
+flags = [str(tools[0]), "-conf", str(tools[1]), "-fverifiedos-typed",
+         "-DVOS_STORAGE_TARGET", "-Istorage/include"]
+
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def git(*args):
+    return subprocess.check_output(["git", "-C", str(root), *args], timeout=15)
+
+
+def tool_hashes():
+    return {str(path): digest(path.read_bytes()) for path in tools}
+
+
+def replay(directory, revision, refusal):
+    headers = git("ls-tree", "-r", "--name-only", revision, "storage/include").decode().splitlines()
+    inputs = {}
+    for name in [*headers, source]:
+        data = git("show", f"{revision}:{name}")
+        path = directory / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+        inputs[name] = digest(data)
+    preprocessed = f"{unit}.i"
+    assembly = f"{unit}.s"
+    preprocess = subprocess.run(
+        [*flags, "-E", source, "-o", preprocessed], cwd=directory,
+        capture_output=True, text=True, timeout=45, check=True,
+    )
+    result = subprocess.run(
+        [*flags, "-S", preprocessed, "-o", assembly], cwd=directory,
+        capture_output=True, text=True, timeout=45, check=False,
+    )
+    assert result.returncode == 2 and refusal in result.stderr, result.stderr
+    assert not (directory / assembly).exists()
+    return {
+        "revision": revision,
+        "input_sha256": inputs,
+        "preprocess_exit": preprocess.returncode,
+        "preprocessed_sha256": digest((directory / preprocessed).read_bytes()),
+        "compile_exit": result.returncode,
+        "diagnostic": result.stderr.strip(),
+    }
+
+
+tool_identities = tool_hashes()
+with tempfile.TemporaryDirectory(prefix="typed-pio-decoder-", dir=lane) as temp:
+    checkpoint = replay(
+        Path(temp) / "baseline", baseline,
+        "[Clight-code]: indirect call lacks one exact represented source function",
+    )
+    direct = replay(
+        Path(temp) / "candidate", candidate,
+        "[Clight]: external call has no admitted implementation",
+    )
+assert tool_hashes() == tool_identities
+assert (checkpoint["input_sha256"].keys() == direct["input_sha256"].keys() and
+        [path for path, sha in checkpoint["input_sha256"].items()
+         if direct["input_sha256"][path] != sha] == [source])
+print(json.dumps({
+    "scope": "Matched single-translation-unit development compiler replay.",
+    "qualified_producer": False,
+    "flags": flags,
+    "tool_sha256": tool_identities,
+    "baseline": checkpoint,
+    "candidate": direct,
+}, indent=2))
