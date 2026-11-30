@@ -1,0 +1,52 @@
+{
+  "files": {
+    "assumptions.json.gz": {
+      "bytes": 63250,
+      "encoding": "gzip",
+      "path": "assumptions.json.gz",
+      "sha256": "f0b30da72eb9ae7c452c5029b9fa63c67f4b64bbdcba135c4c6895a76018d401",
+      "stored_bytes": 5236,
+      "stored_sha256": "07f1e9ab2cdb9aeb7e5a179c5518a7b8b47ea0c532b2a666d774a187ef1b548b"
+    },
+    "commands.json.gz": {
+      "bytes": 24928,
+      "encoding": "gzip",
+      "path": "commands.json.gz",
+      "sha256": "c6e8126f02eb1afba9e22817a1eb50b3165187ec74c5fba9e01c0ac10662b0da",
+      "stored_bytes": 1602,
+      "stored_sha256": "055bbbc092281ef6410fc38900f40294936ab58411a0f015180fb5488edcaf14"
+    },
+    "emulator-identity.json": {
+      "bytes": 5213,
+      "encoding": "identity",
+      "path": "emulator-identity.json",
+      "sha256": "bc283bc6f01ada717faaefc8ecd997bc57536e8f0a62f388e8085ef420651f86"
+    },
+    "handoff.json": {
+      "bytes": 5128,
+      "encoding": "identity",
+      "path": "handoff.json",
+      "sha256": "aba2e11f3ad99d40bf811fd61ded512bf82342677ffeec27bf7e5f92cbe3a675"
+    },
+    "inputs.json.gz": {
+      "bytes": 18974,
+      "encoding": "gzip",
+      "path": "inputs.json.gz",
+      "sha256": "a7e2b10c1f6c9b8e26985921e05c1dabe801915913f4e6b892e07b6a9ed7332c",
+      "stored_bytes": 8641,
+      "stored_sha256": "a882607d1752a76f2cc4d98c1886f36e699af971b68ba99600ff7f9553730865"
+    },
+    "installed-comparison.json": {
+      "bytes": 58,
+      "encoding": "identity",
+      "path": "installed-comparison.json",
+      "sha256": "a55c4d78e2e61f69d2568bfa540cb137458bed2f7eaae6da0455427da7f2262d"
+    },
+    "kernel-check.json": {
+      "bytes": 9609,
+      "encoding": "identity",
+      "path": "kernel-check.json",
+      "sha256": "e688b05de756cbf3a553f29164a06b7e64c4b650e95889fa0ae23b1a611ebb08"
+    }
+  }
+}
