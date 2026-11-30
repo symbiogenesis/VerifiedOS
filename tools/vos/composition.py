@@ -148,7 +148,11 @@ def _placements(root: Path, raw: dict[str, Any], roster: boot.Roster) -> None:
 
 def _graph(root: Path, raw: dict[str, Any], roster: boot.Roster) -> composer.CompositionInput | None:
     descriptors = []
-    non_image = {index: member.id for index, member in enumerate(roster.members) if member.kind != "image"}
+    excluded_roles = {
+        index: "non-image" if member.kind != "image" else "bootstrap-only"
+        for index, member in enumerate(roster.members)
+        if member.kind != "image" or member.id == "mmode-firmware"
+    }
     graph_context = raw["graph"] if raw["graph"] is not None else {
         "type_count": 0, "intent_count": 0, "world_count": 0,
         "inventory": [], "verified_parsers": [], "ring_depth_ceiling": 0}
@@ -168,11 +172,15 @@ def _graph(root: Path, raw: dict[str, Any], roster: boot.Roster) -> composer.Com
         for edge in known.desc_edges:
             if edge.edge_owner != index:
                 raise CompositionError(f"{member['id']}: handler edge claims another owner")
-            if index in non_image:
-                raise CompositionError(f"{member['id']}: non-image member cannot own a handler edge")
-            if edge.edge_target in non_image:
-                raise CompositionError(f"{member['id']}: handler edge targets non-image member "
-                                       f"{non_image[edge.edge_target]}")
+            if index in excluded_roles:
+                raise CompositionError(f"{member['id']}: {excluded_roles[index]} member cannot own a handler edge")
+            if edge.edge_target >= len(roster.members):
+                raise CompositionError(f"{member['id']}: typed handler graph: a declared edge is refused "
+                                       "(target outside the roster)")
+            if edge.edge_target in excluded_roles:
+                target = roster.members[edge.edge_target].id
+                role = excluded_roles[edge.edge_target]
+                raise CompositionError(f"{member['id']}: handler edge targets {role} member {target}")
         if raw["graph"] is not None:
             context = replace(parsed, roster=tuple(range(len(raw["members"]))))
             if any(not all(composer.edge_conjuncts_for_manifest(context, edge, known.desc_manifest))
