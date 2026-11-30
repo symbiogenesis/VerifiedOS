@@ -17,7 +17,8 @@ import tempfile
 from pathlib import Path
 from typing import cast
 
-from vos import boot, corpus, env, fixed_boot, fixed_boot_fixture, package_artifacts
+from vos import boot, copy_envelope, corpus, env, fixed_boot, fixed_boot_fixture, package_artifacts
+from vos import image as elf_format
 
 SCOPE = ("boot harness evidence at the composed boundary; M7.1 acceptance stays open "
          "while any listed join is open")
@@ -175,6 +176,18 @@ def _boot(args: argparse.Namespace, root: Path, recipe: boot.Recipe, record: dic
         raise boot.RefusalError("stale configuration: bytes changed before staging")
     if boot.digest_bytes(image_bytes) != image_sha:
         raise boot.RefusalError("stale image: bytes changed before staging")
+    try:
+        loads = copy_envelope.read_fixed_loads(image_bytes, allow_empty_loads=True)
+    except ValueError as exc:
+        raise boot.RefusalError(f"invalid composed ELF: {exc}") from exc
+    entries = boot.entries_of(record)
+    executable = fixed_boot.ExecutableImage(tuple(
+        (segment.address, segment.data) for segment in loads.segments
+        if segment.flags == elf_format.PF_R | elf_format.PF_X))
+    if loads.entry != next(iter(entries)):
+        raise boot.RefusalError("composed ELF entry must name the first member")
+    if any(executable.word(entry) is None for entry in entries):
+        raise boot.RefusalError("composed member entries require aligned executable ELF words")
     simulator_sha = boot.digest_file(simulator)
     input_snapshots = ((root / recipe.path, recipe_snapshot), (out / "record.json", record_snapshot))
     if any(path.read_bytes() != snapshot for path, snapshot in input_snapshots):
@@ -191,9 +204,9 @@ def _boot(args: argparse.Namespace, root: Path, recipe: boot.Recipe, record: dic
         argv = [str(simulator), "--config", str(cfg_path), "--trace-commit",
                 "--terminal-log", str(console_path), "--inst-limit", str(recipe.inst_limit),
                 str(image_path)]
-        observation = boot.boot_image(argv, console_path, boot.entries_of(record), recipe.tohost,
+        observation = boot.boot_image(argv, console_path, entries, recipe.tohost,
                                       args.timeout, out / "trace.log" if args.keep_trace else None,
-                                      strict_trace=True)
+                                      image_word=executable.word, strict_trace=True)
         try:
             if any(path.read_bytes() != snapshot for path, snapshot in staged):
                 drift.append("staged boot inputs changed during the run")

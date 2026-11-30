@@ -420,7 +420,11 @@ That count is one per traced step, including a step that traps and the step that
 interrupt, so it is not the architectural retire count. The fingerprint checks that the
 golden emulator reproduces its own run; it is not a cross-executor comparison.
 
-Before accepting the projection, `boot run` checks the raw stream against the
+Before accepting the projection, `boot run` checks that the staged ELF entry
+names the first member and that every member entry and issued instruction has
+an aligned word in a physical executable load. Each issued instruction must
+match the word from those staged bytes before contributing to an `ENTER` event.
+The harness also checks the raw stream against the
 [commit callback](../../../model/c_emulator/riscv_callbacks_commit.cpp). The first
 instruction order is zero and each subsequent order advances by one. Effects require
 a preceding instruction, and commit records end before the unique emulator verdict.

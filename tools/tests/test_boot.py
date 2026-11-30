@@ -14,7 +14,7 @@ from typing import cast
 from unittest.mock import patch
 
 from tests.harness import TOOLS, Case, ensure
-from vos import asm, boot, env, toolenv, trace
+from vos import asm, boot, copy_envelope, env, toolenv, trace
 from vos.cli import boot as cli
 
 ROOT = TOOLS.parent
@@ -631,6 +631,9 @@ def _run_input_bindings() -> None:
         out = root / "out"
         recipe_path = root / FIXTURE
         recipe = boot.load_recipe(root, FIXTURE)
+        service = root / recipe.members[-1].source
+        with service.open("a", encoding="utf-8") as source:
+            source.write("\n.data\nempty_data:\n")
         record = boot.compose(root, recipe, out)
         record_path = out / "record.json"
         record_sha = boot.digest_file(record_path)
@@ -640,8 +643,13 @@ def _run_input_bindings() -> None:
         fake = root / "fake.py"
         fake.write_text(_FAKE, encoding="utf-8")
         plan = root / "plan.json"
-        instructions = [f"I {index} {entry:016X} 00000013"
-                        for index, entry in enumerate(boot.entries_of(record))]
+        entries = tuple(boot.entries_of(record))
+        _refused(ValueError, lambda: copy_envelope.read_fixed_loads(elf_bytes), "load segment extent")
+        loads = copy_envelope.read_fixed_loads(elf_bytes, allow_empty_loads=True)
+        words = [int.from_bytes(next(segment.data[:4] for segment in loads.segments
+                                     if segment.address == entry), "little") for entry in entries]
+        instructions = [f"I {index} {entry:016X} {word:08X}"
+                        for index, (entry, word) in enumerate(zip(entries, words, strict=True))]
         terminal = [_w(recipe.tohost, 1), "SUCCESS"]
         lines = [*instructions, *terminal]
 
@@ -660,17 +668,17 @@ def _run_input_bindings() -> None:
 
         def launch(command: list[str], console_path: Path, entries: dict[int, str],
                    tohost: int, timeout: float, trace_path: Path | None, *,
-                   strict_trace: bool) -> boot.Observation:
+                   image_word: Callable[[int], int | None], strict_trace: bool) -> boot.Observation:
             return observe([sys.executable, str(fake), str(plan), *command[1:]],
                            console_path, entries, tohost, timeout, trace_path,
-                           strict_trace=strict_trace)
+                           image_word=image_word, strict_trace=strict_trace)
 
         def substituted(command: list[str], *args: *LaunchInputs,
-                        strict_trace: bool) -> boot.Observation:
+                        image_word: Callable[[int], int | None], strict_trace: bool) -> boot.Observation:
             configuration.write_bytes(b"different configuration during launch")
             elf.write_bytes(b"different image during launch")
             try:
-                return launch(command, *args, strict_trace=strict_trace)
+                return launch(command, *args, image_word=image_word, strict_trace=strict_trace)
             finally:
                 configuration.write_bytes(config_bytes)
                 elf.write_bytes(elf_bytes)
@@ -697,6 +705,11 @@ def _run_input_bindings() -> None:
             controls = (
                 (gap, "instruction order 1"),
                 (repeated, "instruction order 1"),
+                ([f"I 0 {entries[0]:016X} {words[0] ^ 1:08X}", *lines[1:]], "entry instruction"),
+                ([*instructions, f"I 3 {entries[-1] + 4:016X} 00000000", *terminal],
+                 "differs from fixed image"),
+                ([*instructions, f"I 3 {recipe.tohost:016X} 00000013", *terminal],
+                 "outside aligned fixed image code"),
                 ([*lines[:-2], "C 300 truncated", *terminal], "malformed commit trace record"),
                 (["C 300 0000000000000000", *lines], "effect precedes its instruction"),
                 ([*lines, "I 3 0000000080002004 00000013"], "record after emulator verdict"),
@@ -713,8 +726,8 @@ def _run_input_bindings() -> None:
             write_plan(lines)
 
             def staged_change(command: list[str], *args: *LaunchInputs,
-                              strict_trace: bool) -> boot.Observation:
-                observation = launch(command, *args, strict_trace=strict_trace)
+                              image_word: Callable[[int], int | None], strict_trace: bool) -> boot.Observation:
+                observation = launch(command, *args, image_word=image_word, strict_trace=strict_trace)
                 Path(command[-1]).write_bytes(b"different staged image")
                 return observation
 
@@ -732,9 +745,10 @@ def _run_input_bindings() -> None:
                 original = target.read_bytes()
 
                 def persistent_change(command: list[str], *args: *LaunchInputs, strict_trace: bool,
+                                      image_word: Callable[[int], int | None],
                                       path: Path = target,
                                       snapshot: bytes = original) -> boot.Observation:
-                    observation = launch(command, *args, strict_trace=strict_trace)
+                    observation = launch(command, *args, image_word=image_word, strict_trace=strict_trace)
                     path.write_bytes(snapshot + b" ")
                     return observation
 

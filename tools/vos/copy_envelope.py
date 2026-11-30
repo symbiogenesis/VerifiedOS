@@ -127,7 +127,7 @@ def _is_return_insn(word: int) -> bool:
     return (word & 0x707F) == 0x67 and ((word >> 7) & 0x1F) == 0
 
 
-def read_fixed_loads(raw: bytes) -> FixedElfLoads:
+def read_fixed_loads(raw: bytes, *, allow_empty_loads: bool = False) -> FixedElfLoads:
     """Read disjoint, fully initialized physical loads from the fixed ELF image."""
     _require(len(raw) >= image.EHDR_SIZE, "ELF header is truncated")
     header = struct.unpack_from("<16sHHIQQQIHHHHHH", raw)
@@ -152,13 +152,15 @@ def read_fixed_loads(raw: bytes) -> FixedElfLoads:
         )
         if seg_kind == image.PT_LOAD:
             _require(
-                physical == virtual and file_size == memory_size > 0
+                physical == virtual and file_size == memory_size
+                and (memory_size > 0 or allow_empty_loads)
                 and offset + file_size <= len(raw) and physical + memory_size <= 1 << 64,
                 "unexpected ELF load segment extent",
             )
             _require(flags in (image.PF_R, image.PF_R | image.PF_X, image.PF_R | image.PF_W),
                      "unexpected ELF load segment permissions")
-            loads.append(LoadSegment(physical, flags, raw[offset : offset + file_size]))
+            if memory_size:
+                loads.append(LoadSegment(physical, flags, raw[offset : offset + file_size]))
     loads.sort(key=lambda seg: seg.address)
     _require(all(left.address + len(left.data) <= right.address
                  for left, right in itertools.pairwise(loads)),
