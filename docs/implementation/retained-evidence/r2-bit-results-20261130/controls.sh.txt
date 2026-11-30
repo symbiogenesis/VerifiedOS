@@ -1,0 +1,45 @@
+#!/bin/sh
+set -eu
+ulimit -c 0
+work=$1
+verilator=$2
+module=tools/rvfi-harness/vos_bmc_bit_results.sv
+bench=tools/rvfi-harness/vos_bmc_bit_results_tb.sv
+for name in xperm4-unscaled xperm8-unscaled xperm8-wrapped czero-eqz-low-word czero-nez-inverted; do
+    dir=$work/$name
+    mkdir -p "$dir"
+    case "$name" in
+        xperm4-unscaled)
+            sed 's/{index, 2.b0}/{2\x27b0, index}/' "$module" > "$dir/vos_bmc_bit_results.sv"
+            mnemonic=xperm4 ;;
+        xperm8-unscaled)
+            sed 's/{index\[2:0\], 3.b0}/{3\x27b0, index[2:0]}/' "$module" > "$dir/vos_bmc_bit_results.sv"
+            mnemonic=xperm8 ;;
+        xperm8-wrapped)
+            sed 's/index\[7:3\] == 0/index[7:4] == 0/' "$module" > "$dir/vos_bmc_bit_results.sv"
+            mnemonic=xperm8 ;;
+        czero-eqz-low-word)
+            sed '/assign czero_eqz_result/s/rs2 == 0/rs2[31:0] == 0/' "$module" > "$dir/vos_bmc_bit_results.sv"
+            mnemonic=czero.eqz ;;
+        czero-nez-inverted)
+            sed '/assign czero_nez_result/s/rs2 == 0/rs2 != 0/' "$module" > "$dir/vos_bmc_bit_results.sv"
+            mnemonic=czero.nez ;;
+    esac
+    if cmp -s "$module" "$dir/vos_bmc_bit_results.sv"; then
+        printf 'mutation did not apply: %s\n' "$name"
+        exit 1
+    fi
+    if ! "$verilator" --binary -j 2 --timescale 1ns/1ps -Wall -Wno-UNUSEDSIGNAL \
+        --top-module vos_bmc_bit_results_tb --Mdir "$dir/obj" \
+        "$dir/vos_bmc_bit_results.sv" "$bench" > "$dir/build.log" 2>&1; then
+        printf 'stillborn %s\n' "$name"
+        cat "$dir/build.log"
+        exit 1
+    fi
+    if "$dir/obj/Vvos_bmc_bit_results_tb" +vectors="$work/vectors.txt" > "$dir/control.log" 2>&1; then
+        printf 'survived %s\n' "$name"
+        exit 1
+    fi
+    grep -E "Assertion failed.*$mnemonic.*expected" "$dir/control.log"
+    printf 'killed %s\n' "$name"
+done

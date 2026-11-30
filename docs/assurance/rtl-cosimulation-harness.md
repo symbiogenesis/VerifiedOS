@@ -279,6 +279,47 @@ The fixture checks register values in simulation. Formal front-end reading,
 integration with riscv-formal, and a core retirement within the bound remain
 part of the smoke predicate.
 
+### Permutation and conditional-zero register result candidates
+
+The [result module](../../tools/rvfi-harness/vos_bmc_bit_results.sv) supplies RV64
+register values for `xperm4`, `xperm8`, `czero.eqz` and `czero.nez`. Every
+four-bit selector names a lane in the sixteen-nibble source. Byte selectors
+outside `0..7` return zero for their destination lane. The conditional-zero
+results use all 64 bits of the condition. These operations follow the curated
+[permutation](../../model/model/extensions/K/zbkx_insts.sail) and
+[conditional-zero](../../model/model/extensions/Zicond/zicond_insts.sail) execute
+clauses.
+
+The [standalone fixture](../../tools/rvfi-harness/vos_bmc_bit_results_tb.sv)
+exercises scaled indexing, mixed valid and out-of-range byte selectors, and
+both conditions, including a nonzero condition whose low word is zero.
+
+```sh
+build=$(mktemp -d)
+verilator --binary -j 2 --timescale 1ns/1ps -Wall \
+  --top-module vos_bmc_bit_results_tb --Mdir "$build/obj" \
+  tools/rvfi-harness/vos_bmc_bit_results.sv \
+  tools/rvfi-harness/vos_bmc_bit_results_tb.sv &&
+  "$build/obj/Vvos_bmc_bit_results_tb"
+```
+
+The fixture also accepts `+vectors=FILE`, with one row of six hexadecimal
+words per operand pair. The fields are `rs1` and `rs2` followed by the expected
+values for `xperm4`, `xperm8`, `czero.eqz` and `czero.nez` in that order.
+
+The pinned Verilator 5.054 debug build passed the fixture and the 263 operand
+pairs generated from 1,052 Sail register writes, with zero warning lines under
+`-Wall`. The generator binds each result to its assembled instruction and
+checks the target register and tag.
+The vector population exercises all byte selectors at each output lane. The
+retained simulator and profile match their recorded hashes, and both execute
+clause sources match the build inventory. The report lists seven other source
+inventory differences, including build and packaging files. All five compiled
+controls fail at their expected register assertion. [Bit-result simulation and controls](../implementation/retained-evidence/r2-bit-results-20261130/manifest.json), SHA256 `45be1b48c94d2bb82adbf9bb5aee1f160f362704f37e77290cc90c0e46dd3092`.
+
+Formal qualification and the wrapper's instruction decoding, register and PC
+checks still belong to the smoke predicate.
+
 ### Formal front-end candidate
 
 Read on 2026-10-10: trial [sv-elab's 2026-09-08 release](https://github.com/povik/sv-elab/releases/tag/2026-09-08),

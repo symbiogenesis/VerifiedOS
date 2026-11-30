@@ -1,0 +1,10 @@
+[1000] %Fatal: vos_bmc_bit_results_tb.sv:11: Assertion failed in vos_bmc_bit_results_tb.check_result: xperm4 fedcba9876543210 0123456789abcdef: expected 0123456789abcdef, got 0842108429c63108
+killed xperm4-unscaled
+[3000] %Fatal: vos_bmc_bit_results_tb.sv:11: Assertion failed in vos_bmc_bit_results_tb.check_result: xperm8 f1e2d3c4b5a69788 0001020304050607: expected 8897a6b5c4d3e2f1, got 88c4e2f178bc5e2f
+killed xperm8-unscaled
+[4000] %Fatal: vos_bmc_bit_results_tb.sv:11: Assertion failed in vos_bmc_bit_results_tb.check_result: xperm8 f1e2d3c4b5a69788 ff07080006808301: expected 00f10088e2000097, got 00f18888e2000097
+killed xperm8-wrapped
+[6000] %Fatal: vos_bmc_bit_results_tb.sv:11: Assertion failed in vos_bmc_bit_results_tb.check_result: czero.eqz fedcba9876543210 8000000000000000: expected fedcba9876543210, got 0000000000000000
+killed czero-eqz-low-word
+[5000] %Fatal: vos_bmc_bit_results_tb.sv:11: Assertion failed in vos_bmc_bit_results_tb.check_result: czero.nez fedcba9876543210 0000000000000000: expected fedcba9876543210, got 0000000000000000
+killed czero-nez-inverted
