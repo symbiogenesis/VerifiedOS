@@ -356,9 +356,7 @@ def cmd_bridge(args: argparse.Namespace) -> int:
 def cmd_adapt(args: argparse.Namespace) -> int:
     """Compare an RTL trace frame file against a golden commit trace file."""
     try:
-        frame = args.frame.read_bytes()
-        reference = args.reference.read_text(encoding="utf-8").splitlines()
-        result = rtltrace.compare(reference, frame, context=args.context)
+        result = rtltrace.compare_frame_file(args.reference, args.frame, context=args.context)
     except (OSError, UnicodeDecodeError) as exc:
         print(f"cannot read an input: {exc}", file=sys.stderr)
         return 1
@@ -1044,7 +1042,7 @@ def _run_frame_v2(work: Path, name: str, *args: str) -> tuple[subprocess.Complet
 def _compare_frame_v2(frame: Path) -> str:
     """Name a wire refusal or comparison finding, with an empty result on full agreement."""
     try:
-        result = rtltrace.compare(_FRAME_V2_REFERENCE, frame.read_bytes())
+        result = rtltrace.compare_frame_file(_FRAME_V2_REFERENCE, frame)
     except rtltrace.FrameError as exc:
         return str(exc)
     if not result.complete or result.hart != 42 or result.retired != 4:

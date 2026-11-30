@@ -169,7 +169,12 @@ comparison when the golden stream has those effects. A comparison projects each
 The common normalizer removes the `I` order before adjudication.
 
 `testrig adapt` selects the decoder from the header. Its version-2 result reports
-the hart and compares the complete records. Focused host controls cover
+the hart and compares the complete records. The comparison reads both files
+incrementally and keeps the first mismatch with its requested preceding
+context. A well-formed comparison counts both streams to completion. Encoding
+and a torn final line take precedence over grammar errors even after a mismatch.
+Comparison memory depends on the longest input line and the requested context,
+independently of retirement count. Focused host controls cover
 multi-effect groups, block-width accesses, trap effects, malformed framing and
 changes to carried fields. The [version-2 writer](../../tools/rvfi-harness/vos_rvfi_frame_v2.sv)
 serializes the probe-supplied order, PCs and typed effects in port order. Its

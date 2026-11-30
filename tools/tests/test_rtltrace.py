@@ -465,6 +465,66 @@ def _v2_carries_full_records() -> None:
     ensure(result.verdict.compared == 14, result.line())
 
 
+def _v2_streams_match_list_adjudication() -> None:
+    wire, golden = _v2_fixture()
+    decoded = rtltrace.decode_v2(wire)
+    changed = wire.replace(b"T 0 28", b"T 0 27")
+    changed_records = rtltrace.decode_v2(changed).records
+    empty = wire.split(b"\n", 1)[0] + b"\nE 0 0\n"
+    for raw, records in ((wire, decoded.records), (changed, changed_records), (empty, [])):
+        cases = (
+            golden,
+            golden[:4],
+            golden[8:],
+            ["T 0 28", *golden],
+            ["T 0 28", "T 0 1"],
+            ["I 0 00000000FFFFFFFF 00100293", *golden],
+            [*golden, *golden],
+        )
+        for lines in cases:
+            normalized = trace.normalize_commit(lines)
+            for context in (-1, 0, 1, 4, 10**30):
+                verdict = trace.adjudicate(normalized, records, context=context)
+                result = rtltrace.compare(iter(lines), raw, context=context)
+                ensure(result.verdict == verdict and result.reference == len(normalized)
+                       and result.candidate == len(records), repr((verdict, result)))
+
+
+def _v2_checks_after_first_mismatch() -> None:
+    wire, golden = _v2_fixture()
+    first_mismatch = wire.replace(b"00010293 0 6", b"00010294 0 6")
+    bad_trailer = first_mismatch.replace(b"E 3 11\n", b"E 3 12\n")
+    with tempfile.TemporaryDirectory() as directory:
+        frame = Path(directory) / "frame.trace"
+        reference = Path(directory) / "golden.trace"
+        reference.write_text("\v".join(golden) + "\n", encoding="utf-8")
+        frame.write_bytes(first_mismatch)
+        expected = rtltrace.compare(golden, first_mismatch)
+        ensure(rtltrace.compare_frame_file(reference, frame) == expected, "file comparison changed verdict")
+        for malformed, kind in (
+            (bad_trailer, "trailer"),
+            (bad_trailer[:-1], "torn"),
+            (bad_trailer + b"\xff", "encoding"),
+            (bad_trailer + b"\n", "trailer"),
+            (first_mismatch + b"\n", "after-trailer"),
+        ):
+            frame.write_bytes(malformed)
+            try:
+                rtltrace.compare_frame_file(reference, frame)
+            except rtltrace.FrameError as error:
+                ensure(error.kind == kind, f"expected {kind}: {error}")
+            else:
+                raise AssertionError(f"completed comparison before {kind} refusal")
+        reference.write_bytes(("\n".join(golden) + "\n").encode("utf-8") + b"\xff\n")
+        frame.write_bytes(bad_trailer)
+        try:
+            rtltrace.compare_frame_file(reference, frame)
+        except UnicodeDecodeError:
+            pass
+        else:
+            raise AssertionError("accepted an unreadable suffix of the golden input")
+
+
 def _v2_carry_checks_seeded_effects() -> None:
     _, golden = _v2_fixture()
     golden.insert(4, "W 080008000 8 0 C8000000FFFF0400")
@@ -705,6 +765,8 @@ def cases() -> list[Case]:
         Case("carry-totals-name-their-members", _carry_totals_name_their_members),
         Case("writer-mutants-are-seeded", _writer_mutants_are_seeded),
         Case("v2-carries-full-records", _v2_carries_full_records),
+        Case("v2-streams-match-list-adjudication", _v2_streams_match_list_adjudication),
+        Case("v2-checks-after-first-mismatch", _v2_checks_after_first_mismatch),
         Case("v2-carry-checks-seeded-effects", _v2_carry_checks_seeded_effects),
         Case("v2-carry-refuses-unattached-or-unsound-effects", _v2_carry_refuses_unattached_or_unsound_effects),
         Case("v2-refuses-malformed-groups", _v2_refuses_malformed_groups),

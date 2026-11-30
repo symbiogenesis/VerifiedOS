@@ -7,6 +7,7 @@ Commit-trace schema and corpus digests are defined in
 
 import hashlib
 import re
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 
 # Commit-trace record formats emitted by `model/c_emulator/riscv_callbacks_commit.cpp`:
@@ -28,14 +29,17 @@ COMMIT_RE = re.compile(r"^(?:I \d+ [0-9A-F]{16} [0-9A-F]{8}"
 ORDER_RE = re.compile(r"^I \d+ ")
 
 
-def normalize_commit(lines: list[str]) -> list[str]:
-    """Filter `lines` to valid commit-trace records with retire sequence numbers stripped."""
-    records: list[str] = []
+def iter_commit(lines: Iterable[str]) -> Iterator[str]:
+    """Yield valid commit-trace records with retire sequence numbers stripped."""
     for raw in lines:
         line = raw.rstrip("\n").rstrip()
         if COMMIT_RE.match(line):
-            records.append(ORDER_RE.sub("I ", line))
-    return records
+            yield ORDER_RE.sub("I ", line)
+
+
+def normalize_commit(lines: Iterable[str]) -> list[str]:
+    """Collect normalized commit records for callers that need a materialized trace."""
+    return list(iter_commit(lines))
 
 
 def digest(records: list[str]) -> str:
