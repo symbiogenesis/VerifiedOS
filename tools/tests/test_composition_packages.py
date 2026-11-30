@@ -58,9 +58,9 @@ def _real_component_identities() -> None:
            "the actual roster supplies all independent boot and offline roles")
     for name, slot in slots.items():
         handler = slot["package"]["handler_graph"]
-        if name in non_image_roles:
+        if name in non_image_roles or name == "mmode-firmware":
             ensure(handler == {"package_id": name, "desc_manifest": 0, "desc_edges": []},
-                   f"{name}: no main-die manifest or handler edges")
+                   f"{name}: no handler budget or edges")
         else:
             ensure(handler is None, f"{name}: unselected handler intents and manifest bounds stay unresolved")
     ensure(output["payload"]["document"] is None and output["production_admission"] is False,
@@ -127,19 +127,21 @@ def _unresolved_wrapped_graph() -> None:
                "unresolved slot survives normalized projection")
 
 
-def _non_image_role_refusals() -> None:
+def _handler_role_refusals() -> None:
     with _sandbox() as (root, raw):
         baseline = _resolve_descriptors(root, raw)
         storage_path, storage = _inventory(root, raw, "storage")
         storage_edge = storage["desc_edges"][0]
-        for name in ("rot-firmware", "composer", "admission"):
+        excluded_roles = {"rot-firmware": "non-image", "composer": "non-image", "admission": "non-image",
+                          "mmode-firmware": "bootstrap-only"}
+        for name, role in excluded_roles.items():
             index = next(index for index, member in enumerate(raw["members"]) if member["id"] == name)
             path, member = _inventory(root, raw, name)
             _save(root, raw, storage_path, {**storage, "desc_edges": [{**storage_edge, "edge_target": index}]})
-            _refused(lambda: c.projections(root), f"storage: handler edge targets non-image member {name}")
+            _refused(lambda: c.projections(root), f"storage: handler edge targets {role} member {name}")
             _save(root, raw, storage_path, storage)
             _save(root, raw, path, {**member, "desc_edges": [{**storage_edge, "edge_owner": index}]})
-            _refused(lambda: c.projections(root), f"{name}: non-image member cannot own a handler edge")
+            _refused(lambda: c.projections(root), f"{name}: {role} member cannot own a handler edge")
             _save(root, raw, path, member)
         graph = json.loads(c.projections(root)["graph-input.json"])["payload"]["document"]
         ensure(composer.graph_bytes(composer.parse_document(graph)) == baseline,
@@ -148,6 +150,14 @@ def _non_image_role_refusals() -> None:
         raw["graph"] = None
         _save(root, raw, storage_path, {**storage, "desc_edges": [{**storage_edge, "edge_target": 0}]})
         _refused(lambda: c.projections(root), "storage: handler edge targets non-image member rot-firmware")
+        _save(root, raw, storage_path, {**storage, "desc_edges": [{**storage_edge, "edge_target": 1}]})
+        _refused(lambda: c.projections(root), "storage: handler edge targets bootstrap-only member mmode-firmware")
+        _save(root, raw, storage_path, {**storage, "desc_edges": [{**storage_edge, "edge_target": len(raw["members"])}]})
+        _refused(lambda: c.projections(root), "target outside the roster")
+        _save(root, raw, storage_path, storage)
+        path, mmode = _inventory(root, raw, "mmode-firmware")
+        _save(root, raw, path, {**mmode, "desc_edges": [{**storage_edge, "edge_owner": 1}]})
+        _refused(lambda: c.projections(root), "mmode-firmware: bootstrap-only member cannot own a handler edge")
 
 
 def _wrapped_graph_agreement() -> None:
@@ -305,7 +315,7 @@ def cases() -> list[Case]:
             Case("roster-package-source-and-interface-owners", _roster_inventory_owners),
             Case("roster-package-source-drift", _roster_inventory_source_drift),
             Case("unresolved-handler-slot-withholds-graph", _unresolved_wrapped_graph),
-            Case("handler-endpoints-require-main-die-members", _non_image_role_refusals),
+            Case("handler-endpoints-require-eligible-roster-members", _handler_role_refusals),
             Case("wrapped-direct-graph-agreement", _wrapped_graph_agreement),
             Case("package-schema-and-identity", _inventory_shape_and_identity),
             Case("transitive-source-publication-drift", _transitive_source_drift),

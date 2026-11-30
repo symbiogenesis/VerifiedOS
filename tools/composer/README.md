@@ -256,7 +256,14 @@ identities and indices in the graph's roster. Production checks refuse edges
 owned by or routed to these non-image members, including while other descriptors
 or the graph context remain unresolved. [Roster contract](../../docs/implementation/contracts/boot-roster.md#2-the-roster)
 
-The main-die image inventories leave the slot null pending the closed intent
+The main-die M-mode firmware also declares zero handler budget and zero edges.
+Its boot entry authenticates and places the kernel, then transfers to the kernel
+sentry. R-05-091 places that bootstrap stage outside the admitted set. The
+composer refuses handler edges owned by or routed to M-mode firmware and
+refuses targets outside the roster, even before the graph context is known.
+[Main-die handoff](../../docs/implementation/contracts/boot-roster.md#3-entry-and-handoff) · [Boot substrate requirement](../../docs/spec.md#r-05-091)
+
+The remaining main-die image inventories leave the slot null pending the closed intent
 vocabulary, ambiguity policy and package choices. Null remains unresolved when
 every inventory is present or a graph context is declared. A resolved slot
 supplies the numeric `desc_manifest` and `desc_edges`, checked against the
