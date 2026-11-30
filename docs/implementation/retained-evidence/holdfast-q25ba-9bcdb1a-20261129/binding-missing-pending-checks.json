@@ -1,0 +1,16 @@
+{
+  "command": [
+    "python3",
+    "tools/run.py",
+    "holdfast-parser",
+    "first-slice-bindings",
+    "/root/build/lane-holdfast-9bcdb1a-packet/qualification-missing-pending-checks.json"
+  ],
+  "producer_revision": "9bcdb1af2f916becbb9009db61dc4602a9fc6f84",
+  "qualification_sha256": "1bfc009606ef8b3d7f97a94f92281277cd26ecfed905fb1535a6bf31462e219f",
+  "refusal_control": "missing-pending-checks",
+  "refused_receipt_sha256": "18277fbbdfa0057cc7d3149df85684c7bdc3abd144615075838da37463d24433",
+  "returncode": 1,
+  "stderr": "FAIL holdfast-parser: first-slice receipt foundation inventory differs from the checkout or retained assumption ledger\n",
+  "stdout": ""
+}
