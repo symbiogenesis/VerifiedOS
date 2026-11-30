@@ -373,20 +373,20 @@ These figures cover the priced reference-build, assessment and named hardening b
 <!-- estimate-summary:start -->
 | Measure | Value |
 | --- | --- |
-| Total estimate midpoint h | 4,597.7 |
-| Total estimate range h | 3,197.6–5,997.8 |
+| Total estimate midpoint h | 4,633.7 |
+| Total estimate range h | 3,216.6–6,050.8 |
 | Completed scope h | 1,404.8 |
-| Complete by estimate % | 30.6 |
-| Remaining h | 3,192.9 |
-| Committed remaining h | 1,770.9 |
-| Open class I h | 518 |
-| Open class X h | 2,674.9 |
+| Complete by estimate % | 30.3 |
+| Remaining h | 3,228.9 |
+| Committed remaining h | 1,806.9 |
+| Open class I h | 540 |
+| Open class X h | 2,688.9 |
 | Retained completion estimate h | 802 |
 | Unmeasured completed items | 67 |
-| Calibrated total h | 5,570.9 |
+| Calibrated total h | 5,606.4 |
 | Committed M8a open h | 55 |
 | Committed M8b open h | 105.5 |
-| Other committed open h | 1,610.4 |
+| Other committed open h | 1,646.4 |
 | Conditional open h | 1,008 |
 | Unfunded option open h | 414 |
 | Committed M8a open class X h | 0 |
@@ -1336,7 +1336,26 @@ No assessment completion automatically increases a performance estimate. For an 
     * **Join:** R-18-018(b)'s TAL checker/soundness and certifying-Rust certificate mode, M7.1c's production admission, Q34c's heap refinement, M4.4/R2's actual retirement barrier, the HAL, supervisor and Q34f/Q34g's host/engine proofs. Existing owners retain foundational implementation/proof budgets; missing foundations are assigned and priced before implementation opens.
     * **Estimate basis:** linked closure/callback/teardown target controls and owner joins 10–18 h, conditional on accepted native producer interfaces and excluding foundational proofs and unattended hosted execution.
 
-**Q subtotal:** 2,769.2 h · 60% · 555.2 h complete · open range 1,263–3,165 h.
+* [ ] **Q48 · Remove redundant state and work from the reference implementation**
+  * Adopt each candidate on its own evidence. Use the same inputs and public boundaries for the baseline and candidate. Record an affected resource measure and keep existing release requirements and acceptance gates.
+  * [ ] **Q48a · Share the RTL block PIO payload registers** · 3 h, range 2–4 · I
+    * **Start:** the [block-device contract](interfaces/block-device-contract.md) and the independent Sail device. **Owns:** one RTL payload bank for idle staging and an in-flight write. **Execute:** keep the backend and MMIO interfaces and preserve all externally meaningful cycle behavior. **Check:** compare complete access, progress, ready, commit, error and reset/tear behavior, including the pre-reset payload presented for tears and volatile clearing. Measure the register bits at the same block size. **Join:** device simulation and R1c's integrated device path.
+  * [ ] **Q48b · Move elastic pool trace history into the host fixture** · 2 h, range 1–3 · I
+    * **Start:** [the pool implementation](pool/README.md) and [R-16-028](docs/spec.md#r-16-028). **Owns:** fixture capture of diagnostic lifecycle events and production pool state without a capture history. **Execute:** preserve the separate production capacity-event path and keep test-only capture out of target hot paths. **Check:** compare fixture events and overflow semantics, pool differential and retirement cases, and production object size. **Join:** Q34c's target pool and holder barrier.
+  * [ ] **Q48c · Tighten typed-tree scratch lifetimes** · 5 h, range 3–7 · I
+    * **Start:** [the storage implementation](storage/README.md) and landed M5.3d-i. **Owns:** reusable separator scratch for update and reclaim. **Execute:** derive workspace from live lengths and prove or check bounds against admitted maximum geometry. **Check:** compare total workspace plus stack, exact published nodes and roots, maximum depth/fanout/batch, and both-instance crash/compaction behavior. **Join:** M5.3d-ii's production purecap assembly and target recovery.
+  * [ ] **Q48d · Reuse fixed-composition byte views and placements** · 4 h, range 2–6 · I
+    * **Start:** landed M7.1a-i and [the fixed composition producer](tools/vos/fixed_composition.py). **Owns:** eliminate redundant byte copies and placement work within each stable input snapshot and write final ELF bytes through existing atomic staging. **Execute:** reuse immutable inputs and maintain independent image validation and fresh stability sampling. **Check:** exact output bytes, exports, address and extent validation, stale/tampered-input refusals, atomic publication and lower copied bytes or peak storage on matched inputs. **Join:** retained fixed-layout replay and the real M7.1a-ii recipe.
+  * [ ] **Q48e · Limit intermediate proof-checker environments to dependency closures** · 4 h, range 2–6 · I
+    * **Start:** landed Q38j and [the proof runner](tools/vos/cli/proofs.py). **Owns:** select a module's checked transitive dependency environment for intermediate kernel workers. **Execute:** preserve whole-roster final checking, serial recovery, exact identity/assumption receipts and warm evidence validation. **Check:** diamond, independent and warm/changed input controls, identical retained verdicts, and matched hosted elapsed time and resident memory. **Join:** full Guest CI proof acceptance.
+  * [ ] **Q48f · Stream full-fidelity RTL trace comparison** · 4 h, range 2–6 · I
+    * **Start:** [the co-simulation harness contract](docs/assurance/rtl-cosimulation-harness.md). **Owns:** incremental v2 frame comparison at the harness entry points. **Execute:** retain bounded mismatch context, validate both inputs to completion and preserve v1 evidence replay. **Check:** identical frame bytes, comparison semantics and precedence for malformed suffixes, trailer and EOF, with memory bounded independently of the frame's record count. **Join:** R2's live writer and actual-fetch corpus comparison.
+  * [ ] **Q48g · Compare direct wire-backed resident proof terms** · 6 h, range 3–9 · X
+    * **Start:** M6.2b-0a's actual serialized dependency closure and [the wire and arena contract](docs/assurance/cic-checker-qualification.md#bounded-wire-and-arena-contract). **Owns:** compare materialized terms with indexed byte-backed terms, including backward references where the binder context permits sharing. **Execute:** preserve canonical decoding and the same committed environment, judgment and resource bounds. **Check:** use actual exports and malformed neighbors, compare complete evidence size, arena and charged conversion work, and specify the serializer and checking correspondence before a format change. **Join:** M6.2b-0a/0b's qualification and M6.2b-ii's concrete refinement. Missing actual input leaves the representation decision open.
+  * [ ] **Q48h · Evaluate the vector-only laptop compute roster** · 8 h, range 4–12 · X
+    * **Start:** [the matrix margin and denominator](docs/hardware/isa-profile.md#3-custom-and-fork-and-frozen-instructions) and [the composed laptop workload](docs/spec.md#r-18-004b). **Owns:** compare the strongest admitted RVV dense-GEMM route with the matrix candidate and assess concurrent vector-only placement. **Execute:** apply R-15-116's admission decision only on matched sustained measurements and reconcile the release clause through the register before changing the roster. **Check:** same workloads, placement, frequency basis, timing, memory/revocation traffic and sustained release floors, with geometry and extension identities recorded. **Join:** M0.8c and the physical/process and workload qualification owners. Missing measurements leave the decision open.
+
+**Q subtotal:** 2,805.2 h · 61% · 555.2 h complete · open range 1,282–3,218 h.
 
 ### M0 · Hardware reference
 
