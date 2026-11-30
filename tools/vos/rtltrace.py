@@ -14,7 +14,12 @@ plus `T` trap-cause records, and adjudicates against the golden trace via [trace
 """
 
 import re
+from collections import deque
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, replace
+from io import BytesIO
+from itertools import chain, zip_longest
+from pathlib import Path
 from typing import Final, cast
 
 from vos import rvfi, trace
@@ -286,28 +291,20 @@ def _v2_effect(line: str, number: int, order: str, index: int) -> str:
     return effect
 
 
-def decode_v2(blob: bytes) -> FrameV2:
-    """Read one complete file under [the v2 grammar](../../docs/assurance/rtl-cosimulation-harness.md#411-version-2-wire-format)."""
-    if not blob:
+def _v2_records(
+    rows: Iterator[tuple[int, str]], reading: "_V2Reader",
+) -> Iterator[str]:
+    first = next(rows, None)
+    if first is None:
         raise FrameError(1, "header", f"an empty frame has no {HEADER_V2} header")
-    try:
-        text = blob.decode("ascii")
-    except UnicodeDecodeError as exc:
-        number = blob.count(b"\n", 0, exc.start) + 1
-        raise FrameError(number, "encoding", "version 2 carries ASCII records") from exc
-    if not text.endswith("\n"):
-        raise FrameError(text.count("\n") + 1, "torn", "the frame ends inside a line")
-    lines = text[:-1].split("\n")
-    head = _V2_HEAD.fullmatch(lines[0])
+    head = _V2_HEAD.fullmatch(first[1])
     if head is None:
         raise FrameError(1, "header", f"expected {HEADER_V2} and a 16-digit hart identity")
-    hart = int(head[1], 16)
+    reading.hart = int(head[1], 16)
 
-    records: list[str] = []
     total_effects = 0
     next_pc: str | None = None
-    tail = enumerate(lines[1:], start=2)
-    for retired, (number, line) in enumerate(tail):
+    for retired, (number, line) in enumerate(rows):
         if line.startswith("E"):
             parts = line.split(" ")
             if len(parts) != 3 or parts[0] != "E":
@@ -316,9 +313,11 @@ def decode_v2(blob: bytes) -> FrameV2:
             effect_count = _decimal(parts[2], number, "trailer continuation count")
             if (retired_count, effect_count) != (retired, total_effects):
                 raise FrameError(number, "trailer", f"expected {retired} retirements and {total_effects} effects")
-            if extra := next(tail, None):
+            if extra := next(rows, None):
                 raise FrameError(extra[0], "after-trailer", "nothing follows the trailer")
-            return FrameV2(hart, retired, trace.normalize_commit(records))
+            reading.retired = retired
+            reading.effects = total_effects
+            return
 
         match = _V2_RETIRE.fullmatch(line)
         if match is None:
@@ -332,18 +331,66 @@ def decode_v2(blob: bytes) -> FrameV2:
         trapping = match["trap"] == "1"
         if trapping and effects == 0:
             raise FrameError(number, "trap", "a trapping retirement must carry a trap effect")
-        records.append(f"I {retired} {pc} {match['insn']}")
+        yield f"I {pc} {match['insn']}"
         for index in range(effects):
-            item = next(tail, None)
+            item = next(rows, None)
             if item is None:
-                raise FrameError(len(lines) + 1, "group", f"retirement {retired} is missing continuation {index}")
+                raise FrameError(reading.line + 1, "group", f"retirement {retired} is missing continuation {index}")
             effect = _v2_effect(item[1], item[0], order, index)
             if effect.startswith("T ") != (trapping and index == effects - 1):
                 raise FrameError(item[0], "trap", "only a trapping retirement ends in a trap effect")
-            records.append(effect)
+            yield effect
         total_effects += effects
         next_pc = None if trapping else cast("str", match["next"])
-    raise FrameError(len(lines) + 1, "partial", "the frame ended without a trailer")
+    raise FrameError(reading.line + 1, "partial", "the frame ended without a trailer")
+
+
+class _V2Reader:
+    """Read LF-delimited bytes while preserving the whole-file refusal precedence."""
+
+    def __init__(self, source: Iterable[bytes]) -> None:
+        self.source = enumerate(source, start=1)
+        self.line = 0
+        self.hart = 0
+        self.retired = 0
+        self.effects = 0
+        self.non_ascii: int | None = None
+        self.torn = False
+
+    def _scan(self, number: int, raw: bytes) -> None:
+        self.line = number
+        if self.non_ascii is None and not raw.isascii():
+            self.non_ascii = number
+        self.torn = not raw.endswith(b"\n")
+
+    def _rows(self) -> Iterator[tuple[int, str]]:
+        for number, raw in self.source:
+            self._scan(number, raw)
+            yield number, (raw if self.torn else raw[:-1]).decode("ascii", errors="replace")
+
+    def records(self) -> Iterator[str]:
+        # Encoding and the final LF have precedence even over an earlier
+        # grammar error. After that first error only the byte checks are due.
+        grammar: FrameError | None = None
+        try:
+            yield from _v2_records(self._rows(), self)
+        except FrameError as error:
+            grammar = error
+        for number, raw in self.source:
+            self._scan(number, raw)
+        if self.non_ascii is not None:
+            raise FrameError(self.non_ascii, "encoding", "version 2 carries ASCII records")
+        if self.torn:
+            raise FrameError(self.line, "torn", "the frame ends inside a line")
+        if grammar is not None:
+            raise grammar
+
+
+def decode_v2(blob: bytes) -> FrameV2:
+    """Collect a file under [the v2 grammar](../../docs/assurance/rtl-cosimulation-harness.md#411-version-2-wire-format)."""
+    reader = _V2Reader(BytesIO(blob))
+    records = list(reader.records())
+    return FrameV2(reader.hart, reader.retired, records)
 
 
 def records(retire: Retire, *, addr_digits: int = rvfi.PHYSADDR_DIGITS) -> list[str]:
@@ -365,7 +412,7 @@ def project(retires: list[Retire], *, addr_digits: int = rvfi.PHYSADDR_DIGITS) -
     return normalized
 
 
-def view(reference: list[str]) -> tuple[list[str], rvfi.Elided]:
+def view(reference: Iterable[str]) -> tuple[list[str], rvfi.Elided]:
     """Filter normalized `reference` commit records to the subset representable by an RTL frame (`CARRIED`)."""
     return rvfi.packet_view(trace.normalize_commit(reference), carried=CARRIED)
 
@@ -396,18 +443,101 @@ class Comparison:
                 f"{self.reference} and a candidate of {self.candidate}: incomplete")
 
 
-def compare(reference: list[str], frame: str | bytes, *, context: int = 4) -> Comparison:
+def _adjudicate_v2(
+    golden: Iterator[str], projected: Iterator[str], context: int,
+) -> tuple[trace.Verdict, int]:
+    first = next(golden, None)
+    start = first
+    reference_count = int(first is not None)
+    while start is not None and not start.startswith("I "):
+        start = next(golden, None)
+        reference_count += int(start is not None)
+    if start is None:
+        for _ in projected:
+            pass
+        return trace.Verdict(error="no retire records in the curated trace"), reference_count
+
+    pc = start[2:18]
+    start_record = f"I {pc} "
+    aligned = next((line for line in projected if line.startswith(start_record)), None)
+    if aligned is None:
+        reference_count += sum(1 for _ in golden)
+        return trace.Verdict(error=f"the oracle never reaches the curated model's first PC 0x{pc}"), reference_count
+
+    history: deque[str] = deque()
+    mismatch = None
+    prefix = 0
+    aligned_count = 0
+    # A leading golden effect differs from the aligned candidate's first
+    # instruction, so only the first such effect and the count are needed.
+    reference_count -= 1
+    for want, got in zip_longest(chain((first,), golden), chain((aligned,), projected)):
+        reference_count += int(want is not None)
+        aligned_count += int(got is not None)
+        if mismatch is not None or want is None or got is None:
+            continue
+        if want != got:
+            mismatch = (want, got)
+        else:
+            prefix += 1
+            history.append(want)
+            if len(history) > context:
+                history.popleft()
+    compared = min(reference_count, aligned_count)
+    if mismatch is None:
+        return trace.Verdict(prefix=compared, compared=compared), reference_count
+    return trace.Verdict(prefix=prefix, compared=compared, divergence=mismatch,
+                         agreed=tuple(history)), reference_count
+
+
+def _compare_v2(reference: Iterable[str], wire: Iterable[bytes], context: int) -> Comparison:
+    golden = trace.iter_commit(reference)
+    reader = _V2Reader(wire)
+    try:
+        verdict, reference_count = _adjudicate_v2(golden, reader.records(), context)
+    except FrameError:
+        # A file caller used to read the golden file before adjudicating the
+        # frame. Finish decoding it so that its read errors still take priority.
+        for _ in golden:
+            pass
+        raise
+    return Comparison(verdict, reference_count, reader.retired + reader.effects,
+                      reader.retired, rvfi.Elided(), reader.hart)
+
+
+def _is_v2(header: bytes) -> bool:
+    return header.split(b" ", 2)[:2] == HEADER_V2.encode("ascii").split()
+
+
+def compare(reference: Iterable[str], frame: str | bytes, *, context: int = 4) -> Comparison:
     """Decode `frame` and adjudicate it against the `reference` golden commit trace."""
     blob = frame.encode("utf-8") if isinstance(frame, str) else frame
-    if blob.partition(b"\n")[0].split(b" ", 2)[:2] == HEADER_V2.encode("ascii").split():
-        decoded = decode_v2(blob)
-        golden = trace.normalize_commit(reference)
-        projected = decoded.records
-        verdict = trace.adjudicate(golden, projected, context)
-        return Comparison(verdict, len(golden), len(projected), decoded.retired, rvfi.Elided(), decoded.hart)
+    end = blob.find(b"\n")
+    if _is_v2(blob if end < 0 else blob[:end]):
+        return _compare_v2(reference, BytesIO(blob), context)
     retires = decode(frame if isinstance(frame, str) else blob.decode("utf-8"))
     golden, elided = view(reference)
     return compare_decoded(golden, retires, elided, context=context)
+
+
+def compare_frame_file(
+    reference: Path | Iterable[str], frame: Path, *, context: int = 4,
+) -> Comparison:
+    """Stream a v2 frame and a golden file or iterable, with v1 replay support."""
+    with frame.open("rb") as source:
+        header = source.readline()
+        if not _is_v2(header.removesuffix(b"\n")):
+            blob = header + source.read()
+            if isinstance(reference, Path):
+                reference = reference.read_text(encoding="utf-8").splitlines()
+            return compare(reference, blob, context=context)
+        wire = chain((header,), source)
+        if not isinstance(reference, Path):
+            return _compare_v2(reference, wire, context)
+        with reference.open(encoding="utf-8") as structured:
+            # Preserve the line separators accepted by the original splitlines().
+            golden = (part for raw in structured for part in raw.splitlines())
+            return _compare_v2(golden, wire, context)
 
 
 def compare_decoded(golden: list[str], retires: list[Retire], elided: rvfi.Elided, *,
