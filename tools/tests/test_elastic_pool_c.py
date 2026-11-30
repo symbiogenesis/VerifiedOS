@@ -139,6 +139,7 @@ def native_pool_c_and_mutant_controls() -> None:
         str(root / "supervisor/src/manifest.c"),
     )
     includes = ("-I", str(root / "pool/include"),
+                "-I", str(root / "pool/test"),
                 "-I", str(root / "kernel/include"),
                 "-I", str(root / "supervisor/include"))
 
@@ -152,7 +153,8 @@ def native_pool_c_and_mutant_controls() -> None:
             flags = [
                 compiler, "-std=c17", "-O1", "-Wall", "-Wextra",
                 "-Wstrict-prototypes", "-Werror", "-pedantic",
-                "-DVOS_HOST_MODEL", "-fsanitize=address,undefined", "-fno-omit-frame-pointer",
+                "-DVOS_HOST_MODEL", "-DVOS_POOL_TEST_TRACE",
+                "-fsanitize=address,undefined", "-fno-omit-frame-pointer",
                 *includes, str(src_path), *support_sources, "-o", str(exe),
             ]
             built = subprocess.run(flags, cwd=scratch, capture_output=True, text=True,

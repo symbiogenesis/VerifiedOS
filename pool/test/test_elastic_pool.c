@@ -2,10 +2,46 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "vos_elastic_pool.h"
+#include "pool_trace.h"
 #include "vos_supervisor.h"
 
 static uint32_t g_checks = 0u;
+
+#ifndef VOS_POOL_MAX_HISTORY
+#define VOS_POOL_MAX_HISTORY 256u
+#endif
+
+struct pool_event {
+  enum vos_pool_event_kind kind;
+  uint64_t a0, a1, a2, a3, a4;
+};
+
+static struct {
+  const struct vos_pool *owner;
+  uint32_t count;
+  uint32_t dropped;
+  struct pool_event events[VOS_POOL_MAX_HISTORY];
+} trace;
+
+static void start_trace(const struct vos_pool *pool)
+{
+  trace.owner = pool;
+  trace.count = 0u;
+  trace.dropped = 0u;
+}
+
+void vos_pool_fixture_record(const struct vos_pool *pool, enum vos_pool_event_kind kind,
+                             uint64_t a0, uint64_t a1, uint64_t a2, uint64_t a3, uint64_t a4)
+{
+  if (trace.owner != pool) {
+    return;
+  }
+  if (trace.count < VOS_POOL_MAX_HISTORY) {
+    trace.events[trace.count++] = (struct pool_event){kind, a0, a1, a2, a3, a4};
+  } else {
+    ++trace.dropped;
+  }
+}
 
 #define CHECK_MSG(cond, msg)                                                           \
   do {                                                                                 \
@@ -97,6 +133,7 @@ static int test_eager_zeroing_and_exhaustion(void)
   struct vos_pool pool;
   CHECK_MSG(vos_pool_init(&pool, &plan, backing, sizeof(backing), 1u) == VOS_POOL_OK,
             "pool init");
+  start_trace(&pool);
 
   struct vos_pool_grant g0, g1, g2;
   CHECK_MSG(vos_pool_alloc(&pool, 1u, 0u, 0u, &g0) == VOS_POOL_OK, "alloc slot 0");
@@ -108,11 +145,11 @@ static int test_eager_zeroing_and_exhaustion(void)
   CHECK_MSG(vos_pool_alloc(&pool, 2u, 0u, 0u, &g1) == VOS_POOL_OK, "alloc slot 1");
   struct vos_pool_grant refused = {0};
   const uint64_t serial_before = pool.serial;
-  const uint32_t events_before = pool.event_count;
+  const uint32_t events_before = trace.count;
   CHECK_MSG(vos_pool_alloc(&pool, 3u, 0u, 0u, &refused) == VOS_POOL_ERR_EXHAUSTED,
             "exhausted class must refuse without borrowing larger class");
   CHECK_MSG(pool.slots[2].phase == VOS_SLOT_FREE && pool.serial == serial_before &&
-                pool.event_count == events_before,
+                trace.count == events_before && trace.dropped == 0u,
             "exhausted refusal mutated pool state or borrowed larger class");
 
   CHECK_MSG(vos_pool_alloc(&pool, 3u, 1u, 0u, &g2) == VOS_POOL_OK && g2.length == 32u,
@@ -143,6 +180,34 @@ static int test_eager_zeroing_and_exhaustion(void)
   CHECK_MSG(vos_pool_write(&pool, &g0, 0u, 1u) == VOS_POOL_ERR_STALE_OR_FOREIGN,
             "old generation grant must stay stale after reuse");
   (void)g1;
+  trace.owner = NULL;
+  return 0;
+}
+
+static int test_trace_overflow(void)
+{
+  const struct vos_pool_plan plan = make_fixture_plan();
+  uint8_t backing[64];
+  struct vos_pool pool;
+  CHECK_MSG(vos_pool_init(&pool, &plan, backing, sizeof(backing), 1u) == VOS_POOL_OK,
+            "pool init for trace overflow");
+  start_trace(&pool);
+  struct vos_pool_grant grant;
+  CHECK_MSG(vos_pool_alloc(&pool, 1u, 0u, 0u, &grant) == VOS_POOL_OK, "trace initial grant");
+  for (uint32_t i = 0u; i < VOS_POOL_MAX_HISTORY; ++i) {
+    CHECK_MSG(vos_pool_write(&pool, &grant, 0u, (uint8_t)i) == VOS_POOL_OK,
+              "trace capacity must not prevent pool writes");
+  }
+  uint8_t value = 0u;
+  CHECK_MSG(trace.count == VOS_POOL_MAX_HISTORY && trace.dropped == 2u &&
+                trace.events[0].kind == VOS_PEV_ZERO &&
+                trace.events[1].kind == VOS_PEV_GRANT &&
+                trace.events[trace.count - 1u].kind == VOS_PEV_WRITE &&
+                trace.events[trace.count - 1u].a1 == (uint8_t)(VOS_POOL_MAX_HISTORY - 3u) &&
+                vos_pool_read(&pool, &grant, 0u, &value) == VOS_POOL_OK &&
+                value == (uint8_t)(VOS_POOL_MAX_HISTORY - 1u),
+            "trace must retain the original prefix and count only dropped events");
+  trace.owner = NULL;
   return 0;
 }
 
@@ -425,9 +490,11 @@ static int run_trace_mode(const char *digits)
   if (vos_pool_init(&pool, &plan, backing, sizeof(backing), 1u) != VOS_POOL_OK) {
     return 2;
   }
+  start_trace(&pool);
   for (size_t idx = 0u; digits[idx] != '\0'; ++idx) {
     const int cmd = digits[idx] - '0';
     if (cmd < 0 || cmd > 6) {
+      trace.owner = NULL;
       return 2;
     }
     if (cmd < 2) {
@@ -457,8 +524,9 @@ static int run_trace_mode(const char *digits)
       (void)vos_pool_sweep_end(&pool);
     }
   }
-  for (uint32_t i = 0u; i < pool.event_count; ++i) {
-    const struct vos_pool_event *ev = &pool.events[i];
+  trace.owner = NULL;
+  for (uint32_t i = 0u; i < trace.count; ++i) {
+    const struct pool_event *ev = &trace.events[i];
     if (ev->kind == VOS_PEV_ZERO) {
       printf("Zero %llu %llu\n", (unsigned long long)ev->a0, (unsigned long long)ev->a1);
     } else if (ev->kind == VOS_PEV_GRANT) {
@@ -487,6 +555,7 @@ int main(int argc, char **argv)
   }
   if (test_std_size_classes_and_narrowing() != 0 ||
       test_eager_zeroing_and_exhaustion() != 0 ||
+      test_trace_overflow() != 0 ||
       test_two_generation_quarantine() != 0 ||
       test_holder_barrier_and_kernel_effects() != 0 ||
       test_descendant_invalidation() != 0 ||

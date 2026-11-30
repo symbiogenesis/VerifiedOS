@@ -21,3 +21,9 @@ caller-owned backing buffers, zero dynamic allocation, bounded loops, and no
 pointer-to-integer casts. Run `python3 tools/run.py test --only test_elastic_pool_c`
 on Linux for the native ASan/UBSan suite, differential comparison against
 `vos.elastic_pool`, and compiled behavioral mutation controls.
+
+The native fixture owns its diagnostic history and retains the first 256 events
+by default, counting later events as dropped. Its build enables capture with
+`VOS_POOL_TEST_TRACE`. The standard pool object has no history, and its build
+omits the capture calls. Capacity telemetry is governed by
+[R-16-028](../docs/spec.md#r-16-028).

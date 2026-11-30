@@ -31,10 +31,6 @@
 #define VOS_POOL_MAX_HOLDERS 64u
 #endif
 
-#ifndef VOS_POOL_MAX_HISTORY
-#define VOS_POOL_MAX_HISTORY 256u
-#endif
-
 #ifndef VOS_POOL_MAX_POOLS
 #define VOS_POOL_MAX_POOLS 16u
 #endif
@@ -91,16 +87,6 @@ enum vos_holder_kind {
   VOS_HOLDER_STORED_CELL = 2
 };
 
-enum vos_pool_event_kind {
-  VOS_PEV_ZERO = 0,
-  VOS_PEV_GRANT = 1,
-  VOS_PEV_WRITE = 2,
-  VOS_PEV_RELEASE = 3,
-  VOS_PEV_BARRIER_DONE = 4,
-  VOS_PEV_SWEEP_BEGIN = 5,
-  VOS_PEV_SWEEP_END = 6
-};
-
 struct vos_pool_size_class {
   uint64_t length;
   uint64_t alignment;
@@ -151,15 +137,6 @@ struct vos_pool_holder {
   uint64_t cap_length;
 };
 
-struct vos_pool_event {
-  enum vos_pool_event_kind kind;
-  uint64_t a0;
-  uint64_t a1;
-  uint64_t a2;
-  uint64_t a3;
-  uint64_t a4;
-};
-
 struct vos_pool_slot {
   enum vos_slot_phase phase;
   struct vos_pool_grant grant;
@@ -180,9 +157,6 @@ struct vos_pool {
   uint64_t issuer_id;
   uint32_t holder_count;
   struct vos_pool_holder holders[VOS_POOL_MAX_HOLDERS];
-  uint32_t event_count;
-  uint32_t event_dropped;
-  struct vos_pool_event events[VOS_POOL_MAX_HISTORY];
   struct vos_pool *parent;
   struct vos_pool_grant parent_grant;
   struct vos_kernel_effect_state *effects;
