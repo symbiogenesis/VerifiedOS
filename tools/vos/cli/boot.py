@@ -13,11 +13,10 @@ unreadable input, missing record, or unavailable simulator.
 import argparse
 import json
 import sys
-import tempfile
 from pathlib import Path
 from typing import cast
 
-from vos import boot, copy_envelope, corpus, env, fixed_boot, fixed_boot_fixture, package_artifacts
+from vos import boot, corpus, env, fixed_boot, fixed_boot_fixture, package_artifacts
 from vos import image as elf_format
 
 SCOPE = ("boot harness evidence at the composed boundary; M7.1 acceptance stays open "
@@ -162,7 +161,6 @@ def cmd_run_fixed(args: argparse.Namespace) -> int:
 
 def _boot(args: argparse.Namespace, root: Path, recipe: boot.Recipe, record: dict[str, object],
           out: Path, simulator: Path, *, recipe_snapshot: bytes, record_snapshot: bytes) -> int:
-    console_path = out / "console.log"
     configuration = cast("dict[str, str]", record["configuration"])
     image = cast("dict[str, str]", record["image"])
     if configuration["path"] != recipe.configuration or image["path"] != "image.elf":
@@ -177,11 +175,11 @@ def _boot(args: argparse.Namespace, root: Path, recipe: boot.Recipe, record: dic
     if boot.digest_bytes(image_bytes) != image_sha:
         raise boot.RefusalError("stale image: bytes changed before staging")
     try:
-        loads = copy_envelope.read_fixed_loads(image_bytes, allow_empty_loads=True)
+        loads = elf_format.read_fixed_loads(image_bytes, allow_empty_loads=True)
     except ValueError as exc:
         raise boot.RefusalError(f"invalid composed ELF: {exc}") from exc
     entries = boot.entries_of(record)
-    executable = fixed_boot.ExecutableImage(tuple(
+    executable = elf_format.ExecutableImage(tuple(
         (segment.address, segment.data) for segment in loads.segments
         if segment.flags == elf_format.PF_R | elf_format.PF_X))
     if loads.entry != next(iter(entries)):
@@ -192,26 +190,11 @@ def _boot(args: argparse.Namespace, root: Path, recipe: boot.Recipe, record: dic
     input_snapshots = ((root / recipe.path, recipe_snapshot), (out / "record.json", record_snapshot))
     if any(path.read_bytes() != snapshot for path, snapshot in input_snapshots):
         raise boot.RefusalError("boot recipe or record changed before staging")
-    drift: list[str] = []
-    with tempfile.TemporaryDirectory(prefix="vos-boot-") as temporary:
-        cfg_path = Path(temporary) / "configuration.json"
-        image_path = Path(temporary) / "image.elf"
-        staged = ((cfg_path, cfg_bytes), (image_path, image_bytes))
-        for path, snapshot in staged:
-            path.write_bytes(snapshot)
-        if any(path.read_bytes() != snapshot for path, snapshot in staged):
-            raise boot.RefusalError("staged boot inputs differ from the validated bytes before launch")
-        argv = [str(simulator), "--config", str(cfg_path), "--trace-commit",
-                "--terminal-log", str(console_path), "--inst-limit", str(recipe.inst_limit),
-                str(image_path)]
-        observation = boot.boot_image(argv, console_path, entries, recipe.tohost,
-                                      args.timeout, out / "trace.log" if args.keep_trace else None,
-                                      image_word=executable.word, strict_trace=True)
-        try:
-            if any(path.read_bytes() != snapshot for path, snapshot in staged):
-                drift.append("staged boot inputs changed during the run")
-        except OSError as exc:
-            drift.append(f"staged boot inputs: {exc}")
+    observation, drift = boot.observe_staged_image(
+        simulator, out, cfg_bytes, image_bytes, entries, recipe.tohost,
+        inst_limit=recipe.inst_limit, timeout=args.timeout, executable=executable,
+        keep_trace=args.keep_trace, strict_trace=True,
+        staging_label="staged boot inputs", temporary_prefix="vos-boot-")
     try:
         drift.extend(boot.stale(root, record, out))
         for path, snapshot in input_snapshots:

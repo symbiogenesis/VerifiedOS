@@ -4,14 +4,11 @@
 import json
 import math
 import struct
-import tempfile
-from bisect import bisect_right
 from dataclasses import dataclass
-from operator import itemgetter
 from pathlib import Path
 from typing import Any, cast
 
-from vos import boot, fixed_composition, jsonc, package_artifacts
+from vos import boot, fixed_composition, image, jsonc, package_artifacts
 from vos.atomic import atomic_path
 from vos.jsonutil import unique_object
 
@@ -67,24 +64,9 @@ def _memory(snapshot: bytes) -> list[package_artifacts.MemoryRegion]:
 
 
 @dataclass(frozen=True)
-class ExecutableImage:
-    regions: tuple[tuple[int, bytes], ...]
-
-    def word(self, pc: int) -> int | None:
-        index = bisect_right(self.regions, pc, key=itemgetter(0))
-        if not index or pc % 4:
-            return None
-        base, data = self.regions[index - 1]
-        offset = pc - base
-        if offset + 4 > len(data):
-            return None
-        return int.from_bytes(data[offset:offset + 4], "little")
-
-
-@dataclass(frozen=True)
 class BoundImage:
     composition: dict[str, object]
-    executable: ExecutableImage
+    executable: image.ExecutableImage
     contents: bytes
 
 
@@ -113,7 +95,7 @@ def _bindings(root: Path, recipe: Recipe, configuration: bytes) -> BoundImage:
         raise boot.RefusalError("fixed boot observation recipe changed during binding")
     if (root / raw["configuration"]).read_bytes() != configuration:
         raise boot.RefusalError("fixed boot configuration changed during binding")
-    return BoundImage(binding, ExecutableImage(tuple(sorted(code))), blob)
+    return BoundImage(binding, image.ExecutableImage(tuple(sorted(code))), blob)
 
 
 def _protected_inputs(root: Path, recipe: Recipe, simulator: Path,
@@ -158,26 +140,12 @@ def run(root: Path, recipe: Recipe, out: Path, simulator: Path, *, timeout: floa
                for item in cast("list[dict[str, Any]]", binding["packages"])}
     record: dict[str, object] = {"members": [{"id": name, "entry": hex(entry)}
                                            for entry, name in entries.items()]}
-    with tempfile.TemporaryDirectory(prefix="vos-fixed-boot-") as temporary:
-        config_path = Path(temporary) / "configuration.json"
-        image_path = Path(temporary) / "image.elf"
-        staged = ((config_path, configuration), (image_path, bound.contents))
-        for path, snapshot in staged:
-            path.write_bytes(snapshot)
-        if any(path.read_bytes() != snapshot for path, snapshot in staged):
-            raise boot.RefusalError("fixed boot staged inputs differ from the validated bytes before launch")
-        argv = [str(simulator), "--config", str(config_path), "--trace-commit",
-                "--terminal-log", str(out / "console.log"), "--inst-limit", str(raw["inst_limit"]),
-                str(image_path)]
-        observation = boot.boot_image(argv, out / "console.log", entries, int(raw["tohost"], 16),
-                                      timeout, out / "trace.log" if keep_trace else None,
-                                      image_word=bound.executable.word)
-        findings = boot.run_findings(observation, record)
-        try:
-            if any(path.read_bytes() != snapshot for path, snapshot in staged):
-                findings.append("fixed boot staged inputs changed during the run")
-        except OSError as error:
-            findings.append(f"fixed boot staged inputs: {error}")
+    observation, drift = boot.observe_staged_image(
+        simulator, out, configuration, bound.contents, entries, int(raw["tohost"], 16),
+        inst_limit=raw["inst_limit"], timeout=timeout, executable=bound.executable,
+        keep_trace=keep_trace, strict_trace=False,
+        staging_label="fixed boot staged inputs", temporary_prefix="vos-fixed-boot-")
+    findings = boot.run_findings(observation, record) + drift
     try:
         if _bindings(root, recipe, configuration) != bound:
             findings.append("fixed boot composition binding changed during the run")

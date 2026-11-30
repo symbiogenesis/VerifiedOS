@@ -35,6 +35,7 @@ import hashlib
 import json
 import re
 import subprocess
+import tempfile
 import threading
 import time
 from collections.abc import Callable, Iterable, Iterator
@@ -1186,6 +1187,38 @@ def boot_image(argv: list[str], console_path: Path, entries: dict[int, str], toh
     console = console_path.read_bytes() if console_path.exists() else b""
     return Observation(projection, console, returncode, fired.is_set(),
                        time.monotonic() - started)
+
+
+def observe_staged_image(
+    simulator: Path, out: Path, configuration: bytes, image_bytes: bytes,
+    entries: dict[int, str], tohost: int, *, inst_limit: int, timeout: float,
+    executable: image.ExecutableImage, keep_trace: bool, strict_trace: bool,
+    staging_label: str, temporary_prefix: str,
+) -> tuple[Observation, list[str]]:
+    """Launch the emulator on private copies of caller-validated bytes."""
+    console_path = out / "console.log"
+    with tempfile.TemporaryDirectory(prefix=temporary_prefix) as temporary:
+        directory = Path(temporary)
+        configuration_path = directory / "configuration.json"
+        image_path = directory / "image.elf"
+        staged = ((configuration_path, configuration), (image_path, image_bytes))
+        for path, snapshot in staged:
+            path.write_bytes(snapshot)
+        if any(path.read_bytes() != snapshot for path, snapshot in staged):
+            raise RefusalError(f"{staging_label} differ from the validated bytes before launch")
+        argv = [str(simulator), "--config", str(configuration_path), "--trace-commit",
+                "--terminal-log", str(console_path), "--inst-limit", str(inst_limit),
+                str(image_path)]
+        observation = boot_image(argv, console_path, entries, tohost, timeout,
+                                 out / "trace.log" if keep_trace else None,
+                                 image_word=executable.word, strict_trace=strict_trace)
+        findings: list[str] = []
+        try:
+            if any(path.read_bytes() != snapshot for path, snapshot in staged):
+                findings.append(f"{staging_label} changed during the run")
+        except OSError as error:
+            findings.append(f"{staging_label}: {error}")
+    return observation, findings
 
 
 def run_findings(observation: Observation, record: dict[str, object]) -> list[str]:
