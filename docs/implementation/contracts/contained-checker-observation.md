@@ -738,3 +738,32 @@ arguments, associate the same application activation and argument index with
 entry, completion or an explicitly interrupted interval. A future diagnostic
 needs a landed capture method and bound under the
 [continuation handoff](contained-compiler-reuse.md#continuation-from-an-isolated-public-lane).
+
+### Argument observation preflight
+
+The exact checker ELF and its `typeops.ml` identify places to read the argument
+index and delimit its conversion. The
+[matched stop report](../retained-evidence/q39/parser-matched-20261129/report.json)
+binds the continuation ledger, which records the checker, source and `objdump`
+used for this static reading. Inspect `0x4a7fd0` through `0x4a843b` in that ELF.
+`type_of_apply` starts the loop at
+argument zero. The loop saves the tagged OCaml integer at `sp + 48` before using
+it to index both argument arrays. Immediately before the call at `0x4a82cc`
+and at its normal return site `0x4a82d0`, the slot still contains that index.
+Odd words encode a nonnegative index as `(word - 1) / 2`. The success path
+increments the encoding by two and jumps back to `0x4a80f0` in the same native
+frame. Successive arguments share that frame, and later calls can reuse its
+address.
+
+Qualify an observer on an independent locked-OCaml control with two successive
+arguments, a second application at reused stack storage, and an interrupted
+argument. Bind the actual control instructions and compare recovered indexes,
+entry/return pairs and the interrupted prefix with separately emitted control
+markers. Assign an application identity at its observed entry, and pair each
+conversion entry and normal return using the application, frame, zero-based
+index and bound return address. Require a live matching conversion frame to
+report an interrupted argument. Refuse an unmatched return, non-integer index,
+unexpected reentry or changed mapped bytes. A partial observation beginning
+inside an application can report only the observed suffix. The existing matched
+capture records the frame and source site. Argument values and timed intervals
+remain open until the observer qualifies.
