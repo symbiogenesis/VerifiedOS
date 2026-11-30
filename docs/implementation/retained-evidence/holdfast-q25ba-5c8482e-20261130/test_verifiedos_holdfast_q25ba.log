@@ -1,0 +1,6 @@
+=== tests ===
+ok test_holdfast_q25ba: 9 case(s)
+the tools behave as their tests hold them to.
+Using CPython 3.15.2
+Creating virtual environment at: /root/build/lane-holdfast-5c8482e-packet/build/lane-holdfast-5c8482e-packet/venv-linux
+Installed 12 packages in 17ms

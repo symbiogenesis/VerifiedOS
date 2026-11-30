@@ -1,0 +1,15 @@
+{
+  "artifact_accepted": false,
+  "missing_deployed_evidence": {
+    "entry_descriptor_validity": "Checked machine-level validity of both borrowed descriptors before the first metadata read for the exact admitted image and entry point",
+    "packet_functional_result": "Checked packet outcome and destination byte effects for the exact admitted image and entry point",
+    "returned_view_authority": "Checked read-only destination view bounds, origin and permissions for the exact admitted image and entry point"
+  },
+  "production_admission": false,
+  "proof_replayed": false,
+  "receipt": "/root/build/lane-holdfast-5c8482e-packet/build/holdfast-first-slice/qualification.json",
+  "receipt_sha256": "e52e6d5df562c57aa6ac0c8b595a2a35ca0b2f4fd8bc7a87b1fc1e9c4a94a424",
+  "schema": 1,
+  "scope": "holdfast-first-slice-binding-check",
+  "status": "matched"
+}
