@@ -1,0 +1,92 @@
+{
+  "changed_preparation_inputs": {
+    "tools/pyproject.toml": {
+      "after": "b66e20e16742335f6717ad56817096176c2313234a8dac8080eabcf5f8b41206",
+      "before": "7340fd0d1daf7751a80fdf2593831fd4958517d84839422f989752d439638f34"
+    },
+    "tools/uv.lock": {
+      "after": "1490e4872fda3e3e9e1195db07fb7bb5d9b2253807e9191afa2a38274ce183bb",
+      "before": "0a470cbea5bb34c291a46053bc4c455f96ddd275adc435c14fab2a0babdbf0e1"
+    },
+    "tools/vos/boot.py": {
+      "after": "6b793deab3208c2a3ad6bc28f14c6b680b3deba6064a6d8d1ea550db45e062a2",
+      "before": "08774e6c948c9a4ba9fb29f40f8fa578787a70ee5713f8bc73204280125c6246"
+    },
+    "tools/vos/composition.py": {
+      "after": "e04b16bfd412a29db26df464a984c3e8cd275f1ab24f59ab1d6fcd1838117850",
+      "before": "f3f603801821050ba4b3784ccecf8d4056dff51f2156faccf6a7f928167f6382"
+    },
+    "tools/vos/env.py": {
+      "after": "6b66dcdbf87004a762b090c53bb71d0a53285ff63672580767da1b53b06f517d",
+      "before": "255ad5e9b911b8ba6809b0e56fe20bf2dde6525ed5bc7225ac1831325b2f99c1"
+    },
+    "tools/vos/lifecycle_target.py": {
+      "after": "9645b6f25b70a5009cca899aee98217e1bfa53788748f1896ea101c48fa8083c",
+      "before": "c5d105f1966f8cc6d1c29aec5eee6d0aba7e39ff98a928d0ab4b0846e408da93"
+    },
+    "tools/vos/proofenv.py": {
+      "after": "c89103ddc7828eb479cbde6ecc1dfb0ee93589088abb806c6877b96f848d0350",
+      "before": "c0cb72478a85aedea1bbe9a440e2a7a2b42c339abe0ccf26b7e90e60177db0f5"
+    },
+    "tools/vos/ring.py": {
+      "after": "191d0e6fbb0912625bca4ff209168024a9fdb5aefc13a1e19c6024eea2a8b22d",
+      "before": "3f3bdd1c6992a9f406a57c7dd0265c0d6b26ee9e2964b2bb710442b91064752b"
+    },
+    "tools/vos/scalar_join.py": {
+      "after": "5855fac8e42b09b53c9874e57c05f7a06525636616bc5f48e573bd6bbcfacebd",
+      "before": "9a99c57e0fc7ce8e64858931f316173095e5714fb13fc89c9bc6c1ff50b53af5"
+    },
+    "tools/vos/schema.py": {
+      "after": "ed4a325020f896648ea596633c45893386c0731382cbea24c5079f5cd7fada08",
+      "before": "061fd1d12fa8417f6ba4fea7d61581558c4938118defdecc913524994ca38f11"
+    },
+    "tools/vos/supervisor.py": {
+      "after": "55c99e16b9adbf256585a8c95f2f3d4db54259c83c2dc1f63deac87482b5fc77",
+      "before": "3d207da728c40625a3c533d96228245a8ccb35fbc3070b724f387c6cdb743aa1"
+    }
+  },
+  "frozen_source_revision": "498127d6be3d1a70581ba4a9cc025c2d923e66f7",
+  "holdfast_native_driver_sha256": "50e9acace599957c1e37c47b907da0b9dd53c2377db3fe595df6533bdbd075bf",
+  "holdfast_revision": "317936ae01998cc061ab43f5cb1d5d8c6581f2b1",
+  "holdfast_toolchain_tree": "71c2cafbf5f24f261c5f1455b4c2758dd4370c43",
+  "installed_entry": null,
+  "native_cases_matched": 5,
+  "native_report_matched": true,
+  "negative_controls": 15,
+  "prepared_outputs_matched": 9,
+  "prepared_source_sha256": "89751f003c4282d6e60fc69c3d1f8cd462c83b7360f6e94ff74801d5f40ace5f",
+  "previous_pin": "d96368a638233d36bf9887069a1fcf4201761aeb",
+  "previous_target_manifest": {
+    "path": "docs/implementation/retained-evidence/holdfast-q25bb-pin-d96368a-20261129/manifest.json",
+    "sha256": "13ff41355ddce56566a639cc5c219632ba9e5d5a62f696d9ad0cbf258b6d5856"
+  },
+  "production_admission": false,
+  "qualified_producer": false,
+  "schema": "verifiedos-holdfast-q25bb-pin-replay/1",
+  "standalone_c17_syntax_exit": 0,
+  "target_controls_reproduced_except": [
+    "raw_log_sha256"
+  ],
+  "target_envelope_reproduced_except": [
+    "prepared_source_sha256",
+    "raw_log_sha256"
+  ],
+  "target_identities_reproduced": {
+    "compcert_ini_sha256": true,
+    "compiler_sha256": true,
+    "elf_sha256": true,
+    "frozen_members": true,
+    "holdfast_client_c_sha256": true,
+    "holdfast_client_h_sha256": true,
+    "profile_sha256": true,
+    "simulator_sha256": true,
+    "trace_records": true,
+    "trace_sha256": true
+  },
+  "target_raw_baseline_log_byte_identical_after_terminal_output_path_line": true,
+  "target_raw_control_logs_byte_identical_after_terminal_output_path_line": true,
+  "target_reexecuted": true,
+  "trial_acceptance": false,
+  "verifiedos_target_driver_sha256": "51ab33e0a2a2250f8351370548dd262fa6c8e025cc0af3accca95a5d00a57560",
+  "verifiedos_validation_revision": "6adf535a33fbded6124c633edf9cae02f2db4a07"
+}
