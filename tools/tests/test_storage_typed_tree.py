@@ -591,6 +591,15 @@ def _exercise_insert_batch(binary: Path, *, generated: bool) -> None:
     actual_map, referenced = _candidate_map(updated, fan=fan)
     ensure(actual_map == expected_map and 0 in referenced and 1 not in referenced,
            "batch insert+replace must preserve untouched sibling subtree and update right subtree")
+    exact_suffix = [
+        _block(3, 9, [k2, k3], [_extent(10), _extent(11)], fan=fan),
+        _block(4, 9, [k4, k5], [_extent(3), _extent(12)], fan=fan),
+        _block(5, 9, [], [0], fan=fan, branch=True),
+        _block(6, 9, [k4], [3, 4], fan=fan, branch=True),
+        _block(7, 9, [k2], [5, 6], fan=fan, branch=True),
+    ]
+    ensure(updated == (base_blocks + exact_suffix, [3, 5, 7] + [9] * len(exact_suffix), 7, 2),
+           "batch insert changed exact published nodes or root")
     ensure(all(node in referenced for node in range(len(base_blocks), len(updated[0]))),
            "batch insert appended unreachable nodes")
     _answer(_read(binary, (updated[0], updated[1], 2, 1), k2, fan=fan), _extent(2))
@@ -1002,7 +1011,7 @@ def typed_compact_mutants() -> None:
          "if (!compact_append(&builder, &empty_leaf, &candidate.root)) return 0;\n        candidate.height = 1u;"),
         ("wrong branch separator in compact",
          "branch->keys[branch->count - 1u] = pending_min;",
-         "branch->keys[branch->count - 1u] = builder->min_keys[level];"),
+         "branch->keys[branch->count - 1u] = builder->min_keys[level - 1u];"),
         ("skip leaf entry emission in compact",
          "if (!compact_emit_entry(builder, &node.keys[i], &node.extents[i])) return 0;",
          "if (i != 0u && !compact_emit_entry(builder, &node.keys[i], &node.extents[i])) return 0;"),
@@ -1011,7 +1020,7 @@ def typed_compact_mutants() -> None:
          "node->generation = builder->generation - 1u;"),
         ("wrong leaf key copy in compact",
          "leaf->keys[leaf->count] = *key;",
-         "leaf->keys[leaf->count] = builder->min_keys[0];"),
+         "(void)key; leaf->keys[leaf->count] = leaf->keys[0];"),
         ("corrupt extent digest on compact",
          "leaf->extents[leaf->count] = *extent;",
          "leaf->extents[leaf->count] = *extent; leaf->extents[leaf->count].content_digest[0] ^= 1u;"),

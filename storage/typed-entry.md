@@ -188,9 +188,18 @@ intervals so untouched sibling subtrees are neither decoded nor copied and each
 modified subtree is allocated in `generation` at most once per batch. Leaf merges
 replace equal keys and insert missing keys in lexicographic order. Overflowing
 nodes split via balanced chunking into nodes of at most `fan` items (halving
-the trailing remainder when `fan < rem <= 2 * fan`) within bounded per-frame
-staging (`VOS_TYPED_BATCH_MAX_ITEMS = VOS_NODE_MAX_FAN + VOS_TREE_MAX_BATCH + 2`),
-and multi-level root growth allocates new branches up to `limits->depth_limit`.
+the trailing remainder when `fan < rem <= 2 * fan`). Branch frames hold their
+live pending children and separators in consecutive slices of one workspace.
+Unwinding a child releases its slice before appending its roots to the parent's
+slice. A subtree emits at most one root plus one for each assigned batch entry.
+At a leaf, the unsplit size is at most fanout plus the number of entries.
+At a branch, the same bound follows by summing the children's extra roots.
+Each nonfinal chunk consumes at least one item beyond fanout. The slices of
+completed children on the live path consume disjoint batch input intervals, so
+the total workspace needs at most `VOS_TREE_MAX_DEPTH * VOS_NODE_MAX_FAN`
+original child positions and `VOS_TREE_MAX_BATCH` extra positions. Leaves hold
+no pending children. Multi-level root growth allocates new branches up to
+`limits->depth_limit`.
 
 Success requires full candidate admission via `vos_typed_tree_lookup` on
 `entries[0].key` and `vos_typed_tree_lookup_path` on `entries[1..entry_count-1]`
