@@ -25,6 +25,7 @@ from vos.jsonutil import unique_object
 SCHEMA = Path(__file__).resolve().parents[1] / "composer/fixed-package.schema.json"
 ADDRESS_LIMIT = 1 << 36
 MANIFEST_LIMIT = 1 << 20
+COMPARE_CHUNK = 64 << 10
 HASH = re.compile(r"[0-9a-f]{64}\Z")
 NAME = re.compile(r"[a-z][a-z0-9-]{0,95}\Z")
 EXPORT_NAME = re.compile(r"[a-z][a-z0-9_-]{0,95}\Z")
@@ -86,7 +87,7 @@ def _power_of_two(value: int) -> bool:
     return value > 0 and value & (value - 1) == 0
 
 
-def _manifest(document: dict[str, Any]) -> None:
+def _manifest(document: dict[str, Any]) -> dict[str, int]:
     try:
         schema.validate(SCHEMA, document)
     except ValueError as error:
@@ -138,7 +139,14 @@ def _manifest(document: dict[str, Any]) -> None:
         *document["proofs"]["hyperproperties"])}
     if any(region["object"]["sha256"] in proof_objects for region in document["regions"]):
         raise PackageError("fixed package proof objects cannot be loadable regions")
-    _references(document)
+    return _references(document)
+
+
+def _manifest_objects(identity: str, content: bytes, document: dict[str, Any]) -> dict[str, int]:
+    wanted = _manifest(document)
+    if content != canonical(document) or digest(content) != _hash(identity):
+        raise PackageError("fixed package manifest content identity differs")
+    return wanted
 
 
 @dataclass(frozen=True)
@@ -154,14 +162,14 @@ class Artifact:
     def package_id(self) -> str:
         return str(self.document()["package_id"])
 
-    def validate(self) -> None:
+    def validate(self) -> dict[str, Any]:
         if not isinstance(self.manifest, bytes) or type(self.objects) is not tuple:
             raise PackageError("fixed artifact storage must be immutable bytes and tuples")
         document = self.document()
-        _manifest(document)
-        if self.manifest != canonical(document) or digest(self.manifest) != _hash(self.identity):
-            raise PackageError("fixed package manifest content identity differs")
-        wanted = _references(document)
+        self._validate_objects(_manifest_objects(self.identity, self.manifest, document))
+        return document
+
+    def _validate_objects(self, wanted: dict[str, int]) -> None:
         found: set[str] = set()
         for item in self.objects:
             if (type(item) is not tuple or len(item) != 2 or not isinstance(item[1], bytes)
@@ -175,18 +183,41 @@ class Artifact:
             raise PackageError("fixed package object population is incomplete")
 
 
-def _ordinary_file(path: Path, *, size: int | None = None) -> bytes:
-    if path.resolve() != path or not stat.S_ISREG(path.stat().st_mode):
+def _file_limit(path: Path, size: int | None) -> int:
+    info = path.stat()
+    if path.resolve() != path or not stat.S_ISREG(info.st_mode):
         raise PackageError(f"fixed package input must be an ordinary non-redirected file: {path}")
     limit = MANIFEST_LIMIT if size is None else size
-    actual_size = path.stat().st_size
-    if actual_size > limit or (size is not None and actual_size != size):
+    if info.st_size > limit or (size is not None and info.st_size != size):
         raise PackageError("fixed package object digest or byte length differs")
+    return limit
+
+
+def _ordinary_file(path: Path, *, size: int | None = None) -> bytes:
+    limit = _file_limit(path, size)
     with path.open("rb") as stream:
         data = stream.read(limit + 1)
     if len(data) > limit or (size is not None and len(data) != size):
         raise PackageError("fixed package object digest or byte length differs")
     return data
+
+
+def _same_file(path: Path, data: bytes) -> bool:
+    """Compare exact bytes from a fresh file open with bounded readback storage."""
+    _file_limit(path, len(data))
+    chunk = memoryview(bytearray(min(COMPARE_CHUNK, len(data))))
+    with path.open("rb") as stream:
+        offset = 0
+        while offset < len(data):
+            part = chunk[:len(data) - offset]
+            if stream.readinto(part) != len(part):
+                raise PackageError("fixed package object digest or byte length differs")
+            if not data.startswith(part, offset):
+                return False
+            offset += len(part)
+        if stream.read(1):
+            raise PackageError("fixed package object digest or byte length differs")
+    return True
 
 
 def _input(root: Path, relative: object) -> Path:
@@ -209,7 +240,7 @@ class RequestSnapshot:
         """Refuse changed request or transport bytes before import publication."""
         for path, contents in self.files:
             try:
-                unchanged = _ordinary_file(path, size=len(contents)) == contents
+                unchanged = _same_file(path, contents)
             except (OSError, PackageError) as error:
                 raise PackageError("fixed package import input changed before publication") from error
             if not unchanged:
@@ -224,8 +255,7 @@ def snapshot_request(root: Path, source: str) -> RequestSnapshot:
     if set(request) != {"manifest", "objects"} or not isinstance(request["manifest"], dict):
         raise PackageError("fixed package request requires manifest and object transports")
     document = request["manifest"]
-    _manifest(document)
-    wanted = _references(document)
+    wanted = _manifest(document)
     transports = request["objects"]
     if not isinstance(transports, list) or len(transports) != len(wanted):
         raise PackageError("fixed package transport population differs from manifest")
@@ -244,7 +274,7 @@ def snapshot_request(root: Path, source: str) -> RequestSnapshot:
         files[path] = objects[identity]
     content = canonical(document)
     artifact = Artifact(digest(content), content, tuple(sorted(objects.items())))
-    artifact.validate()
+    artifact._validate_objects(wanted)
     return RequestSnapshot(artifact, tuple(files.items()))
 
 
@@ -268,7 +298,7 @@ def _directory(path: Path, *, create: bool) -> None:
 
 def _publish(path: Path, data: bytes) -> None:
     if path.exists() or path.is_symlink():
-        if _ordinary_file(path, size=len(data)) != data:
+        if not _same_file(path, data):
             raise PackageError("corrupt fixed package store object refuses publication")
         return
     with atomic_path(path) as pending:
@@ -300,7 +330,7 @@ def store(directory: Path, artifact: Artifact, *, before_publish: Callable[[], N
         outputs = [(home / "objects" / f"{identity}.bin", data) for identity, data in artifact.objects]
         outputs.append((home / "manifests" / f"{artifact.identity}.json", artifact.manifest))
         for path, data in outputs:
-            if (path.exists() or path.is_symlink()) and _ordinary_file(path, size=len(data)) != data:
+            if (path.exists() or path.is_symlink()) and not _same_file(path, data):
                 raise PackageError("corrupt fixed package store object refuses publication")
         for path, data in outputs[:-1]:
             _publish(path, data)
@@ -311,24 +341,35 @@ def store(directory: Path, artifact: Artifact, *, before_publish: Callable[[], N
 
 
 def load(directory: Path, identity: str) -> Artifact:
+    return _load(directory, identity)[0]
+
+
+def _load(directory: Path, identity: str, objects: dict[str, bytes] | None = None
+          ) -> tuple[Artifact, dict[str, Any]]:
+    """Load a manifest and share object bytes only within its store's current snapshot."""
     home = directory.absolute()
     _directory(home, create=False)
     _hash(identity)
     content = _ordinary_file(home / "manifests" / f"{identity}.json")
     document = _decode(content)
-    _manifest(document)
-    objects = tuple((sha, _ordinary_file(home / "objects" / f"{sha}.bin", size=size))
-                    for sha, size in sorted(_references(document).items()))
-    artifact = Artifact(identity, content, objects)
-    artifact.validate()
-    return artifact
+    wanted = _manifest_objects(identity, content, document)
+    cached = {} if objects is None else objects
+    for sha, size in wanted.items():
+        if sha not in cached:
+            data = _ordinary_file(home / "objects" / f"{sha}.bin", size=size)
+            if digest(data) != sha:
+                raise PackageError("fixed package object digest or byte length differs")
+            cached[sha] = data
+        elif len(cached[sha]) != size:
+            raise PackageError("fixed package object digest or byte length differs")
+    return Artifact(identity, content, tuple((sha, cached[sha]) for sha in sorted(wanted))), document
 
 
 @dataclass(frozen=True)
 class Placement:
     artifact: Artifact
     base: int
-    sections: tuple[image.Section, ...]
+    sections: tuple[image.FixedSection, ...]
     entry: int
     exports: tuple[tuple[str, int], ...]
 
@@ -343,28 +384,35 @@ class Placement:
 
 
 def place(artifact: Artifact, base: int) -> Placement:
-    artifact.validate()
-    document = artifact.document()
+    return _place(artifact, base, artifact.validate())
+
+
+def _place(artifact: Artifact, base: int, document: dict[str, Any]) -> Placement:
     if (type(base) is not int or base < 0 or base % document["alignment"]
             or base + document["span"] > ADDRESS_LIMIT):
         raise PackageError("fixed package placement alignment or address overflow")
     objects = dict(artifact.objects)
-    sections = tuple(image.Section(f".{document['package_id']}.{region['name']}",
-        base + region["offset"], bytearray(objects[region["object"]["sha256"]]),
+    sections = tuple(image.FixedSection(f".{document['package_id']}.{region['name']}",
+        base + region["offset"], objects[region["object"]["sha256"]],
         writable=region["kind"] == "initializer", executable=region["kind"] == "code")
         for region in document["regions"])
     return Placement(artifact, base, sections, base + document["entry"],
                      tuple((item["name"], base + item["offset"]) for item in document["exports"]))
 
 
+def _check_roster(placements: Sequence[Placement]) -> None:
+    if not placements or len({item.artifact.package_id for item in placements}) != len(placements):
+        raise PackageError("fixed package roster is empty or repeats a package identity")
+    spans = [(item.base, item.base + item.span) for item in placements]
+    for index, (start, end) in enumerate(spans):
+        for other_start, other_end in spans[:index]:
+            if start < other_end and other_start < end:
+                raise PackageError("fixed package reserved spans overlap")
+
+
 def _placements(placements: Sequence[Placement]) -> tuple[Placement, ...]:
     fresh = tuple(place(item.artifact, item.base) for item in placements)
-    if not fresh or len({item.artifact.package_id for item in fresh}) != len(fresh):
-        raise PackageError("fixed package roster is empty or repeats a package identity")
-    for index, item in enumerate(fresh):
-        for other in fresh[:index]:
-            if item.base < other.base + other.span and other.base < item.base + item.span:
-                raise PackageError("fixed package reserved spans overlap")
+    _check_roster(fresh)
     return fresh
 
 
@@ -378,7 +426,10 @@ class MemoryRegion:
 
 
 def validate_memory(placements: Sequence[Placement], regions: Sequence[MemoryRegion]) -> None:
-    fresh = _placements(placements)
+    _validate_memory(_placements(placements), regions)
+
+
+def _validate_memory(placements: Sequence[Placement], regions: Sequence[MemoryRegion]) -> None:
     for index, region in enumerate(regions):
         if (type(region.base) is not int or type(region.size) is not int
                 or region.base < 0 or region.size <= 0 or region.base + region.size > ADDRESS_LIMIT
@@ -388,7 +439,7 @@ def validate_memory(placements: Sequence[Placement], regions: Sequence[MemoryReg
         if any(region.base < other.base + other.size and other.base < region.base + region.size
                for other in regions[:index]):
             raise PackageError("physical memory class regions overlap")
-    for item in fresh:
+    for item in placements:
         for section, declared in zip(item.sections, item.artifact.document()["regions"], strict=True):
             homes = [region for region in regions if region.base <= section.addr
                      and section.addr + len(section.data) <= region.base + region.size]
@@ -400,7 +451,10 @@ def validate_memory(placements: Sequence[Placement], regions: Sequence[MemoryReg
 
 def verify_image(blob: bytes, placements: Sequence[Placement], *, expected_entry: int | None = None) -> None:
     """Check physical PT_LOAD effects and an optional caller-selected package entry."""
-    fresh = _placements(placements)
+    _verify_image(blob, _placements(placements), expected_entry=expected_entry)
+
+
+def _verify_image(blob: bytes, placements: Sequence[Placement], *, expected_entry: int | None) -> None:
     if len(blob) < image.EHDR_SIZE:
         raise PackageError("fixed package image is not an ELF64 RISC-V executable")
     header = struct.unpack_from("<16sHHIQQQIHHHHHH", blob)
@@ -410,13 +464,13 @@ def verify_image(blob: bytes, placements: Sequence[Placement], *, expected_entry
         raise PackageError("fixed package image is not a supported ELF64 RISC-V executable")
     if header[5] + header[10] * image.PHDR_SIZE > len(blob):
         raise PackageError("fixed package image program table is truncated")
-    entries = {item.entry for item in fresh}
+    entries = {item.entry for item in placements}
     if header[4] not in entries:
         raise PackageError("fixed package image entry differs from declared package entries")
     if expected_entry is not None and (type(expected_entry) is not int or expected_entry not in entries
                                        or header[4] != expected_entry):
         raise PackageError("fixed package image entry differs from the selected package entry")
-    expected = [(item, section) for item in fresh for section in item.sections]
+    expected = {section.addr: section for item in placements for section in item.sections}
     matched: set[int] = set()
     extents: list[tuple[int, int]] = []
     for index in range(header[10]):
@@ -431,16 +485,13 @@ def verify_image(blob: bytes, placements: Sequence[Placement], *, expected_entry
         if memory_size and any(physical < end and start < physical + memory_size for start, end in extents):
             raise PackageError("fixed package image load segments overlap")
         extents.append((physical, physical + memory_size))
-        hits = [i for i, (_, section) in enumerate(expected)
-                if section.addr == physical and len(section.data) == file_size == memory_size]
-        if len(hits) != 1 or hits[0] in matched:
+        section = expected.get(physical)
+        if section is None or len(section.data) != file_size or file_size != memory_size or physical in matched:
             raise PackageError("fixed package image load extent differs from declared regions")
-        selected = hits[0]
-        section = expected[selected][1]
-        if flags != section.p_flags or blob[offset:offset + file_size] != section.data:
+        if flags != section.p_flags or not blob.startswith(section.data, offset):
             raise PackageError("fixed package image bytes or permissions differ from immutable artifact")
-        matched.add(selected)
-    if matched != set(range(len(expected))):
+        matched.add(physical)
+    if matched != expected.keys():
         raise PackageError("fixed package image omits a declared loadable region")
 
 
@@ -525,7 +576,7 @@ def verify_exports(blob: bytes, placement: Placement) -> None:
         if (section[1] != image.SHT_PROGBITS or section[2] != region.flags
                 or section[3] != region.addr or section[5] != len(region.data)
                 or section[4] + section[5] > len(blob)
-                or blob[section[4]:section[4] + section[5]] != region.data):
+                or not blob.startswith(region.data, section[4])):
             raise PackageError("fixed package producer export does not name its loaded region")
 
 

@@ -462,7 +462,7 @@ def _selected_entry_substitution_preserves_output() -> None:
         sibling = fixture_artifact(root, "sibling")
         package_artifacts.store(root / "out/native-packages", sibling)
         raw["packages"].append({"artifact": sibling.identity, "base": 0x80001000})
-        original = image.write_elf
+        original = image.elf_bytes
         destination = root / "out/generation.elf"
         for selected in (raw["packages"][0]["artifact"], sibling.identity):
             raw["entry"] = selected
@@ -476,14 +476,13 @@ def _selected_entry_substitution_preserves_output() -> None:
             previous = destination.read_bytes()
             alternate = next(item["base"] for item in raw["packages"] if item["artifact"] != selected)
 
-            def substituted(path: Path, sections: list[image.Section], symbols: dict[str, tuple[str, int]],
-                            entry: int, *, alternate_entry: int = alternate) -> None:
-                original(path, sections, symbols, entry)
-                blob = bytearray(path.read_bytes())
+            def substituted(sections: list[image.FixedSection], symbols: dict[str, tuple[str, int]],
+                            entry: int, *, alternate_entry: int = alternate) -> bytes:
+                blob = bytearray(original(sections, symbols, entry))
                 struct.pack_into("<Q", blob, 24, alternate_entry)
-                path.write_bytes(blob)
+                return bytes(blob)
 
-            with patch.object(image, "write_elf", side_effect=substituted):
+            with patch.object(image, "elf_bytes", side_effect=substituted):
                 code, report = _run(root, args)
             ensure(code == 1 and "selected package entry" in report, report)
             ensure(destination.read_bytes() == previous,
@@ -497,7 +496,7 @@ def _checked_images_need_no_producer_or_writes() -> None:
         expected = fixed_composition.compose(root, source, "out/native-packages", "out/image.elf")
         before = {path.relative_to(root): path.read_bytes() for path in root.rglob("*") if path.is_file()}
         with (patch.object(asm.Assembler, "assemble", side_effect=AssertionError("producer reran")),
-              patch.object(image, "write_elf", side_effect=AssertionError("image rebuilt")),
+              patch.object(image, "elf_bytes", side_effect=AssertionError("image rebuilt")),
               patch.object(Path, "write_bytes", side_effect=AssertionError("read-only check wrote bytes")),
               patch.object(Path, "mkdir", side_effect=AssertionError("read-only check made a directory"))):
             code, report = _run(root, ["check-fixed", source, "--image", "out/image.elf"])
@@ -506,6 +505,31 @@ def _checked_images_need_no_producer_or_writes() -> None:
         ensure(before == {path.relative_to(root): path.read_bytes()
                           for path in root.rglob("*") if path.is_file()},
                "read-only checking preserves the complete source/store/image population")
+
+
+def _shared_objects_are_read_once_per_snapshot() -> None:
+    with tempfile.TemporaryDirectory(prefix="vos-fixed-shared-") as directory:
+        root = Path(directory)
+        source = fixture_recipe(root)
+        store = "out/native-packages"
+        recipe = root / source
+        raw = json.loads(recipe.read_bytes())
+        sibling = fixture_artifact(root, "sibling")
+        package_artifacts.store(root / store, sibling)
+        raw["packages"].append({"artifact": sibling.identity, "base": 0x80001000})
+        recipe.write_bytes(package_artifacts.canonical(raw))
+        fixed_composition.compose(root, source, store, "out/image.elf")
+
+        def check_members(placements: tuple[package_artifacts.Placement, ...]) -> None:
+            first, second = placements
+            for left, right in zip(first.sections, second.sections, strict=True):
+                ensure(left.data is right.data, "common section payload must share one immutable byte object")
+
+        with patch.object(package_artifacts, "_ordinary_file", wraps=package_artifacts._ordinary_file) as read:
+            fixed_composition.validate(root, source, store, "out/image.elf", check_members=check_members)
+        opened = [call.args[0] for call in read.call_args_list if call.args[0].suffix == ".bin"]
+        ensure(sorted(opened) == sorted((root / store / "objects").glob("*.bin")),
+               "each distinct store object must be materialized once in a snapshot")
 
 
 def _read_only_image_and_input_refusals() -> None:
@@ -712,6 +736,7 @@ def cases() -> list[Case]:
             Case("bad context placement and output aliases preserve the old image", _refusals_preserve_output),
             Case("staging write or snapshot drift preserves the previous image", _publication_checks_staged_image_and_input_snapshots),
             Case("output aliases to consumed files refuse before and during publication", _publication_refuses_output_aliases_to_consumed_files),
+            Case("one snapshot shares immutable bytes for common store objects", _shared_objects_are_read_once_per_snapshot),
             Case("another valid package entry refuses before replacing the generation", _selected_entry_substitution_preserves_output),
             Case("checking an existing package image invokes no producer or writer", _checked_images_need_no_producer_or_writes),
             Case("read-only checks refuse substituted images and changed inputs", _read_only_image_and_input_refusals),
