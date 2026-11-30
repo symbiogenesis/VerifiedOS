@@ -994,7 +994,7 @@ A defect this repository's own work introduced and the same item closed is a `me
 
 **F-484** owed-act: most of the emitted term's interactive proofs open without `Proof`, which Rocq 9.3 reports by default and the gate's settings make an error
 · Raised: Q35b
-· Disposition: open, Q35b's owed compile reading them at the locked Rocq 9.3.0
+· Disposition: closed for Q35o's canonical candidate. The stock executable reports the diagnostic. The candidate preserves the elaborated readings and compiles both files without diagnostics at locked Rocq 9.3.0 on private support. Q35o still owes hosted emitter qualification and Q35b still owes compilation on qualified production support. [Frozen comparison](sail-rocq-emission.md#canonical-main-frozen-comparison) · [Strict replay](sail-rocq-emission.md#canonical-candidate-replay)
 
 **F-485** owed-act: four called host-interface hooks, the block-device trace, input and persistence and the terminal write, are uninterpreted monadic axioms in the term, and removing them needs a decision on how the term models the host
 · Raised: Q35b
