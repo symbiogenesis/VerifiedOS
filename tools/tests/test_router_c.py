@@ -9,6 +9,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 
 from tests.harness import Case, ensure
+from tests.host_c import supports_flags
 from vos import toolenv
 from vos.corpus import find_root
 
@@ -239,20 +240,6 @@ def _variants(source: str) -> list[tuple[str, str, str]]:
     ]
 
 
-def _supports_asan_ubsan(compiler: str, scratch: Path) -> bool:
-    probe_c = scratch / "_probe.c"
-    probe_exe = scratch / "_probe"
-    probe_c.write_text("int main(void) { return 0; }\n", encoding="utf-8", newline="\n")
-    compiled = subprocess.run(
-        [compiler, "-std=c17", "-fsanitize=address,undefined", str(probe_c), "-o", str(probe_exe)],
-        capture_output=True, text=True, timeout=30, check=False,
-    )
-    if compiled.returncode != 0:
-        return False
-    ran = subprocess.run([str(probe_exe)], capture_output=True, text=True, timeout=30, check=False)
-    return ran.returncode == 0
-
-
 def native_router_controls() -> None:
     """Compile router/ C17 sources with ASan/UBSan and execute all behavioral mutation kills."""
     candidates = [path for name in ("clang", "cc", "gcc") if (path := shutil.which(name)) is not None]
@@ -263,7 +250,8 @@ def native_router_controls() -> None:
     source = (root / SOURCE).read_text(encoding="utf-8")
     with tempfile.TemporaryDirectory(prefix="router-", dir=work) as directory:
         scratch = Path(directory)
-        san_compiler = next((c for c in candidates if _supports_asan_ubsan(c, scratch)), None)
+        probe_flags = ("-std=c17", "-fsanitize=address,undefined")
+        san_compiler = next((c for c in candidates if supports_flags(c, probe_flags, scratch)), None)
         ensure(san_compiler is not None, "native router controls require an ASan/UBSan C17 compiler")
         if san_compiler is None:
             return

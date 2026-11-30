@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import cast
 
 from tests.harness import Case, ensure
+from tests.host_c import supports_flags
 from vos import env, gallina, proof_staging, toolenv
 from vos import ring as ring_owner
 from vos.corpus import find_root
@@ -328,20 +329,6 @@ def _variants(source: str) -> list[tuple[str, str, str]]:
     ]
 
 
-def _supports_asan_ubsan(compiler: str, scratch: Path) -> bool:
-    probe_c = scratch / "_probe.c"
-    probe_exe = scratch / "_probe"
-    probe_c.write_text("int main(void) { return 0; }\n", encoding="utf-8", newline="\n")
-    compiled = subprocess.run(
-        [compiler, "-std=c17", "-fsanitize=address,undefined", str(probe_c), "-o", str(probe_exe)],
-        capture_output=True, text=True, timeout=30, check=False,
-    )
-    if compiled.returncode != 0:
-        return False
-    ran = subprocess.run([str(probe_exe)], capture_output=True, text=True, timeout=30, check=False)
-    return ran.returncode == 0
-
-
 def _rocq_dma_comparison(root: Path, work: Path, cfg: DmaConfig) -> None:
     found = gallina.prover(env.ROCQ_SWITCH)
     if found is None:
@@ -391,7 +378,8 @@ def native_dma_controls() -> None:
         (scratch / "dma_service_config.h").write_text(
             _emit_config_header(cfg), encoding="utf-8", newline="\n",
         )
-        san_compiler = next((c for c in candidates if _supports_asan_ubsan(c, scratch)), None)
+        probe_flags = ("-std=c17", "-fsanitize=address,undefined")
+        san_compiler = next((c for c in candidates if supports_flags(c, probe_flags, scratch)), None)
         ensure(san_compiler is not None, "native dma-service controls require an ASan/UBSan C17 compiler")
         if san_compiler is None:
             return
