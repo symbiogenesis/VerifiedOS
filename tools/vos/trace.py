@@ -7,7 +7,7 @@ Commit-trace schema and corpus digests are defined in
 
 import hashlib
 import re
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass
 
 # Commit-trace record formats emitted by `model/c_emulator/riscv_callbacks_commit.cpp`:
@@ -27,14 +27,20 @@ COMMIT_RE = re.compile(r"^(?:I \d+ [0-9A-F]{16} [0-9A-F]{8}"
 
 # Strip the retire sequence number (`I <order> `) before comparing or hashing traces.
 ORDER_RE = re.compile(r"^I \d+ ")
+_SEPARATOR = "\n"
+
+
+def normalize_record(raw: str) -> str | None:
+    """Normalize one commit record, or return None for other output."""
+    line = raw.rstrip()
+    return ORDER_RE.sub("I ", line) if COMMIT_RE.match(line) else None
 
 
 def iter_commit(lines: Iterable[str]) -> Iterator[str]:
     """Yield valid commit-trace records with retire sequence numbers stripped."""
-    for raw in lines:
-        line = raw.rstrip("\n").rstrip()
-        if COMMIT_RE.match(line):
-            yield ORDER_RE.sub("I ", line)
+    for record in map(normalize_record, lines):
+        if record is not None:
+            yield record
 
 
 def normalize_commit(lines: Iterable[str]) -> list[str]:
@@ -42,10 +48,35 @@ def normalize_commit(lines: Iterable[str]) -> list[str]:
     return list(iter_commit(lines))
 
 
+class CommitDigest:
+    """Count and hash normalized records, with newlines only between records."""
+
+    def __init__(self, records: Sequence[str] = ()) -> None:
+        self._sha256 = hashlib.sha256(_SEPARATOR.join(records).encode())
+        self.records = len(records)
+
+    def add(self, record: str) -> None:
+        self._sha256.update(((_SEPARATOR if self.records else "") + record).encode())
+        self.records += 1
+
+    def hexdigest(self) -> str:
+        return self._sha256.hexdigest()
+
+    def short_digest(self) -> str:
+        return self.hexdigest()[:16]
+
+
+def commit_digest(lines: Iterable[str]) -> CommitDigest:
+    """Fingerprint raw emulator output without retaining normalized records."""
+    result = CommitDigest()
+    for record in iter_commit(lines):
+        result.add(record)
+    return result
+
+
 def digest(records: list[str]) -> str:
     """Return the first 16 hex digits of the SHA-256 over newline-joined `records`."""
-    blob = "\n".join(records).encode()
-    return hashlib.sha256(blob).hexdigest()[:16]
+    return CommitDigest(records).short_digest()
 
 
 # Verbose (`-v`) trace normalization between the curated C++ emulator and the upstream C oracle.

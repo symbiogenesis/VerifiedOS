@@ -1,11 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 """Copy-service comparison coverage, fail-closed syntax and native byte controls."""
 
+import hashlib
 import json
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from typing import TextIO
+from unittest.mock import patch
 
 from tests.harness import TOOLS, Case, ensure
 from vos import copy_notification, copy_target, toolenv
@@ -101,6 +104,26 @@ def native_payload_controls() -> None:
             ensure(refused.returncode != 0, f"malformed harness input accepted: {text!r}")
 
 
+def target_execution_digest() -> None:
+    record = "I 0000000080000020 00B53023"
+    count = 65
+
+    def execute(argv: list[str], *, stdout: TextIO, **_: object) -> subprocess.CompletedProcess[str]:
+        stdout.write("SUCCESS\n")
+        for order in range(count):
+            stdout.write(f"I {order} 0000000080000020 00B53023  \n")
+        stdout.write("I 66 incomplete")
+        return subprocess.CompletedProcess(argv, 0)
+
+    with tempfile.TemporaryDirectory() as temporary, patch.object(subprocess, "run", execute):
+        work = Path(temporary)
+        observed = copy_target.execute(work / "sim", work / "profile.json", work / "image.elf", timeout=1)
+    expected = hashlib.sha256("\n".join([record] * count).encode()).hexdigest()
+    ensure(observed["verdict"] == "pass" and observed["records"] == count
+           and observed["trace_sha256"] == expected,
+           f"trace output changed the independent verdict or digest: {observed}")
+
+
 def notification_fault_site() -> None:
     instruction = "I 1 0000000080000020 00B53023\n"
     ensure(copy_notification.denied_store([instruction, "T 0 28\n"], 0x80000020),
@@ -118,5 +141,6 @@ def cases() -> list[Case]:
             Case("C answers remain reference equalities", answers_are_not_recomputed),
             Case("declaration owns bounded C constants", declaration_owns_constants),
             Case("wakeup Store/Load projection and negative control", wakeup_projection),
+            Case("target trace records preserve the independent verdict and digest", target_execution_digest),
             Case("notification fault belongs to the exact denied store", notification_fault_site),
             Case("native atomic payload controls", native_payload_controls, lane="guest")]
