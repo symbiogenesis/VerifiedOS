@@ -442,14 +442,10 @@ replay, interruption/truncation qualification or complete observer verdict is
 accepted. No real checker or proof object was launched. This rejects the tested
 tool/event/kernel tuple without deciding whether another tuple could work.
 
-The [one-worker GDB tuple](contracts/contained-checker-observation.md#bounded-debugger-worker-count-comparison)
-passes the bounded C and locked native OCaml stack controls, including phase
-discrimination and interrupted replay. The
-[single-stop Parser predicate](contracts/contained-checker-observation.md#one-stopped-parser-observation)
-selects the exact live phase hypothesis, input bindings, source-site/name
-correlation and bounded capture. The bound live console contains the complete
-target notice. The earlier trigger used a different spelling, and the command
-ledger shows no interrupt or stack request. A fresh bounded capture with the
-repaired trigger still owes the timed stop and classified stack. Q39 and Q43
-retain their complete qualification and reuse predicates.
-[Parser notice repair and retained replay](contracts/contained-checker-observation.md#parser-notice-repair-and-retained-replay)
+The one-worker GDB tuple passes the bounded C and locked native OCaml stack
+controls. The matched Parser capture and offline replay locate the sampled
+conversion in body inference and reject the final-comparison hypothesis at
+that stop. A further diagnosis needs a bounded question about the work done
+during body inference and evidence that can answer it. Q39 and Q43 retain
+their complete qualification and reuse predicates.
+[Debugger controls](contracts/contained-checker-observation.md#bounded-debugger-worker-count-comparison) · [Matched Parser stop](contracts/contained-checker-observation.md#matched-stop-and-phase-decision)
