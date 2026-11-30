@@ -6,6 +6,13 @@
  */
 #include "vos_elastic_pool.h"
 
+#ifdef VOS_POOL_TEST_TRACE
+#include "pool_trace.h"
+#define POOL_TRACE(...) vos_pool_fixture_record(__VA_ARGS__)
+#else
+#define POOL_TRACE(...) ((void)0)
+#endif
+
 const struct vos_pool_size_class vos_pool_std_classes[VOS_POOL_STD_CLASS_COUNT] = {
   {16u, 16u, 1u},
   {32u, 32u, 1u},
@@ -46,22 +53,6 @@ static void zero_bytes(uint8_t *dst, uint64_t len)
 {
   for (uint64_t i = 0u; i < len; ++i) {
     dst[i] = 0u;
-  }
-}
-
-static void record_event(struct vos_pool *pool, enum vos_pool_event_kind kind,
-                         uint64_t a0, uint64_t a1, uint64_t a2, uint64_t a3, uint64_t a4)
-{
-  if (pool->event_count < VOS_POOL_MAX_HISTORY) {
-    struct vos_pool_event *ev = &pool->events[pool->event_count++];
-    ev->kind = kind;
-    ev->a0 = a0;
-    ev->a1 = a1;
-    ev->a2 = a2;
-    ev->a3 = a3;
-    ev->a4 = a4;
-  } else {
-    ++pool->event_dropped;
   }
 }
 
@@ -237,8 +228,6 @@ enum vos_pool_status vos_pool_init(struct vos_pool *pool, const struct vos_pool_
   pool->epoch = 0u;
   pool->issuer_id = issuer_id;
   pool->holder_count = 0u;
-  pool->event_count = 0u;
-  pool->event_dropped = 0u;
   pool->parent = 0;
   pool->parent_grant = (struct vos_pool_grant){0};
   pool->effects = 0;
@@ -343,8 +332,8 @@ static enum vos_pool_status alloc_impl(struct vos_pool *pool, uint32_t holder, u
       pool->slots[i].in_sweep = 0u;
       pool->slots[i].has_child = 0u;
       pool->slots[i].zeroed = 1u;
-      record_event(pool, VOS_PEV_ZERO, base, sc->length, 0u, 0u, 0u);
-      record_event(pool, VOS_PEV_GRANT, holder, cls, base, base, grant_len);
+      POOL_TRACE(pool, VOS_PEV_ZERO, base, sc->length, 0u, 0u, 0u);
+      POOL_TRACE(pool, VOS_PEV_GRANT, holder, cls, base, base, grant_len);
       *out_grant = g;
       return VOS_POOL_OK;
     }
@@ -382,7 +371,7 @@ enum vos_pool_status vos_pool_write(struct vos_pool *pool, const struct vos_pool
   const uint64_t backing_offset = (grant->base - pool->plan.base) + offset;
   pool->backing[backing_offset] = value;
   pool->slots[slot_idx].zeroed = 0u;
-  record_event(pool, VOS_PEV_WRITE, grant->base + offset, value, 0u, 0u, 0u);
+  POOL_TRACE(pool, VOS_PEV_WRITE, grant->base + offset, value, 0u, 0u, 0u);
   return VOS_POOL_OK;
 }
 
@@ -461,7 +450,7 @@ enum vos_pool_status vos_pool_release(struct vos_pool *pool, const struct vos_po
   }
   ++pool->epoch;
   pool->slots[slot_idx].phase = VOS_SLOT_PENDING;
-  record_event(pool, VOS_PEV_RELEASE, grant->base, cls, 0u, 0u, 0u);
+  POOL_TRACE(pool, VOS_PEV_RELEASE, grant->base, cls, 0u, 0u, 0u);
   return VOS_POOL_OK;
 }
 
@@ -604,7 +593,7 @@ enum vos_pool_status vos_pool_barrier(struct vos_pool *pool)
       pool->slots[i].in_sweep = 0u;
     }
   }
-  record_event(pool, VOS_PEV_BARRIER_DONE, 0u, 0u, 0u, 0u, 0u);
+  POOL_TRACE(pool, VOS_PEV_BARRIER_DONE, 0u, 0u, 0u, 0u, 0u);
   return VOS_POOL_OK;
 }
 
@@ -636,7 +625,7 @@ enum vos_pool_status vos_pool_sweep_begin(struct vos_pool *pool)
     }
   }
   pool->sweep_active = 1u;
-  record_event(pool, VOS_PEV_SWEEP_BEGIN, 0u, 0u, 0u, 0u, 0u);
+  POOL_TRACE(pool, VOS_PEV_SWEEP_BEGIN, 0u, 0u, 0u, 0u, 0u);
   return VOS_POOL_OK;
 }
 
@@ -662,7 +651,7 @@ enum vos_pool_status vos_pool_sweep_end(struct vos_pool *pool)
     }
   }
   pool->sweep_active = 0u;
-  record_event(pool, VOS_PEV_SWEEP_END, 0u, 0u, 0u, 0u, 0u);
+  POOL_TRACE(pool, VOS_PEV_SWEEP_END, 0u, 0u, 0u, 0u, 0u);
   return VOS_POOL_OK;
 }
 

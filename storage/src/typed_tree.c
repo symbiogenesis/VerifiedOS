@@ -783,11 +783,13 @@ struct typed_batch_frame {
     size_t entry_count;
     size_t next_entry;
     uint32_t next_child;
+    uint32_t pending_start;
 };
 
 static int enter_typed_batch(const struct vos_tree_image *image, uint64_t id, uint32_t height,
                              const struct vos_typed_tree_entry *entries, size_t entry_count,
-                             struct typed_batch_frame *frame, struct vos_typed_node *decoded)
+                             uint32_t pending_start, struct typed_batch_frame *frame,
+                             struct vos_typed_node *decoded)
 {
     if (!decode_block(image, id, decoded) ||
         (height == 0u) != (decoded->kind == VOS_NODE_LEAF)) return 0;
@@ -797,32 +799,36 @@ static int enter_typed_batch(const struct vos_tree_image *image, uint64_t id, ui
     frame->entry_count = entry_count;
     frame->next_entry = 0u;
     frame->next_child = 0u;
+    frame->pending_start = pending_start;
     return 1;
 }
 
-#define TYPED_BATCH_LEVELS_PER_BLOCK ((VOS_TREE_MAX_DEPTH + 3u) / 3u)
+/* One position per original child, plus at most one extra root per inserted key.
+ * A split emits at most one root plus the number of inputs beyond fanout:
+ * every nonfinal chunk consumes at least one of those inputs. Inductively, an
+ * updated subtree emits at most one extra root per input in its batch slice.
+ * Unwound children at different live depths own disjoint slices. A leaf holds
+ * no pending children. [Batch workspace bound](../typed-entry.md#bounded-typed-candidate-batch-insert). */
+#define TYPED_BATCH_PENDING_ITEMS (VOS_TREE_MAX_DEPTH * VOS_NODE_MAX_FAN + VOS_TREE_MAX_BATCH)
 
 static int insert_batch_node(struct typed_batch_update *batch, uint64_t id, uint32_t height,
                              const struct vos_typed_tree_entry *entries, size_t entry_count,
                              struct typed_batch_nodes *out)
 {
     struct typed_batch_frame frames[VOS_TREE_MAX_DEPTH + 1u];
-    /* Separate objects keep each batch workspace within typed layout bounds. */
-    struct typed_batch_nodes first[TYPED_BATCH_LEVELS_PER_BLOCK];
-    struct typed_batch_nodes second[TYPED_BATCH_LEVELS_PER_BLOCK];
-    struct typed_batch_nodes third[TYPED_BATCH_LEVELS_PER_BLOCK];
-    struct typed_batch_nodes *blocks[] = {first, second, third};
+    struct vos_storage_typed_key separators[TYPED_BATCH_PENDING_ITEMS];
+    uint64_t children[TYPED_BATCH_PENDING_ITEMS];
     struct vos_typed_node decoded;
-    if (!enter_typed_batch(&batch->input, id, height, entries, entry_count, &frames[0], &decoded))
+    if (!enter_typed_batch(&batch->input, id, height, entries, entry_count,
+                           0u, &frames[0], &decoded))
         return 0;
     uint32_t depth = 0u;
-    struct typed_batch_nodes completed;
-    first[0].count = 0u;
+    uint32_t pending_end = 0u;
     for (;;) {
         struct typed_batch_frame *frame = &frames[depth];
         const struct typed_branch *branch = &frame->branch;
-        struct typed_batch_nodes *pending =
-            &blocks[depth / TYPED_BATCH_LEVELS_PER_BLOCK][depth % TYPED_BATCH_LEVELS_PER_BLOCK];
+        const uint32_t pending_start = frame->pending_start;
+        const uint32_t pending_count = pending_end - pending_start;
         if (frame->next_child < branch->count) {
             const uint32_t i = frame->next_child++;
             const size_t start = frame->next_entry;
@@ -833,38 +839,38 @@ static int insert_batch_node(struct typed_batch_update *batch, uint64_t id, uint
             }
             frame->next_entry = end;
             if (start == end) {
-                if (pending->count >= VOS_TYPED_BATCH_MAX_ITEMS) return 0;
-                pending->ids[pending->count] = branch->children[i];
-                if (i + 1u < branch->count) pending->separators[pending->count] = branch->keys[i];
-                ++pending->count;
+                if (pending_count >= VOS_TYPED_BATCH_MAX_ITEMS ||
+                    pending_end >= TYPED_BATCH_PENDING_ITEMS) return 0;
+                children[pending_end] = branch->children[i];
+                if (i + 1u < branch->count) separators[pending_end] = branch->keys[i];
+                ++pending_end;
                 continue;
             }
             ++depth;
             if (!enter_typed_batch(&batch->input, branch->children[i], height - depth,
-                                  frame->entries + start, end - start, &frames[depth], &decoded))
+                                  frame->entries + start, end - start, pending_end,
+                                  &frames[depth], &decoded))
                 return 0;
-            blocks[depth / TYPED_BATCH_LEVELS_PER_BLOCK][depth % TYPED_BATCH_LEVELS_PER_BLOCK].count = 0u;
             continue;
         }
 
-        struct typed_batch_nodes *result = depth == 0u ? out : &completed;
         const int emitted = branch->count == 0u
-            ? merge_batch_leaf(batch, &decoded, frame->entries, frame->entry_count, result)
-            : publish_typed_batch(batch, VOS_NODE_BRANCH, pending->count,
-                                  pending->separators, NULL, pending->ids, result);
+            ? merge_batch_leaf(batch, &decoded, frame->entries, frame->entry_count, out)
+            : publish_typed_batch(batch, VOS_NODE_BRANCH, pending_count,
+                                  separators + pending_start, NULL, children + pending_start, out);
         if (depth == 0u || !emitted) return emitted;
+        pending_end = pending_start;
         --depth;
         const struct typed_batch_frame *parent = &frames[depth];
-        pending = &blocks[depth / TYPED_BATCH_LEVELS_PER_BLOCK][depth % TYPED_BATCH_LEVELS_PER_BLOCK];
-        if (pending->count + completed.count > VOS_TYPED_BATCH_MAX_ITEMS) return 0;
-        for (uint32_t c = 0u; c < completed.count; ++c) {
-            pending->ids[pending->count + c] = completed.ids[c];
-            if (c + 1u < completed.count)
-                pending->separators[pending->count + c] = completed.separators[c];
+        if (pending_end - parent->pending_start + out->count > VOS_TYPED_BATCH_MAX_ITEMS ||
+            out->count > TYPED_BATCH_PENDING_ITEMS - pending_end) return 0;
+        for (uint32_t c = 0u; c < out->count; ++c) {
+            children[pending_end + c] = out->ids[c];
+            if (c + 1u < out->count) separators[pending_end + c] = out->separators[c];
         }
-        pending->count += completed.count;
+        pending_end += out->count;
         if (parent->next_child < parent->branch.count) {
-            pending->separators[pending->count - 1u] = parent->branch.keys[parent->next_child - 1u];
+            separators[pending_end - 1u] = parent->branch.keys[parent->next_child - 1u];
         }
     }
 }
@@ -940,8 +946,8 @@ struct typed_compact_builder {
     uint32_t max_depth;
     uint32_t top_level;
     struct vos_typed_node leaf;
-    struct typed_branch branches[VOS_TREE_MAX_DEPTH + 1u];
-    struct vos_storage_typed_key min_keys[VOS_TREE_MAX_DEPTH + 1u];
+    struct typed_branch branches[VOS_TREE_MAX_DEPTH];
+    struct vos_storage_typed_key min_keys[VOS_TREE_MAX_DEPTH];
 };
 
 static int compact_append(struct typed_compact_builder *builder, struct vos_typed_node *node,
@@ -971,10 +977,10 @@ static int compact_push_branch(struct typed_compact_builder *builder, uint32_t l
     struct vos_storage_typed_key pending_min = *child_min;
     while (level <= builder->max_depth) {
         if (level > builder->top_level) builder->top_level = level;
-        struct typed_branch *branch = &builder->branches[level];
+        struct typed_branch *branch = &builder->branches[level - 1u];
         if (branch->count < builder->arena->geometry.fan) {
             if (branch->count == 0u) {
-                builder->min_keys[level] = pending_min;
+                builder->min_keys[level - 1u] = pending_min;
             } else {
                 branch->keys[branch->count - 1u] = pending_min;
             }
@@ -983,11 +989,11 @@ static int compact_push_branch(struct typed_compact_builder *builder, uint32_t l
             return 1;
         }
         uint64_t branch_id = 0u;
-        const struct vos_storage_typed_key branch_min = builder->min_keys[level];
+        const struct vos_storage_typed_key branch_min = builder->min_keys[level - 1u];
         if (!compact_append_branch(builder, branch, &branch_id)) return 0;
         branch->count = 1u;
         branch->children[0] = child_id;
-        builder->min_keys[level] = pending_min;
+        builder->min_keys[level - 1u] = pending_min;
         child_id = branch_id;
         pending_min = branch_min;
         ++level;
@@ -1002,12 +1008,10 @@ static int compact_emit_entry(struct typed_compact_builder *builder,
     struct vos_typed_node *leaf = &builder->leaf;
     if (leaf->count == builder->arena->geometry.fan) {
         uint64_t leaf_id = 0u;
-        const struct vos_storage_typed_key leaf_min = builder->min_keys[0];
         if (!compact_append(builder, leaf, &leaf_id)) return 0;
         leaf->count = 0u;
-        if (!compact_push_branch(builder, 1u, leaf_id, &leaf_min)) return 0;
+        if (!compact_push_branch(builder, 1u, leaf_id, &leaf->keys[0])) return 0;
     }
-    if (leaf->count == 0u) builder->min_keys[0] = *key;
     leaf->keys[leaf->count] = *key;
     leaf->extents[leaf->count] = *extent;
     ++leaf->count;
@@ -1088,7 +1092,7 @@ int vos_typed_tree_compact(const struct vos_tree_arena *arena,
     builder.leaf.kind = VOS_NODE_LEAF;
     builder.leaf.count = 0u;
     for (uint32_t level = 1u; level <= builder.max_depth; ++level)
-        builder.branches[level].count = 0u;
+        builder.branches[level - 1u].count = 0u;
     if (!compact_walk(&prior, root, limits->height, limits->visit_limit, &builder, NULL)) return 0;
 
     struct vos_tree_update_result candidate = {0};
@@ -1104,14 +1108,13 @@ int vos_typed_tree_compact(const struct vos_tree_arena *arena,
     } else {
         if (builder.leaf.count > 0u) {
             uint64_t leaf_id = 0u;
-            const struct vos_storage_typed_key leaf_min = builder.min_keys[0];
             if (!compact_append(&builder, &builder.leaf, &leaf_id)) return 0;
             builder.leaf.count = 0u;
-            if (!compact_push_branch(&builder, 1u, leaf_id, &leaf_min)) return 0;
+            if (!compact_push_branch(&builder, 1u, leaf_id, &builder.leaf.keys[0])) return 0;
         }
         uint32_t level = 1u;
         while (level <= builder.top_level) {
-            struct typed_branch *branch = &builder.branches[level];
+            struct typed_branch *branch = &builder.branches[level - 1u];
             if (level == builder.top_level) {
                 if (branch->count == 1u) {
                     candidate.root = branch->children[0];
@@ -1124,7 +1127,7 @@ int vos_typed_tree_compact(const struct vos_tree_arena *arena,
             }
             if (branch->count > 0u) {
                 uint64_t branch_id = 0u;
-                const struct vos_storage_typed_key branch_min = builder.min_keys[level];
+                const struct vos_storage_typed_key branch_min = builder.min_keys[level - 1u];
                 if (!compact_append_branch(&builder, branch, &branch_id)) return 0;
                 branch->count = 0u;
                 if (!compact_push_branch(&builder, level + 1u, branch_id, &branch_min))
