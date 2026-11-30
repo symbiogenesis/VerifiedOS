@@ -110,8 +110,7 @@ def target_execution_digest() -> None:
 
     def execute(argv: list[str], *, stdout: TextIO, **_: object) -> subprocess.CompletedProcess[str]:
         stdout.write("SUCCESS\n")
-        for order in range(count):
-            stdout.write(f"I {order} 0000000080000020 00B53023  \n")
+        stdout.writelines(f"I {order} 0000000080000020 00B53023  \n" for order in range(count))
         stdout.write("I 66 incomplete")
         return subprocess.CompletedProcess(argv, 0)
 

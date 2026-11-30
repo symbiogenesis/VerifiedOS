@@ -13,9 +13,10 @@ from pathlib import Path
 from typing import Final, cast
 
 from vos import image, trace
-from vos.image import FixedElfLoads as FixedElfLoads
-from vos.image import LoadSegment as LoadSegment
-from vos.image import read_fixed_loads as read_fixed_loads
+
+FixedElfLoads = image.FixedElfLoads
+LoadSegment = image.LoadSegment
+read_fixed_loads = image.read_fixed_loads
 
 PUBLIC_ENTRIES: Final = (
     "vos_copy_init",
