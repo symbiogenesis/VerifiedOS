@@ -1,0 +1,120 @@
+{
+  "files": {
+    "binding-host-only-entry-descriptor-validity.json": {
+      "bytes": 1299,
+      "encoding": "identity",
+      "path": "binding-host-only-entry-descriptor-validity.json",
+      "sha256": "96f929b077fc58367e95c61deb2eeabad02cfbfa46899fb9b322d10643061987"
+    },
+    "binding-missing-blocking-dependencies.json": {
+      "bytes": 687,
+      "encoding": "identity",
+      "path": "binding-missing-blocking-dependencies.json",
+      "sha256": "b74741dd6be20759caf83f43b8e3925fb907cb6ce3cfc0f49dd68f5bdba0097b"
+    },
+    "binding-missing-cold-branch.json": {
+      "bytes": 641,
+      "encoding": "identity",
+      "path": "binding-missing-cold-branch.json",
+      "sha256": "f059e524bafe003502804d36c7c5ffe91fc74e670979a72f44a2f5708d7a9c2f"
+    },
+    "binding-missing-entry-descriptor-validity.json": {
+      "bytes": 726,
+      "encoding": "identity",
+      "path": "binding-missing-entry-descriptor-validity.json",
+      "sha256": "e7e8065992ec58b9e85ef5c47ab912c2f446b1a93da97ff75fb4d45a87e61789"
+    },
+    "binding-missing-unrun-or-pending-checks.json": {
+      "bytes": 691,
+      "encoding": "identity",
+      "path": "binding-missing-unrun-or-pending-checks.json",
+      "sha256": "0bc325ec9d834bb91861dc70476d105ab72bcfb7655838825bbf870070070f4e"
+    },
+    "binding-stale-revision.json": {
+      "bytes": 687,
+      "encoding": "identity",
+      "path": "binding-stale-revision.json",
+      "sha256": "a6aab772a8912726cf562424897d9b16037e92ced23682cd9da38f4384f2f179"
+    },
+    "bindings.json": {
+      "bytes": 857,
+      "encoding": "identity",
+      "path": "bindings.json",
+      "sha256": "bc5a623e35146e5feb53df67bf7d2aa93aae0c3a8087867c1abd13f0d5fd8873"
+    },
+    "comparison.json": {
+      "bytes": 24550,
+      "encoding": "identity",
+      "path": "comparison.json",
+      "sha256": "955928aaa9753fc7929e88b37fbf8cbd06f4293ee4f3ab9a451097cd561b5385"
+    },
+    "driver.py.txt": {
+      "bytes": 14386,
+      "encoding": "identity",
+      "path": "driver.py.txt",
+      "sha256": "954ece0b7118be6b2843a6ae5ae1b37e41ea53aeec806ae6b7e2d525d17fe06e"
+    },
+    "qualification.json.gz": {
+      "bytes": 1142148,
+      "encoding": "gzip",
+      "path": "qualification.json.gz",
+      "sha256": "e52e6d5df562c57aa6ac0c8b595a2a35ca0b2f4fd8bc7a87b1fc1e9c4a94a424",
+      "stored_bytes": 290625,
+      "stored_sha256": "a48d37c3c6a0bc7863afcf50cdd3c9dda6c25d2527fac8da24ea7857b2eb9893"
+    },
+    "replay.sh.txt": {
+      "bytes": 948,
+      "encoding": "identity",
+      "path": "replay.sh.txt",
+      "sha256": "73383d864aaa8624b9dbed88e054789468419efc19ead8dbd17cd356d58e7329"
+    },
+    "test_holdfast_bindings.log": {
+      "bytes": 177,
+      "encoding": "identity",
+      "path": "test_holdfast_bindings.log",
+      "sha256": "4b3870a048de07b4a2a80b10a39cbc6c471511f3d015918342aa7fd6f7d01684"
+    },
+    "test_holdfast_elaborate.log": {
+      "bytes": 180,
+      "encoding": "identity",
+      "path": "test_holdfast_elaborate.log",
+      "sha256": "b7b0f2c33269c1793aa6110ed814c92a0b7d3ee8aad532084945f94ec1dea49c"
+    },
+    "test_holdfast_first_slice.log": {
+      "bytes": 232,
+      "encoding": "identity",
+      "path": "test_holdfast_first_slice.log",
+      "sha256": "016df0afa9860fd43b18f6b94088d9d66ab57f80ebe8048c64e3748028fcd504"
+    },
+    "test_holdfast_packet_entry.log": {
+      "bytes": 183,
+      "encoding": "identity",
+      "path": "test_holdfast_packet_entry.log",
+      "sha256": "26bd6fbfe3e7e97de42af715c061a89e37ec2974070252ed69ebb525c6ec0b99"
+    },
+    "test_holdfast_packet_erasure.log": {
+      "bytes": 183,
+      "encoding": "identity",
+      "path": "test_holdfast_packet_erasure.log",
+      "sha256": "4ccaa2d890a8dd63fbda85ea68e0634566436e4e3c85d57aa2c27bd70d6fd9a2"
+    },
+    "test_holdfast_packet_example.log": {
+      "bytes": 183,
+      "encoding": "identity",
+      "path": "test_holdfast_packet_example.log",
+      "sha256": "f8aa4785dd2f2e1e76c6ae13f4e007531d1c6d99b2ed1afdb1eb5eac8279937e"
+    },
+    "test_holdfast_packet_outcome.log": {
+      "bytes": 183,
+      "encoding": "identity",
+      "path": "test_holdfast_packet_outcome.log",
+      "sha256": "24ecc678195d63b3f8a406902a7616e877056862712ac997b1ef4b737bef0b73"
+    },
+    "test_verifiedos_holdfast_q25ba.log": {
+      "bytes": 265,
+      "encoding": "identity",
+      "path": "test_verifiedos_holdfast_q25ba.log",
+      "sha256": "f4b63acec4c71043dff6c1335eb066dd5fd3dc2c8c2891f795413cd20abbfe73"
+    }
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "command": [
+    "python3",
+    "tools/run.py",
+    "holdfast-parser",
+    "first-slice-bindings",
+    "/root/build/lane-holdfast-5c8482e-packet/qualification-missing-entry-descriptor-validity.json"
+  ],
+  "producer_revision": "5c8482e37838672cb771b79be51d631b1fda8256",
+  "qualification_sha256": "e52e6d5df562c57aa6ac0c8b595a2a35ca0b2f4fd8bc7a87b1fc1e9c4a94a424",
+  "refusal_control": "missing-entry-descriptor-validity",
+  "refused_receipt_sha256": "d3039bd94e6f12388807c992c7070f341cbb8d1cafbefcdd6c1e5afc073f0172",
+  "returncode": 1,
+  "stderr": "FAIL holdfast-parser: first-slice receipt lacks exact-image evidence for packet_functional_result, returned_view_authority, entry_descriptor_validity\n",
+  "stdout": ""
+}
