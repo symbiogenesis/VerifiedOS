@@ -4,6 +4,10 @@
 import copy
 import hashlib
 import json
+import stat
+import subprocess
+import tempfile
+import zlib
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any, cast
@@ -15,6 +19,7 @@ REPO_ROOT = TOOLS.parent
 EVIDENCE_ROOT = REPO_ROOT / "docs/implementation/retained-evidence"
 BUNDLE_F594585 = EVIDENCE_ROOT / "holdfast-q25bb-purecap-client-f594585-20261127"
 BUNDLE_DIR = BUNDLE_F594585
+F594585 = "f594585fed3430e7c385f661ff73e3d70a6b4762"
 
 
 def _sha256(raw: bytes) -> str:
@@ -63,12 +68,13 @@ def _retained_bundle_positive() -> None:
         {"report.json", "envelope.json", "controls.json", "native-parity.json", "driver.py.txt"},
     )
     ensure(
-        (BUNDLE_DIR / "driver.py.txt").read_bytes()
-        == (REPO_ROOT / "tools/vos/copy_q25bb_client.py").read_bytes(),
-        "retained driver.py.txt must match tools/vos/copy_q25bb_client.py",
+        _sha256((BUNDLE_DIR / "driver.py.txt").read_bytes())
+        == "4303a6681edff4de9dccb6beac5fbb9ec6dd80b2694c6c83303b2cb62b4f9fbe",
+        "the archived replay retains its original driver identity",
     )
 
-    report, envelope, controls = q25bb.validate_bundle_dir(BUNDLE_DIR)
+    report, envelope, controls = q25bb.validate_bundle_dir(BUNDLE_DIR, expected_revision=F594585)
+    q25bb.validate_bundle_dir(BUNDLE_DIR, expected_revision=F594585, require_native_parity=False)
     _check_envelope_metrics(report, envelope)
     ctrl_map = cast(dict[str, Any], controls["controls"])
     ensure(
@@ -105,11 +111,58 @@ def _retained_bundle_positive() -> None:
     native_parity = json.loads((BUNDLE_DIR / "native-parity.json").read_text(encoding="utf-8"))
     ensure(
         native_parity["all_parity_matched"] is True
-        and native_parity["holdfast_revision"] == "f594585fed3430e7c385f661ff73e3d70a6b4762"
+        and native_parity["holdfast_revision"] == F594585
         and set(native_parity["parity_checks"].keys())
         == {native for native, _ in q25bb.PARITY_CASE_MAP},
         f"unexpected native parity record: {native_parity}",
     )
+
+
+def _pinned_snapshot() -> None:
+    with tempfile.TemporaryDirectory(prefix="vos-holdfast-copy-test-") as temporary:
+        root = Path(temporary)
+        repo = root / "holdfast"
+        repo.mkdir()
+
+        def git(*args: str) -> str:
+            return subprocess.run(["git", "-C", str(repo), "-c", "core.autocrlf=false", *args],
+                                  check=True, capture_output=True, text=True, timeout=30).stdout.strip()
+
+        git("init", "-q", "--object-format=sha1")
+        inputs = {
+            q25bb.HOLDFAST_CLIENT_C: b"copy caller\n",
+            q25bb.HOLDFAST_CLIENT_H: b"caller header\n",
+            "tools/toolchain/cli/holdfast_copy_trial.py": b"native driver\n",
+        }
+        for relative, raw in inputs.items():
+            origin = repo / relative
+            origin.parent.mkdir(parents=True, exist_ok=True)
+            origin.write_bytes(raw)
+        git("add", "--", *inputs)
+        git("-c", "user.name=Q25bb control", "-c", "user.email=control@example.invalid",
+            "commit", "-qm", "frozen inputs")
+        revision = git("rev-parse", "HEAD")
+        for relative in inputs:
+            (repo / relative).write_bytes(b"working-tree substitution\n")
+        (repo / "tools/toolchain/substitute.py").write_bytes(b"untracked substitute\n")
+
+        refused = root / "refused"
+        _refuse(lambda: q25bb._holdfast_snapshot(repo, refused, "0" * 40), "differs from requested pin")
+        ensure(not refused.exists(), "a pin mismatch stages no files")
+        stage = root / "snapshot"
+        ensure(q25bb._holdfast_snapshot(repo, stage, revision) == revision, "selected revision is bound")
+        staged = {path.relative_to(stage).as_posix(): path.read_bytes()
+                  for path in stage.rglob("*") if path.is_file()}
+        ensure(staged == inputs, f"snapshot differs from the committed files: {staged!r}")
+
+        blob = git("rev-parse", f"{revision}:{q25bb.HOLDFAST_CLIENT_C}")
+        loose_object = repo / ".git" / "objects" / blob[:2] / blob[2:]
+        loose_object.chmod(stat.S_IREAD | stat.S_IWRITE)
+        loose_object.unlink()
+        _refuse(lambda: q25bb._holdfast_snapshot(repo, root / "missing", revision), "missing HoldFast blob")
+        size = len(inputs[q25bb.HOLDFAST_CLIENT_C])
+        loose_object.write_bytes(zlib.compress(f"blob {size}\0".encode() + b"x" * size))
+        _refuse(lambda: q25bb._holdfast_snapshot(repo, root / "corrupt", revision), "corrupt HoldFast blob")
 
 
 def _wrapper_and_client_scoping() -> None:
@@ -216,6 +269,19 @@ def _wrapper_and_client_scoping() -> None:
 def _mutated_report_refusals() -> None:
     report, envelope, controls = q25bb.validate_bundle_dir(BUNDLE_DIR)
     native_parity = json.loads((BUNDLE_DIR / "native-parity.json").read_text(encoding="utf-8"))
+
+    _refuse(lambda: q25bb.validate_bundle_dir(BUNDLE_DIR, expected_revision="0" * 40),
+            "HoldFast revision differs from requested pin")
+    bad_revision = {**native_parity, "holdfast_revision": "0" * 40}
+    _refuse(lambda: q25bb.validate_bundle(report, envelope, controls, bad_revision),
+            "HoldFast revision disagrees with target report")
+    for filename, finding in (("q25bb-copy-client.c", "caller digests disagree"),
+                              ("q25bb-copy-client.h", "caller digests disagree"),
+                              ("copy_service_config.h", "prepared header digest differs")):
+        wrong_input = copy.deepcopy(native_parity)
+        wrong_input["native_report"]["inputs_sha256"][filename] = "0" * 64
+        _refuse(lambda wrong_input=wrong_input: q25bb.validate_bundle(report, envelope, controls, wrong_input),
+                finding)
 
     for key, bad_val in (
         ("qualified_producer", True),
@@ -347,6 +413,7 @@ def _mutated_report_refusals() -> None:
 def cases() -> list[Case]:
     return [
         Case("copy-q25bb-client-retained-bundle-passes", _retained_bundle_positive),
+        Case("copy-q25bb-client-stages-exact-pinned-inputs", _pinned_snapshot),
         Case("copy-q25bb-client-wrapper-and-scoping", _wrapper_and_client_scoping),
         Case("copy-q25bb-client-refuses-mutated-reports", _mutated_report_refusals),
     ]

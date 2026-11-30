@@ -4,7 +4,6 @@
 import argparse
 import hashlib
 import json
-import os
 import re
 import shutil
 import subprocess
@@ -26,11 +25,14 @@ from vos import (  # noqa: E402
     copy_package,
     copy_service,
     copy_target,
+    corpus,
     image,
     trace,
 )
 
 FROZEN_SOURCE_REVISION: Final = "498127d6be3d1a70581ba4a9cc025c2d923e66f7"
+HOLDFAST_CLIENT_C: Final = "tools/tests/fixtures/q25bb-copy-client.c"
+HOLDFAST_CLIENT_H: Final = "tools/tests/fixtures/q25bb-copy-client.h"
 FROZEN_PREPARED_OUTPUTS: Final[dict[str, str]] = {
     "include/copy_service_config.h": "6ac893cc25b83485f2efb22e83c0f65d863cb4de7a5a37c50ff134ed48b64d77",
     "include/vos_copy_atomic.h": "25d1e540f344f87a45132f2b781b181c3de458588c9ca5bd626414e99ca024fd",
@@ -143,6 +145,7 @@ _STUB_SYMBOLS: Final = frozenset({
 })
 _LOCAL_LABEL_RE: Final = re.compile(r"(?<![A-Za-z0-9_.$])\.L(\d+)\b")
 _PAYLOAD_LIMIT_SYM_RE: Final = re.compile(r"\bvos_copy_payload_limit\b")
+_GIT_REVISION_RE: Final = re.compile(r"[0-9a-f]{40}")
 _SHA256_RE: Final = re.compile(r"^[0-9a-f]{64}$")
 
 
@@ -592,22 +595,17 @@ def run_native_parity(
 ) -> dict[str, object]:
     """Run HoldFast's `holdfast-copy-trial` native parity replay and return its JSON report."""
     git_dir = _git_common_dir(root)
-    env = os.environ.copy()
-    existing_pythonpath = env.get("PYTHONPATH")
-    tools_dir = str(holdfast_repo / "tools")
-    env["PYTHONPATH"] = (
-        f"{tools_dir}{os.pathsep}{existing_pythonpath}"
-        if existing_pythonpath is not None and existing_pythonpath != ""
-        else tools_dir
-    )
     argv = [
         sys.executable,
+        "-I",
         "-c",
         (
             "import sys; "
+            "sys.path.insert(0, sys.argv.pop(1)); "
             "from toolchain.cli.holdfast_copy_trial import main; "
             "raise SystemExit(main(sys.argv[1:]))"
         ),
+        str(holdfast_repo / "tools"),
         "--verifiedos-git-dir",
         str(git_dir),
         "--prepared-header",
@@ -618,7 +616,6 @@ def run_native_parity(
     done = subprocess.run(
         argv,
         cwd=holdfast_repo,
-        env=env,
         capture_output=True,
         text=True,
         timeout=timeout,
@@ -698,6 +695,42 @@ def build_native_parity_report(
     }
 
 
+def _holdfast_snapshot(repo: Path, destination: Path, expected_revision: str | None) -> str:
+    git = ["git", "--no-lazy-fetch", "--no-replace-objects", "-C", str(repo)]
+    head = subprocess.run([*git, "rev-parse", "--verify", "HEAD^{commit}"],
+                          capture_output=True, text=True, check=True, timeout=30).stdout.strip()
+    _require(bool(_GIT_REVISION_RE.fullmatch(head)), "HoldFast HEAD must be a full Git revision")
+    if expected_revision is not None:
+        _require(head == expected_revision, f"HoldFast HEAD {head} differs from requested pin {expected_revision}")
+    tree = subprocess.run(
+        [*git, "ls-tree", "-rz", "--full-tree", head, "--", "tools/toolchain", HOLDFAST_CLIENT_C, HOLDFAST_CLIENT_H],
+        capture_output=True, check=True, timeout=30,
+    )
+    files: dict[str, bytes] = {}
+    for entry in tree.stdout.split(b"\0")[:-1]:
+        details, _, raw_path = entry.partition(b"\t")
+        mode, kind, oid = details.split()
+        relative = raw_path.decode("utf-8")
+        path = destination / relative
+        _require(kind == b"blob" and mode in {b"100644", b"100755"}
+                 and "\\" not in relative and path.resolve().is_relative_to(destination.resolve()),
+                 f"HoldFast input must be a regular file in the snapshot: {relative}")
+        files[relative] = oid
+    _require({HOLDFAST_CLIENT_C, HOLDFAST_CLIENT_H}.issubset(files), "missing HoldFast copy client inputs")
+    data = subprocess.run([*git, "cat-file", "--batch", "-Z"],
+                          input=b"\0".join(files.values()) + b"\0", capture_output=True, check=True, timeout=30)
+    # Raw Git blobs preserve the committed bytes across checkout filters and export attributes.
+    for relative, raw in corpus._batch_blobs(data.stdout, files).items():
+        if raw is None:
+            raise ValueError(f"missing HoldFast blob: {relative}")
+        blob_id = hashlib.sha1(f"blob {len(raw)}\0".encode() + raw, usedforsecurity=False).hexdigest()
+        _require(blob_id.encode() == files[relative], f"corrupt HoldFast blob: {relative}")
+        path = destination / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(raw)
+    return head
+
+
 def run(
     root: Path,
     holdfast_repo: Path,
@@ -707,12 +740,30 @@ def run(
     *,
     cc: str = "cc",
     timeout: int = 300,
+    expected_revision: str | None = None,
 ) -> dict[str, object]:
-    """Build, execute, observe, and validate HoldFast's purecap Q25bb client on Sail."""
+    """Replay the purecap Q25bb client using only the selected HoldFast commit's source bytes."""
     root, holdfast_repo, compiler, simulator, output = (
         p.resolve() for p in (root, holdfast_repo, compiler, simulator, output)
     )
     output.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="holdfast-source-", dir=output) as temporary:
+        snapshot = Path(temporary)
+        revision = _holdfast_snapshot(holdfast_repo, snapshot, expected_revision)
+        return _replay(root, snapshot, revision, compiler, simulator, output, cc=cc, timeout=timeout)
+
+
+def _replay(
+    root: Path,
+    holdfast_sources: Path,
+    holdfast_rev: str,
+    compiler: Path,
+    simulator: Path,
+    output: Path,
+    *,
+    cc: str,
+    timeout: int,
+) -> dict[str, object]:
     prepared = output / "prepared"
     copy_package.prepare(root, prepared)
     record = copy_package.check(root, prepared)
@@ -732,16 +783,9 @@ def run(
     else:
         raise ValueError("expected retained compiler provenance refusal")
 
-    client_c = holdfast_repo / "tools/tests/fixtures/q25bb-copy-client.c"
-    client_h = holdfast_repo / "tools/tests/fixtures/q25bb-copy-client.h"
+    client_c = holdfast_sources / HOLDFAST_CLIENT_C
+    client_h = holdfast_sources / HOLDFAST_CLIENT_H
     _require(client_c.is_file() and client_h.is_file(), "missing HoldFast q25bb-copy-client fixtures")
-    holdfast_rev = subprocess.run(
-        ["git", "-C", str(holdfast_repo), "rev-parse", "HEAD"],
-        capture_output=True,
-        text=True,
-        check=True,
-        timeout=30,
-    ).stdout.strip()
 
     cfg = copy_service.configuration(root)
     arena_bytes = arena_bytes_for(cfg.maximum)
@@ -872,7 +916,7 @@ def run(
 
     native_report = run_native_parity(
         root,
-        holdfast_repo,
+        holdfast_sources,
         prepared / "include/copy_service_config.h",
         cc=cc,
         timeout=timeout,
@@ -964,6 +1008,8 @@ def _validate_native_parity(
         native_parity.get("frozen_source_revision") == FROZEN_SOURCE_REVISION,
         "native_parity: frozen_source_revision mismatch",
     )
+    _require(native_parity.get("holdfast_revision") == report.get("holdfast_revision"),
+             "native_parity: HoldFast revision disagrees with target report")
     _require(
         native_parity.get("all_parity_matched") is True,
         "native_parity: all_parity_matched must be True",
@@ -983,6 +1029,16 @@ def _validate_native_parity(
         nr_map.get("target_declarations_syntax_exit") == 0,
         "native_parity: target_declarations_syntax_exit must be 0",
     )
+    input_hashes = nr_map.get("inputs_sha256")
+    _require(isinstance(input_hashes, Mapping), "native_parity: missing input digests")
+    inputs = cast(Mapping[str, object], input_hashes)
+    _require(
+        inputs.get(Path(HOLDFAST_CLIENT_C).name) == report.get("holdfast_client_c_sha256")
+        and inputs.get(Path(HOLDFAST_CLIENT_H).name) == report.get("holdfast_client_h_sha256"),
+        "native_parity: HoldFast caller digests disagree with target report",
+    )
+    _require(inputs.get("copy_service_config.h") == FROZEN_PREPARED_OUTPUTS["include/copy_service_config.h"],
+             "native_parity: prepared header digest differs from frozen copy-service input")
     native_cases = nr_map.get("native_cases")
     _require(isinstance(native_cases, Mapping), "native_parity: missing native_cases")
     nc_map = cast(Mapping[str, object], native_cases)
@@ -1030,11 +1086,21 @@ def validate_bundle(
     *,
     expected_controls: Mapping[str, tuple[str, tuple[int, ...], str]] = NEGATIVE_CONTROL_SPECS,
     require_native_parity: bool = True,
+    expected_revision: str | None = None,
 ) -> None:
     """Validate `report.json`, `envelope.json`, `controls.json`, and `native-parity.json` invariants."""
     _check_non_acceptance(report, "report")
     _check_non_acceptance(envelope, "envelope")
     _check_non_acceptance(controls, "controls")
+
+    revision = report.get("holdfast_revision")
+    _require(isinstance(revision, str) and bool(_GIT_REVISION_RE.fullmatch(revision)),
+             "report: HoldFast revision must be a full Git revision")
+    if expected_revision is not None:
+        _require(revision == expected_revision, "report: HoldFast revision differs from requested pin")
+    for key in ("holdfast_client_c_sha256", "holdfast_client_h_sha256"):
+        value = report.get(key)
+        _require(isinstance(value, str) and bool(_SHA256_RE.fullmatch(value)), f"report: invalid {key}")
 
     prepared_sha = report.get("prepared_source_sha256")
     _require(
@@ -1152,6 +1218,7 @@ def validate_bundle_dir(
     *,
     expected_controls: Mapping[str, tuple[str, tuple[int, ...], str]] = NEGATIVE_CONTROL_SPECS,
     require_native_parity: bool = True,
+    expected_revision: str | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
     """Read, hash-verify, and validate `report.json`, `envelope.json`, `controls.json`, and `native-parity.json`."""
     report_bytes = (bundle_dir / "report.json").read_bytes()
@@ -1190,6 +1257,7 @@ def validate_bundle_dir(
         native_parity,
         expected_controls=expected_controls,
         require_native_parity=require_native_parity,
+        expected_revision=expected_revision,
     )
     return report, envelope, controls
 
@@ -1199,6 +1267,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--checkout", type=Path, required=True)
     parser.add_argument("--holdfast-repo", type=Path, required=True)
+    parser.add_argument("--holdfast-revision", help="require this exact HoldFast checkout revision")
     parser.add_argument("--compiler", type=Path, required=True)
     parser.add_argument("--simulator", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
@@ -1213,6 +1282,7 @@ def main(argv: list[str] | None = None) -> int:
         args.output,
         cc=args.cc,
         timeout=args.timeout,
+        expected_revision=args.holdfast_revision,
     )
     print(json.dumps(report, indent=2, sort_keys=True))
     return 0
