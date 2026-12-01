@@ -4757,6 +4757,125 @@ Calibration: `M1.10` (40 h, range 24–56 h, Class X) split into `M1.10-i` (reta
 
 Landed: Tier A. Local strict Rocq proofs, `rocqchk`, assumption closure, C17 ASan/UBSan execution, compiled mutant checks, and host/WSL `test_resident_toolchain` passed; hosted Host/Guest CI and native resident porting remain pending.
 
+## Static-memory research
+
+These unpriced research records close bounded local deliverables. The open
+implementation, proof and product comparisons remain in the
+[research backlog](../../PLAN.md#static-memory-research).
+
+### Define the mathematical and operational baseline
+
+**Archived completion**
+**Original landing tier** · unrecorded
+
+The review proved or refuted each disputed implication about payload liveness,
+retained authority, legal placement, safe reuse and physical charge. R-08-011
+through R-08-014 record the reconciled premises, charged-load bound, laminar
+scope and interference predicate. The mode comparison distinguishes per-mode
+optima from a common layout and refuses to bind a live destination even with
+a dead source. Admitted-program intervals and the qualified reuse gate remain
+open. [Baseline disposition](static-memory/baseline.md#baseline-research-disposition) · [Operational interface](static-memory/baseline.md#the-operational-interface-a-producer-must-satisfy) · [Mode-family witnesses](static-memory/modes.md#the-declared-witnesses)
+
+### Build and replay the synthetic capacity corpus and Q5 bridge
+
+**Archived completion**
+**Original landing tier** · unrecorded
+
+The replay covers every named synthetic service family with source and manifest
+identities, bounded demand and explicit cost assumptions. The bridge identifies
+the missing operational inputs for Q5's actual-roster contracts. [Synthetic corpus disposition](static-memory/corpus.md#synthetic-corpus-disposition)
+
+### Validate the finite-trace byte ledger and request diagnostics
+
+**Archived completion**
+**Original landing tier** · unrecorded
+
+Independent fixture-tick checks verified disjoint charges and distinguished free
+geometry from idle declared slots. Fits and typed refusals retain source
+identity, telemetry, cost, reuse and service-contract labels. Target telemetry
+and compiled-service cost extraction remain open. [Ledger disposition](static-memory/corpus.md#finite-trace-ledger-disposition)
+
+### Establish exact small-instance oracles
+
+**Archived completion**
+**Original landing tier** · unrecorded
+
+Exact enumeration and independent lower-bound and certificate checks establish
+optimality within the finite model. The mutation sweep refused placement and
+reuse-barrier defects. The optimality checker rejects consistent but suboptimal
+certificates. Incomplete searches and stillborn mutants supply no passing
+verdict. Capability-format and authority-completion obligations remain at their
+implementation boundaries. [Exact replay](static-memory/experiments.md#inputs-and-replay) · [Representability oracle](static-memory/representability.md) · [Span lower bounds](static-memory/scaling.md) · [Mutation sweep](static-memory/mutants.md)
+
+### Establish reproducible synthetic heuristic benchmarks
+
+**Archived completion**
+**Original landing tier** · unrecorded
+
+Replay compares heuristics with the exact oracle and Q5 witness, binding checked
+spans, lower bounds, gaps and host timings. Exhausted work budgets preserve the
+standing plan. Coupled search and actual-roster measurements remain open.
+[Benchmark replay and receipt](static-memory/scaling.md#replay-and-receipt)
+
+### Complete the finite frame-service transformation prototype
+
+**Archived completion**
+**Original landing tier** · unrecorded
+
+The common service fixture compares retention, phases, early release and bounded
+chunks by independent output, erasure, bounds, placement and disjoint-byte
+checks. Emitted-program refinement and target alias, capability narrowing,
+vectorization and DMA remain separate obligations. [Prototype disposition](static-memory/transformations.md#finite-prototype-disposition)
+
+### Validate the finite reclamation calendar and adversarial envelope
+
+**Archived completion**
+**Original landing tier** · unrecorded
+
+Declared retirement budgets and fixed-schedule comparisons gave conditional
+reuse bounds, supported by independent byte/tick checks and Q22a refusal
+witnesses. Actual holder coverage, admitted workloads, target service rates and
+all-executions proofs remain open. [Reclamation disposition](static-memory/reclamation.md#finite-reclamation-research-disposition) · [Envelope replay](static-memory/envelope.md#replay-and-artifact-identity)
+
+### Prove the sharp triangle-free gap threshold
+
+**Archived completion**
+**Original landing tier** · unrecorded
+
+The structural argument excludes a packing gap below deletion number three in
+triangle-free crossing graphs. The five-cycle witness attains the threshold. The
+unrestricted threshold remains either two or three. [Threshold proof](static-memory/structure.md#a-sharp-gap-threshold-for-triangle-free-crossing-graphs)
+
+### Replay the explicit gap witness with independent feasibility and optimality checks
+
+**Archived completion**
+**Original landing tier** · unrecorded
+
+Two exact solvers and an independent optimality checker replayed the witness.
+Cell-wise checked placements show that every proper subfamily attains its own
+load, establishing inclusion-minimality for these objects. Minimum object count
+over other families remains open. [Witness replay](static-memory/structure.md#a-sharp-gap-threshold-for-triangle-free-crossing-graphs)
+
+### Prove the extent-gcd lattice lemma
+
+**Archived completion**
+**Original landing tier** · unrecorded
+
+The lattice argument justifies exact search on extent-gcd coordinates. Focused
+checks cover common scaling, capacities between lattice points and incomplete
+searches. Parameterized complexity remains open. [Lattice lemma and exact search](static-memory/structure.md#an-exact-search-without-address-enumeration)
+
+### Validate the local research inventory and registered-action replay
+
+**Archived completion**
+**Original landing tier** · unrecorded
+
+The inventory and replay check indexed membership, completeness, classification
+and document reachability. Focused controls refuse malformed receipts after
+successful action exits and retain intentional refusals and incomplete searches
+as diagnostics. Publication, independent review, implementation refinements and
+measured product comparison remain open. [Local artifact disposition](static-memory/artifact.md#local-artifact-disposition)
+
 ## Tooling maintenance
 
 **Change-aware CI selection.** Hosted checks and local fan-out use one classifier for prose, executable Markdown, model, RTL, proof and mixed changes. Focused selection, override and resumption controls and static analysis passed. Full-source Host CI passed at `6ddfd5dc8ab739f6271912f90d32fd7a40862c9d`, and every Guest lane was dispatched for that revision. `ci-scope-20261101-final` recorded the prose-only hosted control. [Host CI](https://github.com/symbiogenesis/VerifiedOS/actions/runs/41316405666) · [Guest dispatch](https://github.com/symbiogenesis/VerifiedOS/actions/runs/41317609248) · [Selection contract](../../tools/ci/README.md#change-selection) · [Local handoff contract](../../tools/fanout.md)
