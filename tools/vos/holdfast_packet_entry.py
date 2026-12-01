@@ -27,7 +27,7 @@ _FRAMING_SHORT = tuple(struct.pack("<II", 0, 1))
 
 def _object(value: object, label: str) -> dict[str, object]:
     if not isinstance(value, dict):
-        raise ValueError(f"{label}: expected a JSON object")
+        raise TypeError(f"{label}: expected a JSON object")
     return cast(dict[str, object], value)
 
 
@@ -60,21 +60,23 @@ def _observe_result(
         parts = record.split()
         kind = parts[0]
         if kind == "I":
-            state = entries.get(int(parts[1], 16), state)
-            if entries.get(int(parts[1], 16)) == "guard" and result_cap != result:
+            label = entries.get(int(parts[1], 16))
+            if label == "guard" and result_cap != result:
                 raise ValueError("result address differs from the tagged ABI result argument")
+            if label is not None:
+                state = label
             length_instruction = state == "guard" and int(parts[2], 16) == packet_length_insn
         elif kind == "X" and parts[1] == "11":
             result_cap = int(parts[3], 16) & _CURSOR_MASK if parts[2] == "1" else None
         elif kind == "X" and parts[1] == "5" and length_instruction and parts[2] == "0":
             lengths.append(int(parts[3], 16))
-        elif kind in ("R", "W") and state == "guard":
-            raise ValueError("guard has a memory effect before the entry decision")
-        elif kind == "W" and state in ("body", "refusal"):
+        elif kind in ("R", "W") and state in ("guard", "refusal"):
+            raise ValueError("guard or refusal path has a memory effect")
+        elif kind == "W" and state == "body":
             address, width = int(parts[1], 16), int(parts[2])
             start, end = max(address, result), min(address + width, result + 8)
             if start < end:
-                if state != "body" or parts[3] != "0":
+                if parts[3] != "0":
                     raise ValueError("unexpected write to the result status")
                 value = int(parts[4], 16)
                 for byte in range(start, end):
@@ -125,8 +127,8 @@ def _replay_case(directory: Path, name: str, case: dict[str, object]) -> dict[st
     path = [event.removeprefix("ENTER ") for event in projection.events if event.startswith("ENTER ")]
     if path != ["guard", selected, "resume"]:
         raise ValueError(f"{name}: unexpected entry path {path!r}")
-    for role in addresses:
-        if case.get(f"{role}_pc") != (addresses[role] if role in path else None):
+    for role, address in addresses.items():
+        if case.get(f"{role}_pc") != (address if role in path else None):
             raise ValueError(f"{name}: report disagrees with observed {role} PC")
     if case.get("outcome") != outcome or type(case.get("guard_memory_events")) is not int or case["guard_memory_events"] != 0:
         raise ValueError(f"{name}: report disagrees with the expected entry result")

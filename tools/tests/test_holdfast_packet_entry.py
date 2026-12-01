@@ -105,7 +105,7 @@ def _guard_read_refuses() -> None:
         try:
             holdfast_packet_entry.replay(path, digest, _REVISION)
         except ValueError as exc:
-            ensure("guard has a memory effect" in str(exc), f"unexpected refusal: {exc}")
+            ensure("guard or refusal path has a memory effect" in str(exc), f"unexpected refusal: {exc}")
         else:
             raise AssertionError("recomputed digests allowed a memory effect during entry refusal")
 
