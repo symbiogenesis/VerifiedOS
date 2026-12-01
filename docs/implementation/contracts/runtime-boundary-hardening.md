@@ -114,6 +114,35 @@ Guest object overflow, stale offsets and invalid guest-library representations
 remain possible inside linear memory; stronger protection requires the concrete
 consumer decision R-14-013a already calls for.
 
+## Pool-backed Rust scratch allocation
+
+Qualify one native elastic-domain workload with a shared scratch lifetime,
+such as a parser. Rust 1.100 stabilized the `Allocator` trait and allocator
+selection for `Vec` and `Box`. The pilot uses `Vec::new_in` with an explicit
+arena backed by the member's pool chunks. Call `try_reserve` before operations
+that may grow the vector so exhaustion reaches the workload as an error. Bind
+the selected purecap compiler, linked collection code and allocator to the
+qualification record. [Rust 1.100 release notes](https://blog.rust-lang.org/2026/11/12/Rust-1.100.0/#allocator-api) ·
+[Allocator examples](https://cetra3.github.io/blog/state-of-allocators-2026-finally-stabilised/)
+
+On the exact target closure, exercise successful growth, exhaustion and
+teardown on both close and abandonment. Check that each successful allocation
+carries the exact bounds allowed by the pool contract. Failed growth preserves
+the initialized contents and refuses the request without falling back to the
+default heap. The end of the scratch lifetime requests retirement. Reuse
+requires the existing containment barrier, sweep and zeroing, including when
+abandonment bypasses destructors. Exercise refusal before completion and zeroed
+handoff after it. [R-08-047b](../../requirements-register.md#r-08-047b)
+
+Run the same useful work with the platform's default verified heap under the
+same domain, memory class, island, budget and schedule. Report requested bytes
+as telemetry and measure the peak backing charged to the member through
+retirement. Count each backing extent once, including padding to its size
+class or alignment, old and new buffers that coexist during growth, and bytes
+still in quarantine. Measure elapsed target ticks from the close or abort
+request until all backing retired by the workload is reusable. Retain the
+comparison and both variants' closure identities with the target controls.
+
 ## Acceptance and evidence limits
 
 Q47 closes only when the real closure inventory has no unexplained boundary,
