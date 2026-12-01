@@ -412,6 +412,11 @@ verified code memory class and package reservation. Configuration changes during
 the check refuse. The reservation reports the package's base and size. The class
 applies to its loaded RX extent.
 
+The same check reports `static_storage` for the entire checked image. It totals
+loaded code, read-only data and initializer bytes by memory class, and records
+each package's artifact and reserved span. Loaded totals exclude reservation
+gaps. Run-time peak storage and per-case cycles require separate observations.
+
 ### Placement and build bindings
 
 Image entries may be unresolved; a declared entry follows the boot contract's

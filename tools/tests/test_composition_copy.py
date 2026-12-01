@@ -14,7 +14,7 @@ from typing import Any
 from unittest.mock import patch
 
 from tests.harness import Case, ensure
-from tests.test_package_artifacts import fixture_artifact, fixture_request
+from tests.test_package_artifacts import fixture_request
 from vos import (
     composer,
     composition_copy,
@@ -229,7 +229,8 @@ def _raw_code_publication_refusals() -> None:
 
 def _composed_fixture(root: Path, base: int, code: bytes, offsets: dict[str, int],
                       *, name: str = "copy-service", entry: int | None = None,
-                      extra_region: str | None = None) -> composition_copy.ComposedImage:
+                      extra_region: str | None = None,
+                      caller_initializer_class: int = 0) -> composition_copy.ComposedImage:
     request, _ = fixture_request(root, name)
     manifest = request["manifest"]
     old_code = manifest["regions"][0]["object"]["sha256"]
@@ -248,15 +249,22 @@ def _composed_fixture(root: Path, base: int, code: bytes, offsets: dict[str, int
     manifest["exports"] = [{"name": key, "offset": value} for key, value in offsets.items()]
     (root / "member.json").write_bytes(package_artifacts.canonical(request))
     artifact = package_artifacts.read_request(root, "member.json")
-    caller = fixture_artifact(root, "development-caller")
+    caller_request, _ = fixture_request(root, "development-caller")
+    caller_request["manifest"]["regions"][1]["memory_class"] = caller_initializer_class
+    (root / "development-caller.json").write_bytes(package_artifacts.canonical(caller_request))
+    caller = package_artifacts.read_request(root, "development-caller.json")
     composed = composition_copy.ComposedImage("composition.json", "out/store", "out/image.elf")
     package_artifacts.store(root / composed.store, caller)
     package_artifacts.store(root / composed.store, artifact)
+    memory = [{"base": BASE, "size": 0x40000, "memory_class": 0, "writable": True, "executable": True}]
+    if caller_initializer_class == 1:
+        memory = [{"base": BASE, "size": 0x100, "memory_class": 0, "writable": False, "executable": True},
+                  {"base": BASE + 0x100, "size": 8, "memory_class": 1, "writable": True, "executable": False},
+                  {"base": base, "size": 0x10000, "memory_class": 0, "writable": False, "executable": True}]
     recipe = {"schema_version": 1, "context": manifest["context"],
               "packages": [{"artifact": caller.identity, "base": BASE},
                            {"artifact": artifact.identity, "base": base}],
-              "memory": [{"base": BASE, "size": 0x40000, "memory_class": 0,
-                          "writable": True, "executable": True}], "entry": caller.identity}
+              "memory": memory, "entry": caller.identity}
     (root / composed.recipe).write_bytes(package_artifacts.canonical(recipe))
     fixed_composition.compose(root, composed.recipe, composed.store, composed.path)
     return composed
@@ -286,6 +294,8 @@ def _composed_image_binding() -> None:
                 ensure(report["installed_entry"] is None and report["qualified_producer"] is False
                        and report["production_admission"] is False and (root / composed.path).read_bytes() == elf,
                        "read-only checking preserves the candidate and unresolved acceptance flags")
+                ensure(isinstance(binding, dict) and "static_storage" not in binding,
+                       "class attribution requires a checked configuration")
                 _refused(lambda composed=composed: composition_copy.export(root, archive, composed_image=composed),
                          "lacks a retained placement replay")
 
@@ -334,21 +344,23 @@ def _target_configuration_binding() -> None:
         archive, _compiled, manifest_digest = _archive(root)
         code, base = NOP * 9, BASE + 0x10000
         offsets = {name: index * 4 for index, name in enumerate(copy_envelope.PUBLIC_ENTRIES, start=1)}
-        candidate = _composed_fixture(root, base, code, offsets)
+        candidate = _composed_fixture(root, base, code, offsets, caller_initializer_class=1)
         configuration = "model-config.json"
         path = root / configuration
         composed = replace(candidate, configuration=configuration)
 
-        def region(address: int, memory_class: str, *, writable: bool) -> dict[str, object]:
-            return {"base": {"value": hex(address)}, "size": {"value": "0x10000"}, "attributes": {
+        def region(address: int, size: int, memory_class: str, *, writable: bool) -> dict[str, object]:
+            return {"base": {"value": hex(address)}, "size": {"value": hex(size)}, "attributes": {
                 "mem_type": "MainMemory", "memory_class": {"Some": memory_class},
-                "writable": writable, "executable": True}}
+                "writable": writable, "executable": not writable}}
 
-        def config(memory_class: str) -> bytes:
+        def config(initializer_class: str) -> bytes:
             return composer.canonical_bytes({"memory": {"regions": [
-                region(BASE, "FirstClass", writable=True), region(base, memory_class, writable=False)]}})
+                region(BASE, 0x100, "FirstClass", writable=False),
+                region(BASE + 0x100, 8, initializer_class, writable=True),
+                region(base, 0x10000, "FirstClass", writable=False)]}})
 
-        original = config("FirstClass")
+        original = config("SecondClass")
         path.write_bytes(original)
         with patch.object(composition_copy, "MANIFEST_SHA256", manifest_digest):
             args = ["export-staged-copy", str(archive), "--configuration", configuration]
@@ -368,11 +380,22 @@ def _target_configuration_binding() -> None:
                 member = binding["copy_service"]
                 ensure(member["code_memory_class"] == 0 and member["reservation"] == {"base": base, "bytes": 272},
                        "the checked RX class and full package reservation supply distinct operands")
+                storage = binding["static_storage"]
+                header = struct.unpack_from("<IIQQQQQQ", (root / candidate.path).read_bytes(), image.EHDR_SIZE)
+                ensure(storage["loaded_bytes_by_memory_class"] == {
+                    "FirstClass": {"code": header[5] + len(code), "rodata": 0, "initializer": 0},
+                    "SecondClass": {"code": 0, "rodata": 0, "initializer": 8},
+                }, "code and initializer use their own physical classes and exclude unloaded reservation gaps")
+                caller = json.loads((root / candidate.recipe).read_bytes())["entry"]
+                ensure(storage["package_reservations"] == {
+                    "copy-service": {"artifact": member["artifact"], "base": base, "bytes": 272},
+                    "development-caller": {"artifact": caller, "base": BASE, "bytes": 272},
+                }, "each checked package keeps its untranslated size and concrete reservation address")
 
             def export() -> dict[str, object]:
                 return composition_copy.export(root, archive, check_placements=(base,), composed_image=composed)
 
-            path.write_bytes(config("SecondClass"))
+            path.write_bytes(config("FirstClass"))
             _refused(export, "incompatible physical memory class")
             path.write_bytes(original)
             validate = fixed_composition.validate
@@ -382,7 +405,7 @@ def _target_configuration_binding() -> None:
                 check_members: Callable[[tuple[package_artifacts.Placement, ...]], None] | None = None,
             ) -> dict[str, object]:
                 report = validate(checkout, recipe, store, image_path, check_members=check_members)
-                path.write_bytes(config("SecondClass"))
+                path.write_bytes(config("FirstClass"))
                 return report
 
             with patch.object(fixed_composition, "validate", drift):

@@ -141,12 +141,26 @@ def _publish_code(root: Path, output: str, code: bytes, inputs: dict[Path, bytes
         _code_path(root, output, inputs)
 
 
+def _static_storage(placements: tuple[package_artifacts.Placement, ...]) -> dict[str, object]:
+    loaded = [{"code": 0, "rodata": 0, "initializer": 0} for _ in range(2)]
+    reservations = {}
+    for placement in placements:
+        reservations[placement.artifact.package_id] = {
+            "artifact": placement.artifact.identity, "base": placement.base, "bytes": placement.span,
+        }
+        for section, declared in zip(placement.sections, placement.artifact.document()["regions"], strict=True):
+            loaded[declared["memory_class"]][declared["kind"]] += len(section.data)
+    return {"loaded_bytes_by_memory_class": dict(zip(("FirstClass", "SecondClass"), loaded, strict=True)),
+            "package_reservations": reservations}
+
+
 def _bind_composed(root: Path, composed: ComposedImage, layout: _Layout,
                    inputs: dict[Path, bytes]) -> dict[str, object]:
     region = layout["regions"][0]
     executable = bytes.fromhex(region["hex"])
     permitted = {layout["comparison_base"], *layout.get("checked_code_bases", [])}
     member: dict[str, object] = {}
+    static_storage: dict[str, object] = {}
     configuration = None
     memory = None
     if composed.configuration is not None:
@@ -181,6 +195,7 @@ def _bind_composed(root: Path, composed: ComposedImage, layout: _Layout,
             declared, = placement.artifact.document()["regions"]
             member.update(code_memory_class=declared["memory_class"],
                           reservation={"base": placement.base, "bytes": placement.span})
+            static_storage.update(_static_storage(placements))
 
     binding = fixed_composition.validate(root, composed.recipe, composed.store, composed.path,
                                          check_members=check_members)
@@ -188,6 +203,7 @@ def _bind_composed(root: Path, composed: ComposedImage, layout: _Layout,
               "copy_service": member}
     if configuration is not None:
         result["configuration"] = configuration
+        result["static_storage"] = static_storage
     return result
 
 
