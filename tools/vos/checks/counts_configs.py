@@ -61,12 +61,12 @@ def shipped_configurations(ctx: Context) -> None:
         if not primary or not second:
             continue
         findings += [f"{rel} does not declare {key}, which {SHIPPED_PRIMARY} does"
-                     for key in sorted(set(primary) - set(second))]
+                     for key in sorted(primary.keys() - second.keys())]
         findings += [f"{rel} declares {key}, which {SHIPPED_PRIMARY} does not"
-                     for key in sorted(set(second) - set(primary))]
+                     for key in sorted(second.keys() - primary.keys())]
         findings += [f"{rel} disagrees with {SHIPPED_PRIMARY} on {key}, which is not one "
                      f"of the {len(allowed)} keys its own row declares it may differ in"
-                     for key in sorted(set(primary) & set(second))
+                     for key in sorted(primary.keys() & second.keys())
                      if primary[key] != second[key] and key not in allowed]
         findings += [f"{key} is declared as a divergence of {rel} and does not diverge, "
                      f"so that file describes the same machine as {SHIPPED_PRIMARY}"
