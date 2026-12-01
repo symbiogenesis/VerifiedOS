@@ -155,7 +155,7 @@ def _fault(root: Path, path: str, expected: str) -> str | None:
     found = IDENT_RE.search(text)
     if not found:
         return f"{path}: carries no license mark; its first comment should read `{want}`"
-    at = text[:found.start()].count("\n") + 1
+    at = text.count("\n", 0, found.start()) + 1
     if at > DEPTH:
         return (f"{path}: marked at line {at}, below the opening comment; the mark "
                 f"belongs in the first {DEPTH} lines where `{want}` is what is read")
