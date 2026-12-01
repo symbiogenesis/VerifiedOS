@@ -12,6 +12,8 @@ from vos import boot, dialect, image, package_artifacts, trace
 from vos.jsonutil import unique_object
 
 _SCOPE = "compiled-development-protected-packet-entry"
+_PACKET_BOUND_CHECK = "__holdfast_packet_descriptor_bound_check"
+_PACKET_DESCRIPTOR_BYTES = 40
 _OUTCOMES = {"short": "FramingShort", "overlap": "FramingShort", "truncated": "descriptor-refused"}
 _ENTRIES = {
     "__holdfast_packet_checked_entry": "guard",
@@ -47,29 +49,39 @@ def _read_bound(path: Path, expected: object) -> bytes:
 
 
 def _observe_result(
-    lines: list[str], entries: dict[int, str], result: int, outcome: str, packet_length: int,
+    lines: list[str], addresses: dict[str, int], executable: image.ExecutableImage,
+    symbols: dict[str, object], result: int, outcome: str, packet_length: int,
 ) -> None:
-    """Check the guard interval and read the caller-visible status from fresh stores."""
+    """Check the retired guard path and read the caller-visible status from fresh effects."""
+    entries = {pc: role for role, pc in addresses.items()}
     state = "caller"
     result_cap: int | None = None
+    refusal_result: int | None = None
     status: dict[int, int] = {}
     packet_length_insn = dialect.encode("cgetlen", [5, 13], 0)
-    length_instruction = False
-    lengths: list[int] = []
+    guard_path: list[int] = []
+    length_reads: list[tuple[int, int]] = []
+    pc = 0
+    word = 0
     for record in trace.iter_commit(lines):
         parts = record.split()
         kind = parts[0]
         if kind == "I":
-            label = entries.get(int(parts[1], 16))
+            pc, word = int(parts[1], 16), int(parts[2], 16)
+            label = entries.get(pc)
             if label == "guard" and result_cap != result:
                 raise ValueError("result address differs from the tagged ABI result argument")
             if label is not None:
                 state = label
-            length_instruction = state == "guard" and int(parts[2], 16) == packet_length_insn
+            if state in ("guard", "refusal"):
+                guard_path.append(pc)
         elif kind == "X" and parts[1] == "11":
             result_cap = int(parts[3], 16) & _CURSOR_MASK if parts[2] == "1" else None
-        elif kind == "X" and parts[1] == "5" and length_instruction and parts[2] == "0":
-            lengths.append(int(parts[3], 16))
+        elif (kind == "X" and parts[1] == "5" and parts[2] == "0"
+              and state == "guard" and word == packet_length_insn):
+            length_reads.append((pc, int(parts[3], 16)))
+        elif kind == "X" and parts[1] == "10" and state == "refusal":
+            refusal_result = int(parts[3], 16) if parts[2] == "0" else None
         elif kind in ("R", "W") and state in ("guard", "refusal"):
             raise ValueError("guard or refusal path has a memory effect")
         elif kind == "W" and state == "body":
@@ -81,8 +93,31 @@ def _observe_result(
                 value = int(parts[4], 16)
                 for byte in range(start, end):
                     status[byte - result] = (value >> (8 * (byte - address))) & 0xFF
-    if lengths != [packet_length]:
+    if len(length_reads) != 1 or length_reads[0][1] != packet_length:
         raise ValueError("guard did not read the expected packet capability length")
+    guard, refusal, body = (addresses[role] for role in ("guard", "refusal", "body"))
+    compare = length_reads[0][0] + 4
+    branch = compare + 4
+    if (not guard <= compare < branch < refusal or refusal - branch >= 4096
+            or executable.word(compare) != dialect.encode("addiw", [7, 0, _PACKET_DESCRIPTOR_BYTES], compare)
+            or executable.word(branch) != dialect.encode("bne", [5, 7, refusal], branch)
+            or (_PACKET_BOUND_CHECK in symbols and symbols[_PACKET_BOUND_CHECK] != branch)):
+        raise ValueError("guard does not compare the packet length at the bound-refusal branch")
+    if outcome == "descriptor-refused":
+        if guard_path[-2:] != [refusal, refusal + 4]:
+            raise ValueError("incomplete or unexpected retired guard path")
+        del guard_path[-2:]
+        expected = range(guard, branch + 4, 4)
+        if (executable.word(refusal) != dialect.encode("addiw", [10, 0, 1], refusal)
+                or executable.word(refusal + 4) != dialect.encode("cjalr", [0, 1, 0], refusal + 4)
+                or refusal_result != 1):
+            raise ValueError("guard refusal did not return the descriptor-refused status")
+    else:
+        expected = range(guard, refusal, 4)
+        if executable.word(refusal - 4) != dialect.encode("cjal", [0, body], refusal - 4):
+            raise ValueError("guard does not transfer to the raw validator")
+    if len(guard_path) != len(expected) or any(pc != wanted for pc, wanted in zip(guard_path, expected, strict=True)):
+        raise ValueError("incomplete or unexpected retired guard path")
     if outcome == "FramingShort" and tuple(status.get(index) for index in range(8)) != _FRAMING_SHORT:
         raise ValueError("raw validator did not store a fresh FramingShort result")
 
@@ -99,7 +134,10 @@ def _replay_case(directory: Path, name: str, case: dict[str, object]) -> dict[st
     elf_bytes = _read_bound(directory / f"{name}.elf", case.get("elf_sha256"))
     elf = image.read_fixed_loads(elf_bytes)
     sections, _, elf_symbols = package_artifacts._elf_symbols(elf_bytes)
-    for symbol in (*_ENTRIES, "tohost"):
+    required_symbols = (*_ENTRIES, "tohost")
+    if _PACKET_BOUND_CHECK in symbols:
+        required_symbols += (_PACKET_BOUND_CHECK,)
+    for symbol in required_symbols:
         matches = [value for label, _, section, value in elf_symbols
                    if label == symbol.encode() and 0 < section < len(sections)]
         if matches != [symbols[symbol]]:
@@ -133,10 +171,10 @@ def _replay_case(directory: Path, name: str, case: dict[str, object]) -> dict[st
             raise ValueError(f"{name}: report disagrees with observed {role} PC")
     if case.get("outcome") != outcome or type(case.get("guard_memory_events")) is not int or case["guard_memory_events"] != 0:
         raise ValueError(f"{name}: report disagrees with the expected entry result")
-    packet_length = 32 if name == "truncated" else 40
+    packet_length = 32 if name == "truncated" else _PACKET_DESCRIPTOR_BYTES
     if case.get("packet_capability_length") != packet_length:
         raise ValueError(f"{name}: report disagrees with the expected packet capability length")
-    _observe_result(lines, entries, result, outcome, packet_length)
+    _observe_result(lines, addresses, executable, symbols, result, outcome, packet_length)
     return {"outcome": outcome, "packet_capability_length": packet_length, "retired": projection.retired,
             "trace_digest": projection.trace_digest}
 
