@@ -28,7 +28,7 @@
     },
     {
       "path": "tools/vos/composer.py",
-      "sha256": "b96169f76319dd55c7597462472257830370fe9c86c44236ae3379efe34bcd3e"
+      "sha256": "b0327a490bf99199aaf804423f76d3eea940b625cbbe8efb0366cd6f7ca04018"
     },
     {
       "path": "proofs/HandlerGraph.v",

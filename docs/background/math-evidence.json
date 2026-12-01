@@ -419,7 +419,7 @@
         {
           "url": "tools/vos/composer.py",
           "kind": "local-sha256",
-          "identity": "b96169f76319dd55c7597462472257830370fe9c86c44236ae3379efe34bcd3e"
+          "identity": "b0327a490bf99199aaf804423f76d3eea940b625cbbe8efb0366cd6f7ca04018"
         },
         {
           "url": "proofs/HandlerGraph.v",

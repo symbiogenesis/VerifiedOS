@@ -125,7 +125,7 @@ Evidence stage: **independent replay**. Disposition: **evaluate now**. Inspected
 
 Selected sources:
 
-- [tools/vos/composer.py](../../tools/vos/composer.py); identity `b96169f76319dd55c7597462472257830370fe9c86c44236ae3379efe34bcd3e`.
+- [tools/vos/composer.py](../../tools/vos/composer.py); identity `b0327a490bf99199aaf804423f76d3eea940b625cbbe8efb0366cd6f7ca04018`.
 - [proofs/HandlerGraph.v](../../proofs/HandlerGraph.v); identity `55c6d8415eebf9b84c36cc51e084d12d3daa016ed893ba3446f56c5c711274d3`.
 
 Assumptions and exclusions:
@@ -642,7 +642,7 @@ Sorted reference payload SHA-256: `23b690105f12b96f3ef7a997cf508a5b775e70bcaf077
 | [proofs/ProofSupport.v](../../proofs/ProofSupport.v) | `530d3f148985f32bb42d64efc32db0feac46a3250e467ee4baeaa921fdbc5449` |
 | [tools/pyproject.toml](../../tools/pyproject.toml) | `d056828ff3506ac868921e24643b52bdefadaeff292dd06baadafc1ecf0c6c08` |
 | [tools/uv.lock](../../tools/uv.lock) | `8ad59cd4d00edb194f341f0ce93ee63e9e35ce7a2b7b088541a9797dafd0cc3d` |
-| [tools/vos/composer.py](../../tools/vos/composer.py) | `b96169f76319dd55c7597462472257830370fe9c86c44236ae3379efe34bcd3e` |
+| [tools/vos/composer.py](../../tools/vos/composer.py) | `b0327a490bf99199aaf804423f76d3eea940b625cbbe8efb0366cd6f7ca04018` |
 | [proofs/HandlerGraph.v](../../proofs/HandlerGraph.v) | `55c6d8415eebf9b84c36cc51e084d12d3daa016ed893ba3446f56c5c711274d3` |
 | [tools/vos/math_evidence.py](../../tools/vos/math_evidence.py) | `3f8239091e124265ef71aa1c984d146374fa58b361aabd29553ea00a0041c64c` |
 | [tools/vos/__init__.py](../../tools/vos/__init__.py) | `f4bf65b676335680ed2e74c496374a83a2d37380cb6bc32a0af94d192c788e36` |
