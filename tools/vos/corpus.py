@@ -151,8 +151,9 @@ def from_text(raw: str, name: str) -> Document:
         starts.append(offset)
         offset += len(part) + 1
 
-    body = parts[:-1] if parts and parts[-1] == "" else parts
-    lines = [p.removesuffix("\r") for p in body]
+    if parts[-1] == "":
+        parts.pop()
+    lines = [p.removesuffix("\r") for p in parts]
 
     try:
         fenced, headings = _syntax(lines)
