@@ -20,6 +20,8 @@ EVIDENCE_ROOT = REPO_ROOT / "docs/implementation/retained-evidence"
 BUNDLE_F594585 = EVIDENCE_ROOT / "holdfast-q25bb-purecap-client-f594585-20261127"
 BUNDLE_DIR = BUNDLE_F594585
 F594585 = "f594585fed3430e7c385f661ff73e3d70a6b4762"
+BUNDLE_74753BF = EVIDENCE_ROOT / "holdfast-q25bb-pin-74753bf-20261130"
+PIN_74753BF = "74753bf5d1c0faf768459f15088efd2ac9c43bb1"
 
 
 def _sha256(raw: bytes) -> str:
@@ -410,6 +412,34 @@ def _mutated_report_refusals() -> None:
     )
 
 
+def _resource_evidence_refusals() -> None:
+    report, envelope, controls = q25bb.validate_bundle_dir(BUNDLE_74753BF, expected_revision=PIN_74753BF)
+    native_parity = json.loads((BUNDLE_74753BF / "native-parity.json").read_text(encoding="utf-8"))
+    wrong_source = {**report, "frozen_source_revision": "0" * 40}
+    _refuse(lambda: q25bb.validate_bundle(wrong_source, envelope, controls, native_parity),
+            "report: frozen_source_revision")
+    wrong_source = {**envelope, "frozen_source_revision": "0" * 40}
+    _refuse(lambda: q25bb.validate_bundle(report, wrong_source, controls, native_parity),
+            "envelope: frozen_source_revision")
+
+    op = envelope["operations"]["vos_copy_submit"]
+    for metric, key, value, diagnostic in (
+        ("stack_frame_bytes", "peak", 0, "stack_frame_bytes.peak disagrees"),
+        ("stack_frame_bytes", "per_call", op["stack_frame_bytes"]["per_call"][:-1], "must cover every call"),
+        ("stack_frame_bytes", "per_call", [None, *op["stack_frame_bytes"]["per_call"][1:]], "missing observation"),
+        ("retired_instructions", "max", 0, "retired_instructions.max disagrees"),
+        ("memory_writes", "total", True, "memory_writes.total disagrees"),
+    ):
+        wrong = copy.deepcopy(envelope)
+        wrong["operations"]["vos_copy_submit"][metric][key] = value
+        _refuse(lambda wrong=wrong: q25bb.validate_bundle(report, wrong, controls, native_parity), diagnostic)
+
+    wrong = copy.deepcopy(envelope)
+    wrong["operations"]["vos_copy_notify"]["stack_frame_bytes"]["peak"] = 0
+    _refuse(lambda: q25bb.validate_bundle(report, wrong, controls, native_parity),
+            "vos_copy_notify.stack_frame_bytes.peak disagrees")
+
+
 def _trace_fingerprint() -> None:
     raw = b"I 3 0000000080000000 00000013\r\nT 0 28\nignored\nT 1 17\n"
     normalized = b"I 0000000080000000 00000013\nT 0 28\nT 1 17"
@@ -425,4 +455,5 @@ def cases() -> list[Case]:
         Case("copy-q25bb-client-wrapper-and-scoping", _wrapper_and_client_scoping),
         Case("copy-q25bb-client-preserves-trace-fingerprint", _trace_fingerprint),
         Case("copy-q25bb-client-refuses-mutated-reports", _mutated_report_refusals),
+        Case("copy-q25bb-client-refuses-incomplete-resource-evidence", _resource_evidence_refusals),
     ]

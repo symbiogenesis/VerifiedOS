@@ -1001,6 +1001,38 @@ def _check_frozen_members_map(members: object, label: str) -> None:
         )
 
 
+def _check_operation_observations(operations: object) -> None:
+    if not isinstance(operations, Mapping) or set(operations) != set(copy_envelope.PUBLIC_ENTRIES):
+        raise ValueError("envelope: operations must cover all public entries")
+    exercised = {"vos_copy_init_generation", "vos_copy_submit", "vos_copy_take"}
+    for name in copy_envelope.PUBLIC_ENTRIES:
+        operation = operations[name]
+        if not isinstance(operation, Mapping):
+            raise ValueError(f"envelope: {name} must be an object")
+        calls = operation.get("call_count")
+        if type(calls) is not int or calls < (1 if name in exercised else 0):
+            raise ValueError(f"envelope: {name} invalid call_count")
+        for metric, minimum in (("retired_instructions", 1), ("memory_writes", 0), ("stack_frame_bytes", 0)):
+            reading = operation.get(metric)
+            label = f"envelope: {name}.{metric}"
+            if not isinstance(reading, Mapping):
+                raise ValueError(f"{label} must be an object")
+            per_call = reading.get("per_call")
+            if not isinstance(per_call, list) or len(per_call) != calls:
+                raise ValueError(f"{label}.per_call must cover every call")
+            if any(type(value) is not int or value < minimum for value in per_call):
+                raise ValueError(f"{label}.per_call contains an invalid or missing observation")
+            peak = max(per_call, default=None)
+            expected = (
+                {"peak": peak} if metric == "stack_frame_bytes" else
+                {"min": min(per_call, default=None), "max": peak, "total": sum(per_call)}
+            )
+            for field, value in expected.items():
+                actual = reading.get(field)
+                if field not in reading or type(actual) is not type(value) or actual != value:
+                    raise ValueError(f"{label}.{field} disagrees with per-call evidence")
+
+
 def _validate_native_parity(
     native_parity: Mapping[str, object],
     report: Mapping[str, object],
@@ -1095,6 +1127,9 @@ def validate_bundle(
     _check_non_acceptance(report, "report")
     _check_non_acceptance(envelope, "envelope")
     _check_non_acceptance(controls, "controls")
+    for label, document in (("report", report), ("envelope", envelope)):
+        _require(document.get("frozen_source_revision") == FROZEN_SOURCE_REVISION,
+                 f"{label}: frozen_source_revision differs from the baseline")
 
     revision = report.get("holdfast_revision")
     _require(isinstance(revision, str) and bool(_GIT_REVISION_RE.fullmatch(revision)),
@@ -1158,21 +1193,7 @@ def validate_bundle(
     _require(report.get("raw_log_sha256") == raw_log_sha, "report: raw_log_sha256 disagrees with envelope")
     _require(report.get("elf_sha256") == envelope.get("elf_sha256"), "report: elf_sha256 disagrees with envelope")
 
-    operations = envelope.get("operations")
-    _require(isinstance(operations, Mapping), "envelope: missing operations")
-    ops_map = cast(Mapping[str, object], operations)
-    _require(set(ops_map.keys()) == set(copy_envelope.PUBLIC_ENTRIES), "envelope: operations keys mismatch")
-    for exercised in ("vos_copy_init_generation", "vos_copy_submit", "vos_copy_take"):
-        op = ops_map[exercised]
-        _require(isinstance(op, Mapping), f"envelope: {exercised} must be an object")
-        op_map = cast(Mapping[str, object], op)
-        calls = op_map.get("call_count")
-        _require(type(calls) is int and calls > 0, f"envelope: {exercised} must be exercised")
-        stack = op_map.get("stack_frame_bytes")
-        _require(
-            isinstance(stack, Mapping) and type(stack.get("peak")) is int,
-            f"envelope: {exercised} missing stack_frame_bytes.peak",
-        )
+    _check_operation_observations(envelope.get("operations"))
 
     _require(controls.get("all_controls_passed") is True, "controls: all_controls_passed must be True")
     ctrl_entries = controls.get("controls")
