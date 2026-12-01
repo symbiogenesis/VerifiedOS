@@ -103,18 +103,21 @@ validation and its test checks the workflow's names.
 local actions** regardless of gate verdict and fails on any finding. The locked,
 separate `workflows` environment runs `zizmor` offline, including action SHA pins.
 `actionlint` checks workflow syntax, expressions and contexts. It runs pinned
-ShellCheck on workflow shell blocks, and the same executable checks indexed
-authored shell scripts. Both installers check their pinned archives before
-use, and the ShellCheck installer also checks its executable.
+Pyflakes on workflow steps with `shell: python` and pinned ShellCheck on workflow
+shell blocks. The standalone ShellCheck pass includes indexed scripts called by
+the [Sail setup action](../.github/actions/setup-target-sail/action.yml). Both
+installers check their pinned archives before use, and the ShellCheck installer
+also checks its executable.
 [Workflows environment](pyproject.toml) · [Actionlint runner](ci/actionlint.sh) · [ShellCheck installer](ci/shellcheck.py)
 
 To reproduce in WSL, point `UV_CACHE_DIR`, `UV_PROJECT_ENVIRONMENT` and
 `ACTIONLINT_ROOT` under the checkout's `lane_root` from `run.py worktree list --json`.
 
 ```console
-uv run --project tools --locked --exact --only-group workflows --no-python-downloads zizmor --offline .github
+uv sync --project tools --locked --only-group workflows --no-python-downloads
+"$UV_PROJECT_ENVIRONMENT/bin/zizmor" --offline .github
 shellcheck_bin="$(python3 tools/ci/shellcheck.py --root "$ACTIONLINT_ROOT" --executable)"
-sh tools/ci/actionlint.sh -shellcheck="$shellcheck_bin --severity=warning" -pyflakes=
+sh tools/ci/actionlint.sh -shellcheck="$shellcheck_bin --severity=warning" -pyflakes="$UV_PROJECT_ENVIRONMENT/bin/pyflakes"
 python3 tools/ci/shellcheck.py --root "$ACTIONLINT_ROOT" --tracked
 ```
 
@@ -587,6 +590,12 @@ $ python tools/run.py seed sail --spec keccak --sample 14
 
 There is no `-d` on the `wsl` invocation `run.py` makes: it uses WSL's default distribution carrying the toolchain. No release number or distribution name is enforced by the tools. The [current host status](wsl-migration.md#current-host-status) records the migrated host's selection. `wsl --install` can change the default, so check `wsl -l -v` after installing another distribution and use `wsl --set-default <distribution-name>` to select the intended toolchain installation.
 
+`rtl elaborate` retains its curated and stock Verilator diagnostics in
+`rtl-elaborate/curated.log` and `rtl-elaborate/baseline.log` under the native
+lane root. The curated arm fails on width truncation and expansion in authored
+RTL or on changed lines of staged imports. The [RTL lane in Guest CI](ci/README.md)
+checks standalone RTL and the model comparison without this imported-core step.
+
 The entry-point spellings differ by OS. Use `python` on Windows; the `python3` app-execution alias may not launch an interpreter. Use `python3` in Ubuntu, where a bare `python` is not guaranteed. [PEP 394](https://peps.python.org/pep-0394/) gives the guest spelling, which the shebangs and WSL launcher retain. The [installation guidance](#running-them) supplies a compatible interpreter; after bootstrap, both lanes use it in their managed environment.
 
 `run.py model build` writes its complete hosted run to a log. Its
@@ -1048,6 +1057,10 @@ to be annotated, whereas Ruff's `ANN` rules enforce annotation coverage. Both ar
 to exact versions in [pyproject.toml](pyproject.toml)'s `dev` dependency group; version
 mismatches fail the gate.
 
+Ruff's `ISC001` catches same-line implicit string concatenation, including a
+missing comma between subprocess arguments. Deliberate function-local imports
+are permitted, with the separate platform-import guard described below.
+
 Runtime dependencies (JSON Schema validation, CommonMark parsing, file locking) and
 development tools share a single cross-platform resolution in [uv.lock](uv.lock).
 Workflow and hook pin readers use [vos/yamlutil.py](vos/yamlutil.py) (backed by locked
@@ -1138,6 +1151,9 @@ environment of its own; [workflow analysis](#workflow-analysis) gives the comman
 PyPI publishes no Windows ARM64 wheel for it, so run it on Linux.
 
 <a id="model-hooks"></a>**Host CI runs the curated model's pre-commit hooks with `prek`.** Because `prek` runs from the repository root, [model/.pre-commit-config.yaml](../model/.pre-commit-config.yaml) scopes all hooks to `files: "^model/"`, excludes `model/dependencies/`, and passes `model/.typos.toml`. Each remote hook repository is pinned to a full commit SHA with a `# frozen:` tag comment and a matching development-tools entry in [THIRD-PARTY.md](../THIRD-PARTY.md) checked by K-118 (`git ls-remote` verifies tag-to-commit correspondence during review). `prek` executes all six hooks in `pre-commit/pre-commit-hooks` (`trailing-whitespace`, `end-of-file-fixer`, `check-yaml`, `check-added-large-files`, `check-executables-have-shebangs`, `check-shebang-scripts-are-executable`) and `forbid-tabs` (`repo: builtin`, `id: deny-pattern`) in-process on its built-in Rust fast path without creating a Python hook environment. The `model-hooks` job in [Host CI](../.github/workflows/host-gates.yml) runs `--all-files --show-diff-on-failure` and pins hook dependencies as described [below](#model-hook-dependencies). To run the hooks locally from the checkout root, set `PREK_HOME`, `PREK_UV_SOURCE=none`, `UV_PYTHON_DOWNLOADS=never`, and the `uv` constraint variables (using absolute paths), then run `uv run --project tools --locked --group model prek run --config model/.pre-commit-config.yaml --all-files` (or use `python tools/run.py prepare model --path <path>` for selected files). Because fixing hooks (`trailing-whitespace`, `end-of-file-fixer`, `clang-format`, `prettier`) modify files in place, inspect `git diff -- model` afterward. Never run `prek install` or `pre-commit install` (despite upstream's [model/CONTRIBUTING.md](../model/CONTRIBUTING.md)): it installs a shared Git hook across all worktrees that binds one OS's runner, and fails commits when fixing hooks rewrite staged files.
+
+The spelling hook reports advisory findings in Host CI and in focused model
+preparation. A spelling-tool execution error still fails the hook.
 
 <a id="model-hook-dependencies"></a>**Model hook Python dependencies are pinned via `uv` constraint files.** With `PREK_UV_SOURCE=none`, `prek` installs each Python hook with the locked `uv` on `PATH` inside an isolated environment:
 
