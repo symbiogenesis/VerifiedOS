@@ -1,0 +1,116 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Recheck retained Q25bb fixed-image placement against the exact target map."""
+
+import hashlib
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+
+EVIDENCE = Path("docs/implementation/retained-evidence")
+PIN_REPORT = EVIDENCE / "holdfast-q25bb-pin-74753bf-20261130"
+PRIOR_REPORT = "m71a-retained-copy-fixed-replay-20261129"
+CONFIGURATION = Path("model/config/verifiedos.json")
+SOURCE = EVIDENCE / "holdfast-q25bb-standalone-assembly-20261125/manifest.json"
+
+
+def sha(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def require(predicate, meaning):
+    if not predicate:
+        raise ValueError(meaning)
+
+
+def checked(path, expected):
+    snapshot = path.read_bytes()
+    require(sha(snapshot) == expected, f"digest differs: {path}")
+    return snapshot
+
+
+def reference(path):
+    return {"path": str(path), "sha256": sha(path.read_bytes())}
+
+
+def stage_product(source, destination, identity):
+    path = Path("manifests") / (identity + ".json")
+    manifest = checked(source / path, identity)
+    (destination / path).write_bytes(manifest)
+    product = json.loads(manifest)
+    proofs = product["proofs"]
+    refs = [product["source_closure"], product["contract"], proofs["derivation_template"],
+            proofs["correspondence"], *proofs["hyperproperties"],
+            *(region["object"] for region in product["regions"])]
+    for ref in refs:
+        path = Path("objects") / (ref["sha256"] + ".bin")
+        data = checked(source / path, ref["sha256"])
+        require(len(data) == ref["bytes"], f"object length differs: {path}")
+        (destination / path).write_bytes(data)
+
+
+def main():
+    retained, archive, output = map(Path, sys.argv[1:])
+    require(not output.is_absolute() and output.parts[0] == "out" and ".." not in output.parts,
+            "staging must be inside this checkout's out/")
+    pin = PIN_REPORT / "manifest.json"
+    join_path = PIN_REPORT / "fixed-development-join.json"
+    join_ref = json.loads(pin.read_bytes())["files"][join_path.name]
+    joined = json.loads(checked(join_path, join_ref["sha256"]))
+    fixed = joined["fixed_package_development_evidence"][PRIOR_REPORT]
+    prior = Path(fixed["report"])
+    observed = json.loads(checked(prior, fixed["report_sha256"]))
+    code_sha256 = joined["copy_rx_sha256"]
+    code_bytes = joined["copy_bytes"]
+    configuration = reference(CONFIGURATION)
+    store = output / "store"
+    (store / "manifests").mkdir(parents=True)
+    (store / "objects").mkdir()
+    staged = set()
+    readings = {}
+    source_binding = reference(SOURCE)
+    for label, expected in fixed["placements"].items():
+        previous = observed["results"][label]["runs"]["replay"]
+        require(previous["configuration_sha256"] == configuration["sha256"], "configuration differs")
+        require(previous["image_sha256"] == expected["image_sha256"], "prior image identity differs")
+        base = expected["code_base"]
+        recipe = output / f"{label}-layout.json"
+        image = output / f"{label}.elf"
+        recipe.write_bytes(checked(retained / recipe.name, expected["recipe_sha256"]))
+        image.write_bytes(checked(retained / image.name, expected["image_sha256"]))
+        for item in json.loads(recipe.read_bytes())["packages"]:
+            identity = item["artifact"]
+            if identity not in staged:
+                stage_product(retained / "store", store, identity)
+                staged.add(identity)
+        argv = [sys.executable, "tools/run.py", "composer", "export-staged-copy", str(archive),
+                "--check-placement", hex(base), "--check-composed", str(recipe), str(store), str(image),
+                "--configuration", str(CONFIGURATION)]
+        process = subprocess.run(argv, check=True, stdout=subprocess.PIPE)
+        result = json.loads(process.stdout)
+        require(all(result[key] is False for key in ("production_admission", "qualified_producer"))
+                and result["installed_entry"] is None, "development evidence overclaims its endpoint")
+        binding = result["composed_image"]
+        require(binding["configuration"] == configuration, "reader configuration identity differs")
+        require(binding["image"]["sha256"] == expected["image_sha256"]
+                and binding["recipe_sha256"] == expected["recipe_sha256"], "reader product identity differs")
+        member = binding["copy_service"]
+        require(member["artifact"] == expected["artifact"] and member["code_base"] == base
+                and member["code_bytes"] == code_bytes and member["code_sha256"] == code_sha256,
+                "reader copy extent differs")
+        require(member["public_abi_addresses"] == {
+            name: base + offset for name, offset in joined["public_abi_offsets"].items()}, "reader ABI differs")
+        readings[label] = binding
+    require(len(readings) == 2, "both retained placements are required")
+    report = {"kind": "copy-service-configured-development-placement", "schema_version": 1,
+              "reader": subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
+              "inputs": [reference(pin), reference(join_path), reference(prior), source_binding],
+              "retained_images_and_store": str(retained), "retained_source_archive": str(archive),
+              "configuration": configuration, "placements": readings,
+              "production_admission": False, "qualified_producer": False, "trial_acceptance": False}
+    print(json.dumps(report, indent=2, sort_keys=True))
+
+
+if __name__ == "__main__":
+    main()
