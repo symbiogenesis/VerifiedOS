@@ -449,10 +449,11 @@ The next acceptance-releasing work is Q39's bounded diagnosis and complete locke
 qualification. The [matched stop replay](contained-checker-observation.md#application-argument-at-the-saved-stop)
 localizes the sampled work to the type comparison for an application argument.
 The [locked-source capture review](../contained-compiler-port-decisions.md#capture-prerequisite-at-the-locked-checker)
-records the limits of the checker CLI and profiling API. The next observation
-needs the application activation and argument identity to distinguish a single
-long invocation from successive comparisons. Qualifying a capture method requires
-its own landed predicate and attempt budget.
+records the limits of the checker CLI and profiling API. The
+[timed argument observation](contained-checker-observation.md#one-timed-parser-argument-observation)
+uses the application activation and argument identity to distinguish a long
+invocation from successive short comparisons. Its predicate and attempt budget
+govern implementation and qualification of the capture method.
 Before another diagnostic, land its exact hypothesis, selected sealed input,
 supported capture method, wall-time/resource cap, stopping rule and decisive
 positive/refusal observations. An unsupported capture method or missing bound
