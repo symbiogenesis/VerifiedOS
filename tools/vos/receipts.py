@@ -34,7 +34,7 @@ def atomic_path(path: Path) -> Generator[Path]:
 
 def download(url: str, target: Path, expected: str) -> None:
     """Authenticate cached bytes and publish new downloads only after verification."""
-    import urllib.request  # noqa: PLC0415  (ordinary receipt paths need no HTTP stack)
+    import urllib.request  # ordinary receipt paths need no HTTP stack
 
     if target.exists():
         if digest(target) != expected:

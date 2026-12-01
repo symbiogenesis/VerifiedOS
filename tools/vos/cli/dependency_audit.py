@@ -116,7 +116,7 @@ def collect(root: Path, *, runner_packages: bool = False) -> tuple[Inventory, di
 
 
 def _ubuntu_packages() -> tuple[Inventory, dict[str, str]]:
-    from ci import bootstrap_guest  # noqa: PLC0415
+    from ci import bootstrap_guest
 
     try:
         distro = platform.freedesktop_os_release()

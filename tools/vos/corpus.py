@@ -55,7 +55,7 @@ _SPACE_RE = re.compile(r"\s+")
 def _markdown() -> MarkdownIt:
     # The launcher imports corpus to find its root before entering the locked
     # environment. Resolve third-party parser code only when a document is read.
-    from markdown_it import MarkdownIt  # noqa: PLC0415
+    from markdown_it import MarkdownIt
 
     # Structural readers need block maps and the unexpanded inline token's
     # content, never its children. Keep the same block grammar and normalization;

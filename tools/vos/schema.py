@@ -67,7 +67,7 @@ class _PythonPattern:
 
 @lru_cache(maxsize=64)
 def _compile(raw: str) -> CompiledValidator | None:
-    from jsonschema_rs import Draft202012Validator, ValidationError  # noqa: PLC0415
+    from jsonschema_rs import Draft202012Validator, ValidationError
 
     try:
         return Draft202012Validator(raw, offline=True, validate_formats=False,
@@ -90,7 +90,7 @@ def _compiled_validator(schema: Mapping[str, Any] | bool) -> CompiledValidator |
 
 @cache
 def _validator_class() -> type[Validator]:
-    from jsonschema import Draft202012Validator, validators  # noqa: PLC0415
+    from jsonschema import Draft202012Validator, validators
 
     checker = Draft202012Validator.TYPE_CHECKER.redefine("integer", _is_integer)
     return validators.extend(Draft202012Validator, type_checker=checker)
@@ -117,7 +117,7 @@ class _AuthoredValidator:
 def strict_integer_validator(schema: Mapping[str, Any] | bool, *,
                              check_schema: bool = False) -> Validator:
     """Bind a schema without integer coercion, using offline reference resolution."""
-    from referencing import Registry  # noqa: PLC0415
+    from referencing import Registry
 
     validator = _validator_class()
     if check_schema:
@@ -134,8 +134,8 @@ def _compiled_authored_schema(raw_text: str) -> _AuthoredValidator:
 
 def validate(schema_path: Path, value: object) -> None:
     """Validate against an authored schema and report every finding by data path."""
-    from jsonschema.exceptions import SchemaError  # noqa: PLC0415
-    from referencing.exceptions import Unresolvable  # noqa: PLC0415
+    from jsonschema.exceptions import SchemaError
+    from referencing.exceptions import Unresolvable
 
     try:
         bound = _compiled_authored_schema(schema_path.read_text(encoding="utf-8"))

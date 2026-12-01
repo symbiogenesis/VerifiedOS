@@ -281,7 +281,7 @@ def cmd_dependencies(e: env.Environment, args: argparse.Namespace) -> int:
 
 
 def cmd_simulator(e: env.Environment, args: argparse.Namespace) -> int:
-    from vos import simulator_build  # noqa: PLC0415
+    from vos import simulator_build
     env.pinned_z3()
     return simulator_build.build(e, Path(args.out))
 

@@ -126,7 +126,7 @@ def worker(root: Path, tools: Path, kind: str, output: Path) -> None:
     if sys.platform == "linux":
         # The route owns /proc parsing. Reuse its reader without another process-tree
         # grammar; RSS sums may count shared pages twice and sampling can miss spikes.
-        from ci import instrument_route  # noqa: PLC0415 (after selecting the measured tools path)
+        from ci import instrument_route  # after selecting the measured tools path
 
         descendants = 0
 

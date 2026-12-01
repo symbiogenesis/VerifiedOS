@@ -128,7 +128,7 @@ def _undeclared(config: Json, schema: Json, path: str = "") -> list[str]:
 def validate(schema_path: Path, config_path: Path) -> tuple[int, list[str]]:
     """Validate `config_path` against `schema_path` and reject any config keys absent from `schema_path`."""
     try:
-        import jsonschema  # noqa: PLC0415
+        import jsonschema
     except ModuleNotFoundError:
         return 1, ["jsonschema is not installed: use tools/run.py to synchronize tools/uv.lock"]
 

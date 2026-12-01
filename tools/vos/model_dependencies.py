@@ -128,7 +128,7 @@ def _digest(path: Path, algorithm: str) -> str:
 
 
 def _download(dependency: Dependency, archive: Path) -> None:
-    import urllib.request  # noqa: PLC0415 (offline acquisition needs no HTTP stack)
+    import urllib.request  # offline acquisition needs no HTTP stack
 
     with receipts.atomic_path(archive) as pending:
         with (urllib.request.urlopen(dependency.url, timeout=120) as response,  # noqa: S310

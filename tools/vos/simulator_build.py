@@ -200,7 +200,7 @@ def read(root: Path, simulator: Path, path: Path) -> dict[str, Json]:
 
 def build(e: env.Environment, out: Path) -> int:
     """Configure and build one explicit target in a fresh, exclusively locked lane."""
-    from vos.cli import model  # noqa: PLC0415
+    from vos.cli import model
     if not out.is_absolute() or not out.resolve().is_relative_to(e.lane_root.resolve()):
         raise ValueError("focused simulator output must be absolute in this checkout's native lane")
     out = out.resolve()

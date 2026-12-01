@@ -81,7 +81,7 @@ def quantize(v: float, digits: int) -> str:
 WINDOW = 4096
 
 # Regex constructs that prevent extracting a guaranteed literal substring (`|`, non-positive-lookaround groups, group quantifiers, `{m,n}`).
-_UNREAD_RE = re.compile(r"(?<!\\)\|" r"|(?<!\\)\((?!\?=|\?<=)" r"|\)[?*{]" r"|(?<!\\)\{")
+_UNREAD_RE = re.compile(r"(?<!\\)\||(?<!\\)\((?!\?=|\?<=)|\)[?*{]|(?<!\\)\{")
 _FLAGS_RE = re.compile(r"\(\?[aiLmsux]+\)")
 _METACHARACTERS = set(r".^$*+?()[]{}|\\")
 _DELETES_WHAT_PRECEDES = frozenset("?*{")

@@ -133,7 +133,7 @@ def _markdown_source_maps_preserve_raw_offsets() -> None:
 
 
 def _structural_parse_matches_complete_markdown() -> None:
-    from markdown_it import MarkdownIt  # noqa: PLC0415
+    from markdown_it import MarkdownIt
 
     complete = MarkdownIt("commonmark", {"html": True}).enable("table")
     samples = ["", "# [link](target) *emphasis* `code` &amp; ###\n",

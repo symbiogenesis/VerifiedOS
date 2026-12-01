@@ -51,7 +51,7 @@ def worker(root: Path, implementation: Path, work: Path, output: Path) -> None:
 
 def native_controls() -> None:
     """Run existing bounded native controls explicitly with the Rocq-only switch."""
-    from tests import test_proofcache  # noqa: PLC0415
+    from tests import test_proofcache
 
     for case in test_proofcache.cases():
         if case.lane in {"guest", "toolchain"}:
