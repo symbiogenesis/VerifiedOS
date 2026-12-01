@@ -840,6 +840,18 @@ Whether a transcription of numeric base-graph data alone is protectable remains 
 
 Standard-essential patent licensing is a separate product obligation under the Organizational Partners' IPR policies and FRAND terms. This copyright review does not resolve it.
 
+### Radio symbolic models
+
+The following terms were checked on 30 November 2026 for [the selected radio model files](docs/assurance/proof-reuse/protocols.md#radio-source-selection). These are source-selection decisions for [R-12-043e](docs/spec.md#r-12-043e). The selected inputs remain external.
+
+| Selected input | Terms and inspected scope | Use and distribution |
+| --- | --- | --- |
+| Intra-5G Xn and N2 handover models | Tamarin's [root `LICENSE` at the selected revision](https://github.com/tamarin-prover/tamarin-prover/blob/0f62d217ab84abc9c1d3c396034d3b67762c3411/LICENSE) contains GPLv3. The two selected model headers and the handover example's tree and `README.md` supply no separate grant. | Reference only. Tracked model text and derived transcriptions are outside the current [licensing policy](COPYRIGHT.md#terms-this-tree-does-not-carry). |
+| Channel-binding 5G-AKA model | The same Tamarin [root `LICENSE`](https://github.com/tamarin-prover/tamarin-prover/blob/0f62d217ab84abc9c1d3c396034d3b67762c3411/LICENSE) applies at the selected revision. The selected model header and the 5G example's tree and variant `README.md` supply no separate grant. | Reference only under the same policy. |
+| Patched WPA2 model | The [authors' release page](https://people.cispa.io/cas.cremers/tools/tamarin/WPA2/index.html), the archive inventory and the selected model and M4 source headers establish no grant for the model. The archive's `proof_generation/ut_tamarin/LICENSE` grants MIT terms for the UT Tamarin helper and names Benjamin Kiesl, 2018. | Reference only. Obtain an explicit model grant before a tracked transcription or redistribution. |
+| WPA3 SAE communication and device models | [Zenodo version 14168708 metadata](https://zenodo.org/api/records/14168708) declares CC BY 4.0 and credits the depositor as Anonymous. The selected ProVerif and ASMETA source headers and `README.md` give no further attribution. The [named paper](https://arxiv.org/abs/2603.23352) identifies the researchers. The archive also contains an IEEE errata PDF, whose terms were outside this reading. | Reference only for this intake. Confirm model-specific attribution before reuse, preserve attribution and mark changes under CC BY 4.0, and keep third-party material outside any selected source closure until its terms are read. |
+| Patched Bluetooth Passkey Entry and Numeric Comparison model | The [root `LICENSE` at the selected OSU revision](https://github.com/OSUSecLab/bluetooth-pairing-formal-verification/blob/af6cb0be306aad98a201705942f81cd80b6075f6/LICENSE) grants MIT terms, copyright 2022 Computer Security Laboratory @ OSU. The selected file header identifies the patched PE/NC model. The inspected tree has no separate notice for `patched/`. | U-18 may use the pinned model as the source of the bounded pairing transcription. Include the upstream copyright and permission notice with copies or substantial portions and keep the MIT-covered source and the scope of its derived material identifiable. |
+
 ### The cryptography upstreams
 
 The cryptography milestone distinguishes generated arithmetic, authored specifications, validation vectors, and independent comparators. Initial licensing reviews were recorded on 2026-08-31; later measurements identify their dates below.
