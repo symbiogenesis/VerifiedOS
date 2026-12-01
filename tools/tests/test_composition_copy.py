@@ -1,6 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """Controls for exporting the complete standalone copy-service byte map."""
 
+import contextlib
+import io
+import json
 import struct
 import tempfile
 from collections.abc import Callable
@@ -20,6 +23,7 @@ from vos import (
     image,
     package_artifacts,
 )
+from vos.cli import composer as composer_cli
 from vos.copy_package_sources import ADAPTERS
 
 BASE = 0x80000000
@@ -324,6 +328,64 @@ def _composed_image_refusals() -> None:
             ensure(elf_path.read_bytes() == changed_elf, "read-only refusal preserves candidate bytes")
 
 
+def _target_configuration_binding() -> None:
+    with tempfile.TemporaryDirectory(prefix="vos-copy-config-") as directory:
+        root = Path(directory).resolve()
+        archive, _compiled, manifest_digest = _archive(root)
+        code, base = NOP * 9, BASE + 0x10000
+        offsets = {name: index * 4 for index, name in enumerate(copy_envelope.PUBLIC_ENTRIES, start=1)}
+        candidate = _composed_fixture(root, base, code, offsets)
+        configuration = "model-config.json"
+        path = root / configuration
+        composed = replace(candidate, configuration=configuration)
+
+        def region(address: int, memory_class: str, *, writable: bool) -> dict[str, object]:
+            return {"base": {"value": hex(address)}, "size": {"value": "0x10000"}, "attributes": {
+                "mem_type": "MainMemory", "memory_class": {"Some": memory_class},
+                "writable": writable, "executable": True}}
+
+        def config(memory_class: str) -> bytes:
+            return composer.canonical_bytes({"memory": {"regions": [
+                region(BASE, "FirstClass", writable=True), region(base, memory_class, writable=False)]}})
+
+        original = config("FirstClass")
+        path.write_bytes(original)
+        with patch.object(composition_copy, "MANIFEST_SHA256", manifest_digest):
+            args = ["export-staged-copy", str(archive), "--configuration", configuration]
+            with patch.object(composer_cli.corpus, "find_root", return_value=root):
+                output = io.StringIO()
+                with contextlib.redirect_stdout(output):
+                    ensure(composer_cli.main(args) == 1, "a configuration needs a composed image")
+                ensure("--configuration requires --check-composed" in output.getvalue(), "named CLI refusal")
+                output = io.StringIO()
+                with contextlib.redirect_stdout(output):
+                    status = composer_cli.main([*args, "--check-placement", hex(base), "--check-composed",
+                                                candidate.recipe, candidate.store, candidate.path])
+                ensure(status == 0, output.getvalue())
+                binding = json.loads(output.getvalue())["composed_image"]
+                ensure(binding["configuration"] == {"path": configuration, "sha256": sha256(original).hexdigest()},
+                       "the CLI binds the exact target configuration")
+                member = binding["copy_service"]
+                ensure(member["code_memory_class"] == 0 and member["reservation"] == {"base": base, "bytes": 272},
+                       "the checked RX class and full package reservation supply distinct operands")
+
+            def export() -> dict[str, object]:
+                return composition_copy.export(root, archive, check_placements=(base,), composed_image=composed)
+
+            path.write_bytes(config("SecondClass"))
+            _refused(export, "incompatible physical memory class")
+            path.write_bytes(original)
+            validate = fixed_composition.validate
+
+            def drift(*args: Any, **kwargs: Any) -> dict[str, object]:
+                report = validate(*args, **kwargs)
+                path.write_bytes(config("SecondClass"))
+                return report
+
+            with patch.object(fixed_composition, "validate", drift):
+                _refused(export, "input changed during export")
+
+
 def cases() -> list[Case]:
     return [Case("complete-development-member-without-caller", _complete_population),
             Case("changed-omitted-data-and-symbol-refusals", _refuses_stream_changes),
@@ -334,4 +396,5 @@ def cases() -> list[Case]:
             Case("refuse-code-publication-drift-and-alias", _raw_code_publication_refusals),
             Case("bind-complete-copy-code-and-abi-to-two-composed-images", _composed_image_binding),
             Case("refuse-composed-copy-load-entry-exports-permissions-and-member-substitution",
-                 _composed_image_refusals)]
+                 _composed_image_refusals),
+            Case("bind-composed-copy-layout-to-the-target-configuration", _target_configuration_binding)]

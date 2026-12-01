@@ -44,7 +44,7 @@
     },
     {
       "path": "tools/vos/cli/composer.py",
-      "sha256": "b7a3cf1897a08c293c75c53b1d2f4987cf400f41dbbb5ebd1eed797f49387ecf"
+      "sha256": "f13117d40ce4055df1b9c57a7df9a00b4658d3345bdd609ee9f4f1d56dce748e"
     },
     {
       "path": "tools/composer/fixed-package.schema.json",
@@ -124,7 +124,7 @@
     },
     {
       "path": "tools/vos/composition_copy.py",
-      "sha256": "ffd3927b1d209760054dab7e7dd7f4bde6224d42c5eb46d3f3a1824f48082aec"
+      "sha256": "24a3edc969c7679b38ec1200c0c2d7d502fd3b434658cd6bb47da923a7226201"
     },
     {
       "path": "tools/vos/composition_mmode.py",
@@ -169,6 +169,10 @@
     {
       "path": "tools/vos/extracted_proofs.py",
       "sha256": "7f3b2a45727478dc9a65d99aa1e9738432becf00808b652238699ed611dd07a3"
+    },
+    {
+      "path": "tools/vos/fixed_boot.py",
+      "sha256": "c703713715bfd3cb5930e7050931b7ab36d7735ac06b2087e60ee8088d18e772"
     },
     {
       "path": "tools/vos/fixed_composition.py",

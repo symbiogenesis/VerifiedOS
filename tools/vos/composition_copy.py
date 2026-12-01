@@ -7,7 +7,7 @@ from itertools import pairwise
 from pathlib import Path
 from typing import Any, Final, NotRequired, TypedDict
 
-from vos import asm, compiler_diff, copy_envelope, fixed_composition, package_artifacts
+from vos import asm, compiler_diff, copy_envelope, fixed_boot, fixed_composition, package_artifacts
 from vos import composition as production
 from vos.atomic import atomic_path
 from vos.copy_package_sources import ADAPTERS
@@ -23,6 +23,7 @@ class ComposedImage:
     recipe: str
     store: str
     path: str
+    configuration: str | None = None
 
 
 def _object(path: Path, raw: bytes) -> dict[str, Any]:
@@ -140,11 +141,19 @@ def _publish_code(root: Path, output: str, code: bytes, inputs: dict[Path, bytes
         _code_path(root, output, inputs)
 
 
-def _bind_composed(root: Path, composed: ComposedImage, layout: _Layout) -> dict[str, object]:
+def _bind_composed(root: Path, composed: ComposedImage, layout: _Layout,
+                   inputs: dict[Path, bytes]) -> dict[str, object]:
     region = layout["regions"][0]
     executable = bytes.fromhex(region["hex"])
     permitted = {layout["comparison_base"], *layout.get("checked_code_bases", [])}
     member: dict[str, object] = {}
+    configuration = None
+    memory = None
+    if composed.configuration is not None:
+        path = fixed_composition._path(root, composed.configuration)
+        snapshot = _capture(inputs, path)
+        memory = fixed_boot._memory(snapshot)
+        configuration = {"path": composed.configuration, "sha256": production.digest(snapshot)}
 
     def check_members(placements: tuple[package_artifacts.Placement, ...]) -> None:
         matches = [placement for placement in placements if placement.artifact.package_id == "copy-service"]
@@ -167,11 +176,19 @@ def _bind_composed(root: Path, composed: ComposedImage, layout: _Layout) -> dict
         member.update(artifact=placement.artifact.identity, code_base=code.addr, code_bytes=region["length"],
                       code_sha256=region["sha256"], public_abi_addresses=expected,
                       declared_entry={"name": entry, "address": placement.entry})
+        if memory is not None:
+            package_artifacts.validate_memory(placements, memory)
+            declared, = placement.artifact.document()["regions"]
+            member.update(code_memory_class=declared["memory_class"],
+                          reservation={"base": placement.base, "bytes": placement.span})
 
     binding = fixed_composition.validate(root, composed.recipe, composed.store, composed.path,
                                          check_members=check_members)
-    return {"recipe": composed.recipe, "recipe_sha256": binding["recipe_sha256"], "image": binding["image"],
-            "copy_service": member}
+    result = {"recipe": composed.recipe, "recipe_sha256": binding["recipe_sha256"], "image": binding["image"],
+              "copy_service": member}
+    if configuration is not None:
+        result["configuration"] = configuration
+    return result
 
 
 def export(root: Path, archive: Path, *, code_object: str | None = None,
@@ -234,7 +251,7 @@ def export(root: Path, archive: Path, *, code_object: str | None = None,
         "production_admission": False,
     }
     if composed_image is not None:
-        result["composed_image"] = _bind_composed(root, composed_image, layout)
+        result["composed_image"] = _bind_composed(root, composed_image, layout, inputs)
     relative = code_object if code_object is not None else check_code_object
     if relative is None:
         _stable(inputs)

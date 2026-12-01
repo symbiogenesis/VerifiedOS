@@ -155,6 +155,7 @@ def main(argv: list[str] | None = None) -> int:
     code_object.add_argument("--check-code-object", help="check an existing raw development code object under out/")
     code_object.add_argument("--check-composed", nargs=3, metavar=("RECIPE", "STORE", "ELF"),
                              help="check retained copy-service code and ABI in a composed fixed-package ELF")
+    copy.add_argument("--configuration", help="check composed package placement against this target memory map")
     copy.add_argument("--check-placement", action="append", type=lambda value: int(value, 0),
                       help="check unchanged RX bytes and symbol offsets at a translated base (repeatable)")
     select = commands.add_parser("check-staged-boot-product", suggest_on_error=True, help="replay a retained product selection against actual bytes")
@@ -215,7 +216,10 @@ def main(argv: list[str] | None = None) -> int:
                               "production_admission": False, "final_target_acceptance": False}, indent=2))
             return 0
         if args.command == "export-staged-copy":
-            composed = None if args.check_composed is None else composition_copy.ComposedImage(*args.check_composed)
+            if args.configuration is not None and args.check_composed is None:
+                raise production.CompositionError("--configuration requires --check-composed")
+            composed = (None if args.check_composed is None else
+                        composition_copy.ComposedImage(*args.check_composed, configuration=args.configuration))
             record = composition_copy.export(root, args.archive, code_object=args.code_object,
                                              check_code_object=args.check_code_object,
                                              check_placements=args.check_placement or (), composed_image=composed)
