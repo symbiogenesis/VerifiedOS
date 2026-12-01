@@ -21,7 +21,7 @@ from vos.receipts import digest
 MANIFEST = "docs/background/math-evidence.json"
 ARTIFACT = "docs/background/math-evidence.md"
 REQUIRED_IDS = frozenset({
-    "dcp", "cogentic-factoring-dlp", "cogentic-logrank", "signal-binary",
+    "dcp", "module-lattice-quantum", "cogentic-factoring-dlp", "cogentic-logrank", "signal-binary",
     "rank48", "rank-three", "matrix-exponent", "arithmetic-hierarchy", "finite-fourier", "integer109",
     "eth378", "real-sum-paths", "type-fpt", "rational-lp", "two-stack", "composer-dictionaries",
     "dirichlet-grh", "forced-navier-stokes", "unforced-navier-stokes",

@@ -34,6 +34,43 @@
       ]
     },
     {
+      "id": "module-lattice-quantum",
+      "title": "Quasi-polynomial quantum algorithms for module lattices",
+      "claim": "The release gives quasi-polynomial quantum word-RAM algorithms in growing power-of-two ring degree at fixed rank, including search Module-LWE in specified regimes. The Lean recovery statements for scheme-like families start at degree 2^29 for K-PKE secrets and 2^30 for K-PKE messages or the ML-DSA secret component s1. Standardized ML-KEM-1024 and ML-DSA-87 use degree 256.",
+      "sources": [
+        {
+          "url": "https://github.com/anthropics/formal-math/blob/44431b0b294e191241f480adc840c811fda1f44e/lattices/papers/01-quasi-polynomial-quantum-algorithms.pdf",
+          "kind": "git",
+          "identity": "44431b0b294e191241f480adc840c811fda1f44e"
+        },
+        {
+          "url": "https://github.com/anthropics/formal-math/blob/44431b0b294e191241f480adc840c811fda1f44e/lattices/PaperDefs/P01/Cases.lean",
+          "kind": "git",
+          "identity": "44431b0b294e191241f480adc840c811fda1f44e"
+        },
+        {
+          "url": "https://github.com/anthropics/formal-math/blob/44431b0b294e191241f480adc840c811fda1f44e/lattices/README.md",
+          "kind": "git",
+          "identity": "44431b0b294e191241f480adc840c811fda1f44e"
+        }
+      ],
+      "inspected": "2026-11-30",
+      "stage": "source inspection",
+      "assumptions": [
+        "Applicability depends on the ring, rank, modulus, sampling, rounding, success probability and recovery goal. The scheme-like statements use idealized sampling and apply to growing-degree families.",
+        "The reviewed formal statements count quantum word-RAM steps. CIRG reports costs far beyond existing attacks at standardized parameters. The review supplied neither a finite resource estimate for the selected sets nor an independent Lean or Comparator replay."
+      ],
+      "consumer": {
+        "artifact": "docs/assurance/pq-reference-contract.md#security-premise-qualification",
+        "owner": "M3.4 post-quantum parameter qualification under R-17-049e"
+      },
+      "disposition": "monitor security",
+      "next_action": "At release or parameter amendment, check revisions and related attack families against the selected FIPS distributions and games. Reassess the concrete margin when an applicable method supplies success probability, time, memory and quantum resources at degree 256.",
+      "evidence": [
+        "docs/background/open-math-conjectures.md#quasi-polynomial-quantum-algorithms-for-module-lattices"
+      ]
+    },
+    {
       "id": "rank48",
       "title": "Finite 48-product matrix multiplication",
       "claim": "The selected v2 ordinary-basis 4-by-4 construction has 48 products and 204 other operations, with plain recursive leading coefficient 59/8. The retained independent exact replay checks the finite bilinear identity and ordinary-basis straight-line program, including rejection of corrupted inputs.",

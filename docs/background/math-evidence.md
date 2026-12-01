@@ -21,6 +21,7 @@ This validates metadata and finite host/reference behavior. It supplies no theor
 | [Deterministic linear-time minimum spanning tree](#linear-mst) | source inspection | await workload | 2026-11-27 |
 | [Family 103 logspace derandomization formalization](#logspace103) | source inspection | await workload | 2026-10-20 |
 | [Exact square and rectangular matrix exponents](#matrix-exponent) | source inspection | await workload | 2026-11-25 |
+| [Quasi-polynomial quantum algorithms for module lattices](#module-lattice-quantum) | source inspection | monitor security | 2026-11-30 |
 | [Finite rank of three-by-three multiplication](#rank-three) | source inspection | await workload | 2026-11-25 |
 | [Finite 48-product matrix multiplication](#rank48) | independent replay | await workload | 2026-10-20 |
 | [Strongly polynomial rational LP and polytope diameter](#rational-lp) | source inspection | await workload | 2026-11-25 |
@@ -381,6 +382,29 @@ Local evidence: [docs/background/open-math-conjectures.md#matrix-multiplication-
 
 Next action: For an exact arithmetic consumer, freeze shapes, coefficients, workspace and traffic before comparing kernels. For packing, establish the needed rank bound for the particular partition tensors.
 
+## Quasi-polynomial quantum algorithms for module lattices <a id="module-lattice-quantum"></a>
+
+The release gives quasi-polynomial quantum word-RAM algorithms in growing power-of-two ring degree at fixed rank, including search Module-LWE in specified regimes. The Lean recovery statements for scheme-like families start at degree 2^29 for K-PKE secrets and 2^30 for K-PKE messages or the ML-DSA secret component s1. Standardized ML-KEM-1024 and ML-DSA-87 use degree 256.
+
+Evidence stage: **source inspection**. Disposition: **monitor security**. Inspected: 2026-11-30.
+
+Selected sources:
+
+- [git](https://github.com/anthropics/formal-math/blob/44431b0b294e191241f480adc840c811fda1f44e/lattices/papers/01-quasi-polynomial-quantum-algorithms.pdf); identity `44431b0b294e191241f480adc840c811fda1f44e`.
+- [git](https://github.com/anthropics/formal-math/blob/44431b0b294e191241f480adc840c811fda1f44e/lattices/PaperDefs/P01/Cases.lean); identity `44431b0b294e191241f480adc840c811fda1f44e`.
+- [git](https://github.com/anthropics/formal-math/blob/44431b0b294e191241f480adc840c811fda1f44e/lattices/README.md); identity `44431b0b294e191241f480adc840c811fda1f44e`.
+
+Assumptions and exclusions:
+
+- Applicability depends on the ring, rank, modulus, sampling, rounding, success probability and recovery goal. The scheme-like statements use idealized sampling and apply to growing-degree families.
+- The reviewed formal statements count quantum word-RAM steps. CIRG reports costs far beyond existing attacks at standardized parameters. The review supplied neither a finite resource estimate for the selected sets nor an independent Lean or Comparator replay.
+
+Consumer: [docs/assurance/pq-reference-contract.md#security-premise-qualification](../assurance/pq-reference-contract.md#security-premise-qualification). Owner: M3.4 post-quantum parameter qualification under R-17-049e.
+
+Local evidence: [docs/background/open-math-conjectures.md#quasi-polynomial-quantum-algorithms-for-module-lattices](open-math-conjectures.md#quasi-polynomial-quantum-algorithms-for-module-lattices).
+
+Next action: At release or parameter amendment, check revisions and related attack families against the selected FIPS distributions and games. Reassess the concrete margin when an applicable method supplies success probability, time, memory and quantum resources at degree 256.
+
 ## Finite rank of three-by-three multiplication <a id="rank-three"></a>
 
 Tomar reports exact tensor rank 23 for 3-by-3 multiplication over F2. Reduction mod two and Laderman’s integral construction give the same optimum for integer-coefficient bilinear schemes.
@@ -620,7 +644,7 @@ Sorted reference payload SHA-256: `23b690105f12b96f3ef7a997cf508a5b775e70bcaf077
 | [tools/uv.lock](../../tools/uv.lock) | `1490e4872fda3e3e9e1195db07fb7bb5d9b2253807e9191afa2a38274ce183bb` |
 | [tools/vos/composer.py](../../tools/vos/composer.py) | `b96169f76319dd55c7597462472257830370fe9c86c44236ae3379efe34bcd3e` |
 | [proofs/HandlerGraph.v](../../proofs/HandlerGraph.v) | `55c6d8415eebf9b84c36cc51e084d12d3daa016ed893ba3446f56c5c711274d3` |
-| [tools/vos/math_evidence.py](../../tools/vos/math_evidence.py) | `60a5022e962ac4b3b13a3c7fab2edbb5ed9d1f744585b539d8650fbd6623c97d` |
+| [tools/vos/math_evidence.py](../../tools/vos/math_evidence.py) | `3f8239091e124265ef71aa1c984d146374fa58b361aabd29553ea00a0041c64c` |
 | [tools/vos/__init__.py](../../tools/vos/__init__.py) | `f4bf65b676335680ed2e74c496374a83a2d37380cb6bc32a0af94d192c788e36` |
 | [tools/vos/atomic.py](../../tools/vos/atomic.py) | `384e706e945f8cead1e1b3791f916f6e7f8783a7497c17dd3a551a765e670471` |
 | [tools/vos/copy_package_sources.py](../../tools/vos/copy_package_sources.py) | `85ac67a6394c91e40e7f4b19fa1b4b9d5bbd8ab61f74bc3765286cfeb704796f` |
