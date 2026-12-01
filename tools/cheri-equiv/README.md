@@ -40,11 +40,9 @@ populations and complete ordered output digests. Equal population counts alone
 cannot establish equal inputs, seed transitions or output order.
 
 Hosted RTL acceptance runs the generated campaign against the independent
-consumer under the [Guest CI contract](../ci/README.md). The
-[tooling retirement plan](../../PLAN.md#coverage-preserving-tooling-retirement)
-owns remaining acceptance and the conditional prover-workaround retirement.
-This consolidation supplies no new model/RTL equivalence theorem or measured
-performance improvement.
+consumer under the [Guest CI contract](../ci/README.md#inputs-and-execution).
+The [completion log](../../docs/implementation/completion-log.md#capability-vector-generation)
+records the accepted migration.
 
 ## Migration evidence
 
