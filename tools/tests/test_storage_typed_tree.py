@@ -844,6 +844,7 @@ def typed_tree() -> None:
         _exercise_insert_batch(binary, generated=True)
         _exercise_compact(binary, generated=True)
         _exercise_depth_limit(binary)
+        _exercise_full_batch_geometry(binary)
 
 
 def _exercise_depth_limit(binary: Path) -> None:
@@ -872,6 +873,49 @@ def _exercise_depth_limit(binary: Path) -> None:
         candidate = _accepted_update(result, tree, fan=fan, generation=generation)
         actual, _ = _candidate_map(candidate, fan=fan)
         ensure(actual == expected and candidate[3] == expected_height, "result at the depth limit disagrees")
+
+
+def _exercise_full_batch_geometry(binary: Path) -> None:
+    fan, depth, batch_size = 16, 16, 64
+    existing = (1, 0, 0, 0, 0, 10_000)
+    answers = {existing: _extent(1)}
+    blocks = [_block(0, 1, [existing], [answers[existing]], fan=fan)]
+    right_root, right_min = 0, existing
+
+    # Keep sibling slices live across the path. Leave room in the lowest branch
+    # for the rightmost leaf's five replacements, so the root stays at depth 16.
+    for level in range(1, depth + 1):
+        sibling_count = fan - 5 if level == 1 else fan - 1
+        first_key = (depth - level) * fan
+        siblings: list[tuple[Key, int]] = []
+        for key_index in range(first_key, first_key + sibling_count):
+            key: Key = (1, 0, 0, 0, 0, key_index)
+            answers[key] = _extent(key_index + 2)
+            child = len(blocks)
+            blocks.append(_block(child, 1, [key], [answers[key]], fan=fan))
+            for _ in range(level - 1):
+                blocks.append(_block(len(blocks), 1, [], [child], fan=fan, branch=True))
+                child += 1
+            siblings.append((key, child))
+        children = [*siblings, (right_min, right_root)]
+        right_root = len(blocks)
+        right_min = children[0][0]
+        blocks.append(_block(right_root, 1, [key for key, _ in children[1:]],
+                             [child for _, child in children], fan=fan, branch=True))
+
+    entries: list[tuple[Key, bytes]] = [
+        ((1, 0, 0, 0, 0, existing[-1] + index), _extent(index + 1_000))
+        for index in range(1, batch_size + 1)
+    ]
+    tree = (blocks, [1] * len(blocks), right_root, depth)
+    candidate = _accepted_update(_insert_batch(binary, tree, entries, fan=fan, generation=2),
+                                 tree, fan=fan, generation=2)
+    actual, referenced = _candidate_map(candidate, fan=fan)
+    answers.update(entries)
+    ensure(actual == answers and candidate[3] == depth,
+           "maximum-geometry batch changed the expected bindings or depth")
+    ensure(all(node in referenced for node in range(len(blocks), len(candidate[0]))),
+           "maximum-geometry batch appended unreachable nodes")
 
 
 def typed_tree_mutants() -> None:
