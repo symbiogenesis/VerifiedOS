@@ -2600,6 +2600,24 @@ existing owners' joins. Missing producers supply no successful reuse or
 production-composition verdict, and no extra cold compiler audit is commissioned
 merely to test the cache.
 
+## Lint policy and coverage
+
+Host CI accepts explicit deferred imports without `PLC0415` suppressions and
+refuses same-line implicit Python string concatenation through `ISC001`. Model
+hooks report spelling findings without failing on them and retain the verdicts
+of their other checks. The workflow analyzer refuses ShellCheck warning-level
+findings in the Sail setup action's Bash and Pyflakes findings in `shell: python`
+steps, using pinned tools.
+
+The imported-core `rtl elaborate` command retains both arms' diagnostics on
+success and failure. Curated width truncation and expansion diagnostics in
+authored RTL and transformed source lines fail unless a reviewed exception
+covers the specific diagnostic. Stock and unchanged upstream diagnostics remain
+available as evidence. [F-415](docs/assurance/findings-register.md) records the
+output-retention obligation. Focused positive and negative controls cover the
+changed verdicts, then the settled batch records local and hosted selections
+through the [validation handoff](AGENTS.md#tool-execution-and-validation).
+
 ## C modernization
 
 Modernize active authored C declarations, initialization and compile-time checks within selected compiler/proof interfaces and the admitted scalar profile. Host acceptance alone does not establish CompCert/Clight target support for VST.
