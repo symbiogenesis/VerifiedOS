@@ -774,3 +774,82 @@ conversions. This exercises index recovery, frame reuse and the incomplete
 prefix. The real checker still needs a bounded timed observer, refusal controls
 and a separate capture decision under the continuation handoff.
 [Locked OCaml argument controls](../retained-evidence/q39/parser-argument-control-20261129/manifest.json), SHA256 `7c36a31e7dc83f58d713811ab8a2aa078e64df100884d9e823c0daa666b1d54c`.
+
+### One timed Parser argument observation
+
+Test whether one application argument in body inference for
+`compcert.cparser.Parser.MenhirLibParser.Complete.Valid.is_validator_forall_items`
+accounts for at least 100 ms of inferior user CPU time in the observed interval.
+The alternative measured outcome is two consecutive argument conversions in
+one application activation, each returning below that threshold. Land this
+predicate before implementing or running the timed observer. A result applies
+to the selected interval and retains the exact observed prefix.
+
+Use only the sealed `vm-clean-rebuild-1` basis from the
+[matched stop](../retained-evidence/q39/parser-matched-20261129/report.json).
+Its continuation record has SHA-256
+`8f2ac8b3f021c8f628f2bbe5b8b028d312c0849bc2710ed18ed3bb64dcd5b75b` and its
+checker has SHA-256
+`512386977ad72517d53ba0338139e111b1cb594b46bc3549bdb388242b8316bb`.
+Revalidate the same historical bindings, selected raw seal, native basis,
+installed sources and one-worker debugger tuple used by the
+[stopped observation](#one-stopped-parser-observation). Bind the new observer
+and controls in the [continuation ledger](contained-compiler-reuse.md#continuation-from-an-isolated-public-lane).
+Use the same Parser-only arguments and separate console, MI and stderr streams.
+The observer owns its sole inferior, and all raw artifacts stay in a fresh
+native output directory in the assigned lane.
+
+Arm the argument sites only after the unique complete target notice. Use a
+parent-owned all-stop to bind the live declaration frame and translated
+executable mappings. Before resuming, verify the application entry, the
+comparison call at `0x4a82cc`, its normal return at `0x4a82d0` and the index
+slot at `sp + 48` from exact instruction bytes and debug lines. Require one
+owned inferior thread. At a conversion entry or return, the caller path must
+lead through the bound body-inference site of the scoped declaration. Reject
+a later declaration or module notice and an incomplete notice stream.
+
+Select the innermost qualifying conversion already live at arming, or the first
+qualifying conversion entry after arming. An initially live conversion starts
+an observed suffix only if its matching caller and argument slot are recovered.
+Pair each observation using the application activation, frame, decoded index
+and bound return address. Assign fresh activation identities at observed
+application entries even when the frame address is reused. Refuse unexpected
+reentry that cannot be resolved to a distinct activation, unmatched returns and
+changed mappings. Record raw commands, stops, executable mappings, instruction
+and debug-site evidence and the raw clock samples with the derived verdict.
+
+Read inferior `utime` and `starttime` from the same
+[`/proc/<pid>/stat` record](https://man7.org/linux/man-pages/man5/proc_pid_stat.5.html)
+at each relevant stopped endpoint, with the same PID and start identity. Bind
+`SC_CLK_TCK` and use it to convert a tick delta, allowing one tick of uncertainty
+in each direction and clamping the lower bound at zero. Use a monotonic wall
+clock for deadlines and retain stop and resume times. A matched return or a
+timer stop with the same live conversion
+supports the long-argument observation if its user CPU lower bound reaches
+100 ms. The sequence observation requires two complete adjacent indexes in
+the same activation with each CPU upper bound strictly below 100 ms. A suffix
+can establish the long-argument observation and supplies no complete duration.
+Overlapping timing bounds, an absent target or an incomplete but consistent
+prefix leave the question unresolved. Malformed or inconsistent evidence
+refuses classification.
+
+Allow one Parser launch, with 90 seconds to arm and two seconds for the armed
+window. Request a timer stop 250 ms after resuming the selected conversion if
+it has no observed return. End at the first decisive observation,
+normal exit, sixteen armed stops, a health or identity failure, or a deadline.
+Use five more seconds for final capture and two for cleanup. Retain the stopped
+observation's 512 MiB address-space, 90 inferior CPU-second and 16 MiB total
+capture caps, core-dump prohibition, owned-child cleanup, sixty-second pre/post
+rehash windows and ten-second replay window. A limit or inconclusive result
+gives the next decision to Q39 without a repeat launch.
+
+Before the Parser launch, qualify the same asynchronous controller and replay
+against independent locked-OCaml markers for two short consecutive conversions
+and a long conversion still active at the timer stop. Require correct identity
+across frame reuse and the absence of a fabricated return at interruption. Use
+one launch per positive control, at most eight seconds per control and sixty
+seconds combined for controls and replay. Replay changed mapped bytes, a stale
+start identity, a wrong index or return address, an incomplete or substituted
+clock record, and a return without entry. Each must refuse classification.
+The timed verdict supplies an input to compiler diagnosis. Whole-kernel
+qualification, compared-term identity and root cause require separate evidence.
