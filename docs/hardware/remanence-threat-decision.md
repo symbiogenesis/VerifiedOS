@@ -12,7 +12,7 @@ The product owner records a deployment identity, which data remains sensitive af
 | Require a protected window | A concrete protection construction and the complete copy/lifetime record demonstrate the declared window under its stated attacker and power conditions | Additional capacity, circuitry, verification, metadata, power and latency must be priced and any conflicting register clauses amended before implementation |
 | Decline that deployment | The required window cannot be supported by the available construction/evidence | The product does not serve that deployment; this is scope control, not hardening |
 
-The current product claim takes the register's residual arm. A deployment requiring a protected window is refused until its owner declares the threat conditions and the complete protection evidence supports that window. An ephemeral key's lifetime must be qualified separately from the data's; it cannot be assumed to end first.
+The current laptop product takes the register's residual arm and declines deployments that require a confidentiality window after uncontrolled power loss. Reconsider a deployment only when its owner declares the threat conditions and all-copy evidence supports the requested window. Qualification must establish the lifetimes of ephemeral keys and data separately.
 
 ## 2. Retention is not recoverability
 
@@ -44,4 +44,4 @@ For each arm, the result record carries capacity and metadata overhead, masked c
 
 The early contract is accepted by a Tier A review only if it identifies the decision's input record, the residual/protection/refusal arms and forfeits, separates both lifetime quantities and both power-loss paths, and refuses a protection claim without all-copy evidence. It is falsified by a missing copy class, a tag-clear-as-confidentiality argument, an unsupported key-before-data ordering or a window without an attacker/power/corner scope.
 
-Q7's complete acceptance remains either a concrete protection construction with evidence for its declared window, or a recorded product refusal of deployments needing that property. R5 and R5a own the separate device measurements; M9a owns composition-capacity physical admission. New circuitry, memory cryptography, fabrication and laboratory campaigns require separately priced work and evidence providers. The protocols make the requested measurements concrete and close none of their physical claims.
+The recorded product refusal satisfies Q7's deployment decision. R5 and R5a own measurements of the actual bulk, first-class and key-storage constructions. M9a owns composition-capacity physical admission. Reopening the protection arm requires a declared window and complete evidence for a named construction, with new circuitry, memory cryptography, fabrication and laboratory work priced separately. [Q7 completion](../implementation/completion-log.md#q7-qualify-remanence-and-key-lifetime-across-both-memory-classes)

@@ -621,6 +621,18 @@ No elapsed actual or measured physical progress is inferred from that weight.
 
   * Landed: Tier A.
 
+<a id="q7-qualify-remanence-and-key-lifetime-across-both-memory-classes"></a>
+
+### Q7 · Qualify remanence and key lifetime across both memory classes
+
+**Archived estimate** · Q · 14 h retained estimate, actual n/a
+
+The laptop product declines deployments that require a confidentiality window after uncontrolled power loss. The product decision at `63586378` satisfies Q7's refusal arm. The review reconciled the recorded scope with R-15-199, R-15-200, R-17-058f and R-17-059a. R5 and R5a still owe construction-specific measurements of bulk, first-class and key-state recoverability. Reconsidering a protected deployment requires a declared window and complete all-copy evidence. [Remanence threat decision](../hardware/remanence-threat-decision.md#4-acceptance-and-ownership)
+
+Original range 8–20 h. The original decision's full authoring and review intervals were unrecorded.
+
+Landed: Tier A.
+
 <a id="q11-bound-the-reach-of-a-run-ahead-fetch-or-record-that-it-is-unbounded"></a>
 
 ### Q11 · Bound the reach of a run-ahead fetch, or record that it is unbounded
