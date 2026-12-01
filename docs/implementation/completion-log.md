@@ -3563,6 +3563,22 @@ the settled batch's hosted handoff; pending guest evidence is not a pass.
 
 Retained evidence: [`/root/build/critical-fanout-20260926/kernel-final/report.json`](retained-evidence/root/build/critical-fanout-20260926/kernel-final/report.json) (SHA-256 `48ef22ca4918dfc5bf0e5be5acaa0d5e70ee9a6e318c0d58cf97e420c1c93a3e`).
 
+The bounded scalar acceptance checks partition-root and shared-window
+authority, exact merged-register and tag restoration, and one entry per
+declared slot in frame order. The accepted scalar subset has an empty
+partition-nameable CSR roster. The handoff reader preserves declared save
+areas and refuses malformed lengths and capacities. Static slot-duration
+bounds remain with the cyclic executive. [Kernel findings F-418–F-429](../assurance/findings-register.md#m4--kernel) · [Scalar restore emitter](../../kernel/README.md#scalar-final-restore)
+
+At `8c9c437a`, the host comparison matched 1,668 generated kernel decisions,
+110 release expectations, 15 fixed controls and 290 trace verdicts. All 42
+compiled mutants were killed. The focused restore campaign at `67bc3562`
+passed four valid tag patterns, six executable defects and six host controls.
+The independent trace check refused duplicate restoration and a missing fence
+after successful HTIF exit. The source-bound target report has SHA-256
+`45ddf0833a6dff9c950869eb25357ecd0f128040658659a4cb27b1d78b57e566`.
+[Scalar restore campaign](retained-evidence/root/build/progress-fanout-20260925/kernel-restore-final/report.json)
+
 <a id="m44b-i-bind-scalar-restart-and-service-effects"></a>
 
 ##### M4.4b-i · Bind scalar restart and service effects
@@ -5088,6 +5104,19 @@ The split at `652f8ef8` placed the shared target comparison engine in a direct l
 
 **Original landing tier** · unrecorded
 
+### Full-model target receipt binding
+
+**Archived completion**
+
+The host refactor at `92167323` shares full-model receipt validation and
+revalidation across the boot, kernel, lifecycle and copy harnesses. The three
+copy harnesses share typed compilation. Focused controls preserve the compiler
+arguments and refuse changed input paths and failed compilation. The
+`simplify-wins-7dc7e7c` handoff retains target campaign execution.
+[Model build receipt library](../../tools/vos/model_build_receipt.py) · [Copy harness controls](../../tools/tests/test_copy_service.py)
+
+**Original landing tier** · unrecorded
+
 ### Guardrail performance optimization
 
 **Archived completion**
@@ -5101,6 +5130,37 @@ The paired hosted comparison at `40c015a3` found identical ordered checker outpu
 **Archived completion**
 
 The hosted comparison at `41d5b4fd` accepted the ASCII-specialized matcher and bounded Markdown workers on complete command time with identical ordered reports. The Markdown workers used more sampled process-tree memory and slightly more CPU within the measured worker cap. The comparison binds its own inputs and source revision. [Retained follow-through comparison](../performance/tool-benchmarks-2026-10-30/README.md)
+
+**Original landing tier** · unrecorded
+
+## Bounded delivery results
+
+### M0.8c scratchpad implementation
+
+**Archived completion**
+
+The model at `343b689d` implements a fixed-range, capability-governed,
+noncoherent and nonexecutable scratchpad outside both main-memory latency
+classes. Configuration validation enforces its placement. The devicetree
+binds the core class to the range, and the partition switch clears that exact
+range and its tags. The build passed, including 65 model properties with
+three new scratchpad cases, eight seeded configuration refusals and the
+unchanged 21-member differential corpus. M0.8c retains the measured matrix
+instruction decision and the DSE-backed range and size. [Scratchpad model](../../model/model/sys/pma.sail) · [Configuration validation](../../model/model/postlude/validate_config.sail) · [Matrix measurement contract](contracts/matrix-margin.md)
+
+**Original landing tier** · unrecorded
+
+### Architectural block device reopen
+
+**Archived completion**
+
+The source-bound campaign at `c52a7895` closes F-461 at the modeled device
+boundary. Separate C-durable and P-flush writer and reader processes matched
+the complete reopened medium and image identities. The wrong-byte and
+fixture-reload controls returned their expected HTIF refusals, and the
+C-durable writer reached the cut before status or acknowledgment. M5.3d-ii
+retains the authenticated two-instance recovery campaign.
+[Device reopen receipt](retained-evidence/root/build/lane-storage-20260927/persistence-20260927-final/results.json) · [Block-device acceptance cases](../../interfaces/block-device-contract.md#decisive-acceptance-cases)
 
 **Original landing tier** · unrecorded
 
