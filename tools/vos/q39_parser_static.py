@@ -14,6 +14,7 @@ from itertools import pairwise
 from pathlib import Path
 
 from vos.q39_parser_observation import DECLARATION, Phase, ReplayError, SiteMap, TextSegment
+from vos.q39_parser_timing import ArgumentSites
 from vos.receipts import digest
 
 # The entry can tail-call the recursive comparison and disappear from the stack.
@@ -25,6 +26,36 @@ _ELF_HEADER = struct.Struct("<16sHHIQQQIHHHHHH")
 _PROGRAM_HEADER = struct.Struct("<IIQQQQQQ")
 _SYMBOL = re.compile(r"([0-9a-f]+)\s+[lg]\s+F\s+\.text\s+([0-9a-f]+)\s+(\S+)")
 _CALL = re.compile(r"\s*([0-9a-f]+):\s+([0-9a-f]{8})\s+bl\s+([0-9a-f]+) <([^>]+)>")
+_WORD = re.compile(r"\s*([0-9a-f]+):\s+([0-9a-f]{8})\s+[^\n]+")
+_APPLY = "camlTypeops__type_of_apply_1866"
+_LOOP = "camlTypeops__apply_rec_1907"
+_CONVERSION = "camlConversion__gen_conv_inner_4735"
+_CONVERSION_SOURCE = "/workspace_root/kernel/conversion.ml"
+
+# Exact instructions for the sealed checker, from application entry through the
+# preserved caller and first index, argument comparison and successful advance.
+_ARGUMENT_WORDS = {
+    0x4A7FD0: 0xD10143FF,  # Reserve the application frame.
+    0x4A7FD4: 0xF90027FE,  # Save the return register at sp + 72.
+    0x4A80C8: 0xB24003E0,  # Encode initial index 0 in x0.
+    0x4A80D0: 0xF94027FE,  # Restore the original return register.
+    0x4A80D4: 0x910143FF,  # Restore the original stack pointer.
+    0x4A80D8: 0x14000004,  # Tail branch to apply_rec.
+    0x4A80E8: 0xD10143FF,  # Reserve the loop frame.
+    0x4A80EC: 0xF90027FE,  # Save the same caller return at sp + 72.
+    0x4A8130: 0xF9001BE0,  # Save the tagged index at sp + 48.
+    0x4A82CC: 0x97FF70CB,  # Call the bound conversion entry.
+    0x4A82D0: 0x385F8000,  # Read the conversion result after normal return.
+    0x4A8394: 0xF9401BE5,  # Recover the tagged index on success.
+    0x4A8398: 0x910008A0,  # Add two to the tagged index.
+    0x4A83A0: 0x17FFFF54,  # Branch to the loop without reallocating its frame.
+}
+_ARGUMENT_DEBUG = (
+    (0x4A7FD0, _APPLY, _TYPEOPS, 210),
+    (0x4A80F0, _LOOP, _TYPEOPS, 215),
+    (0x4A82CC, _LOOP, _CONVERSION_SOURCE, 1050),
+    (0x4A82D0, _LOOP, _TYPEOPS, 227),
+)
 
 
 @dataclass(frozen=True)
@@ -45,6 +76,13 @@ class StaticEvidence:
     sites: SiteMap
     disassembly: bytes
     symbols: bytes
+    source_lines: bytes
+
+
+@dataclass(frozen=True)
+class ArgumentStaticEvidence:
+    sites: ArgumentSites
+    disassembly: bytes
     source_lines: bytes
 
 
@@ -207,6 +245,55 @@ def derive_static_map(*, checker: FileBinding, mod_checking: FileBinding, typeop
 
     return StaticEvidence(_mapped_sites(segments, caller_end, closures, addresses), disassembly, symbols,
                           source_lines)
+
+
+def replay_argument_sites(elf: bytes, typeops: bytes, phase: StaticEvidence,
+                          disassembly: bytes, source_lines: bytes) -> ArgumentSites:
+    """Verify the exact argument-loop words, symbols and debug lines before arming probes."""
+    sites = ArgumentSites(0x4A7FD0, 0x4A82CC, 0x4A82D0, 0x3DA8B0)
+    if ("body_inference", sites.body_inference_return) not in phase.sites.caller_returns:
+        raise ReplayError("Q39 argument sites do not bind the saved body-inference phase")
+    extents = _symbol_extents(phase.symbols, {_APPLY, _LOOP, _CONVERSION})
+    if extents != {_APPLY: (0x4A7FD0, 0x4A80E4), _LOOP: (0x4A80E8, 0x4A843C),
+                   _CONVERSION: (0x4845F8, 0x484710)}:
+        raise ReplayError("Q39 argument sites do not bind the application and conversion symbols")
+    words = [(int(item[1], 16), int(item[2], 16)) for line in disassembly.decode().splitlines()
+             if (item := _WORD.fullmatch(line)) and int(item[1], 16) in _ARGUMENT_WORDS]
+    if len(words) != len(_ARGUMENT_WORDS) or dict(words) != _ARGUMENT_WORDS:
+        raise ReplayError("Q39 argument disassembly omitted or substituted a bound instruction")
+    for address, expected in words:
+        offsets = [segment.file_offset + address - segment.virtual_address for segment in phase.sites.segments
+                   if segment.virtual_address <= address <= segment.virtual_address + segment.file_size - 4]
+        if len(offsets) != 1 or elf[offsets[0]:offsets[0] + 4] != expected.to_bytes(4, "little"):
+            raise ReplayError("Q39 argument instruction does not match executable ELF bytes")
+    expected_lines = [entry for address, symbol, source, number in _ARGUMENT_DEBUG
+                      for entry in (f"0x{address:016x}", symbol, f"{source}:{number}")]
+    typeops_lines = typeops.splitlines()
+    if (source_lines.decode().splitlines() != expected_lines or len(typeops_lines) < 227
+            or b"let type_of_apply" not in typeops_lines[209]
+            or b"let rec apply_rec" not in typeops_lines[214]
+            or b"conv_leq env argt c1" not in typeops_lines[225]
+            or b"apply_rec (i+1)" not in typeops_lines[226]):
+        raise ReplayError("Q39 argument debug lines do not bind the indexed source loop")
+    return sites
+
+
+def derive_argument_sites(*, checker: FileBinding, typeops: FileBinding, phase: StaticEvidence,
+                          objdump: FileBinding, addr2line: FileBinding) -> ArgumentStaticEvidence:
+    """Read and verify the timed argument sites without running the checker."""
+    elf, source = checker.path.read_bytes(), typeops.path.read_bytes()
+    checker.verify(elf)
+    typeops.verify(source)
+    objdump.verify()
+    addr2line.verify()
+    disassembly = _inspect(objdump.path, "-d", "--start-address=0x4a7fd0", "--stop-address=0x4a843c",
+                           str(checker.path))
+    lines = _inspect(addr2line.path, "-a", "-f", "-i", "-e", str(checker.path),
+                     *(hex(address) for address, _, _, _ in _ARGUMENT_DEBUG))
+    sites = replay_argument_sites(elf, source, phase, disassembly, lines)
+    for binding in (checker, typeops, objdump, addr2line):
+        binding.verify()
+    return ArgumentStaticEvidence(sites, disassembly, lines)
 
 
 def _mapped_sites(segments: tuple[TextSegment, ...], caller_end: int,

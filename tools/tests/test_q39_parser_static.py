@@ -140,10 +140,39 @@ def _replay_checks_retained_evidence() -> None:
         _refused(lambda: static.replay_static_map(**kwargs, evidence=wrong), "debug line evidence")
 
 
+def _timed_argument_sites() -> None:
+    start, end = 0x4A7FD0, 0x4A843C
+    elf = bytearray(end - start)
+    for address, word in static._ARGUMENT_WORDS.items():
+        struct.pack_into("<I", elf, address - start, word)
+    disassembly = "".join(f" {address:x}:\t{word:08x}\tdecoded\n"
+                          for address, word in static._ARGUMENT_WORDS.items()).encode()
+    debug = "".join(f"0x{address:016x}\n{name}\n{source}:{line}\n"
+                    for address, name, source, line in static._ARGUMENT_DEBUG).encode()
+    symbols = (b"00000000004a7fd0 g F .text 0000000000000114 camlTypeops__type_of_apply_1866\n"
+               b"00000000004a80e8 g F .text 0000000000000354 camlTypeops__apply_rec_1907\n"
+               b"00000000004845f8 g F .text 0000000000000118 camlConversion__gen_conv_inner_4735\n")
+    phase = static.StaticEvidence(SiteMap(0x3DA690, 0x3DA900, (TextSegment(0, len(elf), start),),
+                                          (("body_inference", 0x3DA8B0),), ()), b"", symbols, b"")
+    typeops = _installed_source(227, {210: b"let type_of_apply", 215: b"let rec apply_rec",
+                                      226: b"conv_leq env argt c1", 227: b"apply_rec (i+1)"})
+    site = static.replay_argument_sites(bytes(elf), typeops, phase, disassembly, debug)
+    ensure((site.application_entry, site.comparison_call, site.comparison_return) == (start, 0x4A82CC, 0x4A82D0),
+           str(site))
+    _refused(lambda: static.replay_argument_sites(bytes(elf), typeops, phase,
+                                                   disassembly.replace(b"f9001be0", b"f9001fe0"), debug),
+             "substituted")
+    _refused(lambda: static.replay_argument_sites(bytes(elf), typeops, phase,
+                                                   disassembly, debug.replace(b"227", b"228")), "debug lines")
+    elf[0x4A82D0 - start] ^= 1
+    _refused(lambda: static.replay_argument_sites(bytes(elf), typeops, phase, disassembly, debug), "ELF bytes")
+
+
 def cases() -> list[Case]:
     return [
         Case("replay the static site map from retained call and line evidence", _replay_checks_retained_evidence),
         Case("derive linked return addresses and offsets from the bound static inputs", _maps_exact_sites),
         Case("refuse ambiguous symbols and substituted call or source evidence", _refuses_wrong_static_evidence),
         Case("refuse malformed ELF layout and bound input drift", _refuses_drift_and_malformed_elf),
+        Case("bind timed loop sites and refuse substituted slot, return and source evidence", _timed_argument_sites),
     ]
