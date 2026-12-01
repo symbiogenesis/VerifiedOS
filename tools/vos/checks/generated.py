@@ -33,7 +33,7 @@ for downstream groups.
 import hashlib
 import json
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import cache
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol
@@ -67,6 +67,9 @@ if TYPE_CHECKING:
     from . import Context
 
 HEADING = "=== generated: every generated artifact against its generator and its owner ==="
+_BINDING_PATHS = (*source_bindings.PACKAGE_FILES.values(), source_bindings.COMPOSITION)
+COMPOSITION_PROJECTIONS = frozenset(f"{composition.GENERATED}/{name}" for name in composition.OUTPUTS)
+COMPOSITION_REPAIRS = frozenset(_BINDING_PATHS) | COMPOSITION_PROJECTIONS
 
 
 class Emitter(Protocol):
@@ -474,7 +477,7 @@ GENERATED: tuple[Row, ...] = (
     *(Row(path=relative, generator="run.py composer bind-sources", lane="host",
           owners="the declared composer/admission source views and the artifact's other authored fields",
           checker="this gate", emit=_source_bindings_emit(relative))
-      for relative in (*source_bindings.PACKAGE_FILES.values(), source_bindings.COMPOSITION)),
+      for relative in _BINDING_PATHS),
     *(Row(path=f"{composition.GENERATED}/{name}",
           generator="run.py composer project tools/composer/m8a-composition.json --output tools/composer/generated",
           lane="host", owners="the typed composition input, real roster and bound source/producer bytes",
@@ -792,6 +795,48 @@ def _json(raw: bytes) -> dict[str, Any]:
     return got
 
 
+def _composition_row(ctx: Context, row: Row, project: Projection,
+                     bindings: source_bindings._Session) -> Reading:
+    if row.path in _BINDING_PATHS:
+        row = replace(row, emit=_source_bindings_emit(row.path, bindings))
+    return _host_row(ctx, row, None, project)
+
+
+def publish_composition_repairs(ctx: Context, write: Callable[[str, str], None], *,
+                                refresh: bool) -> None:
+    """Publish composition outputs only against the settled owner bytes."""
+    rows = tuple(row for row in GENERATED if row.path in COMPOSITION_REPAIRS)
+    root = ctx.root.resolve()
+    # Inspect the set before writing any of it. A checked view must not write
+    # through a symlink or hardlink to an authored package, input or peer.
+    for row in rows:
+        target = root / row.path
+        try:
+            aliased = target.resolve() != target or (target.exists() and target.stat().st_nlink != 1)
+        except OSError:
+            aliased = True
+        if aliased:
+            ctx.rep.report("K-88", "aliased generated composition output:",
+                           [f"{row.path} must name its own file before repair"])
+            for path in COMPOSITION_REPAIRS:
+                ctx.fixed.pop(path, None)
+            return
+
+    project = _projection_reader(root)
+    bindings = source_bindings._new_session(root)
+    for row in rows:
+        if refresh:
+            with ctx.clock.timing("row", row.path):
+                reading = _composition_row(ctx, row, project, bindings)
+            if row.path not in ctx.fixed and reading.findings:
+                ctx.rep.report("K-88", "composition output could not be repaired:",
+                               reading.findings)
+        if row.path in ctx.fixed:
+            body = ctx.fixed[row.path]
+            write(row.path, body)
+            ctx.rep.line(f"fixed: {row.path} rewritten by its generator, {len(body.encode('utf-8'))} bytes")
+
+
 def run(ctx: Context) -> None:
     rep = ctx.rep
     rep.line(HEADING)
@@ -811,7 +856,6 @@ def run(ctx: Context) -> None:
             ctx.root, (row.path for row in GENERATED if row.lane != "host"))
     project = _projection_reader(ctx.root)
     bindings_session = source_bindings._new_session(ctx.root)
-    binding_paths = frozenset((*source_bindings.PACKAGE_FILES.values(), source_bindings.COMPOSITION))
     for row in GENERATED:
         # The order of the table is load-bearing here and nowhere else: a host row's
         # generator reads what an earlier row settled on, so the bundle the run has
@@ -820,13 +864,8 @@ def run(ctx: Context) -> None:
         # shares of this group apart.
         with ctx.clock.timing("row", row.path):
             if row.lane == "host":
-                if row.path in binding_paths:
-                    active_row = Row(
-                        path=row.path, generator=row.generator, lane=row.lane,
-                        owners=row.owners, checker=row.checker,
-                        emit=_source_bindings_emit(row.path, bindings_session),
-                    )
-                    reading = _host_row(ctx, active_row, settled, project)
+                if row.path in COMPOSITION_REPAIRS:
+                    reading = _composition_row(ctx, row, project, bindings_session)
                 else:
                     reading = _host_row(ctx, row, settled, project)
             elif row.inspect is not None:
@@ -834,7 +873,8 @@ def run(ctx: Context) -> None:
             else:
                 reading = _row(ctx, row, staged[row.path])
         findings += reading.findings
-        fixed += reading.fixed
+        if row.path not in COMPOSITION_REPAIRS:
+            fixed += reading.fixed
         owners += reading.owners
         if row.path == sailbundle.BUNDLE and reading.bundle is not None:
             ctx.shared["bundle"] = reading.bundle
