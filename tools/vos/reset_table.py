@@ -104,17 +104,17 @@ def _validate_references_and_steps(
             raise ResetTableError(f"off_image_extent {ext_id} references unknown domain {ext['domain_id']}")
 
     island_res = cast(dict[str, dict[str, bool]], data["island_resident"])
-    if set(island_res.keys()) != set(modes_by_id.keys()):
+    if island_res.keys() != modes_by_id.keys():
         raise ResetTableError("island_resident mode keys must match declared modes exactly")
     for mode_id, island_map in island_res.items():
-        if set(island_map.keys()) != set(islands_by_id.keys()):
+        if island_map.keys() != islands_by_id.keys():
             raise ResetTableError(f"island_resident[{mode_id}] island keys must match declared islands")
 
     power_vec = cast(dict[str, dict[str, str]], data["power_vector"])
-    if set(power_vec.keys()) != set(modes_by_id.keys()):
+    if power_vec.keys() != modes_by_id.keys():
         raise ResetTableError("power_vector mode keys must match declared modes exactly")
     for mode_id, dom_map in power_vec.items():
-        if set(dom_map.keys()) != set(domains_by_id.keys()):
+        if dom_map.keys() != domains_by_id.keys():
             raise ResetTableError(f"power_vector[{mode_id}] domain keys must match declared domains")
 
     for idx, step in enumerate(cast(list[dict[str, Any]], data["steps"])):
@@ -265,9 +265,10 @@ def _validate_cold_walk_and_staging(
                         f"R-15-198a early island release: island {isl_id} released at entry {entry} before domain_complete({dom_id})")
 
     bound_islands = {cast(str, dom["island_id"]) for dom in domains_by_id.values()}
-    for isl_id in sorted(bound_islands):
-        if _first_index(steps, lambda s, i=isl_id: _step_matches(s, "island_release", island_id=i)) is None:
-            raise ResetTableError(f"R-15-198a coverage failure: bound island {isl_id} is never released")
+    released_islands = {step["island_id"] for step in steps if step["op"] == "island_release"}
+    missing_islands = bound_islands - released_islands
+    if missing_islands:
+        raise ResetTableError(f"R-15-198a coverage failure: bound island {min(missing_islands)} is never released")
 
     ahead = cast(list[str], data["ahead_islands"])
     inf_island = cast(str | None, data["inference_island"])
@@ -434,7 +435,7 @@ def _validate_latency_table(
 ) -> None:
     lat = cast(dict[str, Any], data["latency_table"])
     dom_terms = cast(dict[str, dict[str, Any]], lat["domain_terms"])
-    if set(dom_terms.keys()) != set(domains_by_id.keys()):
+    if dom_terms.keys() != domains_by_id.keys():
         raise ResetTableError("R-09-006b violation: latency_table.domain_terms must cover every declared domain")
 
     for dom_id, terms in dom_terms.items():
@@ -461,10 +462,10 @@ def _validate_latency_table(
 
         dom_sum = 0
         for dom_id in cast(list[str], rp["domains"]):
-            if dom_id not in domains_by_id:
+            terms = dom_terms.get(dom_id)
+            if terms is None:
                 raise ResetTableError(f"release_point {rp_id} names unknown domain {dom_id}")
             covered_domains.add(dom_id)
-            terms = dom_terms[dom_id]
             dom_sum += cast(int, terms["rail_discharge_dwell_cycles"])
             dom_sum += cast(int, terms["reverify_latency_cycles"] if terms["retained"] else terms["refill_latency_cycles"])
 
@@ -484,7 +485,7 @@ def _validate_latency_table(
                 f"R-09-006b ceiling overflow on release_point {rp_id}: {stated_total} > {ceiling}")
         roles_seen.add(cast(str, rp["role"]))
 
-    missing_domains = set(domains_by_id.keys()) - covered_domains
+    missing_domains = domains_by_id.keys() - covered_domains
     if missing_domains:
         raise ResetTableError(
             f"R-09-006b omission: domains omitted from latency release points: {sorted(missing_domains)}")
