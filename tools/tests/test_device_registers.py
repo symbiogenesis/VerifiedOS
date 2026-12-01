@@ -89,6 +89,19 @@ def _block_contract_projection() -> None:
                        f"wrong malformed-region refusal: {error}")
             else:
                 raise AssertionError("malformed block register table region accepted")
+        path.write_text(original, encoding="utf-8")
+        declaration = json.loads(_fixture()[regs.DECLARATION])
+        data = next(register for register in declaration["platform"]["blkdev"]["registers"]
+                    if register["name"] == "data")
+        data.update(access="command", fields=[])
+        (root / regs.DECLARATION).write_text(_review_layout(declaration), encoding="utf-8")
+        try:
+            regs.generated(root)
+        except regs.RegisterError as error:
+            ensure(str(error) == "blkdev.data: unsupported block register repetition",
+                   f"wrong repeated-register refusal: {error}")
+        else:
+            raise AssertionError("repeated register with no field width accepted")
 
 
 def _omitted_field_loses_review() -> None:

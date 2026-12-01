@@ -308,9 +308,9 @@ def _block_contract(root: Path, layout: Layout) -> str:
         name = register.name.upper()
         offset = f"`0x{register.offset:02x}`"
         if register.repeat != "single word":
-            width = register.fields[0].width
+            width = register.fields[0].width if register.fields else 0
             word_bytes = width // 8
-            if (register.name != "data" or width % 8 or
+            if (register.name != "data" or not word_bytes or width % 8 or
                     register.repeat != f"word index in [0, platform.blkdev.block_bytes/{word_bytes}), stride {word_bytes}"):
                 raise RegisterError(f"blkdev.{register.name}: unsupported block register repetition")
             name += "[i]"
