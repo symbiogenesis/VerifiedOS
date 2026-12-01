@@ -451,6 +451,8 @@ The integrated proof audit at implementation revision `9100fd96` passed compilat
 
 #### S31a · Extend the shared schedule record
 
+**Archived estimate** · S · 12 h retained estimate, actual n/a · agent-parallel
+
 [ScheduleRecord.v](../../proofs/ScheduleRecord.v) adds R-11-017 outputs, symbolic per-mode admission and target re-entry reservation while preserving frames. Executable checks and accepted/refused instances exercise the record. Integrated native audit accepted 131 file constants without added assumptions. Symbolic inputs establish no qualified timing. Original estimate: 12 h, range 8–16; actual n/a because complete per-item intervals were not captured.
 
 Landed: Tier A, including the complete record/requirement read and the explicit distinction between symbolic inputs and qualified timing evidence.
@@ -458,6 +460,8 @@ Landed: Tier A, including the complete record/requirement read and the explicit 
 <a id="s31b-generate-device-register-field-accessors"></a>
 
 #### S31b · Generate device-register field accessors
+
+**Archived estimate** · S · 14 h retained estimate, actual n/a · agent-parallel
 
 [The register contract](contracts/device-registers.md) generates pure Gallina projections/RTL constants from reviewed bindings. Native audit accepted 221 file constants without added assumptions; RTL lint and stale/source/layout refusal tests passed. A non-convertible Gallina edit was refused at compilation, not counted as a killed executable mutant. Projections perform no MMIO and prove no ownership/device refinement. Original estimate: 14 h, range 9–19; actual n/a because intervals were incomplete.
 
@@ -468,6 +472,8 @@ Exit evidence: the integrated native gate enumerates 221 constants in `DeviceReg
 <a id="s31c-inventory-attacker-facing-wire-formats"></a>
 
 #### S31c · Inventory attacker-facing wire formats
+
+**Archived estimate** · S · 8 h retained estimate, actual n/a · agent-parallel
 
 [The wire-format inventory](../assurance/wire-format-inventory.md) records families, descriptor status, ownership and canonicity, separating reference codecs from unavailable Narcissus descriptors. Focused tests/K-88 reject malformed families, owners/symbols, stale views and descriptor promotion. A family row admits no parser. Original estimate: 8 h, range 5–11; actual n/a because the author interval omits full review/integration.
 
@@ -1472,6 +1478,8 @@ No checker rule was added. K-12, K-82 and K-113 hold the entry's links, its pres
 
 #### Q38a · Close the gate's Rocq 9.3 setting gaps and its prefix blind spots
 
+**Archived estimate** · Q · 2.2 h actual · agent-parallel
+
 The gate pins `Kernel Conversion Dep Heuristic` and `Default Proof Using`, reads settings/declarations after Rocq's command prefixes, and refuses `timeout`, `timeoutf` and `alloc_limit` as whole identifiers. Quoted attributes are read whole. Decorated records/statements still require witnesses; a failed witness declaration supplies none.
 
 At `bf387669`, focused reader/cache tests and type checks passed; all changed-reader mutants were killed. Native probes confirmed the accepted bypasses. Live witness, setting, abstraction and dynamic-source readings were byte-identical to base `754969b3`. Five remaining lexical bypasses were routed to Q38d. The implementation changes invalidate proof and corpus reuse.
@@ -1493,6 +1501,8 @@ Landed: Tier A. The integrator's read covers the whole diff of the two gate modu
 <a id="q38b-make-the-proof-source-readers-outside-the-gate-refuse-what-they-cannot-read"></a>
 
 #### Q38b · Make the proof-source readers outside the gate refuse what they cannot read
+
+**Archived estimate** · Q · 3.3 h actual · agent-parallel
 
 The apex, memplan, mutate, consttab and CIC corpus readers read decorated declarations or refuse unsupported shapes by name. Completed-record values and `Fail`/`Succeed` follow each reader's contract. The memory-plan reader still cannot read an inline `build_plan` application or alias; F-515 routes missing exported values to Q5b.
 
@@ -1516,6 +1526,8 @@ Landed: Tier A. The integrator's read covers the whole diff of the five readers 
 
 #### Q38c · Read the whole corpus's elaborated meaning for comparison
 
+**Archived estimate** · Q · 3.7 h actual · agent-parallel
+
 `run.py proof-reading` records and compares elaborated meaning under the [reading schema](../../tools/proof-reading.schema.json). It reads only receipt-bound staged objects or sources it compiles itself, refuses stale/changed inputs and malformed output, and compares statements, transparent bodies, opacity, universes, inductives and membership. Provenance is recorded separately.
 
 Two whole-corpus reads of base `754969b3` were byte-identical. Native controls detected tested meaning changes and accepted comment edits, opaque-script changes and the three intended syntax rewrites. At `3f403305`/`4223154f`, focused host/guest tests, type checks and derived-fact checks passed; all reader/receipt mutants were killed.
@@ -1538,6 +1550,8 @@ Landed: Tier A. The integrator's read covers the command's and the reading's who
 <a id="q38d-close-the-lexical-bypasses-the-q38a-and-q38b-reviews-routed"></a>
 
 #### Q38d · Close the lexical bypasses the Q38a and Q38b reviews routed
+
+**Archived estimate** · Q · 6.6 h actual · agent-parallel
 
 The gate and proof-source consumers share one [lexer](../../tools/vos/proofs.py) for comments, strings, sentence endings and decoration prefixes. Comments separate tokens; strings and recursive `..` no longer split sentences. The gate refuses unreadable notation tokens and dynamic sources before compilation, and recognizes `Remark`, `Proposition` and `Property` as statements. Consumer look-backs, region keywords, K-91 and proof citations use the same grammar.
 
@@ -1572,6 +1586,8 @@ Landed: Tier A. The integrator's read covers both rounds' whole diffs against th
 
 #### Q38e · Compile the Stdlib-only Gallina instruments in the proof switch
 
+**Archived estimate** · Q · 3.4 h actual · agent-parallel
+
 Stdlib-only `quickchick vectors`, `quickchick freeze`, `kernel vectors` and enumerative `seed coq` compile in the proof switch. `quickchick properties` compiles only its harness closure. **K-117** derives instrument switches/source reach from their owners and refuses newer syntax in sources compiled by older provers.
 
 Against base `59cc31c3`, vectors and selected mutant verdicts were byte-identical; kernel/freeze checks passed. The property harness passed in its then-current Rocq 9.1.1 switch. Focused host/guest tests, type checks, derived-fact checks and selected K-100/K-117 mutants passed at integrated `ab90626a`.
@@ -1593,6 +1609,8 @@ Landed: Tier A. The integrator's read covers the whole diff against the cell: th
 <a id="q38f-run-the-property-harness-at-rocq-930"></a>
 
 #### Q38f · Run the property harness at Rocq 9.3.0
+
+**Archived estimate** · Q · 10.6 h actual · agent-parallel
 
 [quickchick.lock](../../tools/opam/quickchick.lock) records the hosted export for `verifiedos-quickchick-9.3.0-ocaml-5.4.1`, with the three commits selected by Rocq V9.3.0's overlay. The harness walks small finite domains, uses truncating `Nat.sub`, fixes seed 20260930 and makes no shrinking claim. Seed journals compiles and leaves resource-limited/signalled runs undecided under the owner's scoring rule.
 
@@ -1636,6 +1654,8 @@ Landed: Tier A. The lock guide's amendment admitting commit pins is a new normat
 
 #### Q38g · Settle the switch the Wasm oracle keeps
 
+**Archived estimate** · Q · 4.5 h actual · agent-parallel
+
 [certirocq.lock](../../tools/opam/certirocq.lock) declares unpatched CertiRocq 0.9.1+9.1 over Rocq 9.1.1 with OCaml 4.14.4. The local-built switch export equals the snapshot. A fresh-root import installed the same closure; setting its compiler invariant restored a byte-identical re-export.
 
 Demo/IPC Wasm checks passed in the built and imported switches, and the seeded twin failed in both; all modules were byte-identical between switches. `provision` accepted the oracle fact; its overall fresh-root check failed only for the three other absent switches. `compare_component.py` checks the release exactly and labels a switch declared only against the snapshot's package closure.
@@ -1667,6 +1687,8 @@ Landed: Tier A. The item declares a new project switch and tracks its lock, whic
 <a id="q38h-write-the-proof-sources-in-rocq-93s-syntax"></a>
 
 #### Q38h · Write the proof sources in Rocq 9.3's syntax
+
+**Archived estimate** · Q · 16.4 h actual · agent-parallel
 
 The rewrite adopts Rocq 9.3 source forms across 40 authored modules while preserving elaborated meaning. `seed coq --quickchick` compiles only the harness closure. Guest CI/fanout accept a validated ancestor `reading_base` and compare elaboration under one proof environment. Workflow guards prevent checked-out commands after refused dispatches; step limits leave reporting margin.
 
@@ -1704,6 +1726,8 @@ Landed: Tier A. Its Guest CI input and step and its `fanout` option are new norm
 <a id="q38i-make-the-proofs-cheaper-to-compile-and-recheck-without-moving-a-statement"></a>
 
 #### Q38i · Make the proofs cheaper to compile and recheck without moving a statement
+
+**Archived estimate** · Q · 5.3 h actual · agent-parallel
 
 Shared evaluated literals, single-evaluation VM casts and two tactic-context clears reduce checking cost. Against base `59cc31c3`, candidate `c559db3c` cut whole-corpus retired instructions 28.56% for compilation and 39.04% for kernel recheck. Every kernel summary was byte-identical; elaborated comparison names only the 14 added literals and their lemmas. No existing statement, transparent body, opacity or assumption moved.
 
@@ -1752,6 +1776,8 @@ Landed: Tier A. The integrator's read covers the whole diff against the cell: th
 
 #### Q38k · Refuse coinductive definitions while the locked kernel lacks the cofixpoint guard fixes
 
+**Archived estimate** · Q · 2.2 h actual · agent-parallel
+
 The gate refuses authored coinductive forms and notation declarations that could hide them before compilation while Rocq 9.3.0 lacks #22386/#22389 fixes. The same lexer protects machine-bound tacticals, and `proof-reading` repeats all source refusals. The [lock guide](../../tools/opam/README.md) owns retirement/residue through dependency sources, definitions, notations, tactics/hints and dependency-declared tokens.
 
 Native guarded probes established refused spellings; no inconsistency reproducer was compiled. Live sources/campaign templates trigger no refusal. At integrated `82bf994d`, focused tests, type checks and derived-fact checks passed. Of 40 reader mutants, 38 were killed; two survivors had no distinguishing text in the bounded exhaustive differential. These results remove neither dependency-token residue nor the upstream defects. F-566 still requires a register-owned kernel-inconsistency response.
@@ -1771,6 +1797,8 @@ Landed: Tier A. The integrator's read covers the whole diff against the cell: th
 <a id="q38l-build-and-check-the-quickchick-switch-on-github-hosted-runners"></a>
 
 #### Q38l · Build and check the QuickChick switch on GitHub-hosted runners
+
+**Archived estimate** · Q · 4.8 h actual · agent-parallel
 
 The [instrument switch route](../../tools/ci/README.md#instrument-switch-route) builds, checks, exports and re-imports QuickChick on hosted runners, with validated inputs and retained receipts. It builds no CertiRocq input and performs no local QuickChick build/check.
 
@@ -1851,6 +1879,8 @@ Landed: Tier A. The integrator read the whole contract against its requirement c
 
 ### Q46a · Key dictionary placement by canonical instruction words
 
+**Archived estimate** · Q · 2 h retained estimate, actual n/a · agent-parallel
+
 [asm.py](../../tools/vos/asm.py) and [compose.py](../../tools/vos/compose.py) implement [the dictionary-word repair contract](contracts/dictionary-word-repair.md): every assembler instruction site carries its exact canonical 32-bit unsigned word identity, dictionary placement keys strictly on canonical word equality rather than mnemonics, malformed or ambiguous dictionaries refuse before placement, and the default empty dictionary preserves canonical ELF output unchanged.
 
 Verified at `d60d7cd5`: `typecheck`, `test --only asm` (`11/11`), and `13/13` non-corpus cases in [test_compose.py](../../tools/tests/test_compose.py) passed. The pre-existing `corpus-images-have-not-moved` check fails solely on `block-authority`'s `source_sha256` comment drift from commit `e3ecc019` (`# Input`), while `image_sha256` (`bda0f67559eb3f0a656e2d60cd2ca34a346d072825c9950791b3b24bda86b64a`, `54416` bytes) matches [corpus-image-baseline.json](../../tools/corpus-image-baseline.json) byte for byte. Limits: dictionary placement metadata does not implement encoded bundles or a Sail/RTL decoder, and Host CI remains a user-managed pending check.
@@ -1862,6 +1892,8 @@ Landed: Tier A. Completion rests on reading the assembler/composer implementatio
 <a id="q46c-bind-apex-transport-to-executable-observations"></a>
 
 ### Q46c · Bind apex transport to executable observations
+
+**Archived estimate** · Q · 4 h retained estimate, actual n/a · agent-parallel
 
 [ApexTheorem.v](../../proofs/ApexTheorem.v) and [SeamWitnesses.v](../../proofs/SeamWitnesses.v) implement [the apex semantic-binding repair contract](contracts/apex-semantic-binding-repair.md): generic semantic transport carries fixed input, adversary-context, assumption-ledger, and three-channel observation mappings proving `T source` and transport imply `T target`, supports adjacent transport composition, makes `composition_meta_lemma` require both transport and source theorem, retains positive source/target witnesses and closed `witness_<Record>` inhabitants, and refutes omitted timing and all-True leaking targets while leaving the frozen `T`, `Ax`, `admissible`, and `observation_equal_modulo_D` definitions unchanged.
 
@@ -2369,9 +2401,25 @@ This technical decision preserves M1.1a's containment restriction. Deferred robu
 
   * Landed: Tier A.
 
+<a id="m12-author-the-purecap-backend-over-compcerts-risc-v-one"></a>
+
+### M1.2 · Author the purecap backend over CompCert's RISC-V one
+
+The contained scalar backend starts from the pinned SECOMP `riscV/` tree and retains its compartment layer. The accepted children supply capability representation, tagged memory, permission and object types, typed calls and frames, and exact narrowing. The rebuilt backend compared generated C with Sail and ran the same component through host Wasm and purecap. Typed instruction output feeds the in-tree assembler. [Accepted compiler campaign](#m12f-close-the-acceptance-loop-both-ends) · [Start-from comparison](#m12a-re-baseline-the-delta-against-stock-compcerts-risc-v-backend)
+
+Q39 owns locked producer qualification. M1.3 owns broader target support, M1.8b owns emission provenance for the profile-freeze sweep, and U-25 owns the robust-preservation criterion. The compiler remains in the separately licensed contained repository. [Compiler provenance decision](#m11a-decide-the-compiler-provenance-fork) · [Proof map](../assurance/unassigned-proof-map.md#7-the-next-slices)
+
+* Two findings.
+  * **F-520.** The pinned SECOMP security layer lacks checked robust preservation. U-25 owns the comparison and refuses the inconsistent recomposition/link premises and uses of the admitted `step_fix_fix`. [SECOMP proof-reuse disposition](../assurance/proof-reuse/languages.md#secomp-robust-preservation-components-with-an-unfinished-join)
+  * **F-521.** Historical contained builds used unlocked Coq 8.20.1, OCaml 5.4.0 and Menhir 20260209. The recorded compiler manifest omits their executable identities. Q39 owns the locked build and qualification, and the source backup decision belongs to the user. [Findings register](../assurance/findings-register.md)
+
+Landed: Tier A for the finite scalar development boundary.
+
 <a id="m12a-re-baseline-the-delta-against-stock-compcerts-risc-v-backend"></a>
 
 #### M1.2a · Re-baseline the delta against stock CompCert's RISC-V backend
+
+**Archived estimate** · M1 · 3.1 h actual · agent-parallel
 
 The re-baseline reads `riscV/` at SECOMP pin `5c20b839`, a compartment-modified backend rather than a pinned stock release. Capability storage, permissions, tagged values, sealing and sentries must be authored; the uninitialized/frontier and invalid register conventions of `cheririscV/` disappear with that tree. Float-bank deletion is larger in RISC-V, and frame carving remains an OCaml expansion requiring capability operations and exact bounds.
 
@@ -2394,6 +2442,8 @@ No compiler source was authored or incorporated. Every axis was traced to its ow
 <a id="m12b-author-the-capability-type-the-merged-register-file-and-the-width"></a>
 
 #### M1.2b · Author the capability type, the merged register file and the width
+
+**Archived estimate** · M1 · 6 h retained estimate, actual n/a · agent-parallel
 
 The accepted backend-local representation at contained `a826d5f17bb09742940cb66f7c986c55ccfbf6de` supplies the frozen capability encoding/round trip, merged integer-capability registers and scalar-FP instruction refusal. The capability value/memory carrier remains M1.2g's scope.
 
@@ -2433,6 +2483,8 @@ Landed: Tier A, by the integrator's full read and independent review of the chil
 
 ##### M1.2g-i · Exercise inhabited capability-memory semantics
 
+**Archived estimate** · M1 · 0.7 h actual · agent-parallel
+
 Contained `4edef3bc2daa75e24c94abb9557c6ed28aa40495` qualifies [inhabited capability memory](contracts/compiler-prerequisites.md#1-inhabited-capability-memory). Generated specimens use allocated memory and actual access decisions. Supported chunk pairs preserve complete values; overlap, destructive writes, restoration, alignment and malformed-fragment cases establish their explicit outcomes. Incomplete encodings yield integer zero or `Vundef`, never a capability.
 
 The final campaign passes 429 propositions, recursive `coqchk` and three false well-typed equality controls. Receipt SHA256 is `e8099cb232686a80d8fa0bc971c46bb28bed8e2601108afed65a66cf94e2db7c`; retained proof/log roots are `/root/build/lane-easy-m12g-20260920/acceptance` and `/root/logs/carrier-acceptance-easy-m12g-20260920`. Source identities were independently checked. The immutable foundation also passes proof, extraction and compiler build.
@@ -2466,6 +2518,8 @@ Landed: Tier A, with final hosted validation pending at publication, by the inte
 
 #### M1.2c · Author the permission lattice and the otype space
 
+**Archived estimate** · M1 · 7 h retained estimate, actual n/a · agent-parallel
+
 Permission expansion/narrowing, the object-type space and sentry-role lemmas agree with their [Sail owners](../../model/model/core/cap_common.sail) at contained `5ef8b929cea56f941aad514a072d87dc064d9759`. Fresh vectors cover every permission codepoint, mask and object type. Focused kernel recheck and closed assumption audits pass with unchanged admit census. A combined build checks registered modules, extracts interfaces and links `ccomp`; integer smoke succeeds and scalar FP refuses.
 
 This accepts helper authoring with M1.2b's representation prerequisite, not instruction-execution differential. A no-link jump admits either sentry; a linking call only a forward sentry. Carrier, frame, narrowing-emission and target integration remain separate. The 2026-09-15 closeout adds no contained replay; evidence remains in the contained repository and `/root/build/compiler-helpers-20260912-a`.
@@ -2493,6 +2547,8 @@ Landed: Tier A, by the integrator's full read and independent review of the ABI 
 <a id="m12d-i-locate-lost-capability-kinds-and-state-the-lowering-prerequisites"></a>
 
 ##### M1.2d-i · Locate lost capability kinds and state the lowering prerequisites
+
+**Archived estimate** · M1 · 0.4 h actual · agent-parallel
 
 The [kind handoff](contracts/compiler-kind-handoff.md) satisfies the [diagnostic predicate](contracts/compiler-prerequisites.md). Contained `f5a55d4cfa84b311a425d0c354e8a8439a3d33a6` retains the source/tool/configuration-bound campaign under `test/verifiedos-m12d/`, using compiler source `cd1d3adbea95b9d7e1a25d335c4dd48e22435a6d`.
 
@@ -2542,6 +2598,8 @@ Landed: Tier A, by the integrator's full read and independent review of the chil
 <a id="m12e-i-check-plan-relative-narrowing-requests"></a>
 
 ##### M1.2e-i · Check plan-relative narrowing requests
+
+**Archived estimate** · M1 · 0.6 h actual · agent-parallel
 
 Contained `1763baa14252d1e4fef96166eaa9446d54a18eaf` qualifies [plan-relative narrowing requests](contracts/compiler-prerequisites.md#3-plan-relative-narrowing-requests). The total decision checks declared parent/granule, byte fields, granule multiples, containment and endpoint addressability. Clause-equivalence, byte/granule, containment/exactness and bounds-round-trip theorems have closed audits and a recursively checked receipt.
 
@@ -2800,9 +2858,19 @@ Added RoT lifecycle/fuse, entropy, counter and watchdog register slaves plus a s
 
   * Landed: Tier A.
 
+<a id="m34-integrate-verified-cryptographic-artifacts"></a>
+
+### M3.4 · Integrate verified cryptographic artifacts
+
+The reference integration includes SHA-3, SHA-256, HMAC-DRBG, AES-GCM, ML-KEM and ML-DSA, together with the ROM signature-verification statement and tracked Fiat-Crypto field emission. The children record native proof and kernel acceptance, vector and oracle comparisons, and exact emission provenance where applicable. M7.1f supplies executable boot signature verification and M3.5b records its measured-boot integration. Production reduction, target refinement, masking and constant-time obligations stay with their named consumers. [Licence dispositions](../../THIRD-PARTY.md) · [Executable boot crypto](#m71f-realize-the-boot-verifiers-executable-crypto) · [PQ security-premise qualification](../assurance/pq-reference-contract.md#security-premise-qualification)
+
+Landed: Tier A for the functional references and emission.
+
 <a id="m34a-the-cryptography-licence-reads-and-sha-3-in-gallina"></a>
 
 #### M3.4a · The cryptography licence reads, and SHA-3 in Gallina
+
+**Archived estimate** · M3 · 6 h actual · agent-parallel
 
 Read the crypto/oracle licences at their pinned sources and authored [Keccak.v](../../proofs/Keccak.v)'s SHA-3 functional reference. Native audit accepted 186 file constants without assumptions; all 166 live weakenings and host checks passed. Licence dispositions remain in [THIRD-PARTY.md](../../THIRD-PARTY.md). This supplies functional statements, not binary constant time, masking or target implementation; unresolved suite/oracle and permutation obligations remain findings.
 
@@ -2834,7 +2902,7 @@ Landed: Tier A.
 
 <a id="m34c-i-sha-256-hmac-drbg-sha-256-and-the-boot-verifiers-signature-statement-in-gallina"></a>
 
-#### M3.4c-i · SHA-256, HMAC-DRBG-SHA-256 and the boot verifier's signature statement in Gallina
+##### M3.4c-i · SHA-256, HMAC-DRBG-SHA-256 and the boot verifier's signature statement in Gallina
 
 [Sha256.v](../../proofs/Sha256.v) and [HmacDrbg.v](../../proofs/HmacDrbg.v) supply classical functional references; [RomVerifier.v](../../proofs/RomVerifier.v) supplies the frozen signature's substrate and verifier statement, not SLH-DSA's algorithm. The VST acquisition routes were refused on prover compatibility and available content. Native audit accepted 216/145/163 constants with empty assumptions and kernel recheck; published answers, survivor-driven statements and host checks passed. No binary, target refinement, constant-time, masking or computational reduction is accepted.
 
@@ -2847,7 +2915,9 @@ Landed: Tier A.
 
 <a id="m34c-ii-the-fiat-crypto-generator-run-and-its-tracked-emission"></a>
 
-#### M3.4c-ii · The Fiat-Crypto generator run and its tracked emission
+##### M3.4c-ii · The Fiat-Crypto generator run and its tracked emission
+
+**Archived estimate** · M3 · 2.4 h actual · agent-parallel
 
 [The emission record](fiat-crypto-emission.md) binds the Fiat-Crypto pin, reviewed nested licences, successful build/generator identity and two incorporated 32-bit 25519/P256 headers. Independent execution of the same generator reproduced every raw/wrapped byte; this was not an independent toolchain build. Both interfaces compiled and 6,786 results agreed with an integer oracle; focused source/mutation checks passed. Unexercised helpers, complete protocols, target refinement, constant time and WCET remain outside acceptance. The 2.4 h cost is a conservative overlapping upper bound, excluded from calibration.
 
@@ -2856,6 +2926,8 @@ Landed: Tier A.
 <a id="m34d-the-aead-in-gallina"></a>
 
 #### M3.4d · The AEAD in Gallina
+
+**Archived estimate** · M3 · 4 h actual · agent-parallel
 
 [AesGcm.v](../../proofs/AesGcm.v) supplies the AES/GHASH/GCM functional reference with published answers and discriminating alternatives. Native audit accepted 242 file constants without assumptions; host checks and the declared sample of 40 weakenings passed. Its prover was the whole mutation oracle because the vector harness reaches none of this file. MixColumns bijectivity and the Sail/Gallina table join remain open; binary constant time, masking, target execution and computational security are not claimed.
 
@@ -2878,6 +2950,16 @@ Calibration: no original estimate was recorded; excluded from the fit.
   * Landed: Tier A.
 
 Related findings: F-205d.
+
+<a id="m34b-ml-kem-and-ml-dsa-in-gallina"></a>
+
+#### M3.4b · ML-KEM and ML-DSA in Gallina
+
+**Archived estimate** · M3 · 5.1 h actual · agent-parallel
+
+[The functional reference](../assurance/pq-reference-contract.md) supplies PqArith transforms/codec inverses, ML-KEM-1024 and ML-DSA-87. Native audits and kernel rechecks accepted their closed statements; official/hash/refusal campaigns, generated signatures and independent OpenSSL comparisons passed. Twenty-one compile-valid semantic mutants were detected with no survivor or stillborn. [ML-KEM](../../proofs/campaigns/MLKEM-README.md) and [ML-DSA](../../proofs/campaigns/mldsa-reference.md) own pins, hashes and replay limits. No general multiplication correspondence, security reduction, universal failure bound, binary constant time, masking, production entropy, target refinement or Wasm integration is accepted. The 5.1 h overlapping session bound is excluded from calibration.
+
+Landed: Tier A.
 
 <a id="m35-reach-the-machine-mode-kernel-through-measured-boot"></a>
 
@@ -2940,14 +3022,6 @@ Related findings: F-738, F-745, F-721, F-722, F-746, F-756, F-758, F-762, F-766,
   * Landed: Tier A.
 
 ## M4 · Kernel
-
-<a id="m34b-ml-kem-and-ml-dsa-in-gallina"></a>
-
-#### M3.4b · ML-KEM and ML-DSA in Gallina
-
-[The functional reference](../assurance/pq-reference-contract.md) supplies PqArith transforms/codec inverses, ML-KEM-1024 and ML-DSA-87. Native audits and kernel rechecks accepted their closed statements; official/hash/refusal campaigns, generated signatures and independent OpenSSL comparisons passed. Twenty-one compile-valid semantic mutants were detected with no survivor or stillborn. [ML-KEM](../../proofs/campaigns/MLKEM-README.md) and [ML-DSA](../../proofs/campaigns/mldsa-reference.md) own pins, hashes and replay limits. No general multiplication correspondence, security reduction, universal failure bound, binary constant time, masking, production entropy, target refinement or Wasm integration is accepted. The 5.1 h overlapping session bound is excluded from calibration.
-
-Landed: Tier A.
 
 <a id="m41-decide-revocation-sweep-quanta"></a>
 
@@ -3016,6 +3090,8 @@ Added generated IPC vectors/properties and the first real repository client stag
 
 #### M4.4a · Execute the bounded scalar kernel composition
 
+**Archived estimate** · M4 · 10 h retained estimate, actual n/a · agent-parallel
+
 [The finite target recipe](../../kernel/README.md#finite-compiled-target) compiles scalar C, consumes authenticated boot output and checks descriptor/authority, timer-separated slots, exact restored values/tags and revocation completion. At cda686d1, all ten observations/fourteen executed defects had expected decisions; corrupted switch output and missing fence fail independent traces despite HTIF success. Corpus regeneration matched released bytes and passed 22 checks, digest 96176f2ae55df528. This is finite trusted-text evidence, not general ownership/admission/reuse or multi-hart proof. The 10 h estimate, range 6–14, is retained with actual n/a because historical C authoring intervals were not recoverable.
 
 Calibration: split estimate 10 h, range 6–14; retained estimate, actual n/a.
@@ -3030,6 +3106,8 @@ Retained evidence: [`/root/build/critical-fanout-20260926/kernel-final/report.js
 <a id="m44b-i-bind-scalar-restart-and-service-effects"></a>
 
 ##### M4.4b-i · Bind scalar restart and service effects
+
+**Archived estimate** · M4 · 4 h retained estimate, actual n/a · agent-parallel
 
 [The scalar integration](contracts/boot-roster.md#2a-scalar-integration-and-producer-joins) joins the real non-ASR supervisor, lifecycle consumer and copy service. The three-case target aggregate passed on code c8a7234e63b44252a8fd43f990b589c452585336 and source/model manifests remained current at 6daf827225308987fbc885ef1196e6c3f3cca028. Restart, stale grant and incomplete completion controls check actual release timing, clearing and saved-context retirement. The holder set has no external loans and zero joined protected-call depth; supplemental depth-two/private-loan fixtures do not extend it. Instruction-tick source bounds establish no physical WCET. M7.1 owns authenticated boot/full roster, M4.4b-ii group/elastic and general pending/CSR duties, and M4.4b-iii V/M restoration. Original estimate 4 h, range 2.6–5.4, actual n/a because component/review/integration intervals were inseparable.
 
@@ -3081,6 +3159,8 @@ Retained evidence: [`/root/build/scalar-join/report.json`](retained-evidence/roo
 
 ### M5.3a · Generate and execute block-device payload families
 
+**Archived estimate** · M5 · 0.3 h actual · agent-parallel
+
 [The payload campaign](../../model/test/unit_tests/block_payload.cpp) runs the generated Sail model under the landed contract. At d9489c76, generated pattern/write/read/staging families compare the entire allocated medium and returned bytes; a deliberate wrong byte fails. Canonical model build/wait and integrator review passed; combined receipts are recorded with M5.3c. Host-image persistence and authentication remain M5.3d's work.
 
 Landed: Tier A.
@@ -3089,6 +3169,8 @@ Landed: Tier A.
 
 ### M5.3b · Execute every block-device reset boundary
 
+**Archived estimate** · M5 · 0.3 h actual · agent-parallel
+
 [The reset campaign](../../model/test/unit_tests/block_reset.cpp) derives boundaries/buffers from model owners and exercises 516 resets plus stale responses, tears, corruption, priority and complete volatile cleanup. Both deliberate controls fail their intended comparisons. Canonical build/wait and focused campaign/control tests passed at 9b17f499. This covers explicit modeled reset, not process-exit persistence; M5.3d retains that join.
 
 Landed: Tier A.
@@ -3096,6 +3178,8 @@ Landed: Tier A.
 <a id="m53c-exercise-block-device-capability-refusals-through-htif"></a>
 
 ### M5.3c · Exercise block-device capability refusals through HTIF
+
+**Archived estimate** · M5 · 0.4 h actual · agent-parallel
 
 [The authority generator](../../tools/vos/block_authority.py) emits the purecap corpus from permission/composition/exception owners. At 00eec542, valid accesses and 24 capability refusals pass 10 HTIF groups; wrong-byte/refusal/cause variants assemble and fail, so compilation is not credited as detection. Corpus digest verification, focused host/guest controls, typechecks and combined build validation passed. Finite device evidence supplies neither kernel authority distribution nor the complete storage image; M5.3d retains both.
 
@@ -3190,6 +3274,8 @@ Proof compilation, exact zero-assumption readings, host checks and the complete 
 
 ##### M6.1b-i · Decide the supervisor target route
 
+**Archived estimate** · M6 · 1.5 h retained estimate, actual n/a · agent-parallel
+
 The [bounded trial](../../supervisor/route/README.md) selects the existing C producer for M8a. Its [source-bound result](../../supervisor/route/result.json) binds Vélus `27ba860c2624ba232816591290c6c119b9ead88a`, CompCert `22c33b91d42c7df986c97b13b6cd630866a56494`, licences, toolchain and products. The real node compiles in Vélus, but the accepted purecap frontend refuses its printed parameter alignment. No target assembly, image or comparison verdict exists; this refuses the tested exchange, not every Vélus route.
 
 The frozen C/Gallina baseline passes, and prepared start/restart rows do not replace missing target execution. M6.1b-ii retains complete Vélus delivery after M8a; M7.1b keeps actual privilege, handoff, fault and restart joins.
@@ -3203,6 +3289,8 @@ Accounting: original midpoint 1.5 h, range 1–2; retained planning estimate, ac
 <a id="m61b-iii-normalize-the-vélus-clight-exchange-and-repeat-its-bounded-exchange-trial"></a>
 
 ##### M6.1b-iii · Normalize the Vélus Clight exchange and repeat its bounded exchange trial
+
+**Archived estimate** · M6 · 2.5 h retained estimate, actual n/a · agent-parallel
 
 The [alignment normalizer](../../supervisor/route/normalize.py) and independent [token comparison](../../supervisor/route/token_compare.py) pass their declared erasure/refusal checks. [The frozen result](../../supervisor/route/exchange-result.json) records native node/oracle agreement, then the first failed target predicate: the accepted typed route refuses Clight `switch`. Check 5 is not reached. The switch-free control compiles but its straight-line driver exceeds the text window; neither driver has a target run. C remains the M8a route.
 
@@ -3224,6 +3312,8 @@ Retained evidence: [`/root/build/lane-m61biii-fix-20260928/equiv/equivalence.jso
 <a id="m61b-iv-rewrite-the-exchanges-clight-switch-and-repeat-the-bounded-target-legs"></a>
 
 ##### M6.1b-iv · Rewrite the exchange's Clight `switch` and repeat the bounded target legs
+
+**Archived estimate** · M6 · 0.7 h actual · agent-parallel
 
 The [switch rewrite](../../supervisor/route/switch_rewrite.py) lowers only declared Vélus printer shapes to `if` chains, refusing other shapes and preserving other bytes. Independent [token comparison](../../supervisor/route/switch_compare.py) detects moved labels/statements; generated probe/control splits fit the target window.
 
@@ -3372,6 +3462,8 @@ This is specification completion only. M7.1 owns target copy/notification behavi
 
 #### M7.1a-i · Observe and replay exact fixed-package images
 
+**Archived estimate** · M7 · 3 h retained estimate, actual n/a · agent-parallel
+
 [The fixed-package observer](contracts/boot-roster.md#fixed-package-image-observation) binds the stored objects, loaded ELF, model configuration, selected entry, ordered package entries, `tohost` export and every issued instruction. It launches Sail with private copies of the checked ELF and configuration. At `08c3582f`, `test --only test_boot_fixed` passed all 13 host cases, including transient declared-byte replacement and staged-byte drift with reviewed digests preserved.
 
 The [retained copy-service replay](retained-evidence/m71a-retained-copy-fixed-replay-20261129/manifest.json) and [bounded capability-handoff replay](retained-evidence/m71a-copy-activation-20261129/manifest.json) passed again at `08c3582f`. With assembly disabled after construction, both translated copy layouts reported HTIF 0, reproduced the recorded image, console, event and trace digests, and independently matched all 6,873 retired service words at each placement. The campaign refused an omitted service or substituted stored bytes. The bounded authority run refused a retained bootstrap root and a store through a read-only destination. The local replays are recorded in `out/plan-staged-boot-20261129c/report.json` (SHA-256 `34e39803c09fe0c187f3a50273e8ebe980fa238432c3c76463ede483a048619f`) and `out/plan-staged-activation-20261129c/report.json` (SHA-256 `971dbf4f31df3d561de9ba6cbcc67180c4ca45f6d607471ba96ba87b72683f94`).
@@ -3385,6 +3477,8 @@ Landed: Tier A.
 <a id="m71e-realize-the-copy-based-service"></a>
 
 #### M7.1e · Realize the copy-based service
+
+**Archived estimate** · M7 · 14 h retained estimate, actual n/a · agent-parallel
 
 The [bounded C copy service](../../copy-service/README.md) passes the final joint scalar aggregate on 2026-09-27, bound by [M4.4b-i's record](#m44b-i-bind-scalar-restart-and-service-effects) to accepted code `c8a7234e63b44252a8fd43f990b589c452585336`. Typed C, declaration-generated offsets and the actual fenced/atomic notification adapter realize the finite [CopyRingService](../../proofs/CopyRingService.v)/[RingContract](../../proofs/RingContract.v) reference.
 
@@ -3404,6 +3498,8 @@ Landed: Tier A.
 <a id="m71f-realize-the-boot-verifiers-executable-crypto"></a>
 
 #### M7.1f · Realize the boot verifier's executable crypto
+
+**Archived estimate** · M7 · 13 h retained estimate, actual n/a · agent-parallel
 
 [The executable verifier](../../firmware/crypto/README.md) supplies bounded C for SLH-DSA-SHAKE-256s, ML-DSA-87 and RoT release callbacks. The host campaign passes all 184 independent/reference comparisons. The local target run times out without an HTIF verdict and supplies no acceptance.
 
@@ -3735,6 +3831,8 @@ Landed: Tier A. Local correspondence proofs, tampered-model rejection, ASan/UBSa
 
 ### M4.4b-ii-a · Author GC-free C17 group/elastic executive and general CSR restoration
 
+**Archived estimate** · M4 · 0.1 h actual · agent-parallel
+
   * Authored additive GC-free C17 executive files (`kernel/include/vos_elastic_exec.h`, `kernel/src/elastic_exec.c`, `kernel/test/test_elastic_exec.c`) and `tools/tests/test_kernel_elastic_c.py`. Verified at merge `dc36f040` (from lane commit `94a1e2b2`) against 6/6 EEVDF oracle steps, `clang -std=c17 -Wall -Wextra -Werror -Wstrict-prototypes -pedantic`, `gcc -fsanitize=address,undefined` (7/7 compiled mutants killed), and `test_kernel_elastic_c` (3/3 passing in WSL). Bare-metal target exception/CSR bring-up remains open under `M4.4b-ii-b`.
 
 Calibration: recorded 0.1 h actual (`agent-parallel`; ~4.5 min measured worker duration) against original allocation 1.1 h (class X-authored); carried in the agent-parallel series.
@@ -3745,9 +3843,13 @@ Landed: Tier A. Local host compilation, ASan/UBSan EEVDF oracle checks, and muta
 
 ### M5.3d-i · Realize authenticated typed storage publication and two-instance separation in C
 
+**Archived estimate** · M5 · 8 h retained estimate, actual n/a · agent-parallel
+
   * Authored authenticated typed `VOSTYP01` tree publication, reopen, crash-cut, compaction, and two-instance isolation across `storage/include/vos_storage_publish.h`, `storage/src/storage_publish.c`, `storage/host/storage_publish.c`, and updated `storage/README.md` and `storage/typed-entry.md`. Verified at merge `dc36f040` (from lane commit `b138fe76`) with `clang -std=c17 -Wall -Wextra -Werror -Wstrict-prototypes -pedantic`, `gcc -fsanitize=address,undefined` (22/22 compiled mutants killed), and `test_storage_publish` (3/3 passing in WSL). Hardware flash/wear target integration remains open under `M5.3d-ii`.
 
 Calibration: retained estimate 8 h (range 5–11 h); actual execution time recorded as `n/a · agent-parallel` in the agent-parallel series; excluded from the human fit.
+
+The completion evidence records no complete execution intervals.
 
 Landed: Tier A. Local C17 build, ASan/UBSan host tests, and mutant testing passed; hosted suites and target storage-media integration remain pending.
 
@@ -3755,9 +3857,13 @@ Landed: Tier A. Local C17 build, ASan/UBSan host tests, and mutant testing passe
 
 ### M5.4-i · Prove binary-ID replay and path-local reader and author bounded transactor C
 
+**Archived estimate** · M5 · 12 h retained estimate, actual n/a · agent-parallel
+
   * Extended `proofs/ObjectTransactor.v` (382/382 symbols closed) with radix-2 `TxIndex` replay equality (`tx_index_lookup_eq_commits`, `tx_index_apply_all_eq`) and `path_read` Merkle chain proofs and refusal witnesses; authored bounded GC-free C17 `transactor/` (`vos_transactor.h`, `transactor.c`, `test_transactor.c`, `README.md`) and `tools/tests/test_transactor.py`. Verified at merge `dc36f040` (from lane commit `9a60ddac`) under strict Rocq 9.3.0 + `rocqchk` (`Axioms: <none>`), `clang -std=c17 -Wall -Wextra -Werror -Wstrict-prototypes -pedantic`, `gcc -fsanitize=address,undefined` (6/6 compiled mutants killed), and `test_transactor` (4/4 passing in WSL). Target flash persistence closes under `M5.4-ii`.
 
 Calibration: retained estimate 12 h (range 8–16 h); actual execution time recorded as `n/a · agent-parallel` in the agent-parallel series; excluded from the human fit.
+
+The completion evidence records no complete execution intervals.
 
 Landed: Tier A. Local Rocq proofs, `rocqchk`, ASan/UBSan C checks, and mutant suite passed; hosted proof/host CI remains user-managed.
 
@@ -4030,3 +4136,7 @@ Landed: Tier A. Local strict Rocq proofs, `rocqchk`, assumption closure, C17 ASa
 Calibration: `M1.10` (40 h, range 24–56 h, Class X) split into `M1.10-i` (retained estimate 14 h, range 8–20 h; `actual n/a · agent-parallel`, excluded from the human fit) and `M1.10-ii` (26 h, range 16–36 h, Class X).
 
 Landed: Tier A. Local strict Rocq proofs, `rocqchk`, assumption closure, C17 ASan/UBSan execution, compiled mutant checks, and host/WSL `test_resident_toolchain` passed; hosted Host/Guest CI and native resident porting remain pending.
+
+## Tooling maintenance
+
+**Change-aware CI selection.** Hosted checks and local fan-out use one classifier for prose, executable Markdown, model, RTL, proof and mixed changes. Focused selection, override and resumption controls and static analysis passed. Full-source Host CI passed at `6ddfd5dc8ab739f6271912f90d32fd7a40862c9d`, and every Guest lane was dispatched for that revision. `ci-scope-20261101-final` recorded the prose-only hosted control. [Host CI](https://github.com/symbiogenesis/VerifiedOS/actions/runs/41316405666) · [Guest dispatch](https://github.com/symbiogenesis/VerifiedOS/actions/runs/41317609248) · [Selection contract](../../tools/ci/README.md#change-selection) · [Local handoff contract](../../tools/fanout.md)
