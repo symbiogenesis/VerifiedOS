@@ -25,7 +25,6 @@ which owns them, so this module restates none of them.
 
 import ast
 import hashlib
-import json
 import re
 import shutil
 import subprocess
@@ -33,7 +32,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import asm, boot_signing, config, image, jsonc, kernel_restore, receipts, trace
+from . import asm, boot_signing, config, image, jsonc, model_build_receipt, receipts, trace
 
 HEADER = "firmware/include/vos_boot.h"
 # The target chain composition's owner (the contract's section 9), beside vos_boot.h and
@@ -1336,11 +1335,13 @@ def run_harness(root: Path, simulator: Path, out: Path, timeout: int,
                public_bytes=lay["BOOT_PUBLIC_KEY_BYTES"], signature_bytes=lay["BOOT_SIGNATURE_BYTES"])
               if signature_scheme == "slh256s" else None)
     roots = signer.roots if signer is not None else {state: root_key(state) for state in ROOT_STATES}
+    input_hashes = receipts.inputs(root, *INPUTS, "tools/vos")
+    simulator_digest = receipts.digest(simulator)
     report: dict[str, object] = {
         "contract": CONTRACT,
-        "inputs_sha256": receipts.inputs(root, *INPUTS, "tools/vos"),
+        "inputs_sha256": input_hashes,
         "simulator": str(simulator),
-        "simulator_sha256": hashlib.sha256(simulator.read_bytes()).hexdigest(),
+        "simulator_sha256": simulator_digest,
         "rot_executor": "firmware/rot/boot_verify.c compiled for the host; actual RoT stage "
                         "lowering and execution remain open",
         "signature_verifier": "firmware/crypto/slh256s.c: SLH-DSA-SHAKE-256s internal message"
@@ -1350,10 +1351,8 @@ def run_harness(root: Path, simulator: Path, out: Path, timeout: int,
     }
     model_sources = receipts.inputs(root, "model")
     report["model_sources_sha256"] = model_sources
-    kernel_restore.require_build(json.loads(build_receipt.read_text(encoding="utf-8")),
-                                  receipts.digest(simulator), model_sources)
     report["model_build_receipt"] = str(build_receipt)
-    report["model_build_receipt_sha256"] = receipts.digest(build_receipt)
+    report["model_build_receipt_sha256"] = model_build_receipt.bind(build_receipt, simulator_digest, model_sources)
     findings: list[str] = contract_findings(root)
     binary, compiler = compile_rot_stage(root, out)
     report["compiler"] = compiler
@@ -1517,7 +1516,7 @@ def run_harness(root: Path, simulator: Path, out: Path, timeout: int,
     report["signing"] = signer.identity() if signer is not None else {"scheme": "fixture"}
     if report["inputs_sha256"] != receipts.inputs(root, *INPUTS, "tools/vos"):
         findings.append("boot-handoff inputs changed during the campaign")
-    if report["simulator_sha256"] != hashlib.sha256(simulator.read_bytes()).hexdigest():
+    if simulator_digest != receipts.digest(simulator):
         findings.append("the simulator changed during the campaign")
     if model_sources != receipts.inputs(root, "model"):
         findings.append("model sources changed during the campaign")

@@ -429,10 +429,20 @@ def _negative_controls() -> None:
         "passing HTIF write",
     )
 
+    for truncated, finding in (
+        ([], "trace must locate the HTIF word exactly once"),
+        ([line for line in lines if line.startswith("HTIF located at ")], "trace contains no commit records"),
+        (lines[:-1], "trace did not end at the passing HTIF write"),
+    ):
+        _refuse(
+            lambda records=truncated: copy_envelope.observe(elf_bytes, "\n".join(records).encode("utf-8"), ranges),
+            finding,
+        )
+
 
 def cases() -> list[Case]:
     return [
         Case("copy-envelope-accepts-synthetic-multi-entry-traces", _synthetic_positive),
         Case("copy-envelope-matches-archived-notification-trace", _archived_trace_positive),
-        Case("copy-envelope-refuses-five-negative-controls", _negative_controls),
+        Case("copy-envelope-refuses-corrupt-and-truncated-traces", _negative_controls),
     ]

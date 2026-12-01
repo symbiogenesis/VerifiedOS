@@ -50,7 +50,7 @@ def report_retains_locked_tools(generated: bool = False, drift: str = "") -> Non
             replacements = [
                 (target.compiler_provenance, "find_root", lambda: root),
                 (target.receipts, "inputs", lambda *args: {}),
-                (target.kernel_restore, "require_build", lambda *args: None),
+                (target.model_build_receipt, "require_build", lambda *args: None),
                 (target.compiler_diff, "compile_c", compile_checked),
                 (target.supervisor, "checked_manifest", lambda *args: snapshot),
                 (target.compiler_diff, "compiled_json", lambda *args: {}),

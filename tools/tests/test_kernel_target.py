@@ -20,7 +20,10 @@ def report_retains_locked_tools() -> None:
         ccomp = compiler_fixture.create(root)
         simulator, receipt, binary = (root / name for name in ("simulator", "model.json", "host"))
         simulator.write_bytes(b"simulator")
-        receipt.write_text("{}", encoding="utf-8")
+        receipt.write_text(json.dumps({"schema": 1, "exit_code": 0,
+            "stages": {"configure": 0, "build": 0, "ctest": 0},
+            "identity": {"inputs": {}},
+            "artifacts": {"c_emulator/sail_riscv_sim": target.receipts.digest(simulator)}}), encoding="utf-8")
         binary.write_bytes(b"host C")
         out = root / "out"
         out.mkdir()
@@ -43,7 +46,6 @@ def report_retains_locked_tools() -> None:
                 (target.compiler_provenance, "find_root", lambda: root),
                 (target.receipts, "inputs", lambda *args: {}),
                 (target.shutil, "which", lambda *args: str(binary)),
-                (target.kernel_restore, "require_build", lambda *args: None),
                 (target.compiler_diff, "compile_c", lambda *args: compiled),
                 (bh, "layout", lambda *args: lay), (bh, "timer_windows", lambda *args: (1, 2)),
                 (target, "revocation_window", lambda *args: (3, 1)),

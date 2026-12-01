@@ -11,7 +11,7 @@ from itertools import batched
 from pathlib import Path, PurePosixPath
 from typing import Any, cast
 
-from vos import asm, boot_crypto, boot_handoff, boot_target, image, kernel_restore, receipts
+from vos import asm, boot_crypto, boot_handoff, boot_target, image, model_build_receipt, receipts
 from vos import compiler_diff as cd
 from vos.compiler_provenance import LOCK
 from vos.compiler_provenance import inspect as inspect_provenance
@@ -351,7 +351,9 @@ def run(root: Path, out: Path, ccomp: Path | None, compiler_args: list[str], sim
     out.mkdir(parents=True, exist_ok=True)
     sources = receipts.inputs(root, *SOURCES)
     model = receipts.inputs(root, "model")
-    identities = {str(path): receipts.digest(path) for path in (simulator, build_receipt)}
+    simulator_digest = receipts.digest(simulator)
+    model_receipt = model_build_receipt.capture(build_receipt)
+    identities = {str(simulator): simulator_digest, str(build_receipt): model_receipt.sha256}
     streams: dict[str, str] = {}
     compiled_records: dict[str, object] = {}
     manifest_sha256: str | None = None
@@ -376,8 +378,7 @@ def run(root: Path, out: Path, ccomp: Path | None, compiler_args: list[str], sim
         provenance, provenance_files = compiler_provenance(ccomp)
         identities.update(provenance_files)
         compiler_files = boot_target.compiler_inputs(compiler_args)
-    kernel_restore.require_build(json.loads(build_receipt.read_text(encoding="utf-8")),
-                                  identities[str(simulator)], model)
+    model_receipt.require_model(identities[str(simulator)], model)
     cases = select(population(out), modes, first)
     host = boot_crypto.build(root, out / "host")
     host_identity = receipts.digest(host)

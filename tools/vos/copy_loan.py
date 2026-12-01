@@ -15,7 +15,6 @@ composition/admission owner; these helpers neither infer it from C nor accept an
 integer generation in place of the real sealed slot and current-bit check.
 """
 
-import json
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
@@ -26,8 +25,8 @@ from vos import (
     dialect,
     image,
     jsonc,
-    kernel_restore,
     kernelrun,
+    model_build_receipt,
     receipts,
     trace,
 )
@@ -297,12 +296,13 @@ def run(root: Path, ccomp: Path, config: Path, simulator: Path, build_receipt: P
               "kernel/include/vos_effects.h", "kernel/include/vos_platform.h", "kernel/include/vos_kernel.h",
               "supervisor/include", "tools/vos/copy_loan.py", "tools/vos/asm.py", "tools/vos/image.py",
               "tools/vos/compiler_diff.py", "tools/vos/kernel_restore.py", "tools/vos/kernelrun.py",
-              "tools/vos/dialect.py", "tools/vos/jsonc.py", "tools/vos/trace.py", "tools/vos/receipts.py",
+              "tools/vos/dialect.py", "tools/vos/jsonc.py", "tools/vos/trace.py", *model_build_receipt.INPUTS,
               "tools/generated/dialect-table.json", "model")
     sources = receipts.inputs(root, *inputs)
-    external = {str(p): receipts.digest(p) for p in (ccomp, config, simulator, build_receipt)}
-    kernel_restore.require_build(json.loads(build_receipt.read_text(encoding="utf-8")),
-                                 receipts.digest(simulator), receipts.inputs(root, "model"))
+    external = {str(p): receipts.digest(p) for p in (ccomp, config, simulator)}
+    model_receipt = model_build_receipt.capture(build_receipt)
+    external[str(build_receipt)] = model_receipt.sha256
+    model_receipt.require_model(external[str(simulator)], receipts.inputs(root, "model"))
     compiled = cd.compile_c([str(ccomp), "-conf", str(config), "-fverifiedos-typed",
                             "-I" + str(root / "kernel/include"),
                             "-I" + str(root / "supervisor/include")],

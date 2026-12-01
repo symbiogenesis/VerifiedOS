@@ -190,7 +190,7 @@ def _observe_copy_ring(lines: Iterable[str], layout: CopyRingLayout, *, capacity
 
     executable = (() if elf is None else
                   tuple(segment for segment in elf.segments if segment.flags == image.PF_R | image.PF_X))
-    digest = hashlib.sha256()
+    digest = trace.CommitDigest()
     drains: list[DrainObservation] = []
     takes: list[TakeObservation] = []
     notification_orders: list[int] = []
@@ -215,9 +215,7 @@ def _observe_copy_ring(lines: Iterable[str], layout: CopyRingLayout, *, capacity
         if terminal:
             raise ValueError("commit records follow the terminal write")
         record = trace.ORDER_RE.sub("I ", text)
-        if order >= 0:
-            digest.update(b"\n")
-        digest.update(record.encode("utf-8"))
+        digest.add(record)
         kind, fields = parse_record(record)
         if kind == "I":
             if pc == head_store and not published_submit:

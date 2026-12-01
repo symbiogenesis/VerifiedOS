@@ -22,8 +22,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TypedDict
 
-from vos import asm, dialect, image, kernelrun, receipts, trace
+from vos import asm, dialect, image, kernelrun, model_build_receipt, receipts, trace
 from vos.compiler_diff import htif_verdict
+
+require_build = model_build_receipt.require_build
 
 REGISTER_COUNT = kernelrun.REGISTER_COUNT
 SLOT_BYTES = 8  # isa-profile.md: merged registers carry 64 data bits plus a tag.
@@ -243,28 +245,6 @@ class Report(TypedDict):
     ok: bool
 
 
-def require_build(record: object, simulator_digest: str, model_sources: dict[str, str]) -> None:
-    """Require a successful build of these model bytes and this simulator.
-
-    This checks the exported model/build join, not availability of the original
-    build tree, installed compiler tools or every other build artifact. The
-    complete original receipt remains identified in the target report.
-    """
-    if (not isinstance(record, dict) or record.get("schema") != 1
-            or record.get("exit_code") != 0
-            or record.get("stages") != {"configure": 0, "build": 0, "ctest": 0}):
-        raise ValueError("restore requires a successful complete model build receipt")
-    artifacts = record.get("artifacts")
-    identity = record.get("identity")
-    if (not isinstance(artifacts, dict)
-            or artifacts.get("c_emulator/sail_riscv_sim") != simulator_digest):
-        raise ValueError("restore simulator differs from the model build receipt")
-    inputs = identity.get("inputs") if isinstance(identity, dict) else None
-    if (not isinstance(inputs, dict)
-            or {k: v for k, v in inputs.items() if k.startswith("model/")} != model_sources):
-        raise ValueError("restore model sources differ from the model build receipt")
-
-
 def run(root: Path, simulator: Path, out: Path, timeout: int, build_receipt: Path) -> Report:
     """Run every generated control, retaining source, ELF and raw trace identities."""
     root, simulator, out, build_receipt = (
@@ -275,14 +255,13 @@ def run(root: Path, simulator: Path, out: Path, timeout: int, build_receipt: Pat
         "tools/vos/kernel_restore.py", "tools/vos/kernelrun.py", "tools/vos/asm.py",
         "tools/vos/image.py", "tools/vos/trace.py", "tools/vos/compiler_diff.py",
         "tools/vos/cli/kernel.py", "tools/vos/dialect.py", "tools/generated/dialect-table.json",
-        "docs/implementation/contracts/purecap-abi.md", "docs/hardware/isa-profile.md")
+        "docs/implementation/contracts/purecap-abi.md", "docs/hardware/isa-profile.md",
+        *model_build_receipt.INPUTS)
     sources = receipts.inputs(root, *input_paths)
     model_sources = receipts.inputs(root, "model")
     simulator_digest = receipts.digest(simulator)
     profile_digest = receipts.digest(profile)
-    build_digest = receipts.digest(build_receipt)
-    require_build(json.loads(build_receipt.read_text(encoding="utf-8")),
-                  simulator_digest, model_sources)
+    build_digest = model_build_receipt.bind(build_receipt, simulator_digest, model_sources)
     rows: list[dict[str, object]] = []
     for control in controls():
         source = control_source(control)

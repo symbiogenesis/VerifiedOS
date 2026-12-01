@@ -2,7 +2,6 @@
 """Execute the release C on the RoT hart and boot its actual output bytes."""
 
 import hashlib
-import json
 import re
 import subprocess
 import time
@@ -10,7 +9,7 @@ from concurrent.futures import ThreadPoolExecutor
 from itertools import batched
 from pathlib import Path
 
-from vos import asm, boot_crypto_target, boot_target, config, image, kernel_restore, receipts
+from vos import asm, boot_crypto_target, boot_target, config, image, receipts
 from vos import boot_handoff as bh
 from vos import compiler_diff as cd
 
@@ -147,12 +146,11 @@ def run(root: Path, out: Path, ccomp: Path, ccomp_args: list[str], simulator: Pa
     out.mkdir(parents=True, exist_ok=True)
     sources = receipts.inputs(root, *SOURCE_INPUTS)
     model_sources = receipts.inputs(root, "model")
-    identities = {str(p): receipts.digest(p) for p in (ccomp, simulator, build_receipt, boot_image, public_key)}
+    identities, model_receipt = boot_target.target_identities(ccomp, simulator, build_receipt, boot_image, public_key)
     provenance, provenance_files = boot_crypto_target.compiler_provenance(ccomp)
     identities.update(provenance_files)
     compiler_files = boot_target.compiler_inputs(ccomp_args)
-    kernel_restore.require_build(json.loads(build_receipt.read_text(encoding="utf-8")),
-                                  identities[str(simulator)], model_sources)
+    model_receipt.require_model(identities[str(simulator)], model_sources)
     lay = bh.layout(root)
     built = bh.assemble_mmode(root)
     boot, public = boot_image.read_bytes(), public_key.read_bytes()

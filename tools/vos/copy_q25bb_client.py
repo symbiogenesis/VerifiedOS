@@ -566,11 +566,14 @@ def _apply_c_mutation(prepared_copy: Path, control_name: str) -> None:
 
 
 def _trace_details(raw_log: bytes) -> tuple[int, str, list[int]]:
-    records = trace.normalize_commit(raw_log.decode("utf-8").splitlines())
-    _require(bool(records), "trace contains zero commit records")
-    trace_sha = _sha256("\n".join(records).encode("utf-8"))
-    trap_causes = [int(rec.split()[2]) for rec in records if rec.startswith("T ")]
-    return len(records), trace_sha, trap_causes
+    digest = trace.CommitDigest()
+    trap_causes = []
+    for record in trace.iter_commit(raw_log.decode("utf-8").splitlines()):
+        digest.add(record)
+        if record.startswith("T "):
+            trap_causes.append(int(record.split()[2]))
+    _require(digest.records > 0, "trace contains zero commit records")
+    return digest.records, digest.hexdigest(), trap_causes
 
 
 def _git_common_dir(root: Path) -> Path:

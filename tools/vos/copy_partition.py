@@ -27,7 +27,6 @@ from vos import (
     trace,
 )
 from vos import compiler_diff as cd
-from vos.boot_target import compiler_inputs
 
 PREFIX = "vos_copy_partition"
 OWNED_BYTES = copy_target.RING_BYTES
@@ -310,25 +309,16 @@ def run(root: Path, out: Path, ccomp: Path, arguments: list[str], simulator: Pat
     out.mkdir(parents=True, exist_ok=True)
     provenance, provenance_files = compiler_provenance.read(ccomp)
     (out / "report.json").write_text('{"ok":false,"verdict":"incomplete"}\n', encoding="utf-8")
-    sources = receipts.inputs(root, *INPUTS)
-    model = receipts.inputs(root, "model")
-    compiler_sha, simulator_sha = receipts.digest(ccomp), receipts.digest(simulator)
-    private = compiler_inputs(arguments)
-    build_sha = receipts.digest(build_receipt)
-    kernel_restore.require_build(json.loads(build_receipt.read_text(encoding="utf-8")), simulator_sha, model)
-    (out / "copy_service_config.h").write_text(
-        copy_service.configuration_header(copy_service.configuration(root)), encoding="utf-8")
-    compiled = cd.compile_c([str(ccomp), *arguments, "-fverifiedos-typed", f"-I{out}",
-                            f"-I{root / 'copy-service/include'}"],
-                           root / "copy-service/test/target_unit.c", out / "compiler", timeout)
-    if compiled.exit_code or compiled.stream is None:
-        raise ValueError(f"copy partition typed compilation failed: {compiled.said}")
+    bound = copy_target.TargetInputs(root, INPUTS, ccomp, arguments, simulator, build_receipt, compiler_first=True)
+    compiled, preprocessed_sha = copy_target.compile_unit(
+        root, out, ccomp, arguments, copy_service.configuration(root), timeout,
+        stage="copy partition typed compilation")
     results = {}
     expected = {"none": 0, "tail-not-cleared": 2, "saved-not-cleared": 4,
                 "resident-not-cleared": 3, "asr-entry": 1, "stale-generation": 1}
     send, _, _ = copy_notification.layout(root)
     for defect, code in expected.items():
-        emitted = source(root, compiled.stream, defect)
+        emitted = source(root, compiled, defect)
         (out / f"{defect}.s").write_text(emitted, encoding="utf-8")
         assembler = asm.Assembler(emitted, defect, data_base=0x80200000)
         sections, symbols, start = assembler.assemble()
@@ -346,17 +336,12 @@ def run(root: Path, out: Path, ccomp: Path, arguments: list[str], simulator: Pat
             raise ValueError(f"copy partition trace obligations failed: {facts}")
         results[defect] = {"run": ran, "observations": facts, "image_sha256": receipts.digest(elf),
                            "classification": "positive" if defect == "none" else "killed"}
-    if (sources != receipts.inputs(root, *INPUTS) or model != receipts.inputs(root, "model")
-            or compiler_sha != receipts.digest(ccomp) or simulator_sha != receipts.digest(simulator)
-            or private != compiler_inputs(arguments) or build_sha != receipts.digest(build_receipt)):
-        raise ValueError("copy partition inputs changed during execution")
-    if not compiler_provenance.unchanged(provenance_files):
-        raise ValueError("contained compiler build receipt changed during execution")
+    bound.require_unchanged("copy partition", provenance_files)
     report: dict[str, object] = {"compiler_provenance": provenance, "compiler_receipts_sha256": provenance_files,
             "schema": 1, "ok": True, "verdict": "pass", "limits": LIMITS,
-        "layout": layout(), "sources": sources, "model_sources": model,
-        "compiler_sha256": compiler_sha, "compiler_inputs": private,
-        "simulator_sha256": simulator_sha, "model_build_sha256": build_sha,
-        "preprocessed_sha256": compiled.preprocessed.sha256, "results": results}
+        "layout": layout(), "sources": bound.sources, "model_sources": bound.model_sources,
+        "compiler_sha256": bound.compiler_sha, "compiler_inputs": bound.compiler_inputs,
+        "simulator_sha256": bound.simulator_sha, "model_build_sha256": bound.build_sha,
+        "preprocessed_sha256": preprocessed_sha, "results": results}
     (out / "report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     return report

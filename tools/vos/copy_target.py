@@ -8,7 +8,7 @@ from collections import deque
 from pathlib import Path
 from typing import cast
 
-from vos import asm, compiler_provenance, copy_service, image, kernel_restore, receipts, trace
+from vos import asm, compiler_provenance, copy_service, image, model_build_receipt, receipts, trace
 from vos import compiler_diff as cd
 from vos.boot_target import compiler_inputs
 
@@ -17,7 +17,49 @@ INPUTS = ("copy-service", "interfaces/ring-reference.json", "tools/vos/copy_serv
           "tools/vos/ring.py", "tools/vos/schema.py",
           "tools/vos/copy_target.py", "tools/vos/cli/copy_service.py",
           "tools/vos/compiler_diff.py", "tools/vos/asm.py", "tools/vos/image.py",
-          "tools/generated/dialect-table.json", "tools/vos/jsonutil.py", "tools/vos/trace.py")
+          "tools/generated/dialect-table.json", "tools/vos/jsonutil.py", "tools/vos/trace.py",
+          *model_build_receipt.INPUTS)
+
+
+class TargetInputs:
+    """Capture the inputs shared by the typed copy campaigns."""
+
+    def __init__(self, root: Path, paths: tuple[str, ...], ccomp: Path, arguments: list[str],
+                 simulator: Path, build_receipt: Path, *, compiler_first: bool = False) -> None:
+        self.root, self.paths = root, paths
+        self.ccomp, self.arguments = ccomp, arguments
+        self.simulator, self.build_receipt = simulator, build_receipt
+        self.sources = receipts.inputs(root, *paths)
+        self.model_sources = receipts.inputs(root, "model")
+        if compiler_first:
+            self.compiler_sha, self.simulator_sha = receipts.digest(ccomp), receipts.digest(simulator)
+        else:
+            self.simulator_sha, self.compiler_sha = receipts.digest(simulator), receipts.digest(ccomp)
+        self.compiler_inputs = compiler_inputs(arguments)
+        self.build_sha = model_build_receipt.bind(build_receipt, self.simulator_sha, self.model_sources)
+
+    def require_unchanged(self, campaign: str, provenance_files: dict[str, str]) -> None:
+        if (self.sources != receipts.inputs(self.root, *self.paths)
+                or self.model_sources != receipts.inputs(self.root, "model")
+                or self.compiler_sha != receipts.digest(self.ccomp)
+                or self.simulator_sha != receipts.digest(self.simulator)
+                or self.compiler_inputs != compiler_inputs(self.arguments)
+                or self.build_sha != receipts.digest(self.build_receipt)):
+            raise ValueError(f"{campaign} inputs changed during execution")
+        if not compiler_provenance.unchanged(provenance_files):
+            raise ValueError("contained compiler build receipt changed during execution")
+
+
+def compile_unit(root: Path, out: Path, ccomp: Path, arguments: list[str], config: copy_service.Config,
+                 timeout: int, *, stage: str = "copy target compilation") -> tuple[str, str]:
+    """Compile the shared typed translation unit and return its stream and preprocessed digest."""
+    (out / "copy_service_config.h").write_text(copy_service.configuration_header(config), encoding="utf-8")
+    compiled = cd.compile_c([str(ccomp), *arguments, "-fverifiedos-typed", f"-I{out}",
+                             f"-I{root / 'copy-service/include'}"],
+                            root / "copy-service/test/target_unit.c", out / "compiler", timeout)
+    if compiled.exit_code or compiled.stream is None:
+        raise ValueError(f"{stage} failed: {compiled.said}")
+    return compiled.stream, compiled.preprocessed.sha256
 
 
 def wakeup_litmus(fenced: bool) -> tuple[int, list[tuple[str, ...]]]:
@@ -317,27 +359,15 @@ def run(root: Path, out: Path, reference: Path, ccomp: Path, arguments: list[str
     out.mkdir(parents=True, exist_ok=True)
     provenance, provenance_files = compiler_provenance.read(ccomp)
     (out / "report.json").write_text('{"verdict":"incomplete"}\n', encoding="utf-8")
-    sources = receipts.inputs(root, *INPUTS)
-    model_sources = receipts.inputs(root, "model")
-    simulator_sha, compiler_sha = receipts.digest(simulator), receipts.digest(ccomp)
-    private = compiler_inputs(arguments)
-    build_sha = receipts.digest(build_receipt)
-    kernel_restore.require_build(json.loads(build_receipt.read_text(encoding="utf-8")),
-                                 simulator_sha, model_sources)
+    bound = TargetInputs(root, INPUTS, ccomp, arguments, simulator, build_receipt)
     rows, comparison = reference_rows(root, reference)
     litmus_count, lost = wakeup_litmus(True)
     _, unfenced = wakeup_litmus(False)
     if lost or not unfenced:
         raise ValueError("wakeup ordering projection or missing-fence control failed")
     config = copy_service.configuration(root)
-    header = out / "copy_service_config.h"
-    header.write_text(copy_service.configuration_header(config), encoding="utf-8")
-    compiled = cd.compile_c([str(ccomp), *arguments, "-fverifiedos-typed", f"-I{out}",
-                             f"-I{root / 'copy-service/include'}"],
-                            root / "copy-service/test/target_unit.c", out / "compiler", timeout)
-    if compiled.exit_code or compiled.stream is None:
-        raise ValueError(f"copy target compilation failed: {compiled.said}")
-    stream = cd.normalize(compiled.stream) + adapter(root) + controls(config, rows)
+    compiled, preprocessed_sha = compile_unit(root, out, ccomp, arguments, config, timeout)
+    stream = cd.normalize(compiled) + adapter(root) + controls(config, rows)
     (out / "copy-target.s").write_text(stream, encoding="utf-8")
     # This member's full-window controls exceed the generic 32 KiB text slot.
     # Give its test composition a disjoint declared data section.
@@ -354,7 +384,7 @@ def run(root: Path, out: Path, reference: Path, ccomp: Path, arguments: list[str
     wrong_rows = [row.copy() for row in rows]
     wrong_rows[0][12] += 1
     variants = {
-        "wrong-reference": cd.normalize(compiled.stream) + adapter(root) + controls(config, wrong_rows),
+        "wrong-reference": cd.normalize(compiled) + adapter(root) + controls(config, wrong_rows),
         "lost-publication": stream.replace("    sb x6, 0(c5)\n", "    sb x0, 0(c5)\n", 1),
     }
     if variants["lost-publication"] == stream:
@@ -369,22 +399,13 @@ def run(root: Path, out: Path, reference: Path, ccomp: Path, arguments: list[str
             raise ValueError(f"{name} was not detected by an executed target control")
         negatives.append({"name": name, "classification": "killed", "run": result,
                           "image_sha256": receipts.digest(mutant_elf)})
-    unchanged = (sources == receipts.inputs(root, *INPUTS)
-                 and model_sources == receipts.inputs(root, "model")
-                 and compiler_sha == receipts.digest(ccomp)
-                 and simulator_sha == receipts.digest(simulator)
-                 and private == compiler_inputs(arguments)
-                 and build_sha == receipts.digest(build_receipt))
-    if not unchanged:
-        raise ValueError("copy target inputs changed during execution")
-    if not compiler_provenance.unchanged(provenance_files):
-        raise ValueError("contained compiler build receipt changed during execution")
+    bound.require_unchanged("copy target", provenance_files)
     report: dict[str, object] = {"compiler_provenance": provenance, "compiler_receipts_sha256": provenance_files,
         "schema": 1, "verdict": "pass", "milestone_acceptance": "open",
-        "sources": sources, "compiler_sha256": compiler_sha, "compiler_inputs": private,
-        "simulator_sha256": simulator_sha, "model_build_sha256": build_sha,
-        "model_sources": model_sources, "reference": comparison,
-        "rows": len(rows), "preprocessed_sha256": compiled.preprocessed.sha256,
+        "sources": bound.sources, "compiler_sha256": bound.compiler_sha, "compiler_inputs": bound.compiler_inputs,
+        "simulator_sha256": bound.simulator_sha, "model_build_sha256": bound.build_sha,
+        "model_sources": bound.model_sources, "reference": comparison,
+        "rows": len(rows), "preprocessed_sha256": preprocessed_sha,
         "image_sha256": receipts.digest(elf), "stream_sha256": receipts.digest(out / "copy-target.s"),
         "run": ran, "negative_controls": negatives,
         "wakeup_projection": {"orders": litmus_count, "lost": 0,

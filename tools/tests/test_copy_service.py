@@ -11,7 +11,8 @@ from typing import TextIO
 from unittest.mock import patch
 
 from tests.harness import TOOLS, Case, ensure
-from vos import copy_notification, copy_target, toolenv
+from vos import compiler_diff as cd
+from vos import copy_notification, copy_target, receipts, toolenv
 from vos import copy_service as c
 
 
@@ -135,6 +136,76 @@ def notification_fault_site() -> None:
            "capability fault at another instruction supplied notification evidence")
 
 
+def target_input_binding() -> None:
+    with tempfile.TemporaryDirectory() as temporary:
+        root = Path(temporary)
+        (root / "model").mkdir()
+        source, model, compiler, simulator, config, build, provenance = (
+            root / name for name in ("target.c", "model/core.sail", "ccomp", "simulator",
+                                     "compcert.ini", "model-receipt.json", "compiler-receipt.json"))
+        for path in (source, model, compiler, simulator, config, provenance):
+            path.write_bytes(path.name.encode())
+        record = {"schema": 1, "exit_code": 0,
+                  "stages": {"configure": 0, "build": 0, "ctest": 0},
+                  "identity": {"inputs": {"model/core.sail": receipts.digest(model)}},
+                  "artifacts": {"c_emulator/sail_riscv_sim": receipts.digest(simulator)}}
+        build.write_bytes(json.dumps(record, indent=2).replace("\n", "\r\n").encode())
+        arguments = ["-conf", str(config)]
+        compiler_receipts = {str(provenance): receipts.digest(provenance)}
+
+        def input_hashes(_root: Path, *paths: str) -> dict[str, str]:
+            path = model if paths == ("model",) else source
+            return {path.relative_to(root).as_posix(): receipts.digest(path)}
+
+        with patch.object(receipts, "inputs", side_effect=input_hashes):
+            bound = copy_target.TargetInputs(root, (source.name,), compiler, arguments, simulator, build)
+            ensure(bound.build_sha == receipts.digest(build), "receipt identity lost raw CRLF bytes")
+            bound.require_unchanged("copy fixture", compiler_receipts)
+            for path in (source, model, compiler, simulator, config, build, provenance):
+                original = path.read_bytes()
+                path.write_bytes(original + b" ")
+                expected = ("contained compiler build receipt changed during execution" if path == provenance
+                            else "copy fixture inputs changed during execution")
+                try:
+                    bound.require_unchanged("copy fixture", compiler_receipts)
+                except ValueError as error:
+                    ensure(str(error) == expected, f"{path.name}: wrong drift refusal: {error}")
+                else:
+                    raise AssertionError(f"accepted drift in {path.name}")
+                finally:
+                    path.write_bytes(original)
+
+
+def target_compile_unit() -> None:
+    root = TOOLS.parent
+    configuration = c.configuration(root)
+    with tempfile.TemporaryDirectory() as temporary:
+        out = Path(temporary)
+        compiler = out / "ccomp"
+        arguments = ["-conf", str(out / "compiler.ini")]
+        stream = "    nop\n"
+        preprocessed = cd.Preprocessed((), str(root), 0, "", out / "unit.i", "source", "preprocessed")
+        result = cd.Compiled((), 0, "", stream, "stream", 1, preprocessed)
+        with patch.object(cd, "compile_c", return_value=result) as compile_c:
+            actual = copy_target.compile_unit(root, out, compiler, arguments, configuration, 13)
+        compile_c.assert_called_once_with([str(compiler), *arguments, "-fverifiedos-typed", f"-I{out}",
+                                           f"-I{root / 'copy-service/include'}"],
+                                          root / "copy-service/test/target_unit.c", out / "compiler", 13)
+        ensure(actual == (stream, preprocessed.sha256), "compiler result was rewritten")
+        ensure((out / "copy_service_config.h").read_text(encoding="utf-8")
+               == c.configuration_header(configuration), "typed copy header changed")
+        failed = cd.Compiled((), 1, "fixture refusal", None, "", 0, preprocessed)
+        with patch.object(cd, "compile_c", return_value=failed):
+            try:
+                copy_target.compile_unit(root, out, compiler, arguments, configuration, 13,
+                                         stage="copy partition typed compilation")
+            except ValueError as error:
+                ensure(str(error) == "copy partition typed compilation failed: fixture refusal",
+                       f"wrong partition compile refusal: {error}")
+            else:
+                raise AssertionError("copy campaign accepted failed compilation")
+
+
 def cases() -> list[Case]:
     return [Case("generated comparison domains", generated_domains),
             Case("C answers remain reference equalities", answers_are_not_recomputed),
@@ -142,4 +213,6 @@ def cases() -> list[Case]:
             Case("wakeup Store/Load projection and negative control", wakeup_projection),
             Case("target trace records preserve the independent verdict and digest", target_execution_digest),
             Case("notification fault belongs to the exact denied store", notification_fault_site),
+            Case("copy campaign revalidation refuses every independently drifted input", target_input_binding),
+            Case("copy campaigns retain the shared translation unit and compiler arguments", target_compile_unit),
             Case("native atomic payload controls", native_payload_controls, lane="guest")]

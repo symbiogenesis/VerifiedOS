@@ -21,6 +21,7 @@ from vos import (
     jsonc,
     kernel_restore,
     kernelrun,
+    model_build_receipt,
     receipts,
     trace,
 )
@@ -573,9 +574,7 @@ def run(root: Path, ccomp: Path, ccomp_args: list[str], simulator: Path,
     model_sources = receipts.inputs(root, "model")
     simulator_sha = receipts.digest(simulator)
     compiler_sha = receipts.digest(ccomp)
-    build_sha = receipts.digest(build_receipt)
-    kernel_restore.require_build(json.loads(build_receipt.read_text(encoding="utf-8")),
-                                 simulator_sha, model_sources)
+    build_sha = model_build_receipt.bind(build_receipt, simulator_sha, model_sources)
     flags = [*ccomp_args, "-fverifiedos-typed", f"-DVOS_MAX_PARTITIONS={PARTITIONS}",
              f"-DVOS_MAX_WINDOWS={WINDOWS}", f"-DVOS_MAX_SLOTS={SLOTS}", f"-DVOS_MAX_CSRS={CSRS}",
              f"-I{root / 'kernel/include'}", f"-I{root / 'firmware/include'}"]

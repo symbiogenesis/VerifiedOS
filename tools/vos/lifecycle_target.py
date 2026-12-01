@@ -28,6 +28,7 @@ from vos import (
     kernel_restore,
     kernel_target,
     kernelrun,
+    model_build_receipt,
     receipts,
     supervisor,
     trace,
@@ -44,7 +45,7 @@ INPUTS = ("supervisor/include", "supervisor/src", "supervisor/test/context_join.
           "tools/vos/asm.py", "tools/vos/dialect.py", "tools/vos/image.py",
           "tools/vos/kernel_effects.py", "tools/vos/kernel_restore.py",
           "tools/vos/kernel_target.py", "tools/vos/kernelrun.py", "tools/vos/trace.py",
-          "tools/vos/boot_handoff.py", "tools/vos/jsonc.py", "tools/vos/receipts.py",
+          "tools/vos/boot_handoff.py", "tools/vos/jsonc.py", *model_build_receipt.INPUTS,
           "tools/vos/compiler_diff.py", "tools/vos/supervisor.py")
 
 
@@ -798,8 +799,8 @@ def run(root: Path, ccomp: Path, config: Path, simulator: Path,
     inputs = receipts.inputs(root, *INPUTS)
     model = receipts.inputs(root, "model")
     external = {"ccomp": receipts.digest(ccomp), "config": receipts.digest(config),
-                "simulator": receipts.digest(simulator), "model_receipt": receipts.digest(build_receipt)}
-    kernel_restore.require_build(json.loads(build_receipt.read_text(encoding="utf-8")), external["simulator"], model)
+                "simulator": receipts.digest(simulator)}
+    external["model_receipt"] = model_build_receipt.bind(build_receipt, external["simulator"], model)
     args = [str(ccomp), "-conf", str(config), "-fverifiedos-typed",
             "-I" + str(root / "supervisor/include"), "-I" + str(root / "kernel/include")]
     source_path = root / "supervisor/test/context_join.c"
