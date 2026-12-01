@@ -36,13 +36,15 @@ two name spaces join rather than reporting one module as two findings.
 import io
 import json
 import re
+import subprocess
 from argparse import Namespace
 from contextlib import redirect_stdout
 from pathlib import Path
+from typing import BinaryIO, cast
 from unittest.mock import patch
 
 from tests.harness import Case, ensure, sandbox_tree
-from vos import provenance
+from vos import provenance, rtl_width
 from vos.cli import rtl
 from vos.corpus import find_root
 
@@ -731,8 +733,86 @@ def _sparse_mocha_without_primitives_is_refused_by_name() -> None:
                f"two uninitialized gitlinks are one command, got {absent!r} {hints!r}")
 
 
+def _elaboration_retains_raw_diagnostics_and_scopes_width_findings() -> None:
+    with sandbox_tree({"rtl/authored source.sv": "", "run/scalar-width/changed.sv": ""}) as root:
+        work = root / "run"
+        authored = f"%Warning-WIDTHEXPAND: {root / 'rtl/authored source.sv'}:18:9: authored"
+        changed = "%Warning-WIDTHTRUNC: scalar-width/changed.sv:6:11: transformed"
+        unclassified = "%Warning-WIDTH: missing location"
+        messages = (
+            authored,
+            changed,
+            unclassified,
+            "%Warning-WIDTHEXPAND: scalar-width/changed.sv:7:1: unchanged upstream line",
+            f"%Warning-WIDTHTRUNC: {root / rtl.CORE / 'vendor/source.sv'}:6:11: upstream",
+            "%Warning-UNUSEDPARAM: scalar-width/changed.sv:6:11: another advisory",
+        )
+        payload = "\n".join(messages).encode() + b"\nbytes: \xff\n"
+        files = rtl.FileList(("imported.sv",), (), (), (), ())
+        staged_file = (work / "scalar-width/changed.sv").resolve()
+        stage = rtl_width.Staged((str(staged_file),), {staged_file: frozenset({6})})
+
+        def run(argv: list[str], **options: object) -> subprocess.CompletedProcess[bytes]:
+            ensure(options.get("stderr") == subprocess.STDOUT,
+                   "both diagnostic streams go to the arm's own file")
+            cast("BinaryIO", options["stdout"]).write(payload)
+            status = 1 if argv[0] == "failing-verilator" else 0
+            return subprocess.CompletedProcess(argv, status)
+
+        with (patch.object(rtl.rtl_width, "stage", return_value=stage),
+              patch.object(rtl.subprocess, "run", side_effect=run)):
+            curated = rtl._elaborate("verilator", root, files, work / "curated.json", curated=True)
+            baseline = rtl._elaborate("verilator", root, files, work / "baseline.json")
+            failure = rtl._elaborate("failing-verilator", root, files, work / "failed.json",
+                                     curated=True)
+        ensure(curated == (0, [authored, changed, f"unrecognized width diagnostic location: "
+                                                 f"{unclassified}"]),
+               f"curated findings include changed or unclassified diagnostics, got {curated!r}")
+        ensure(baseline == (0, []) and failure == (1, []),
+               "stock diagnostics are advisory and process exit remains authoritative")
+        for name in ("curated", "baseline", "failed"):
+            ensure((work / f"{name}.log").read_bytes() == payload,
+                   f"{name} keeps exact Verilator output irrespective of verdict")
+
+
+def _width_refusal_preserves_both_arm_verdicts() -> None:
+    with sandbox_tree({provenance.CONFIG: ""}) as root:
+        work = root / "rtl-elaborate"
+        environment = Namespace(lane_root=root, lane="fixture", log=lambda name: root / name)
+        files = rtl.FileList((), (), (), (), ())
+        for curated_code in (0, 7):
+            def run(_binary: str, _source: Path, _inputs: rtl.FileList, ast: Path,
+                    *, curated: bool, status: int = curated_code) -> tuple[int, list[str]]:
+                ast.with_suffix(".log").write_text(ast.stem, encoding="utf-8")
+                if curated and status:
+                    return status, []
+                ast.write_text(_JSON_INVENTORY, encoding="utf-8")
+                return 0, ["curated-width-finding"] if curated else []
+
+            with (patch.object(rtl.env, "load", return_value=environment),
+                  patch.object(rtl, "find_root", return_value=root),
+                  patch.object(rtl, "_require_verilator", return_value="verilator"),
+                  patch.object(rtl, "_absent_inputs", return_value=([], [])),
+                  patch.object(rtl, "_file_list", return_value=files),
+                  patch.object(rtl, "_baseline_config", return_value=Path("stock.sv")),
+                  patch.object(rtl, "_elaborate", side_effect=run),
+                  redirect_stdout(io.StringIO()) as output):
+                code = rtl.cmd_elaborate(Namespace(background=False))
+            result = output.getvalue()
+            required = "exit 7" if curated_code else "curated-width-finding"
+            ensure(code == 1 and required in result,
+                   f"both tool errors and width findings fail elaboration, got {result!r}")
+            for name in ("curated", "baseline"):
+                path = work / f"{name}.log"
+                ensure(path.read_text(encoding="utf-8") == name and str(path) in result,
+                       f"{name} diagnostics remain available and named on refusal")
+
+
 def cases() -> list[Case]:
     return [
+        Case("elaboration-retains-raw-diagnostics-and-scopes-width-findings",
+             _elaboration_retains_raw_diagnostics_and_scopes_width_findings),
+        Case("width-refusal-preserves-both-arm-verdicts", _width_refusal_preserves_both_arm_verdicts),
         Case("sparse-mocha-without-primitives-is-refused-by-name",
              _sparse_mocha_without_primitives_is_refused_by_name),
         Case("json-inventory-validates-all-definitions", _json_inventory_validates_all_definitions),
