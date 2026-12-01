@@ -14,6 +14,7 @@ from itertools import pairwise
 from pathlib import Path
 
 from vos.q39_parser_observation import DECLARATION, Phase, ReplayError, SiteMap, TextSegment
+from vos.q39_parser_timed_capture import ArgumentLayout
 from vos.q39_parser_timing import ArgumentSites
 from vos.receipts import digest
 
@@ -82,6 +83,7 @@ class StaticEvidence:
 @dataclass(frozen=True)
 class ArgumentStaticEvidence:
     sites: ArgumentSites
+    layout: ArgumentLayout
     disassembly: bytes
     source_lines: bytes
 
@@ -293,7 +295,8 @@ def derive_argument_sites(*, checker: FileBinding, typeops: FileBinding, phase: 
     sites = replay_argument_sites(elf, source, phase, disassembly, lines)
     for binding in (checker, typeops, objdump, addr2line):
         binding.verify()
-    return ArgumentStaticEvidence(sites, disassembly, lines)
+    layout = ArgumentLayout(DECLARATION, _APPLY, _LOOP, 80, 72, 48)
+    return ArgumentStaticEvidence(sites, layout, disassembly, lines)
 
 
 def _mapped_sites(segments: tuple[TextSegment, ...], caller_end: int,

@@ -5,6 +5,7 @@ The [observation predicate](../../docs/implementation/contracts/contained-checke
 defines the launch, stop, collection and cleanup bounds.
 """
 
+import base64
 import errno
 import json
 import os
@@ -30,7 +31,14 @@ from vos.q39_parser_observation import (
     Timing,
     _fields,
 )
-from vos.q39_parser_static import FileBinding
+from vos.q39_parser_static import ArgumentStaticEvidence, FileBinding, StaticEvidence
+from vos.q39_parser_timed_capture import (
+    RawArgumentStop,
+    Reply,
+    StoppedInferior,
+    StopRequest,
+    collect_stop,
+)
 
 _NOTICE = TARGET_NOTICE.encode("ascii")
 _DELAY = 100_000_000
@@ -253,24 +261,10 @@ class _Session:
         collect = interrupt.time / 1e9 + 5
         self._answer(collect, interrupt)
         stopped = self._wait(collect, b"*stopped,")
+        thread, identity, maps, _ = self._stopped_identity(stopped)
         stop = _fields(stopped.split(b",", 1)[1].decode())
-        thread = str(stop.get("thread-id"))
-        created = [_fields(line.split(b",", 1)[1].decode()) for line in self.mi
-                   if line.startswith(b"=thread-created,")]
-        if (not thread.isdecimal() or stop.get("reason") != "signal-received"
-                or stop.get("signal-name") != "SIGINT" or stop.get("stopped-threads") != "all"
-                or created != [{"id": thread, "group-id": self.group}]):
-            raise ReplayError("Q39 stopped event does not bind the sole owned MI thread")
-        self.stopped = True
-        proc = Path("/proc") / str(self.pid)
-        tracer = f"TracerPid:\t{self.debugger.pid}"
-        if (self._proc_stat(self.pid)[0] != "t" or tracer not in (proc / "status").read_text().splitlines()
-                or [task.name for task in (proc / "task").iterdir()] != [str(self.pid)]):
-            raise ReplayError("Q39 procfs does not bind one traced and stopped native task")
-        identity = self._identity()
-        if identity != self.running:
-            raise ReplayError("Q39 process identity changed through the interrupt")
-        maps = (proc / "maps").read_bytes()
+        if stop.get("reason") != "signal-received" or stop.get("signal-name") != "SIGINT":
+            raise ReplayError("Q39 one-stop observation expected the requested SIGINT")
         self._save("inferior.maps", maps)
         self._answer(collect, self._send(f"-stack-list-frames --thread {thread}"))
         while self._pump(0) and time.monotonic() < collect:
@@ -281,6 +275,52 @@ class _Session:
         console_bytes = (self.invocation.cwd / "console.log").stat().st_size
         return _Stop(Timing(launch.time, self.notice, interrupt.time, collected), self.running, identity,
                      console_bytes, maps)
+
+    def _stopped_identity(self, stopped: bytes) -> tuple[str, Process, bytes, bytes]:
+        if self.debugger is None or self.running is None:
+            raise ReplayError("Q39 has no owned inferior for the all-stop")
+        stop = _fields(stopped.split(b",", 1)[1].decode())
+        thread = stop.get("thread-id")
+        created = [_fields(line.split(b",", 1)[1].decode()) for line in self.mi
+                   if line.startswith(b"=thread-created,")]
+        if (not isinstance(thread, str) or not thread.isdecimal() or stop.get("stopped-threads") != "all"
+                or created != [{"id": thread, "group-id": self.group}]):
+            raise ReplayError("Q39 stopped event does not bind the sole owned MI thread")
+        self.stopped = True
+        proc = Path("/proc") / str(self.pid)
+        tracer = f"TracerPid:\t{self.debugger.pid}"
+        clock = (proc / "stat").read_bytes()
+        if (not clock.rpartition(b") ")[2].startswith(b"t ")
+                or tracer not in (proc / "status").read_text().splitlines()
+                or [task.name for task in (proc / "task").iterdir()] != [str(self.pid)]):
+            raise ReplayError("Q39 procfs does not bind one traced and stopped native task")
+        identity = self._identity()
+        if identity != self.running:
+            raise ReplayError("Q39 process identity changed through the interrupt")
+        return thread, identity, (proc / "maps").read_bytes(), clock
+
+    def read_argument_stop(self, stopped: bytes, *, request: StopRequest, stop_time_ns: int,
+                           deadline: float, argument: ArgumentStaticEvidence,
+                           static: StaticEvidence) -> RawArgumentStop:
+        """Collect a timed argument observation from an already-owned all-stop."""
+        _, identity, maps, clock = self._stopped_identity(stopped)
+        inferior = StoppedInferior(request, stop_time_ns, None, stopped, maps, clock)
+
+        def read(command: str) -> Reply:
+            if time.monotonic() >= deadline:
+                raise ReplayError("Q39 argument reads exceeded the stopped collection window")
+            issued = self._send(command)
+            return Reply(issued, self._answer(deadline, issued))
+
+        def encode_bytes(value: object) -> str:
+            if not isinstance(value, bytes):
+                raise TypeError("expected raw bytes in Q39 argument readings")
+            return base64.b64encode(value).decode("ascii")
+
+        raw = collect_stop(inferior, read, layout=argument.layout, sites=argument.sites,
+                           process=identity, phase=static.sites)
+        self._save("argument-stops.jsonl", (json.dumps(asdict(raw), default=encode_bytes) + "\n").encode())
+        return raw
 
     def cleanup(self) -> dict[str, object]:
         if sys.platform != "linux" or self.debugger is None:
