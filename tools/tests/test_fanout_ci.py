@@ -1009,6 +1009,7 @@ def _workflow_runner_labels_any_style() -> None:
 # checkout it takes against main before any of that checkout's code runs.
 INSTRUMENT = "instrument-switches.yml"
 _GUARD = "Verify dispatched revision belongs to main"
+REVISION_HELPER = "tools/ci/dispatch_revision.py"
 
 
 def _workflow_jobs(contents: str) -> dict[str, str]:
@@ -1019,15 +1020,14 @@ def _workflow_jobs(contents: str) -> dict[str, str]:
     return dict(zip(names, blocks, strict=True))
 
 
-def _instrument_guard_faults(contents: str) -> tuple[list[str], list[str]]:
+def _instrument_guard_faults(contents: str) -> tuple[list[tuple[str, str]], list[str]]:
     """The instrument route's guard scripts, and why its jobs do not guard each checkout.
 
     The plan job checks out the dispatching commit alone and refuses its own ref and
     commit, so it carries no guard. Every other job's first step checks out that commit
     as `route` and selects Python from its manifest before the first guard. Each
-    guard runs in its checkout and holds its exact revision to main's commit under
-    main's ref before the workflow executes code from that checkout."""
-    scripts: list[str] = []
+    guard reads the route's helper while running Git in the checkout it checks."""
+    scripts: list[tuple[str, str]] = []
     faults: list[str] = []
     for job, block in _workflow_jobs(contents).items():
         steps = _step_texts(block)
@@ -1038,7 +1038,9 @@ def _instrument_guard_faults(contents: str) -> tuple[list[str], list[str]]:
             if len(checkouts) != 1 or "          ref: ${{ github.sha }}" not in refs[0]:
                 faults.append("the plan job checks out more than the dispatching commit")
             continue
-        if not checkouts or checkouts[0] != 0:
+        if not checkouts or checkouts[0] != 0 or _step_block(steps[0], "with") != [
+                "        with:", "          ref: ${{ github.sha }}", "          path: route",
+                "          persist-credentials: false", "          submodules: false"]:
             faults.append(f"{job} does not open with its route checkout")
         for n in checkouts:
             given = "\n".join(_step_block(steps[n], "with"))
@@ -1073,7 +1075,13 @@ def _instrument_guard_faults(contents: str) -> tuple[list[str], list[str]]:
                     or _step_values(guard, "working-directory") != [path[1]]
                     or _step_block(guard, "env") != wanted):
                 faults.append(f"{job}'s {path[1]} guard does not hold that checkout to main")
-            scripts.append(textwrap.dedent(guard.split("        run: |\n", 1)[1]))
+            helper = REVISION_HELPER
+            if path[1] != "route":
+                helper = "../route/" + helper
+            script = textwrap.dedent(guard.split("        run: |\n", 1)[1])
+            if script.strip() != f'from runpy import run_path\n\nrun_path("{helper}")["verify_checkout"]()':
+                faults.append(f"{job}'s {path[1]} guard does not use the dispatch checkout's helper")
+            scripts.append((path[1], script))
     return scripts, faults
 
 
@@ -1094,6 +1102,9 @@ def _workflow_instrument_guards() -> None:
             (contents.replace("        working-directory: side\n",
                               "        working-directory: route\n", 1),
              "guard does not hold that checkout to main"),
+            (contents.replace('../route/tools/ci/dispatch_revision.py',
+                              'tools/ci/dispatch_revision.py', 1),
+             "guard does not use the dispatch checkout's helper"),
             (contents.replace("          path: route\n          fetch-depth: 0\n",
                               "          path: route\n          fetch-depth: 0\n"
                               "      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"
@@ -1136,7 +1147,6 @@ def _workflow_checkout_validation() -> None:
     instrument, _ = _instrument_guard_faults(
         (ROOT / ".github/workflows" / INSTRUMENT).read_text(encoding="utf-8"))
     ensure(bool(instrument), f"{INSTRUMENT}'s guard steps are read")
-    scripts.update(((INSTRUMENT, f"guard {n}"), script) for n, script in enumerate(instrument))
     with sandbox_tree({"README.md": "workflow fixture\n"}) as root:
         _fixture_identity(root)
         _git(root, "commit", "--allow-empty", "-qm", "base")
@@ -1151,14 +1161,19 @@ def _workflow_checkout_validation() -> None:
         # comparing the named commit with the input refuses the tag object's SHA.
         _git(root, "-c", "tag.gpgSign=false", "tag", "-a", "-m", "reading base", "named", base)
         tag = _git(root, "rev-parse", "named")
+        helper = root / "route" / REVISION_HELPER
+        helper.parent.mkdir(parents=True)
+        helper.write_bytes((ROOT / REVISION_HELPER).read_bytes())
+        (root / "side").mkdir()
 
         def guard(script: str, checkout: str, requested: str, main: str, ref: str,
-                  reading_base: str = "", performance_base: str = "") -> subprocess.CompletedProcess[str]:
+                  reading_base: str = "", performance_base: str = "", *,
+                  checkout_path: str = "") -> subprocess.CompletedProcess[str]:
             _git(root, "checkout", "--detach", checkout)
             environment = dict(os.environ, REQUESTED_REVISION=requested, DISPATCH_REF=ref,
                                DISPATCH_MAIN_SHA=main, READING_BASE=reading_base,
                                PERFORMANCE_BASE=performance_base)
-            return subprocess.run([sys.executable, "-c", script], cwd=root, env=environment,
+            return subprocess.run([sys.executable, "-c", script], cwd=root / checkout_path, env=environment,
                                   capture_output=True, text=True, check=False, timeout=30)
 
         cases = ((base, base, base, "refs/heads/main", True),
@@ -1172,6 +1187,10 @@ def _workflow_checkout_validation() -> None:
                 done = guard(script, checkout, requested, main, ref)
                 ensure((done.returncode == 0) == passes,
                        f"{workflow}'s {job} checkout guard gave wrong verdict: {done.stderr}")
+            for path, script in instrument:
+                done = guard(script, checkout, requested, main, ref, checkout_path=path)
+                ensure((done.returncode == 0) == passes,
+                       f"{INSTRUMENT}'s {path} checkout guard gave wrong verdict: {done.stderr}")
         # Guest CI's reading base, when nonempty, is refused before checked-out code runs
         # unless it is a full lowercase commit that is a proper ancestor of the revision.
         guest = scripts[ci.GUEST, "guest-gates"]

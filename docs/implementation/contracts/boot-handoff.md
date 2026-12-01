@@ -1423,7 +1423,7 @@ campaign.
 
 The workflow's readiness plan validates the requested revision's membership in
 `main` and normalizes its bounded timeout in the trusted dispatching checkout,
-using [the timeout helper](../../../tools/ci/boot_chain_plan.py). It then checks
+using [the timeout helper](../../../tools/ci/boot_target_plan.py). It then checks
 out the pinned revision and runs that revision's existing strict `chain-verify`
 command before allocating campaign runners. This also supports earlier pinned
 revisions that carry no new helper. A refused plan starts no campaign or diagnostic
