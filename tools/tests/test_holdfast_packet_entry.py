@@ -14,14 +14,32 @@ _REVISION = "a" * 40
 _BASE = 0x80000000
 _TOHOST = _BASE + 0x1000
 _RESULT = _TOHOST + 8
-_GUARD_LENGTH = dialect.encode("cgetlen", [5, 13], _BASE + 8)
 _NOP = 0x13
+_GUARD = _BASE + 4
+_LENGTH_READ = _GUARD + 4
+_BOUND_CHECK = _LENGTH_READ + 8
+_REFUSAL = _BOUND_CHECK + 8
+_BODY = _REFUSAL + 8
+_RESUME = _BODY + 4
 _SYMBOLS = {
-    "__holdfast_packet_checked_entry": (".text", _BASE + 4),
-    "__holdfast_packet_raw_entry": (".text", _BASE + 12),
-    "__holdfast_packet_entry_refused": (".text", _BASE + 16),
-    "__holdfast_packet_caller_resume": (".text", _BASE + 20),
+    "__holdfast_packet_checked_entry": (".text", _GUARD),
+    "__holdfast_packet_descriptor_bound_check": (".text", _BOUND_CHECK),
+    "__holdfast_packet_raw_entry": (".text", _BODY),
+    "__holdfast_packet_entry_refused": (".text", _REFUSAL),
+    "__holdfast_packet_caller_resume": (".text", _RESUME),
     "tohost": (".data", _TOHOST),
+}
+_WORDS = {
+    _BASE: _NOP,
+    _GUARD: _NOP,
+    _LENGTH_READ: dialect.encode("cgetlen", [5, 13], _LENGTH_READ),
+    _LENGTH_READ + 4: dialect.encode("addiw", [7, 0, 40], _LENGTH_READ + 4),
+    _BOUND_CHECK: dialect.encode("bne", [5, 7, _REFUSAL], _BOUND_CHECK),
+    _REFUSAL - 4: dialect.encode("cjal", [0, _BODY], _REFUSAL - 4),
+    _REFUSAL: dialect.encode("addiw", [10, 0, 1], _REFUSAL),
+    _REFUSAL + 4: dialect.encode("cjalr", [0, 1, 0], _REFUSAL + 4),
+    _BODY: _NOP,
+    _RESUME: _NOP,
 }
 
 
@@ -30,26 +48,28 @@ def _write(path: Path, data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def _trace(length: int, *, guard_read: bool = False) -> list[str]:
-    truncated = length == 32
+def _trace(length: int, *, guard_read: bool = False, omitted: int | None = None) -> list[str]:
     steps = [
-        (_BASE, _NOP, [f"X 11 1 {_RESULT:016X}"]),
-        (_BASE + 4, _NOP, [f"R {_RESULT:016X} 4 0 00000000"] if guard_read else []),
-        (_BASE + 8, _GUARD_LENGTH, [f"X 5 0 {length:016X}"]),
-        (_BASE + (16 if truncated else 12), _NOP,
-         [] if truncated else [f"W {_RESULT:016X} 8 0 0000000100000000"]),
-        (_BASE + 20, _NOP, [f"W {_TOHOST:016X} 8 0 0000000000000001"]),
+        (_BASE, [f"X 11 1 {_RESULT:016X}"]),
+        (_GUARD, [f"R {_RESULT:016X} 4 0 00000000"] if guard_read else []),
+        (_LENGTH_READ, [f"X 5 0 {length:016X}"]),
+        (_LENGTH_READ + 4, ["X 7 0 0000000000000028"]),
+        (_BOUND_CHECK, []),
     ]
+    if length == 32:
+        steps.extend([(_REFUSAL, ["X 10 0 0000000000000001"]), (_REFUSAL + 4, [])])
+    else:
+        steps.extend([(_REFUSAL - 4, []), (_BODY, [f"W {_RESULT:016X} 8 0 0000000100000000"])])
+    steps.append((_RESUME, [f"W {_TOHOST:016X} 8 0 0000000000000001"]))
     result: list[str] = []
-    for order, (pc, word, effects) in enumerate(steps):
-        result.extend([f"I {order} {pc:016X} {word:08X}", *effects])
+    for order, (pc, effects) in enumerate(step for step in steps if step[0] != omitted):
+        result.extend([f"I {order} {pc:016X} {_WORDS[pc]:08X}", *effects])
     return [*result, "SUCCESS"]
 
 
 def _record(directory: Path) -> dict[str, Any]:
-    words = [_NOP, _NOP, _GUARD_LENGTH, _NOP, _NOP, _NOP]
     elf = image.elf_bytes([
-        image.FixedSection(".text", _BASE, b"".join(word.to_bytes(4, "little") for word in words),
+        image.FixedSection(".text", _BASE, b"".join(word.to_bytes(4, "little") for word in _WORDS.values()),
                            executable=True),
         image.FixedSection(".data", _TOHOST, bytes(16), writable=True),
     ], _SYMBOLS, _BASE)
@@ -65,10 +85,10 @@ def _record(directory: Path) -> dict[str, Any]:
         lines = _trace(length)
         cases[name] = {
             "symbols": {symbol: pc for symbol, (_, pc) in _SYMBOLS.items()},
-            "guard_pc": _BASE + 4,
-            "body_pc": None if truncated else _BASE + 12,
-            "refusal_pc": _BASE + 16 if truncated else None,
-            "resume_pc": _BASE + 20,
+            "guard_pc": _GUARD,
+            "body_pc": None if truncated else _BODY,
+            "refusal_pc": _REFUSAL if truncated else None,
+            "resume_pc": _RESUME,
             "result_address": _RESULT,
             "outcome": "descriptor-refused" if truncated else "FramingShort",
             "packet_capability_length": length,
@@ -88,28 +108,38 @@ def _fixture_replays() -> None:
         result = holdfast_packet_entry.replay(path, _write(path, json.dumps(record).encode()), _REVISION)
         ensure(result["cases"] == {
             name: {"outcome": case["outcome"], "packet_capability_length": case["packet_capability_length"],
-                   "retired": 5, "trace_digest": case["normalized_trace_digest"]}
+                   "retired": 8, "trace_digest": case["normalized_trace_digest"]}
             for name, case in record["cases"].items()
         }, "unexpected development replay verdict")
 
 
-def _guard_read_refuses() -> None:
-    with tempfile.TemporaryDirectory(prefix="vos-packet-entry-guard-") as tmp:
+def _altered_trace_refuses(name: str, lines: list[str], expected: str) -> None:
+    with tempfile.TemporaryDirectory(prefix="vos-packet-entry-altered-") as tmp:
         path = Path(tmp) / "report.json"
         record = _record(path.parent)
-        lines = _trace(32, guard_read=True)
-        case = record["cases"]["truncated"]
-        case["log_sha256"] = _write(path.parent / "truncated.sail.log", "\n".join(lines).encode())
+        case = record["cases"][name]
+        case["log_sha256"] = _write(path.parent / f"{name}.sail.log", "\n".join(lines).encode())
         case["normalized_trace_digest"] = trace.commit_digest(lines).short_digest()
         digest = _write(path, json.dumps(record).encode())
         try:
             holdfast_packet_entry.replay(path, digest, _REVISION)
         except ValueError as exc:
-            ensure("guard or refusal path has a memory effect" in str(exc), f"unexpected refusal: {exc}")
+            ensure(expected in str(exc), f"unexpected refusal: {exc}")
         else:
-            raise AssertionError("recomputed digests allowed a memory effect during entry refusal")
+            raise AssertionError("recomputed digests allowed an altered guard trace")
+
+
+def _guard_read_refuses() -> None:
+    _altered_trace_refuses("truncated", _trace(32, guard_read=True), "guard or refusal path has a memory effect")
+
+
+def _guard_path_omissions_refuse() -> None:
+    for name, length, omitted in (("truncated", 32, _BOUND_CHECK), ("truncated", 32, _REFUSAL + 4),
+                                  ("short", 40, _REFUSAL - 4)):
+        _altered_trace_refuses(name, _trace(length, omitted=omitted), "incomplete or unexpected retired guard path")
 
 
 def cases() -> list[Case]:
     return [Case("holdfast-packet-entry-replays-bound-elf-and-trace", _fixture_replays),
-            Case("holdfast-packet-entry-refuses-guard-memory-effect", _guard_read_refuses)]
+            Case("holdfast-packet-entry-refuses-guard-memory-effect", _guard_read_refuses),
+            Case("holdfast-packet-entry-refuses-omitted-guard-instructions", _guard_path_omissions_refuse)]
