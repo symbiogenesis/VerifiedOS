@@ -220,8 +220,8 @@ jobs:
         run: python tools/run.py --check --tests "$PART" --summary "$RUNNER_TEMP/$VERDICT_FILE"
 
       # The analyzers read only the checked-out workflow files, so one runner decides
-      # them. zizmor is locked in tools/uv.lock's workflows group, outside the gate's
-      # environment. Actionlint and ShellCheck use verified release archives.
+      # them. Pyflakes and zizmor are locked in the separate workflows environment.
+      # Actionlint and ShellCheck use verified release archives.
       - name: Identify the actionlint archive
         id: actionlint
         if: ${{ !cancelled() && steps.dispatch.outcome != 'failure' && matrix.platform == 'Ubuntu' && matrix.shard == 'unpartitioned' }}
@@ -243,13 +243,23 @@ jobs:
           ACTIONLINT_ROOT: ${{ runner.temp }}/toolchains
         run: |
           status=0
-          uv run --project tools --locked --exact --only-group workflows --no-python-downloads \
-            zizmor --offline .github || status=1
+          pyflakes=
+          if uv sync --project tools --locked --only-group workflows --no-python-downloads; then
+            "$UV_PROJECT_ENVIRONMENT/bin/zizmor" --offline .github || status=1
+            if [[ -x "$UV_PROJECT_ENVIRONMENT/bin/pyflakes" ]]; then
+              pyflakes="$UV_PROJECT_ENVIRONMENT/bin/pyflakes"
+            else
+              echo '::error::The locked workflows environment is missing Pyflakes.'
+              status=1
+            fi
+          else
+            status=1
+          fi
           if shellcheck=$(python3 tools/ci/shellcheck.py --root "$ACTIONLINT_ROOT" --executable); then
-            sh tools/ci/actionlint.sh -shellcheck="$shellcheck --severity=warning" -pyflakes= || status=1
+            sh tools/ci/actionlint.sh -shellcheck="$shellcheck --severity=warning" -pyflakes="$pyflakes" || status=1
             python3 tools/ci/shellcheck.py --root "$ACTIONLINT_ROOT" --tracked || status=1
           else
-            sh tools/ci/actionlint.sh -shellcheck= -pyflakes=
+            sh tools/ci/actionlint.sh -shellcheck= -pyflakes="$pyflakes" || status=1
             status=1
           fi
           exit "$status"
@@ -510,7 +520,7 @@ jobs:
 
       # The curated model's pre-commit hooks, as model/.pre-commit-config.yaml pins them
       # by commit, run over model/ with the prek tools/uv.lock's model group locks,
-      # in an environment of their own; any finding or rewrite fails the job.
+      # in an environment of their own. Spelling findings are advisory.
       # prek runs pre-commit-hooks in-process in Rust; for
       # Python hooks, the runner's uv (selected by PREK_UV_SOURCE=none) installs each
       # hook's dependencies at the hashed wheels tools/ci/model-hooks-constraints.txt
