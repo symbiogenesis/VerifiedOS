@@ -1445,7 +1445,7 @@ def _run(root: Path, jobs: int | None, fresh: bool = False) -> int:
 def main(argv: list[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     if args and args[0] == "headers":
-        from vos import proofheaders  # noqa: PLC0415
+        from vos import proofheaders
         return proofheaders.main(args[1:])
     parser = argparse.ArgumentParser(
         suggest_on_error=True, prog="run.py proofs",

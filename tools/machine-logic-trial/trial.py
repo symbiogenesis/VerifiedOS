@@ -59,8 +59,8 @@ def main() -> int:
     os.chdir(scratch)
     sys.path.insert(0, str(checkout / "tools"))
     # Import the validated checkout only after native diagnostic startup is isolated.
-    from vos import proofaudit  # noqa: PLC0415
-    from vos.cli.proofs import STRICT  # noqa: PLC0415
+    from vos import proofaudit
+    from vos.cli.proofs import STRICT
 
     receipt: dict[str, Any] = {
         "schema": "q35m-dependency-trial-v1", "started_utc": now(),

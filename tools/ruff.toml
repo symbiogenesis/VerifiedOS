@@ -31,17 +31,22 @@ select = [
     "RUF",    # ruff's own
     "PLE",    # pylint errors: these are always defects
     "PLW",    # pylint warnings
-    "PLC",    # pylint conventions, including imports below the top of a file
+    "PLC",    # pylint conventions, with deferred imports allowed below
     "SIM",    # simplifications that are also clarifications
     "S",      # bandit, less the two process rules below
     "TRY",    # exception handling, less the message-shape rule below
     "SLOT",   # __slots__ on the classes that want them
     "INT",    # printf-string correctness
+    "ISC001", # catch an omitted separator between same-line string literals
     "TID",    # tidy imports: absolute over relative-from-a-parent, platform modules deferred
     "PGH",    # a blanket `# noqa` or `# type: ignore`: a suppression names its rule, as above
 ]
 
 ignore = [
+    # Deferred imports keep optional dependencies and lane-specific code local
+    # to their callers. TID253 and the AST check enforce platform import safety.
+    "PLC0415",
+
     # Bandit's two process rules, refused because neither has a fix short of a
     # suppression in a program whose purpose is to drive an external toolchain.
     # Every `subprocess` call here runs sail, cmake, ninja, ctest, git or an
@@ -96,8 +101,7 @@ mypy-init-return = false
 # of that library rather than asking for a ban.
 # TID253 refuses an unnested module-level import of a listed module, and
 # `vos/cli/typecheck.py` reads this list and refuses one anywhere else outside a function
-# body (`class` bodies and module-level `if`, `try` or `with` blocks), while PLC0415
-# admits importing a listed module inside the function that uses it.
+# body (`class` bodies and module-level `if`, `try` or `with` blocks).
 banned-module-level-imports = [
     # Windows lacks these.
     "_curses", "_curses_panel", "_dbm", "_gdbm", "_posixsubprocess", "asyncio.unix_events",

@@ -93,7 +93,7 @@ def _freshness() -> None:
         subject.verify_manifest(manifest)
         before = source.stat()
         source.write_bytes(b"new\n")
-        import os  # noqa: PLC0415 (test-specific preserved-mtime mutation)
+        import os  # test-specific preserved-mtime mutation
         os.utime(source, ns=(before.st_atime_ns, before.st_mtime_ns))
         try:
             subject.verify_manifest(manifest)

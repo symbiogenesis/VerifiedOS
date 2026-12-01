@@ -22,7 +22,7 @@ def case_timeout(value: str, maximum: int) -> int:
 
 def _campaign(name: str) -> tuple[int, Callable[[Path], str]]:
     if name == "boot-chain":
-        from vos import boot_chain_target  # noqa: PLC0415
+        from vos import boot_chain_target
 
         def chain(root: Path) -> str:
             staged = boot_chain_target.verify(root)
@@ -30,7 +30,7 @@ def _campaign(name: str) -> tuple[int, Callable[[Path], str]]:
 
         return boot_chain_target.TIMEOUTS["boot"], chain
 
-    from vos import boot_crypto_target  # noqa: PLC0415
+    from vos import boot_crypto_target
 
     def crypto(root: Path) -> str:
         _, streams = boot_crypto_target.staged(root)

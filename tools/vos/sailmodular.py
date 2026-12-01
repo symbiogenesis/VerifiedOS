@@ -435,7 +435,7 @@ def qualify(e: env.Environment, count: int = 4) -> dict[str, object]:
 
 def _qualify_locked(e: env.Environment, count: int, root: Path,
                     baseline: dict[str, object]) -> dict[str, object]:
-    import uuid  # noqa: PLC0415 (fresh output for each qualification)
+    import uuid  # fresh output for each qualification
 
     run = root / uuid.uuid4().hex
     run.mkdir()

@@ -235,7 +235,7 @@ def prose(rel: str, text: str) -> Iterator[_Prose]:
 
 @cache
 def _markdown() -> MarkdownIt:
-    from markdown_it import MarkdownIt  # noqa: PLC0415
+    from markdown_it import MarkdownIt
 
     class LinkParser(MarkdownIt):
         @override

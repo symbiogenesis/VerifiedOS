@@ -75,7 +75,7 @@ def cmd_emit(args: argparse.Namespace) -> int:
 
 def cmd_vectors(args: argparse.Namespace) -> int:
     """The model's own answers for one spec, written out as text."""
-    from vos import env  # noqa: PLC0415  (guest-only: `env.load` refuses the host)
+    from vos import env  # guest-only: `env.load` refuses the host
 
     e = env.load()
     root = find_root()
