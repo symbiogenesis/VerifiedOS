@@ -25,7 +25,7 @@
 // [Cause generator](../tools/vos/capcauses.py)
 //
 // The adapter lints against vos_cheri_pkg. Elaboration checks datapath use.
-// Verilator's scoped DECLFILENAME waiver preserves the imported package name.
+// The scoped DECLFILENAME waiver preserves the imported package name.
 
 /* verilator lint_off DECLFILENAME */
 package cva6_cheri_pkg;

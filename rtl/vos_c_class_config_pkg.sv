@@ -132,8 +132,8 @@ package cva6_config_pkg;
       DcacheByteSize: unsigned'(32768),
       DcacheSetAssoc: unsigned'(8),
       DcacheLineWidth: unsigned'(256),
-      DcacheFlushOnFence: unsigned'(1),
-      DcacheInvalidateOnFlush: unsigned'(0),
+      DcacheFlushOnFence: 1'b1,
+      DcacheInvalidateOnFlush: 1'b0,
 
       DataUserEn: unsigned'(1),
       WtDcacheWbufDepth: int'(8),
