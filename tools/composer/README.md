@@ -405,6 +405,13 @@ recipe, ELF, artifact, code extent, absolute ABI addresses and declared entry.
 Runtime activation, capability wiring, qualified compiler provenance and
 production admission remain open.
 
+Add `--configuration CONFIG` to this composed-image check to validate every
+placed package against the target's MainMemory classes and permissions. The
+report binds the exact configuration bytes and identifies the copy service's
+verified code memory class and package reservation. Configuration changes during
+the check refuse. The reservation reports the package's base and size. The class
+applies to its loaded RX extent.
+
 ### Placement and build bindings
 
 Image entries may be unresolved; a declared entry follows the boot contract's
