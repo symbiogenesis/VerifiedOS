@@ -1,6 +1,6 @@
 # Completion Log
 
-*Completion evidence for landed items in [the project plan](../../PLAN.md). The plan owns the items, estimates and order; this log records their accepted outcomes and review evidence.*
+*Completion evidence and archived estimates for [the project plan](../../PLAN.md). The plan owns outstanding work, open estimates and sequencing.*
 
 ## How to read this
 
@@ -9,6 +9,8 @@ Record the accepted artifact, decisive validation, provenance, findings, materia
 Use the exact checklist labels and order, with child headings one level below parents. `tools/check.py` checks membership, findings and tiers. Keep open work in the plan and finding descriptions and dispositions in their register. Omit dispatch plans, progress history, transcripts, diff sizes, routine gate inventories and incidental counts. [Findings register](../assurance/findings-register.md)
 
 Link to retained verbatim evidence that survives working-storage cleanup. Preserve its identity and bind measurements to their recorded inputs. [Retained evidence](retained-evidence/README.md)
+
+An archived priced leaf keeps its exact heading, accepted result and landing tier here. Give its estimate in the form `**Archived estimate** · Q · 6 h actual`, where `Q` is the name before `subtotal` in PLAN.md. Use the plan's completed hours forms and optional `· agent-parallel` clock. A retained estimate requires Tier A, the original range and an explanation of the missing actual. The checker counts the leaf in its original subtotal and resolves its work-order references by the same ID. [Checklist conventions](../../PLAN.md#checklist-conventions)
 
 ## S · Serial-path decisions and program instruments
 
@@ -1856,6 +1858,56 @@ Verified at `d60d7cd5` in WSL: strict Rocq 9.3.0 compilation, `Print Assumptions
 Calibration: original estimate 4 h, range 2–6; retained estimate, actual n/a · agent-parallel. Authoring and initial transport checks occurred across earlier sessions with unavailable wall-clock totals.
 
 Landed: Tier A. Completion rests on inspecting the elaborated apex semantics comparison, transport theorems, refuting witnesses, and local assumption/kernel-check outputs.
+
+### Q48a · Share the RTL block PIO payload registers
+
+**Archived estimate** · Q · 3 h retained estimate, actual n/a · agent-parallel
+
+`b2937a49` shares payload registers between idle staging and the in-flight write. At `0b436aed`, pinned Verilator 5.054 passed 255 standalone assertions and agreed with baseline `af690557` on all block MMIO and backend outputs at 356 settled samples, including the reset/tear tie. Clocked payload storage fell from 1,024 to 512 bits at 64-byte blocks and from 2,048 to 1,024 bits at 128-byte blocks. R1c-ii owns integrated device validation. [Pinned device comparison](retained-evidence/q48a-pinned-verilator-20261130/manifest.json), SHA256 `51b33dd2f59f9050962a15870c3a6814f2208143304c88c514df3327bd6d48f7`.
+
+Original range 2–4 h. Complete authoring and integration intervals are unavailable.
+
+Landed: Tier A.
+
+### Q48b · Move elastic pool trace history into the host fixture
+
+**Archived estimate** · Q · 2 h retained estimate, actual n/a · agent-parallel
+
+`739757f7` moved lifecycle capture into the host fixture and preserved the production capacity-event path. Native ARM64 C17 pool state fell from 20,800 to 8,504 bytes and the production object has no capture symbol. The focused differential, overflow and retirement cases passed, including eight compiled controls. Q34c-ii-b owns the target pool and holder barrier.
+
+Original range 1–3 h. Complete authoring and integration intervals are unavailable.
+
+Landed: Tier A.
+
+### Q48c · Tighten typed-tree scratch lifetimes
+
+**Archived estimate** · Q · 5 h retained estimate, actual n/a · agent-parallel
+
+`1062e2a6` shares pending child scratch and removes an unused compaction level. Matched development purecap assembly reduced batch stack displacement from 123,040 to 53,536 bytes and compaction from 43,328 to 42,336 bytes without a separate storage reservation. Eight focused cases passed, covering exact emitted nodes and roots, simultaneous maximum depth, fanout and batch, and two-volume crash recovery. M5.3d-ii owns installed purecap recovery and refinement.
+
+Original range 3–7 h. Complete authoring and integration intervals are unavailable.
+
+Landed: Tier A.
+
+### Q48d · Reuse fixed-composition byte views and placements
+
+**Archived estimate** · Q · 4 h retained estimate, actual n/a · agent-parallel
+
+`882d9280` shares immutable load bytes within each input snapshot and stages the independently validated final ELF once. A matched 262,832-byte fixture retained identical output and report and halved whole-file bytes read and written. Eighteen focused composition cases passed. The fixed-package replay at `ffc8c28d` reproduced four ELF files byte for byte, both successful Sail observation sets and the omission and substitution refusals. M7.1a-ii owns the authenticated production roster recipe. [Fixed-layout Sail replay](retained-evidence/q48-fixed-replay-20261130/manifest.json), SHA256 `082e5490fecdb9672a375c9e7652b2fcecd96cbd129f637fd3af854f26f5823c`.
+
+Original range 2–6 h. Complete authoring and integration intervals are unavailable.
+
+Landed: Tier A.
+
+### Q48f · Stream full-fidelity RTL trace comparison
+
+**Archived estimate** · Q · 4 h retained estimate, actual n/a · agent-parallel
+
+`af690557` streams both inputs through the version-2 comparator and retains the first difference and requested context. Storage is bounded by the longest input lines and requested context. Thirty focused cases passed, including parity with the list comparator, malformed suffixes after divergence and replay of version-1 evidence. R2 owns the live writer and actual-fetch corpus comparison.
+
+Original range 2–6 h. Complete authoring and integration intervals are unavailable.
+
+Landed: Tier A.
 
 ## M0 · Hardware reference
 

@@ -20,7 +20,7 @@ from unittest.mock import patch
 
 from tests.harness import TOOLS, Case, ensure, sandbox_tree
 from vos import corpus as corpus_mod
-from vos import device_regs, rtl_width, sailbundle, workorder
+from vos import device_regs, findings, rtl_width, sailbundle, workorder
 from vos.checks import Context, bindings, compounds, counts, estimates, generated, meta, pins
 from vos.register import read_artifacts, read_register
 from vos.report import Reporter
@@ -194,6 +194,51 @@ def _retained_estimates_are_scope_not_actuals() -> None:
         again = _context(root, fix=True)
         estimates.run(again)
         ensure(not again.fixed, "retained-cell repair must reach its fixpoint")
+
+
+def _archived_estimate_preserves_scope_and_identity() -> None:
+    plan = ("# Plan\n\n" + _estimate_summary() +
+            "* [ ] **Q2 · Open** · 3 h, range 2–4 · I\n\n"
+            "**Q subtotal:** 3 h · 100% · open range 2–4 h.\n")
+    archive = ("### Q1 · Done\n\n"
+               "**Archived estimate** · Q · 2 h retained estimate, actual n/a · agent-parallel\n\n"
+               "Landed: Tier A.\n")
+    files = _work_files(plan)
+    owner = json.loads(files[workorder.OWNER])
+    owner["buckets"]["committed"] = ["Q1"]
+    files[workorder.OWNER] = json.dumps(owner)
+    files[findings.LOG] = archive
+    with sandbox_tree(files) as root:
+        ctx = _context(root, fix=True)
+        estimates.run(ctx)
+        repaired = ctx.fixed[PLAN]
+        ensure("**Q subtotal:** 5 h · 100% · 2 h complete · open range 2–4 h." in repaired
+               and "| Complete by estimate % | 40.0 |" in repaired
+               and "| Remaining h | 3 |" in repaired,
+               "the archived estimate must count once across the subtotal and summary")
+        ensure(not _findings_under(ctx, "K-34"), "the archive must supply the old leaf identity")
+    items, _, malformed = estimates._parse(plan, archive)
+    read = findings.plan(plan, archive)
+    ensure(not malformed and read.archived == {"Q1"} and "Q1" in read.items,
+           "an archive must resolve both findings and estimate references")
+    calibration: list[str] = []
+    estimates._fit([], {"Q1": items[-1]}, "calibration", "completed item", calibration)
+    ensure(not calibration, "unmeasured archives supply no calibration interval")
+    measured, _, malformed = estimates._parse(
+        plan, archive.replace("2 h retained estimate, actual n/a", "2 h actual"))
+    ensure(not malformed, "a measured archive has a readable completion cell")
+    estimates._fit([], {"Q1": measured[-1]}, "calibration", "completed item", calibration)
+    ensure(bool(calibration), "measured archives still require calibration rows")
+    for broken in (archive.replace(" · Q · ", " · Missing · "),
+                   archive.replace("Tier A", "Tier B"),
+                   archive.replace("Landed: Tier A.", ""),
+                   archive.replace("2 h retained estimate, actual n/a", "2 h, range 1–3 · I"),
+                   archive + archive):
+        ensure(bool(estimates._parse(plan, broken)[2]), "malformed archives must refuse")
+    collision = plan.replace("Q2 · Open", "Q1 · Reused ID")
+    ensure(bool(estimates._parse(collision, archive)[2])
+           and bool(findings.plan(collision, archive).archive_findings),
+           "an archived ID cannot reappear in the checklist")
 
 
 def _optional_work_never_enters_gates_by_default() -> None:
@@ -900,6 +945,8 @@ def cases() -> list[Case]:
         Case("estimates-repair-reaches-fixpoint", _estimates_repair_reaches_fixpoint),
         Case("nested-estimates-use-explicit-leaves", _nested_estimates_use_explicit_leaves),
         Case("retained-estimates-are-scope-not-actuals", _retained_estimates_are_scope_not_actuals),
+        Case("archived-estimate-preserves-scope-and-identity",
+             _archived_estimate_preserves_scope_and_identity),
         Case("optional-work-never-enters-gates-by-default",
              _optional_work_never_enters_gates_by_default),
         Case("explicitly-deferred-checklist-leaves-leave-early-gates",

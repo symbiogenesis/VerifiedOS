@@ -32,7 +32,7 @@ def _classifications() -> None:
                  "docs/languages/new.md", "docs/implementation/contracts/new.md",
                  "docs/implementation/phase-service/new.md", "docs/implementation/placement-search.md",
                  "docs/assurance/field-bindings.md", "interfaces/README.md",
-                 "interfaces/block-device-contract.md",
+                 "interfaces/block-device-contract.md", "docs/implementation/completion-log.md",
                  "docs/implementation/compute-feature-map.md", "docs/background/math-evidence.md",
                  "docs/background/static-memory-research.md", "docs/implementation/static-memory/new.md",
                  "docs/assurance/differential-corpus.md", "docs/assurance/crown-jewels.md",

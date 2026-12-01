@@ -995,6 +995,10 @@ CASES: list[Case] = [
                   r"(?m)^\s*\* \[x\] \*\*[^*]+\*\* · [\d.,]+ h retained estimate, actual n/a",
                   lambda m: m.group().replace("[x]", "[ ]", 1))),
 
+    ("K-34", "an archived estimate without a matching subtotal",
+     _first_match(LOG, r"(?m)^\*\*Archived estimate\*\* · [^\r\n·]+ · ",
+                  lambda m: "**Archived estimate** · unknown archive subtotal · ")),
+
     # Narrow the range symmetrically around the midpoint so K-35 stays quiet and K-86 fires.
     ("K-86", "an open class-X range narrowed to under a factor of two",
      _first_match(PLAN,
@@ -1454,6 +1458,10 @@ CASES: list[Case] = [
               "  * Seven findings.\n    * **The discharge needed no mechanism")),
 
     ("K-82", "a landed item the completion log carries no entry for", _k82_entry),
+
+    ("K-82", "an archived entry whose status declaration has disappeared",
+     _first_match(LOG, r"(?m)^\*\*Archived estimate\*\* · [^\r\n]+",
+                  lambda m: "")),
 
     ("K-82", "a register entry raised at an item the plan does not carry",
      _literal(FINDINGS, "· Raised: I11", "· Raised: I12")),

@@ -1,0 +1,34 @@
+{
+  "files": {
+    "check.log": {
+      "bytes": 310,
+      "encoding": "identity",
+      "path": "check.log",
+      "sha256": "23c5c5ca8ea240ec087964bc2d520d43875a3d3c441a0e6cfd432636775c4763"
+    },
+    "count-bits.pl.txt": {
+      "bytes": 1735,
+      "encoding": "identity",
+      "path": "count-bits.pl.txt",
+      "sha256": "2f349ae121e44a283f925d9df298d31fb21a3b13ecb1217b46a85d353296df86"
+    },
+    "payload-bits.log": {
+      "bytes": 195,
+      "encoding": "identity",
+      "path": "payload-bits.log",
+      "sha256": "cc6cb4fdddc3b22a50ffa89e13fdc33d0d746b9ec519d6d4c772bd6f9f8de299"
+    },
+    "receipt.json": {
+      "bytes": 8949,
+      "encoding": "identity",
+      "path": "receipt.json",
+      "sha256": "6a26be0115fc6a39b22f1561c00a4416f79cee9c61bc71cd92132db6efa7a077"
+    },
+    "replay.sh.txt": {
+      "bytes": 3632,
+      "encoding": "identity",
+      "path": "replay.sh.txt",
+      "sha256": "e2356d0f70126f89787781884e4d6bf66ae6be4915471b586029c49121aed58f"
+    }
+  }
+}

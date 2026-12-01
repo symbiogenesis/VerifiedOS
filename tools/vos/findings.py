@@ -5,14 +5,15 @@
 Validates that:
 - Every finding entry in `REGISTER` has a valid `TYPES` kind, `Raised` item, `DISPOSITIONS`
   state, and existing `Restates` target.
-- Every landed or struck item in `PLAN` has a single summary bullet linking to its own
-  entry in `LOG`, and `LOG` entries correspond 1-to-1 with landed/struck `PLAN` items.
+- Each landed or struck checklist item links its own entry in `LOG`.
+  Completed leaves can instead have a single archived entry in `LOG`.
 - Every numbered findings block (`"<Word> findings."`) in `PLAN` or `LOG` matches its
   nested bullet count, and the non-prose entries in `REGISTER` for each item match the
   total findings recorded in that item's note.
 """
 
 import re
+from collections import Counter
 from dataclasses import dataclass, field
 
 from vos import figures
@@ -36,6 +37,8 @@ _COUNTS = {figures.words(n).capitalize(): n for n in range(1, 100)}
 
 _ITEM_RE = re.compile(r"^[^\S\r\n]*\* (?:\[(?P<box>[ x])\] |(?P<struck>~~))\*\*(?P<label>[^*\r\n]+?)\*\*")
 _LOG_ITEM_RE = re.compile(r"^#{3,6} (?P<label>\S[^\r\n]*?)[ \t]*$")
+_ARCHIVE = "**Archived estimate**"
+_ARCHIVE_TIER_RE = re.compile(r"^(?:\* )?Landed: Tier ([AB])\b")
 # Longest words first so hyphenated numbers (`Twenty-three`) match before their prefixes (`Twenty`).
 _BLOCK_RE = re.compile(r"^(?P<ind>[^\S\r\n]*)\* \*{0,2}(?P<word>"
                        + "|".join(sorted(_COUNTS, key=len, reverse=True))
@@ -78,6 +81,15 @@ class Block:
     declared: int
 
 
+@dataclass(frozen=True)
+class ArchivedEstimate:
+    label: str
+    section: str
+    cell: str
+    line: int
+    tier_a: bool
+
+
 @dataclass
 class Plan:
     """Checklist items, completion-log headings/anchors, and findings blocks from `PLAN` and `LOG`."""
@@ -89,6 +101,8 @@ class Plan:
     log_items: set[str] = field(default_factory=set)
     log_anchors: dict[str, str] = field(default_factory=dict)
     blocks: list[Block] = field(default_factory=list)
+    archived: set[str] = field(default_factory=set)
+    archive_findings: list[str] = field(default_factory=list)
 
 
 def _unfenced(text: str) -> list[str]:
@@ -100,6 +114,42 @@ def _unfenced(text: str) -> list[str]:
 
 def _head(label: str) -> str:
     return label.partition(" · ")[0].strip()
+
+
+def archived_estimates(text: str) -> tuple[list[ArchivedEstimate], list[str]]:
+    """Read the estimate declaration associated with each archived log heading."""
+    lines = _unfenced(text)
+    headings = [i for i, line in enumerate(lines) if line.startswith("#")]
+    labels = Counter(_head(match.group("label")) for i in headings
+                     if (match := _LOG_ITEM_RE.fullmatch(lines[i])) is not None)
+    archived: list[ArchivedEstimate] = []
+    malformed: list[str] = []
+    for start, end in zip([-1, *headings], [*headings, len(lines)], strict=True):
+        markers = [i for i in range(start + 1, end) if lines[i].startswith(_ARCHIVE)]
+        if not markers:
+            continue
+        marker = markers[0]
+        where = f"{LOG}:{marker + 1}"
+        heading = _LOG_ITEM_RE.fullmatch(lines[start]) if start >= 0 else None
+        if heading is None:
+            malformed.append(f"{where}: archived estimate has no item heading")
+            continue
+        label = heading.group("label")
+        if len(markers) != 1 or labels[_head(label)] != 1:
+            malformed.append(f"{where}: {label} needs one archived estimate and one log heading")
+            continue
+        fields = lines[marker].split(" · ", 2)
+        if len(fields) != 3 or fields[0] != _ARCHIVE or not fields[1] or not fields[2]:
+            malformed.append(f"{where}: expected an archived estimate with a subtotal name and hours cell")
+            continue
+        tiers = [tier.group(1) for line in lines[start + 1:end]
+                 if (tier := _ARCHIVE_TIER_RE.match(line.strip())) is not None]
+        if len(tiers) != 1:
+            malformed.append(f"{where}: {label} needs one landing tier")
+            continue
+        archived.append(ArchivedEstimate(label, fields[1], " · " + fields[2],
+                                         marker + 1, tiers[0] == "A"))
+    return archived, malformed
 
 
 def parse(text: str) -> Index:
@@ -229,6 +279,15 @@ def plan(text: str, log: str = "") -> Plan:
                 read.log_items.add(label)
                 read.log_anchors.setdefault(label, slug(head.group("label")))
         read.blocks.extend(_blocks(LOG, log_lines, log_at))
+        archived, read.archive_findings = archived_estimates(log)
+        for item in archived:
+            label = _head(item.label)
+            if label in read.items:
+                read.archive_findings.append(f"{label} has an archived estimate in {LOG} "
+                                             f"and still has a checklist item in {PLAN}")
+            else:
+                read.archived.add(label)
+        read.items.update(read.archived)
     return read
 
 
@@ -320,7 +379,7 @@ def disagreements(index: Index, read: Plan) -> list[str]:
         return [f"{PLAN} is not in the checker's corpus, so the register's entries are "
                 "held against nothing"]
 
-    found = list(index.malformed)
+    found = [*index.malformed, *read.archive_findings]
     if not read.log_present:
         found.append(f"{LOG} is not in the checker's corpus, so no landed item's note "
                      "is read and the register's entries are held against the plan's "
@@ -330,7 +389,7 @@ def disagreements(index: Index, read: Plan) -> list[str]:
                   for item in sorted(read.done - read.log_items)]
         found += [f"{LOG} carries an entry for {item}, which is not a landed item the "
                   "plan carries"
-                  for item in sorted(read.log_items - read.done)]
+                  for item in sorted(read.log_items - read.done - read.archived)]
     found += [f"{b.doc}:{b.line} declares {b.declared} findings over {b.size} bullet(s)"
               for b in read.blocks if b.declared and b.declared != b.size]
     found += [f"{REGISTER}:{e.line} {e.ident} is raised at {e.raised}, which is not an "

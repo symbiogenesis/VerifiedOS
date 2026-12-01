@@ -6,9 +6,9 @@
   [docs/implementation/completion-log.md](../../../docs/implementation/completion-log.md)
   (via [vos/findings.py](../findings.py)): every counted finding in a note must have a
   register entry, every register entry must reference an existing item and have a valid
-  type, disposition, and `Restates` target, every landed plan item must have a
-  completion-log entry, and the register's two summary counts (`CLAIMS`) are checked
-  and repaired under `--fix`.
+  type, disposition, and `Restates` target. Each landed checklist item has a
+  matching log entry and each archive has one declaration under its own heading.
+  The register's two summary counts (`CLAIMS`) are checked and repaired under `--fix`.
 - `K-113` checks that every landed item in [PLAN.md](../../../PLAN.md) retains only its
   header line, one summary line, and its completion-log link.
 """
@@ -70,8 +70,8 @@ def run(ctx: Context) -> None:
                f"{len(items)} items, one for each of the "
                f"{sum(b.size for b in read.blocks)} the notes count and "
                f"{sum(1 for e in index.entries if e.in_prose)} more they state in "
-               f"prose, the completion log carries an entry for each of the plan's "
-               f"{len(read.done)} landed items, and {opened} open owed acts stand "
+               f"prose, the log covers {len(read.done)} landed checklist items and "
+               f"{len(read.archived)} archived leaves, and {opened} open owed acts stand "
                "where S1 reads them")
     rep.report("K-113", "landed item(s) keeping more than one summary line and the link "
                "to its completion-log entry:", findings.shapes(plan_text, read),

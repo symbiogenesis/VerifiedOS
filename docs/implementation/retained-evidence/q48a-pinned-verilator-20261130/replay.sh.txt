@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+set -euo pipefail
+root="$(git rev-parse --show-toplevel)"
+test "$(git rev-parse --short=8 HEAD)" = 0b436aed
+work=/root/build/lane-q48-device-review-20261130/q48a-pinned
+mkdir -p "$work"
+q=/root/build/lane-plan-rtl-observe-20261130/verilator-5.054-private
+verilator="$q/install/bin/verilator"
+test "$(sha256sum "$q/archive.tar.gz" | cut -d' ' -f1)" = 18658731b46922ef660bcb650be0aa503d751e5c17eb9d4644fdfabb11835198
+"$verilator" --version | tee "$work/version.log"
+git show b2937a49^:rtl/vos_block_device.sv | sed -e 's/module vos_block_device #(/module vos_block_device_baseline #(/' -e 's/import vos_device_regs_pkg::/import q48_baseline_device_regs_pkg::/' > "$work/vos_block_device_baseline.sv"
+git show b2937a49^:rtl/vos_device_regs_pkg.sv | sed -e 's/package vos_device_regs_pkg;/package q48_baseline_device_regs_pkg;/' > "$work/q48_baseline_device_regs_pkg.sv"
+perl -0777 -pe 's#  vos_uart uartdev#  logic old_valid, old_error, old_tag, old_commit, old_tear;\n  logic [1:0] old_command;\n  logic [63:0] old_data, old_block;\n  logic [511:0] old_payload;\n  int sampled_edges = 0;\n  vos_block_device_baseline reference_device(.clk_i(clk), .reset_i(reset), .req_valid_i(bv), .req_write_i(bw),\n    .req_ordinary_i(bo), .req_offset_i(ba), .req_data_i(bd), .req_bytes_i(bn),\n    .rsp_valid_o(old_valid), .rsp_error_o(old_error), .rsp_tag_o(old_tag), .rsp_data_o(old_data),\n    .step_i(step), .backend_error_i(backend_error), .backend_read_i(backend_read),\n    .backend_commit_o(old_commit), .backend_tear_o(old_tear), .backend_command_o(old_command),\n    .backend_block_o(old_block), .backend_payload_o(old_payload));\n  task automatic sample_pins;\n    sampled_edges++;\n    if ({brv, bre, brt, br, commit, tear, command, block_number, payload} !==\n        {old_valid, old_error, old_tag, old_data, old_commit, old_tear, old_command, old_block, old_payload})\n      \$fatal(1, "candidate and baseline differ at edge %0d", sampled_edges);\n  endtask\n  vos_uart uartdev#; s#    \$finish;#    \$display("baseline and candidate: %0d sampled edges agree", sampled_edges);\n    \$finish;#' "$root/tools/cheri-equiv/vos_devices_tb.sv" > "$work/vos_devices_tb.sv"
+perl -pi -e 's/clk = 1; #1; clk = 0;/sample_pins(); clk = 1; #1; sample_pins(); clk = 0;/' "$work/vos_devices_tb.sv"
+flags=(--timescale 1ns/1ps -Wall -Wno-UNUSEDPARAM -Wno-UNUSEDSIGNAL -Wno-DECLFILENAME)
+sources=("$root/rtl/generated/device_registers_pkg.sv" "$root/rtl/vos_device_regs_pkg.sv" "$root/rtl/vos_soc_map_pkg.sv")
+devices=("$root/rtl/vos_block_device.sv" "$root/rtl/vos_uart.sv" "$root/rtl/vos_soc_decode.sv" "$root/rtl/vos_device_route.sv")
+cd "$work"
+"$verilator" --binary "${flags[@]}" --Mdir "$work/obj_dir" -j 2 -o pair --top-module vos_devices_tb "${sources[@]}" "${devices[@]}" q48_baseline_device_regs_pkg.sv vos_block_device_baseline.sv vos_devices_tb.sv > build.log 2>&1
+"$work/obj_dir/pair" | tee check.log
+if ! grep -Eq "baseline and candidate: [1-9][0-9]+ sampled edges agree" check.log; then exit 1; fi
+for width in 64 128; do
+    "$verilator" --json-only "${flags[@]}" -GBlockBytes="$width" --top-module vos_block_device --json-only-output candidate-"$width".tree.json "${sources[@]}" "${devices[0]}" > candidate-"$width".log 2>&1
+    "$verilator" --json-only "${flags[@]}" -GBlockBytes="$width" --top-module vos_block_device_baseline --json-only-output baseline-"$width".tree.json q48_baseline_device_regs_pkg.sv vos_block_device_baseline.sv > baseline-"$width".log 2>&1
+done
+sha256sum "$root/rtl/vos_block_device.sv" "$root/tools/cheri-equiv/vos_devices_tb.sv" vos_block_device_baseline.sv vos_devices_tb.sv check.log

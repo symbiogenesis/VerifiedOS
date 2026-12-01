@@ -5,7 +5,8 @@ In [PLAN.md](../../../PLAN.md):
 - `K-34` checks that every priced leaf item carries a well-formed estimate cell (open
   range with authority class `I` or `X`, completed actual, or completed retained
   estimate with `actual n/a`) and sits above a section subtotal. Cell-less parent items
-  are permitted only when nested children carry the estimates.
+  are permitted only when nested children carry the estimates. Completed archives
+  supply their estimate and subtotal from [the completion log](../../../docs/implementation/completion-log.md).
 - `K-35` checks that every open item's midpoint equals the mean of its range endpoints.
 - `K-36` checks and repairs item midpoints, legacy item percentage shares, and section
   subtotals under `--fix`.
@@ -19,11 +20,12 @@ In [PLAN.md](../../../PLAN.md):
   `calibration-results` table.
 """
 
+import math
 import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, cast
 
-from vos import figures, workorder
+from vos import figures, findings, workorder
 from vos.figures import format_hours, percent, quantize
 
 if TYPE_CHECKING:
@@ -139,6 +141,7 @@ class Item:
     ancestors: tuple[str, ...] = ()
     # A retained planning weight contributes to completed scope, never to a fit.
     measured_actual: bool = True
+    archived: bool = False
 
 
 @dataclass
@@ -150,7 +153,42 @@ class Section:
     items: list[Item]
 
 
-def _parse(raw: str) -> tuple[list[Item], list[Section], list[str]]:
+def _add_archived(log: str, items: list[Item], sections: list[Section],
+                  malformed: list[str]) -> None:
+    archives, failures = findings.archived_estimates(log)
+    malformed.extend(failures)
+    checklist_ids = {_head(item.label) for item in items}
+    for archive in archives:
+        where = f"{findings.LOG}:{archive.line} {archive.label}"
+        if _head(archive.label) in checklist_ids:
+            malformed.append(f"{where}: an archived leaf still has a checklist estimate")
+            continue
+        destinations = [section for section in sections if section.name == archive.section]
+        if len(destinations) != 1:
+            malformed.append(f"{where}: archived estimate must name one subtotal, "
+                             f"found {len(destinations)} for {archive.section}")
+            continue
+        actual = DONE_RE.fullmatch(archive.cell)
+        cell = actual or RETAINED_RE.fullmatch(archive.cell)
+        if (cell is None or cell.group("pct") is not None
+                or cell.group("tail") not in ("", f" · {AGENT_PARALLEL}")):
+            malformed.append(f"{where}: archived estimate requires a completed hours cell")
+            continue
+        if actual is None and not archive.tier_a:
+            malformed.append(f"{where}: a retained estimate requires Tier A")
+            continue
+        hours = _hours(cell.group("h"))
+        if not math.isfinite(hours):
+            malformed.append(f"{where}: archived estimate must be finite")
+            continue
+        item = Item(label=archive.label, line="", head="", done=True, stated=hours,
+                    hours=hours, lo=0, hi=0, tail=cell.group("tail"), cls=None,
+                    measured_actual=actual is not None, archived=True)
+        items.append(item)
+        destinations[0].items.append(item)
+
+
+def _parse(raw: str, log: str = "") -> tuple[list[Item], list[Section], list[str]]:
     items: list[Item] = []
     sections: list[Section] = []
     bucket: list[Item] = []
@@ -244,6 +282,8 @@ def _parse(raw: str) -> tuple[list[Item], list[Section], list[str]]:
     if bucket:
         malformed.append(f"{len(bucket)} item(s) after the last subtotal, counted by no "
                          f"total: {bucket[0].label} onward")
+    if log:
+        _add_archived(log, items, sections, malformed)
     return items, sections, malformed
 
 
@@ -309,7 +349,8 @@ def _fit(record: list[tuple[str, str, str]], actuals: dict[str, Item], what: str
             continue
         fit[pool].append((item, _hours(est), actuals[item].hours))
     derived.extend(f"{item} is a {subject} the {what} carries no row for"
-                   for item in actuals if item not in seen)
+                   for item, entry in actuals.items()
+                   if item not in seen and (not entry.archived or entry.measured_actual))
     return fit
 
 
@@ -541,7 +582,8 @@ def run(ctx: Context) -> None:
         return
 
     raw = ctx.text(PLAN)
-    items, sections, malformed = _parse(raw)
+    log = ctx.text(findings.LOG) if findings.LOG in ctx.corpus else ""
+    items, sections, malformed = _parse(raw, log)
     ctx.shared.update(items=items, sections=sections)
 
     rep.report("K-34", "item(s) whose estimate cell the document cannot read:", malformed,
@@ -637,6 +679,8 @@ def run(ctx: Context) -> None:
     # takes all of it
     edits: list[tuple[str, str, str]] = []
     for item in items:
+        if item.archived:
+            continue
         cell = (f" · {format_hours(item.hours)} h retained estimate, actual n/a"
                 if item.done and not item.measured_actual else
                 f" · {format_hours(item.hours)} h actual" if item.done

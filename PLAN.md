@@ -34,7 +34,8 @@ Full native census runs on GitHub-hosted Actions. [Default toolchain and recover
 Keep S, Q, M, R, I and U task IDs permanent and preserve their estimates,
 dependencies and evidence. Unchecked work is open, checked work is accepted
 at the stated boundary, and struck work retains its disposition. Work-order
-data separates committed, conditional and unfunded work. Proposals and research
+data separates committed, conditional and unfunded work. Archived leaves keep
+their accepted results and estimate cells in the completion log. Proposals and research
 notes carry no commission, priced weight or completion credit. [Checklist conventions](#checklist-conventions)
 
 Update tasks here and keep rationale, requirements and evidence with their
@@ -340,10 +341,10 @@ Radio rows 19–22 fall outside this milestone clock. The 802.11 MLME (21) belon
 ### Checklist conventions
 
 * **Name the accepted artifact.** Distinguish specifications, statements, surveys and calculations from implementations and measurements. Implementation and measurement need executable or measured evidence at the claimed boundary. A landed specification names the remaining implementation owner and predicate. Compilation and closed assumptions alone are insufficient.
-* **Keep landed entries short.** Keep the header, estimate cell, one figure-free result line and a link to its completion record. Keep open notes here. Each landed or struck item has one log heading matching the label, with its result, decisive validation and provenance, material limits, findings and landing tier. Omit dispatch plans, progress histories, transcripts, diff sizes, routine gate inventories and incidental counts. K-82 checks correspondence and findings, K-84 checks tier declarations, K-113 checks the summary and own-entry link, and K-12 resolves the link. [Completion log](docs/implementation/completion-log.md)
+* **Keep landed entries short.** Archive an accepted priced leaf in the completion log by moving its estimate and removing its checklist entry. A landed item still listed here keeps its header, estimate cell, one figure-free result line and a link to the log. Keep open notes here. Each landed or struck item has one log heading matching the label, with its result, decisive validation and provenance, material limits, findings and landing tier. K-82 checks correspondence and findings, K-84 checks tier declarations, K-113 checks the summary and own-entry link, and K-12 resolves the link. [Completion log](docs/implementation/completion-log.md)
 * **Report reproducible, item-specific evidence.** State what the gate measured, the counting predicate and the revision. Keep the M0.6f profile sweep (199 of 199 refusals) and legacy-rig prefix (67 records across all 54 `rv64ui-p-*` members) only where they change. For proofs, count constants in the item's own file. F-208 covers ambiguous counts. [Proofs](proofs/)
 * **Use one estimate cell per priced item.** Write `· 6 h, range 4–8 · X` for open work and `· 1.9 h actual` for completed work. Use attended session hours by default. The estimate is the midpoint of the range. Re-price splits, leave parents with priced children unpriced, and omit grand-total shares from cells.
-* **Keep the last estimate when actual timing is irrecoverable.** Write `· 6 h retained estimate, actual n/a`. The log keeps the original range, accepted evidence and missing intervals. Require Tier A and unchanged technical gates. Current review or build time cannot stand in for missing intervals. Both calibration columns read `n/a` (K-96). Derive retained weights and item counts separately. Completed scope adds actuals and retained weights as planning quantities.
+* **Keep the last estimate when actual timing is irrecoverable.** Write `· 6 h retained estimate, actual n/a`. The log keeps the original range, accepted evidence and missing intervals. Require Tier A and unchanged technical gates. Current review or build time cannot stand in for missing intervals. Both calibration columns read `n/a` for retained entries still in the checklist, and unmeasured archives can omit the row (K-96). Derive retained weights and item counts separately. Completed scope adds actuals and retained weights as planning quantities.
 * **Generate totals, ranges and progress from cells.** Run `tools/check.py --fix`. Full priced scope includes conditional work and unfunded options. Each open priced leaf needs one explicit disposition. [Work-order data](docs/implementation/work-order.json)
 * **Price remaining proof work.** Name reused sources and local acquisition, qualification, adaptation, representation, assumptions, implementation and integration. Keep completed actuals and existing reuse discounts. Ranges are engineering judgments. Give missing mandatory foundations owners and estimates before conditional implementation starts. [Dated source and license readings, theorem locations and transfer gaps](docs/assurance/proof-reuse.md)
 * **Classify open estimates by decision authority.** Use `I` for repository authority and `X` for external authority. X uses the attended `X-authored` pool and requires an upper endpoint at least twice its lower (K-86). I has no span floor. Preserve historical pools and earliest estimates. Cells own actuals and calibration leaves midpoints intact. [Schedule basis](#estimate-and-schedule-basis)
@@ -368,25 +369,25 @@ M4.4b-i and M7.1e have passing joint target evidence for the finite scalar compo
 
 These figures cover the priced reference-build, assessment and named hardening backlog, including unfunded options. They neither commission every option nor fully cost the end-to-end proof program: compiler/security preservation, native refinement/admission, binary constant-time, WCET, storage crash/concurrency/liveness composition and RTL-to-Sail proofs remain incompletely priced. Fabrication, laboratory calendar and additional qualification campaigns also lie outside these cells; existing hardware items retain their measured-device/laboratory boundaries. [Proof proposals](#proof-and-specification-proposals) and [mandatory unpriced work](#mandatory-work-outside-the-priced-total), traced through [the proof map](docs/assurance/unassigned-proof-map.md), enter the sums only when priced. Missing prices never imply zero. Actuals, retained weights and execution clocks follow the conventions above.
 
-* Item checkboxes below own completion status; [Sequencing](#sequencing) owns the work order, and [the completion log](docs/implementation/completion-log.md) owns landing evidence.
+* Checklist status and archived estimates supply completion totals. [Sequencing](#sequencing) owns the work order, and [the completion log](docs/implementation/completion-log.md) owns landing evidence and archived estimates.
 
 <!-- estimate-summary:start -->
 | Measure | Value |
 | --- | --- |
 | Total estimate midpoint h | 4,633.7 |
-| Total estimate range h | 3,216.6–6,050.8 |
-| Completed scope h | 1,404.8 |
-| Complete by estimate % | 30.3 |
-| Remaining h | 3,228.9 |
-| Committed remaining h | 1,792.9 |
-| Open class I h | 540 |
+| Total estimate range h | 3,224.6–6,042.8 |
+| Completed scope h | 1,422.8 |
+| Complete by estimate % | 30.7 |
+| Remaining h | 3,210.9 |
+| Committed remaining h | 1,774.9 |
+| Open class I h | 522 |
 | Open class X h | 2,688.9 |
-| Retained completion estimate h | 802 |
-| Unmeasured completed items | 67 |
-| Calibrated total h | 5,606.4 |
+| Retained completion estimate h | 820 |
+| Unmeasured completed items | 72 |
+| Calibrated total h | 5,611.7 |
 | Committed M8a open h | 55 |
 | Committed M8b open h | 105.5 |
-| Other committed open h | 1,632.4 |
+| Other committed open h | 1,614.4 |
 | Conditional open h | 1,022 |
 | Unfunded option open h | 414 |
 | Committed M8a open class X h | 0 |
@@ -1343,24 +1344,9 @@ No assessment completion automatically increases a performance estimate. For an 
 
 * [ ] **Q48 · Remove redundant state and work from the reference implementation**
   * Adopt each candidate on its own evidence. Use the same inputs and public boundaries for the baseline and candidate. Record an affected resource measure and keep existing release requirements and acceptance gates.
-  * [ ] **Q48a · Share the RTL block PIO payload registers** · 3 h, range 2–4 · I
-    * **Start:** the [block-device contract](interfaces/block-device-contract.md) and the independent Sail device. **Owns:** one RTL payload bank for idle staging and an in-flight write. **Execute:** keep the backend and MMIO interfaces and preserve all externally meaningful cycle behavior. **Check:** compare complete access, progress, ready, commit, error and reset/tear behavior, including the pre-reset payload presented for tears and volatile clearing. Measure the register bits at the same block size. **Join:** device simulation and R1c's integrated device path.
-    * **Local candidate:** `b2937a49` eliminates one payload register bank. Matched diagnostic Verilator 5.032 elaboration removes 512 sequential payload bits at the current 64-byte block size and 1,024 at 128 bytes. At 64 bytes the standalone bench passes 255 assertions and paired old/new MMIO and backend pins agree at 355 sampled edges, including the reset/tear tie. Pinned Verilator 5.054 and integrated device validation remain open.
-  * [ ] **Q48b · Move elastic pool trace history into the host fixture** · 2 h, range 1–3 · I
-    * **Start:** [the pool implementation](pool/README.md) and [R-16-028](docs/spec.md#r-16-028). **Owns:** fixture capture of diagnostic lifecycle events and production pool state without a capture history. **Execute:** preserve the separate production capacity-event path and keep test-only capture out of target hot paths. **Check:** compare fixture events and overflow semantics, pool differential and retirement cases, and production object size. **Join:** Q34c's target pool and holder barrier.
-    * **Local candidate:** `739757f7` removes the embedded history and compiles fixture capture only in the host test. The strict native ARM64 C17 layout fell from 20,800 to 8,504 bytes per pool. The production object has no capture symbol and its GNU `size` text column fell from 10,572 to 10,064 bytes. `test --only test_elastic_pool_c` passes three cases covering 54 differential traces, explicit overflow and retirement, and eight compiled mutants. Target integration remains with Q34c.
-  * [ ] **Q48c · Tighten typed-tree scratch lifetimes** · 5 h, range 3–7 · I
-    * **Start:** [the storage implementation](storage/README.md) and landed M5.3d-i. **Owns:** reusable separator scratch for update and reclaim. **Execute:** derive workspace from live lengths and prove or check bounds against admitted maximum geometry. **Check:** compare total workspace plus stack, exact published nodes and roots, maximum depth/fanout/batch, and both-instance crash/compaction behavior. **Join:** M5.3d-ii's production purecap assembly and target recovery.
-    * **Local candidate:** `1062e2a6` shares pending child scratch across the live path and removes an unused compaction level. Matched development purecap assembly against the retained baseline puts the typed batch stack displacement at 53,536 bytes from 123,040 and compaction at 42,336 from 43,328, with no separate storage reservation. Assembled typed-tree text fell from 79,724 to 78,532 bytes. `test --only storage_typed` passes eight cases over exact emitted nodes/root, maximum geometry and two-volume crash recovery. M5.3d-ii retains installed qualified recovery and refinement.
-  * [ ] **Q48d · Reuse fixed-composition byte views and placements** · 4 h, range 2–6 · I
-    * **Start:** landed M7.1a-i and [the fixed composition producer](tools/vos/fixed_composition.py). **Owns:** eliminate redundant byte copies and placement work within each stable input snapshot and write final ELF bytes through existing atomic staging. **Execute:** reuse immutable inputs and maintain independent image validation and fresh stability sampling. **Check:** exact output bytes, exports, address and extent validation, stale/tampered-input refusals, atomic publication and lower copied bytes or peak storage on matched inputs. **Join:** retained fixed-layout replay and the real M7.1a-ii recipe.
-    * **Local candidate:** `882d9280` shares immutable load bytes inside each input snapshot and replaces the intermediate ELF with one atomic staged output. On a matched 262,832-byte ELF fixture, the output and report are identical, whole-file bytes read and written each fall from 525,664 to 262,832, and readback uses at most 65,536 bytes of explicit scratch. Focused composition, artifact, admission, image, store, boot and copy tests pass 61 cases. At `ffc8c28d`, the retained Sail copy-service replay reproduced all four ELF files byte for byte, both successful layouts' console, event and normalized execution digests, and the omission and substitution refusals. All five raw logs agree after their console-path headers. `out/q48-fixed-replay-20261130/report.json` records the run with SHA-256 `aeec9eb134bbf75595b8f8a35682a2d365490eabd7558ff2fc89c2028ac9ce94`. The real M7.1a-ii recipe remains open.
   * [ ] **Q48e · Limit intermediate proof-checker environments to dependency closures** · 4 h, range 2–6 · I
     * **Start:** landed Q38j and [the proof runner](tools/vos/cli/proofs.py). **Owns:** select a module's checked transitive dependency environment for intermediate kernel workers. **Execute:** preserve whole-roster final checking, serial recovery, exact identity/assumption receipts and warm evidence validation. **Check:** diamond, independent and warm/changed input controls, identical retained verdicts, and matched hosted elapsed time and resident memory. **Join:** full Guest CI proof acceptance.
     * **Local candidate:** `fad15d0b` reuses one source index and restricts the intermediate workers to their transitive imports. On that revision's 81-module graph, a cold schedule targeting eight equal-weight ordinary batches and isolating HmacDrbg makes nine invocations and reduces the sum of their local root counts from 425 to 192. The final invocation still loads all 81. In WSL, `test --only proofcache --slow` passes 23 cases, including the native incremental and joint-kernel controls, and `test --only proofaudit --slow` passes 30. Full-roster receipt comparison and matched elapsed-time and resident-memory readings remain with hosted acceptance.
-  * [ ] **Q48f · Stream full-fidelity RTL trace comparison** · 4 h, range 2–6 · I
-    * **Start:** [the co-simulation harness contract](docs/assurance/rtl-cosimulation-harness.md). **Owns:** incremental v2 frame comparison at the harness entry points. **Execute:** retain bounded mismatch context, validate both inputs to completion and preserve v1 evidence replay. **Check:** identical frame bytes, comparison semantics and precedence for malformed suffixes, trailer and EOF, with memory bounded independently of the frame's record count. **Join:** R2's live writer and actual-fetch corpus comparison.
-    * **Local candidate:** `af690557` compares v2 input files incrementally and retains memory proportional to the longest physical lines and requested diagnostic context. `test --only test_rtltrace` passes 30 cases including parity with the list comparator and malformed suffixes after an earlier mismatch. R2's live writer and actual-fetch comparison remain open, including any retirement of the v1 path.
   * [ ] **Q48g · Compare direct wire-backed resident proof terms** · 6 h, range 3–9 · X
     * **Start:** M6.2b-0a's actual serialized dependency closure and [the wire and arena contract](docs/assurance/cic-checker-qualification.md#bounded-wire-and-arena-contract). **Owns:** compare materialized terms with indexed byte-backed terms, including backward references where the binder context permits sharing. **Execute:** preserve canonical decoding and the same committed environment, judgment and resource bounds. **Check:** use actual exports and malformed neighbors, compare complete evidence size, arena and charged conversion work, and specify the serializer and checking correspondence before a format change. **Join:** M6.2b-0a/0b's qualification and M6.2b-ii's concrete refinement. Missing actual input leaves the representation decision open.
     * **Pending input:** [the corpus reader](tools/vos/cli/cic_corpus.py) records compiled-object features and dependencies and passes 13 focused fixture cases. M6.2b-0a still owes the committed environment, actual serializer/decoder correspondence and sealed-constant fixture that the [byte-backed comparison](docs/assurance/cic-checker-qualification.md#byte-backed-term-comparison) consumes.
@@ -1368,7 +1354,7 @@ No assessment completion automatically increases a performance estimate. For an 
     * **Start:** [the matrix margin and denominator](docs/hardware/isa-profile.md#3-custom-and-fork-and-frozen-instructions) and [the composed laptop workload](docs/spec.md#r-18-004b). **Owns:** compare the strongest admitted RVV dense-GEMM route with the matrix candidate and assess concurrent vector-only placement. **Execute:** apply R-15-116's admission decision only on matched sustained measurements and reconcile the release clause through the register before changing the roster. **Check:** same workloads, placement, frequency basis, timing, memory/revocation traffic and sustained release floors, with geometry and extension identities recorded. **Join:** M0.8c and the physical/process and workload qualification owners. Missing measurements leave the decision open.
     * **Pending input:** [the vector-only comparison](docs/implementation/contracts/matrix-margin.md#vector-only-release-comparison) uses M0.8c's real same-work GEMM report and the release workload's concurrent placement and bandwidth evidence. The margin-report checker passes five focused fixture cases and can consume the real report once the composed inference workload, matched kernels and calibrated receipts exist.
 
-**Q subtotal:** 2,805.2 h · 61% · 555.2 h complete · open range 1,282–3,218 h.
+**Q subtotal:** 2,805.2 h · 61% · 573.2 h complete · open range 1,272–3,192 h.
 
 ### M0 · Hardware reference
 

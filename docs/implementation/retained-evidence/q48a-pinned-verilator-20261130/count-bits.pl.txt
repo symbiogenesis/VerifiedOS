@@ -1,0 +1,43 @@
+use strict;
+use warnings;
+use JSON::PP qw(decode_json);
+sub visit {
+    my ($value, $fn) = @_;
+    if (ref($value) eq 'HASH') {
+        $fn->($value);
+        visit($_, $fn) for values %{$value};
+    } elsif (ref($value) eq 'ARRAY') {
+        visit($_, $fn) for @{$value};
+    }
+}
+for my $file (@ARGV) {
+    open my $handle, '<', $file or die "$file: $!";
+    my $doc = decode_json(do { local $/; <$handle> });
+    my ($arm, $block) = $file =~ m{(baseline|candidate)-(64|128)\.tree\.json\z} or die "$file: filename";
+    my %want = map { $_ => 1 } ($arm eq 'baseline' ? ('staging_q', 'payload_q') : ('block_data_q'));
+    my (%defs, %written, %types);
+    visit($doc, sub {
+        my ($node) = @_;
+        my $type = $node->{type} // '';
+        my $name = $node->{name} // '';
+        $defs{$name} = $node if $type eq 'VAR' && $want{$name};
+        $types{$node->{addr}} = $node if $type eq 'BASICDTYPE';
+        if ($type eq 'ALWAYS' && ($node->{keyword} // '') eq 'always_ff') {
+            visit($node, sub {
+                my ($child) = @_;
+                $written{$child->{varp}} = 1 if ($child->{type} // '') eq 'VARREF'
+                    && ($child->{access} // '') eq 'WR';
+            });
+        }
+    });
+    my $sum = 0;
+    for my $name (sort keys %want) {
+        my $def = $defs{$name} or die "$file: missing $name";
+        $written{$def->{addr}} or die "$file: $name does not have a clocked assignment";
+        my $range = $types{$def->{dtypep}}->{range} // '';
+        my ($max) = $range =~ /\A([0-9]+):0\z/ or die "$file: bad range $range";
+        $max + 1 == $block * 8 or die "$file: unexpected width $range";
+        $sum += $max + 1;
+    }
+    print "$arm $block bytes: $sum sequential payload bits\n";
+}

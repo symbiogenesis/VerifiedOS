@@ -1,0 +1,4 @@
+baseline 64 bytes: 1024 sequential payload bits
+candidate 64 bytes: 512 sequential payload bits
+baseline 128 bytes: 2048 sequential payload bits
+candidate 128 bytes: 1024 sequential payload bits
