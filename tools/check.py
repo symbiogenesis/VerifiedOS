@@ -51,7 +51,7 @@ if __name__ == "__main__":
 
 _IMPORTING = timings.reading()
 
-from vos.checks import GROUPS, Context  # noqa: E402  (timed by the readings either side)
+from vos.checks import GROUPS, Context, generated  # noqa: E402  (timed by the readings either side)
 from vos.register import read_artifacts, read_register  # noqa: E402
 from vos.report import Reporter  # noqa: E402
 
@@ -106,9 +106,20 @@ def run(root: Path, fix: bool = False, through: str | None = None,
             break
 
     if fix:
-        for name, text in ctx.fixed.items():
+        def write(name: str, text: str) -> None:
             # Preserve existing line endings (`newline=""`) when writing repaired text.
             (root / name).write_text(text, encoding="utf-8", newline="")
+
+        active = bool(ctx.fixed)
+        refresh = bool(ctx.fixed.keys() - generated.COMPOSITION_PROJECTIONS)
+        if refresh:
+            for name in generated.COMPOSITION_REPAIRS:
+                ctx.fixed.pop(name, None)
+        for name, text in ctx.fixed.items():
+            if name not in generated.COMPOSITION_REPAIRS:
+                write(name, text)
+        if active:
+            generated.publish_composition_repairs(ctx, write, refresh=refresh)
         ctx.rep.line(f"rewrote {len(ctx.fixed)} file(s)." if ctx.fixed
                      else "nothing to rewrite.")
 
