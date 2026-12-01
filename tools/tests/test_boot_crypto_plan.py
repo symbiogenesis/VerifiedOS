@@ -12,7 +12,7 @@ import textwrap
 from pathlib import Path
 from unittest.mock import patch
 
-from ci import boot_crypto_plan as plan
+from ci import boot_target_plan as plan
 from tests import test_boot_crypto as crypto
 from tests import test_fanout_ci as workflows
 from tests import test_guest_report as guest
@@ -22,26 +22,28 @@ from vos import boot_crypto_target as target
 
 WORKFLOW = TOOLS.parent / ".github/workflows/boot-crypto-target.yml"
 SETUP = "./.target-ci/.github/actions/setup-target-sail"
+BUILD = ". .target-ci/.github/actions/setup-target-sail/build-model.sh"
 
 
 def _readiness() -> None:
+    maximum, verify = plan._campaign("boot-crypto")
     for value in ("0", "9601", "1.5", "-1", "", "999999999999999999999", " 1", "\u0661"):
         try:
-            plan.case_timeout(value)
+            plan.case_timeout(value, maximum)
         except ValueError:
             pass
         else:
             raise AssertionError(f"invalid case timeout {value!r} was accepted")
-    ensure(plan.case_timeout("9600") == 9600 and plan.case_timeout("1") == 1
-           and plan.case_timeout("0008") == 8, "bounded decimal timeouts normalize")
+    ensure(plan.case_timeout("9600", maximum) == 9600 and plan.case_timeout("1", maximum) == 1
+           and plan.case_timeout("0008", maximum) == 8, "bounded decimal timeouts normalize")
     with tempfile.TemporaryDirectory() as temporary:
         base = Path(temporary)
         template = base / "template"
         crypto._staged_root(template)
-        ensure(plan.readiness(template, "9600") == len(target.MODES), "strict staging is ready")
+        ensure(verify(template) == f"{len(target.MODES)} streams", "strict staging is ready")
         output = base / "github-output"
         with patch.object(plan, "TOOLS", template / "tools"):
-            ensure(plan.main(["--timeout", "0008", "--github-output", str(output)]) == 0
+            ensure(plan.main(["boot-crypto", "--timeout", "0008", "--github-output", str(output)]) == 0
                    and output.read_text(encoding="utf-8") == "case_timeout=8\n",
                    "dependent jobs receive normalized decimal seconds")
         for label in ("absent", "stale", "incomplete", "historical"):
@@ -59,18 +61,18 @@ def _readiness() -> None:
                 data["compiler_provenance"].pop("toolchain")
                 manifest.write_text(json.dumps(data), encoding="utf-8")
             try:
-                plan.readiness(root, "9000")
+                verify(root)
             except (OSError, ValueError):
                 pass
             else:
                 raise AssertionError(f"{label} staging allocated campaign runners")
         normalized = base / "timeout-only"
-        with patch.object(plan, "readiness", side_effect=AssertionError("requested staging read")):
-            ensure(plan.main(["--timeout", "0008", "--timeout-only", "--github-output",
+        with patch.object(target, "staged", side_effect=AssertionError("requested staging read")):
+            ensure(plan.main(["boot-crypto", "--timeout", "0008", "--timeout-only", "--github-output",
                               str(normalized)]) == 0
                    and normalized.read_text(encoding="utf-8") == "case_timeout=8\n",
                    "trusted timeout validation does not read another revision's staging")
-            ensure(plan.main(["--timeout", "0", "--timeout-only", "--github-output",
+            ensure(plan.main(["boot-crypto", "--timeout", "0", "--timeout-only", "--github-output",
                               str(base / "refused")]) == 1 and not (base / "refused").exists(),
                    "zero cannot publish an accepted timeout")
 
@@ -86,7 +88,7 @@ def _trusted_plan() -> None:
     trusted = jobs["plan"]
     ensure("ref: ${{ github.sha }}" in trusted
            and trusted.index("Verify dispatched revision belongs to main")
-           < trusted.index("boot_crypto_plan.py") < trusted.index("Check out the planned revision")
+           < trusted.index("boot_target_plan.py boot-crypto") < trusted.index("Check out the planned revision")
            < trusted.index("run: python tools/run.py boot-crypto verify"),
            "the trusted checkout owns validation before requested code executes")
     ensure("    needs: plan\n" in jobs["interface"]
@@ -99,6 +101,8 @@ def _trusted_plan() -> None:
     steps = _plan_steps()
     guard = textwrap.dedent(steps["      - name: Verify dispatched revision belongs to main"].split(
         "        run: |\n", 1)[1])
+    ensure(guard.strip().endswith(f'run_path("{workflows.REVISION_HELPER}")["verify_candidate"]()'),
+           "the plan uses the trusted checkout's exact commit guard")
     switch = textwrap.dedent(steps["      - name: Check out the planned revision"].split(
         "        run: |\n", 1)[1])
     readiness = shlex.split(steps["      - name: Verify campaign readiness"].split(
@@ -111,7 +115,9 @@ def _trusted_plan() -> None:
                             "if sys.argv[1:] != ['boot-crypto', 'verify']:\n"
                             "    raise SystemExit('wrong handler')\n"
                             "Path('verified').write_text('strict old verifier')\n"}, "old")
-        tip = _commit(root, {"README.md": "main\n"}, "main")
+        helper = workflows.REVISION_HELPER
+        tip = _commit(root, {"README.md": "main\n",
+                             helper: (TOOLS.parent / helper).read_text(encoding="utf-8")}, "main")
         _git(root, "checkout", "--detach", old)
         foreign = _commit(root, {"README.md": "other\n"}, "other")
         for requested, ref, accepted in ((old, "refs/heads/main", True),
@@ -133,7 +139,7 @@ def _trusted_plan() -> None:
                            DISPATCH_MAIN_SHA=tip)
         subprocess.run([sys.executable, "-c", switch], cwd=root, env=environment,
                        check=True, capture_output=True, timeout=15)
-        ensure(not (root / "tools/ci/boot_crypto_plan.py").exists(), "the old fixture has no helper")
+        ensure(not (root / helper).exists(), "the old fixture has no guard helper")
         subprocess.run([sys.executable, *readiness[1:]], cwd=root, env=environment,
                        check=True, capture_output=True, timeout=15)
         ensure((root / "verified").read_text() == "strict old verifier",
@@ -163,6 +169,13 @@ def _caller_faults(text: str, job: str, verifier: str) -> list[str]:
         faults.append("the action must come only from the trusted dispatching commit")
     if "timeout-minutes: 125" not in steps[index]:
         faults.append("the setup caller needs its timeout backstop")
+    build = [step for step in steps[index + 1:]
+             if workflows._step_values(step, "name") == ["Build the model"]]
+    if (len(build) != 1 or workflows._step_values(build[0], "run") != [BUILD]
+            or workflows._step_values(build[0], "timeout-minutes") != ["60"]
+            or any(workflows._step_values(build[0], key)
+                   for key in ("continue-on-error", "if", "working-directory", "shell"))):
+        faults.append("model build must source the trusted command with its own timeout and verdict")
     return faults
 
 
@@ -175,6 +188,11 @@ def _shared_setup() -> None:
            and 'tee "$RUNNER_TEMP/guest-bootstrap-console.log"' in action
            and "python3 tools/run.py model build" not in action,
            "setup is bounded, retains bootstrap logs, builds no model and saves no cache")
+    build = guest.TARGET_SETUP.with_name("build-model.sh").read_text(encoding="utf-8")
+    command = [line for line in build.splitlines() if not line.startswith("#")]
+    ensure(command == ['/usr/bin/time -f "$GUEST_TIME" python3 tools/run.py model build \\',
+                       '    2>&1 | tee "$VOS_LOG_DIR/model-build-console.log"'],
+           "the shared model command retains its timing, build arguments and log")
     for step in workflows._step_texts(action):
         if workflows._step_values(step, "run"):
             ensure(workflows._step_values(step, "shell") == ["bash"], "setup shell preserves pipefail")
@@ -190,6 +208,8 @@ def _shared_setup() -> None:
         text = path.read_text(encoding="utf-8")
         ensure(text.count(f"uses: {SETUP}\n") == len(jobs), "every target runner shares its setup")
         for job in jobs:
+            ensure("    shell: bash\n" in text,
+                   "the shared model command inherits the workflow Bash shell")
             ensure(not _caller_faults(text, job, verifier), f"{path.name}/{job} lost its setup guard")
             block = workflows._workflow_jobs(text)[job]
             changed = block.replace("ref: ${{ github.sha }}", "ref: ${{ inputs.revision }}", 1)
@@ -198,6 +218,9 @@ def _shared_setup() -> None:
             changed = block.replace(verifier, "echo skipped verifier", 1)
             ensure(changed != block and bool(_caller_faults(text.replace(block, changed, 1), job, verifier)),
                    "a setup action before strict staging is refused")
+            changed = block.replace(BUILD, BUILD.replace(".target-ci/", ""), 1)
+            ensure(changed != block and bool(_caller_faults(text.replace(block, changed, 1), job, verifier)),
+                   "model build preparation cannot execute from the requested workflow source")
 
 
 def cases() -> list[Case]:

@@ -101,10 +101,18 @@ qualification, and the hosted plan still checks commit existence, main ancestry,
 recipes and all inputs. Acceptance covers canonical resolution, invalid refs,
 literal raw inputs and unchanged interrupted-dispatch behavior.
 
+The instrument route and target-campaign planners load the revision guard from
+the dispatch checkout. The instrument side guard uses that same helper and runs
+Git in the side checkout. Jobs that have only a requested-ancestor checkout
+guard it inline before running any of its code. Acceptance covers both revision
+checks, including a mismatched checkout and an annotated tag that names a commit.
+
 The target-campaign workflows check revision, timeout and staged readiness once
 before allocating campaign runners. Explicit zero, fractional and out-of-range
 timeouts are refused; accepted whole-number inputs are normalized before shell
-arithmetic. No refused plan executes campaign code. Acceptance covers absent,
+arithmetic. Both planners use the same timeout helper with their respective
+execution budgets and retain the requested revision's strict staging command.
+No refused plan executes campaign code. Acceptance covers absent,
 stale and incomplete staging, valid readiness, timeout boundaries and dependency
 wiring; no readiness result substitutes for campaign execution.
 
@@ -112,9 +120,10 @@ Target runners share one Sail setup action for runner and recipe identity,
 read-only restoration of Guest CI's model toolchain and solver-bound Sail memo,
 and bootstrap. Each caller verifies its revision and staging before executing
 the local action. The action preserves the existing cache keys, bootstrap logs
-and failure behavior; it never builds the model or saves a cache. Acceptance
-checks every caller's guard ordering and the action's cache ownership and
-identities, with hosted workflow analysis retaining syntax and security checks.
+and failure behavior. A separate timed model build step sources its command
+from the same trusted sparse checkout and retains its own deadline and log.
+Acceptance checks each caller's guard order, cache identities and build step
+binding. Hosted workflow analysis retains syntax and security checks.
 
 The dependency audit reads tracked local composite actions as authored source and
 checks their nested external actions against the same structured licence reviews

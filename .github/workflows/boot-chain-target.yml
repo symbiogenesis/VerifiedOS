@@ -98,19 +98,9 @@ jobs:
           DISPATCH_REF: ${{ github.ref }}
           DISPATCH_MAIN_SHA: ${{ github.sha }}
         run: |
-          import os
-          import re
-          import subprocess
+          from runpy import run_path
 
-          revision = os.environ["REQUESTED_REVISION"]
-          if os.environ["DISPATCH_REF"] != "refs/heads/main" or not re.fullmatch(r"[0-9a-f]{40}", revision):
-              raise SystemExit("Campaign must use main and a full lowercase commit SHA")
-          actual = subprocess.check_output(["git", "rev-parse", "--verify", "--end-of-options",
-                                            f"{revision}^{{commit}}"], text=True).strip()
-          if actual != revision:
-              raise SystemExit("Requested revision names no exact commit")
-          subprocess.run(["git", "merge-base", "--is-ancestor", revision,
-                          os.environ["DISPATCH_MAIN_SHA"]], check=True)
+          run_path("tools/ci/dispatch_revision.py")["verify_candidate"]()
 
       - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
         with:
@@ -128,7 +118,7 @@ jobs:
         # need only the chain verifier they already own, not this new helper.
         run: |
           uv run --project tools --locked --exact --no-python-downloads \
-            python tools/ci/boot_chain_plan.py --timeout-only \
+            python tools/ci/boot_target_plan.py boot-chain --timeout-only \
             --timeout "$CASE_TIMEOUT" --github-output "$GITHUB_OUTPUT"
 
       - name: Check out the planned revision
@@ -240,9 +230,7 @@ jobs:
 
       - name: Build the model
         timeout-minutes: 60
-        run: |
-          /usr/bin/time -f "$GUEST_TIME" python3 tools/run.py model build \
-            2>&1 | tee "$VOS_LOG_DIR/model-build-console.log"
+        run: . .target-ci/.github/actions/setup-target-sail/build-model.sh
 
       - name: Execute the case
         timeout-minutes: 280
@@ -361,9 +349,7 @@ jobs:
 
       - name: Build the model
         timeout-minutes: 60
-        run: |
-          /usr/bin/time -f "$GUEST_TIME" python3 tools/run.py model build \
-            2>&1 | tee "$VOS_LOG_DIR/model-build-console.log"
+        run: . .target-ci/.github/actions/setup-target-sail/build-model.sh
 
       - name: Execute the case
         timeout-minutes: 280
@@ -476,9 +462,7 @@ jobs:
 
       - name: Build the model
         timeout-minutes: 60
-        run: |
-          /usr/bin/time -f "$GUEST_TIME" python3 tools/run.py model build \
-            2>&1 | tee "$VOS_LOG_DIR/model-build-console.log"
+        run: . .target-ci/.github/actions/setup-target-sail/build-model.sh
 
       - name: Collect cold-boot's outputs
         # The receipt, R1 capture and R2 response the cold-boot job uploaded; the run
@@ -594,9 +578,7 @@ jobs:
 
       - name: Build the model
         timeout-minutes: 60
-        run: |
-          /usr/bin/time -f "$GUEST_TIME" python3 tools/run.py model build \
-            2>&1 | tee "$VOS_LOG_DIR/model-build-console.log"
+        run: . .target-ci/.github/actions/setup-target-sail/build-model.sh
 
       - name: Execute the watchdog group
         timeout-minutes: 50

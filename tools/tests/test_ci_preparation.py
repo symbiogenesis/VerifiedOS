@@ -16,7 +16,7 @@ import textwrap
 from pathlib import Path
 from unittest.mock import patch
 
-from ci import boot_chain_plan as plan
+from ci import boot_target_plan as plan
 from tests import test_boot_chain as chain
 from tests import test_fanout_ci as workflows
 from tests.harness import TOOLS, Case, ensure, sandbox_tree
@@ -26,14 +26,15 @@ from vos import boot_chain_target as target
 
 
 def _readiness() -> None:
+    maximum, verify = plan._campaign("boot-chain")
     for value in ("0", "12001", "1.5", "-1", "", "999999999999999999999", " 1"):
         try:
-            plan.case_timeout(value)
+            plan.case_timeout(value, maximum)
         except ValueError:
             pass
         else:
             raise AssertionError(f"invalid case timeout {value!r} was accepted")
-    ensure(plan.case_timeout("12000") == 12000 and plan.case_timeout("00001") == 1,
+    ensure(plan.case_timeout("12000", maximum) == 12000 and plan.case_timeout("00001", maximum) == 1,
            "the timeout is bounded decimal seconds")
     with tempfile.TemporaryDirectory() as temporary:
         base = Path(temporary)
@@ -41,11 +42,11 @@ def _readiness() -> None:
         chain._checkout(template)
         with chain._staging(template, native):
             target.stage(template, native, Path("ccomp"), [])
-            staged = plan.readiness(template, "12000")
+            staged = target.verify(template)
             ensure(bool(staged.streams) and bool(staged.images), "valid staging is ready")
             output = base / "github-output"
             with patch.object(plan, "TOOLS", template / "tools"):
-                ensure(plan.main(["--timeout", "00008", "--github-output", str(output)]) == 0
+                ensure(plan.main(["boot-chain", "--timeout", "00008", "--github-output", str(output)]) == 0
                        and output.read_text(encoding="utf-8") == "case_timeout=8\n",
                        "dependent jobs receive normalized decimal seconds, never an octal literal")
         for label in ("absent", "stale", "incomplete", "historical"):
@@ -65,7 +66,7 @@ def _readiness() -> None:
                 manifest.write_text(json.dumps(data), encoding="utf-8")
             with chain._staging(root, base / f"native-{label}"):
                 try:
-                    plan.readiness(root, "12000")
+                    verify(root)
                 except ValueError:
                     pass
                 else:
@@ -77,13 +78,12 @@ def _workflow_dependencies() -> None:
     jobs = workflows._workflow_jobs(text)
     ensure("ref: ${{ github.sha }}" in jobs["plan"]
            and jobs["plan"].index("Verify requested revision belongs to main")
-           < jobs["plan"].index("boot_chain_plan.py")
+           < jobs["plan"].index("boot_target_plan.py boot-chain")
            < jobs["plan"].index("Check out the planned revision")
            < jobs["plan"].index("run: python tools/run.py boot-handoff chain-verify"),
            "the plan validates with the dispatching checkout before running requested code")
-    ensure("--is-ancestor" in jobs["plan"] and "--end-of-options" in jobs["plan"]
-           and "refs/heads/main" in jobs["plan"] and "[0-9a-f]{40}" in jobs["plan"],
-           "the plan holds ref, exact commit and main ancestry")
+    ensure(f'run_path("{workflows.REVISION_HELPER}")["verify_candidate"]()' in jobs["plan"],
+           "the plan uses the trusted checkout's exact commit guard")
     for name in ("cold-boot", "boot", "watchdog"):
         ensure("    needs: plan\n" in jobs[name], f"{name} can allocate before readiness")
     for name in ("cold-boot", "boot", "main-die", "watchdog"):
@@ -120,7 +120,11 @@ def _plan_revision_guard() -> None:
         _git(root, "config", "user.name", "fixture")
         _git(root, "config", "user.email", "fixture@example.invalid")
         base = _commit(root, {"README.md": "base\n"}, "base")
-        tip = _commit(root, {"README.md": "main\n"}, "main")
+        helper = workflows.REVISION_HELPER
+        tip = _commit(root, {"README.md": "main\n",
+                             helper: (TOOLS.parent / helper).read_text(encoding="utf-8")}, "main")
+        _git(root, "-c", "tag.gpgSign=false", "tag", "-a", "-m", "not an exact commit", "tagged", tip)
+        annotated = _git(root, "rev-parse", "tagged")
         _git(root, "checkout", "--detach", base)
         foreign = _commit(root, {"README.md": "other\n"}, "other")
         for requested, ref, accepted in ((base, "refs/heads/main", True),
@@ -128,6 +132,7 @@ def _plan_revision_guard() -> None:
                                           (tip[:8], "refs/heads/main", False),
                                           ("--help", "refs/heads/main", False),
                                           ("f" * 40, "refs/heads/main", False),
+                                          (annotated, "refs/heads/main", False),
                                           (foreign, "refs/heads/main", False),
                                           (tip, "refs/heads/other", False)):
             _git(root, "checkout", "--detach", tip)
@@ -162,16 +167,19 @@ def _older_revision_without_new_helper() -> None:
                               "    raise SystemExit('staged target requires complete contained compiler provenance')\n"
                               "print('strict fixture accepted')\n",
                               "unready": "historical fixture\n"}, "older supported verifier")
-        helper = root / "tools/ci/boot_chain_plan.py"
-        tip = _commit(root, {"tools/ci/boot_chain_plan.py": "# new dispatching helper\n"}, "dispatcher")
+        helper = root / "tools/ci/boot_target_plan.py"
+        guard_source = workflows.REVISION_HELPER
+        tip = _commit(root, {"tools/ci/boot_target_plan.py": "# new dispatching helper\n",
+                             guard_source: (TOOLS.parent / guard_source).read_text(encoding="utf-8")},
+                      "dispatcher")
         environment = dict(os.environ, REQUESTED_REVISION=old, DISPATCH_REF="refs/heads/main",
                            DISPATCH_MAIN_SHA=tip)
         checked = subprocess.run([sys.executable, "-c", guard], cwd=root, env=environment,
                                  capture_output=True, text=True, check=False, timeout=15)
         ensure(checked.returncode == 0 and helper.is_file(), "guard keeps the trusted dispatcher")
         output = root / "timeout-output"
-        with patch.object(plan.boot_chain_target, "verify", side_effect=AssertionError):
-            ensure(plan.main(["--timeout-only", "--timeout", "00008",
+        with patch.object(target, "verify", side_effect=AssertionError):
+            ensure(plan.main(["boot-chain", "--timeout-only", "--timeout", "00008",
                               "--github-output", str(output)]) == 0
                    and output.read_text(encoding="utf-8") == "case_timeout=8\n",
                    "trusted timeout validation checks no staged target before switching")
