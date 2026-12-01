@@ -115,8 +115,9 @@ def _replay_case(directory: Path, name: str, case: dict[str, object]) -> dict[st
     lines = _read_bound(directory / f"{name}.sail.log", case.get("log_sha256")).decode("utf-8").splitlines()
     projection = boot.project(lines, entries, tohost, image_word=executable.word, strict_trace=True)
     first = next(trace.iter_commit(lines), "").split()
-    if projection.trace_finding or projection.instruction_findings or first[:2] != ["I", f"{elf.entry:016X}"]:
-        detail = projection.trace_finding or projection.instruction_findings or "wrong first retired PC"
+    trace_finding = projection.trace_finding
+    if trace_finding is not None or projection.instruction_findings or first[:2] != ["I", f"{elf.entry:016X}"]:
+        detail = trace_finding if trace_finding is not None else projection.instruction_findings or "wrong first retired PC"
         raise ValueError(f"{name}: invalid image-bound trace: {detail}")
     if projection.htif_exit != 0 or boot.verdict_code(projection.verdict) != 0 or "TRAP" in projection.events:
         raise ValueError(f"{name}: trace must complete with matching HTIF and simulator success")
