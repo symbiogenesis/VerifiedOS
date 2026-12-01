@@ -3892,7 +3892,7 @@ A defect this repository's own work introduced and the same item closed is a `me
 
 **F-415** owed-act: `rtl elaborate` prints the elaborator's output only on failure, so the curated arm's warnings that carry the next layer's width evidence are visible only by re-running the invocation by hand
 · Raised: R1b, in prose
-· Disposition: open, the tool retaining each arm's log in the lane
+· Disposition: closed, `rtl elaborate` retains each arm's raw diagnostic log in its native lane on success and failure
 
 **F-416** owed-act: the integer LR/SC rows remain decodable when `RVA` is set, where R-15-024 and R-15-025 exclude `Zalrsc`
 · Raised: R1b, in prose
