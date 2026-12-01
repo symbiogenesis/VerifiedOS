@@ -618,7 +618,21 @@ def main(argv: list[str] | None = None) -> int:
         default=default_bundle,
         help=f"Path to Q25ba retained bundle directory (default: {DEFAULT_BUNDLE_REL})",
     )
+    parser.add_argument("--protected-entry", type=Path, help="Replay a compiled development entry report")
+    parser.add_argument("--report-sha256", help="Expected SHA-256 of the development entry report")
+    parser.add_argument("--producer-revision", help="Expected HoldFast revision of the development entry report")
     args = parser.parse_args(argv)
+    if args.protected_entry is not None:
+        if args.report_sha256 is None or args.producer_revision is None:
+            parser.error("--protected-entry requires --report-sha256 and --producer-revision")
+        from vos import holdfast_packet_entry
+
+        print(json.dumps(holdfast_packet_entry.replay(
+            args.protected_entry, args.report_sha256, args.producer_revision,
+        ), indent=2, sort_keys=True))
+        return 0
+    if args.report_sha256 is not None or args.producer_revision is not None:
+        parser.error("--report-sha256 and --producer-revision require --protected-entry")
     bundle_dir = cast(Path, args.bundle).resolve()
     summary, bindings, _ = validate_bundle_dir(bundle_dir)
     total_cases = _validate_suites(summary)
