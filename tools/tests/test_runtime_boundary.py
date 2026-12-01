@@ -104,6 +104,36 @@ def _adversarial_controls_pass() -> None:
     ensure(not failed, f"adversarial Q47 control(s) failed: {failed!r}")
 
 
+def _utf8_callback_validation() -> None:
+    # Reach the character boundary and every distinct continuation state.
+    prefixes = (
+        b"", b"\xc2", b"\xe0", b"\xe1", b"\xed", b"\xe1\x80",
+        b"\xf0", b"\xf1", b"\xf4", b"\xf1\x80", b"\xf1\x80\x80",
+    )
+    obj = rb.ObjectId(1, 1)
+    for prefix in prefixes:
+        for byte in range(256):
+            for suffix_len in range(4):
+                data = prefix + bytes((byte,)) + b"\x80" * suffix_len
+                try:
+                    data.decode("utf-8", errors="strict")
+                except UnicodeDecodeError:
+                    expected = None
+                else:
+                    expected = data
+                size = len(data)
+                view = rb.SliceView(obj, data, size, size, size)
+                result = rb.checked_slice_substr(view, rb.ValidatedRange(obj, 0, size))
+                ensure(result == expected, f"UTF-8 verdict disagrees for {data.hex()}")
+
+    view = rb.SliceView(obj, b"a\xc2\x80z", 4, 4, 4)
+    for start, end, expected in ((1, 3, b"\xc2\x80"), (1, 2, None), (2, 3, None), (2, 2, b"")):
+        result = rb.checked_slice_substr(view, rb.ValidatedRange(obj, start, end))
+        ensure(result == expected, f"wrong UTF-8 verdict for slice {start}:{end}")
+    raw = rb.checked_slice_substr(view, rb.ValidatedRange(obj, 2, 3, require_utf8=False))
+    ensure(raw == b"\x80", "byte-only slice unexpectedly requires UTF-8")
+
+
 def _seeded_defects_killed() -> None:
     report = rb.run_seeded_defect_matrix()
     ensure(report["total_mutants"] == 23,
@@ -187,6 +217,7 @@ def cases() -> list[Case]:
         Case("live_source_inventory", _live_source_inventory),
         Case("optional_component_graceful", _optional_component_graceful),
         Case("adversarial_controls_pass", _adversarial_controls_pass),
+        Case("utf8_callback_validation", _utf8_callback_validation),
         Case("seeded_defects_killed", _seeded_defects_killed),
         Case("scalar_signal_var_not_false_positive", _scalar_signal_var_not_false_positive),
         Case("proof_structural_audit", _proof_structural_audit),

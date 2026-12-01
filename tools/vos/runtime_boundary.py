@@ -611,12 +611,34 @@ class ValidatedRange:
 
 
 def utf8_valid_bytes(data: bytes) -> bool:
-    """Validate strict RFC 3629 UTF-8 byte sequences."""
-    try:
-        data.decode("utf-8", errors="strict")
-    except UnicodeDecodeError:
-        return False
-    return True
+    """Recognize strict RFC 3629 UTF-8 one byte at a time."""
+    pending = 0
+    lower, upper = 0x80, 0xBF
+    for byte in data:
+        if pending:
+            if not lower <= byte <= upper:
+                return False
+            pending -= 1
+            lower, upper = 0x80, 0xBF
+        elif byte < 0x80:
+            continue
+        elif 0xC2 <= byte <= 0xDF:
+            pending = 1
+        elif 0xE0 <= byte <= 0xEF:
+            pending = 2
+            if byte == 0xE0:
+                lower = 0xA0
+            elif byte == 0xED:
+                upper = 0x9F
+        elif 0xF0 <= byte <= 0xF4:
+            pending = 3
+            if byte == 0xF0:
+                lower = 0x90
+            elif byte == 0xF4:
+                upper = 0x8F
+        else:
+            return False
+    return pending == 0
 
 
 def checked_slice_substr(
