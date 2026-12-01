@@ -3012,6 +3012,8 @@ The checked MMIO layout generates the block contract table and supplies the RTL
 offsets. The block authority corpus changes only its contract hash comment.
 Both proof tools share the ordered precompile policy and preserve their
 diagnostic limits. Composition source bindings and projections are regenerated.
+The checker publishes their repairs in dependency order after applying repaired
+owner bytes. Projection-only repairs reuse the checked emission.
 
 Focused behavioral controls and workflow lint pass locally. The
 `simplify-wins-7dc7e7c` handoff records hosted validation, target campaign
