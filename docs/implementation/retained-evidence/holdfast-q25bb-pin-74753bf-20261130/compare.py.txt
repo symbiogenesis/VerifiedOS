@@ -1,0 +1,193 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Compare the pinned Q25bb replay with the exact prior development bundle."""
+
+import argparse
+from hashlib import sha256
+import json
+from pathlib import Path
+import subprocess
+import sys
+from types import ModuleType
+
+ROOT = Path.cwd()
+sys.path.insert(0, str(ROOT / "tools"))
+from vos import copy_package, copy_q25bb_client as client
+
+EVIDENCE = ROOT / "docs/implementation/retained-evidence"
+BASELINE = EVIDENCE / "holdfast-q25bb-pin-b02f426-20261130"
+BASELINE_SHA256 = "5c63b9cbe3fd7a1a68a4054b891abe88090aca1363e589bf46472ebe2fa7da3e"
+OLD = "b02f426039687fc8b8ecfd647a97db3b67dc619f"
+PIN = "74753bf5d1c0faf768459f15088efd2ac9c43bb1"
+SCALAR_REV = "c8a7234e63b44252a8fd43f990b589c452585336"
+SCALAR_REPORT = EVIDENCE / "root/build/scalar-join/report.json"
+SCALAR_SHA256 = "dc203e82975804680726910504d08e46d0e56f834e07b0a656b349cd2c1f7b0b"
+
+
+def digest(raw):
+    return sha256(raw).hexdigest()
+
+
+def load_readers(task, source):
+    manifest_raw = (BASELINE / "manifest.json").read_bytes()
+    assert digest(manifest_raw) == BASELINE_SHA256
+    manifest = json.loads(manifest_raw)
+    code_path = BASELINE / "compare.py.txt"
+    code = code_path.read_bytes()
+    assert manifest["files"][code_path.name] == {
+        "path": code_path.name, "encoding": "identity", "bytes": len(code), "sha256": digest(code),
+    }
+    previous = ModuleType("previous_q25bb_driver")
+    exec(compile(code, str(code_path), "exec"), previous.__dict__)
+    reader, _ = previous.load_previous_reader(task, source)
+    previous.BASELINE, previous.OLD, previous.PIN = BASELINE, OLD, PIN
+    reader.BASELINE_DIR, reader.OLD, reader.PIN = BASELINE, OLD, PIN
+    return previous, reader, manifest
+
+
+def compare_preparation(reader, manifest, report):
+    prepared = reader.TARGET / "prepared"
+    current_raw = (prepared / copy_package.RECORD).read_bytes()
+    old_raw = reader.checked_member(manifest, "source-record.json")
+    assert digest(current_raw) == report["prepared_source_sha256"]
+    record, old = json.loads(current_raw), json.loads(old_raw)
+    assert record["outputs"] == client.FROZEN_PREPARED_OUTPUTS
+    assert reader.except_fields(record, {"sources"}) == reader.except_fields(old, {"sources"})
+    assert record["sources"].keys() == old["sources"].keys()
+    prior_pin = json.loads(reader.checked_member(manifest, "pin-replay.json"))
+    prior_revision = prior_pin["verifiedos_validation_revision"]
+    reviewed_changes = {
+        "tools/pyproject.toml", "tools/uv.lock", "tools/vos/config.py",
+        "tools/vos/corpus.py", "tools/vos/receipts.py", "tools/vos/schema.py",
+    }
+    drift = {}
+    for path, after in sorted(record["sources"].items()):
+        before = old["sources"][path]
+        if before != after:
+            assert path in reviewed_changes, path
+            old_bytes = subprocess.check_output(["git", "-C", str(ROOT), "show", f"{prior_revision}:{path}"])
+            assert digest(old_bytes) == before, path
+            assert digest((ROOT / path).read_bytes()) == after, path
+            drift[path] = {"previous_sha256": before, "current_sha256": after}
+    assert drift.keys() == reviewed_changes
+    syntax = copy_package.check_syntax(ROOT, prepared, reader.TASK / "syntax")
+    prior_syntax = json.loads(reader.checked_member(manifest, "syntax.json"))
+    assert syntax["source_record_sha256"] == digest(current_raw)
+    assert prior_syntax["source_record_sha256"] == digest(old_raw)
+    local = {"root", "working_directory", "source_record_sha256"}
+    assert syntax["returncode"] == 0
+    assert reader.except_fields(syntax, local) == reader.except_fields(prior_syntax, local)
+    reader.save(reader.TASK / "syntax.json", syntax)
+    return record, drift
+
+
+def compare_scalar_source(reader, record, report):
+    """Check which source and producer identities the landed scalar run can supply."""
+    raw = SCALAR_REPORT.read_bytes()
+    assert digest(raw) == SCALAR_SHA256
+    scalar = json.loads(raw)
+    assert scalar["ok"] is True and scalar["inputs_unchanged"] is True
+    outcomes = {}
+    for row in scalar["results"]:
+        assert row["verdict"] == "pass" and row["code"] == 0 and row["ok"] is True
+        outcomes[row["name"]] = row["verdict"]
+    assert set(outcomes) == {"none", "stale", "incomplete"}
+    copy_inputs = {
+        path: value for path, value in record["sources"].items()
+        if path.startswith(("copy-service/include/", "copy-service/src/"))
+        or path in {"interfaces/ring-reference.json", "interfaces/device-registers.json"}
+    }
+    findings = {}
+    for path, trial_digest in sorted(copy_inputs.items()):
+        scalar_digest = scalar["sources"].get(path)
+        if scalar_digest is not None:
+            source = subprocess.check_output(["git", "-C", str(ROOT), "show", f"{SCALAR_REV}:{path}"])
+            assert digest(source) == scalar_digest, path
+        current = (ROOT / path).read_bytes()
+        assert digest(current) == trial_digest, path
+        findings[path] = {"scalar_sha256": scalar_digest, "q25bb_sha256": trial_digest}
+    scalar_unit = "copy-service/test/target_unit.c"
+    unit = subprocess.check_output(["git", "-C", str(ROOT), "show", f"{SCALAR_REV}:{scalar_unit}"])
+    assert digest(unit) == scalar["sources"][scalar_unit]
+    assert b'#include "target_comparison.c"' in unit
+    assert "copy-service/src/package_unit.c" in findings
+    assert scalar["external"]["compiler"] != report["compiler_sha256"]
+    assert scalar["external"]["simulator"] != report["simulator_sha256"]
+    reader.save(reader.TASK / "scalar-baseline-comparison.json", {
+        "schema": "verifiedos-holdfast-q25bb-scalar-baseline-comparison/1",
+        "holdfast_revision": PIN,
+        "scalar_report": {"path": SCALAR_REPORT.relative_to(ROOT).as_posix(), "sha256": SCALAR_SHA256},
+        "scalar_accepted_revision": SCALAR_REV,
+        "scalar_outcomes": outcomes,
+        "scalar_comparison_unit": {"path": scalar_unit, "sha256": digest(unit)},
+        "source_identities": findings,
+        "compiler_sha256": {"scalar": scalar["external"]["compiler"], "q25bb": report["compiler_sha256"]},
+        "simulator_sha256": {"scalar": scalar["external"]["simulator"], "q25bb": report["simulator_sha256"]},
+        **client.NON_ACCEPTANCE_FLAGS,
+    })
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--source", type=Path, required=True)
+    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--fixed-replay", type=Path, required=True)
+    parser.add_argument("--prior-fixed-traces", type=Path, required=True)
+    args = parser.parse_args()
+    task = args.output.resolve(strict=True)
+    source = args.source.resolve(strict=True)
+    fixed = args.fixed_replay.resolve(strict=True)
+    previous, reader, manifest = load_readers(task, source)
+    assert reader.git(source, "rev-parse", "HEAD") == PIN
+    immutable = (
+        client.HOLDFAST_CLIENT_C, client.HOLDFAST_CLIENT_H,
+        "tools/toolchain/cli/holdfast_copy_trial.py", "tools/toolchain/hashing.py",
+        "docs/assurance/workflow-contract.md",
+    )
+    assert not reader.git(source, "diff", "--name-only", OLD, PIN, "--", *immutable)
+    immutable_digests = {name: digest((source / name).read_bytes()) for name in immutable}
+    report, envelope, negatives, native, refusal = previous.compare_target(reader, manifest)
+    record, drift = compare_preparation(reader, manifest, report)
+    compare_scalar_source(reader, record, report)
+    reader.compare_join(manifest, report, envelope)
+    fresh = reader.compare_fixed_layout_replay(fixed)
+    prior = json.loads(reader.checked_member(manifest, "fixed-layout-replay.json"))
+    volatile = {"holdfast_revision", "replay_report"}
+    assert reader.except_fields(fresh, volatile) == reader.except_fields(prior, volatile)
+    trace_bodies = previous.compare_fixed_trace_bodies(
+        reader, manifest, reader.read(fixed / "report.json"),
+        args.prior_fixed_traces.resolve(strict=True), task / "fixed-layout",
+    )
+    reader.save(task / "fixed-layout-replay.json", fresh)
+    reader.record_development_envelope(report, envelope)
+    reader.save(task / "pin-replay.json", {
+        "schema": "verifiedos-holdfast-q25bb-pin-replay/1",
+        "holdfast_revision": PIN,
+        "previous_pin": OLD,
+        "previous_pin_manifest": {
+            "path": (BASELINE / "manifest.json").relative_to(ROOT).as_posix(),
+            "sha256": BASELINE_SHA256,
+        },
+        "holdfast_toolchain_tree": reader.git(source, "rev-parse", PIN + ":tools/toolchain"),
+        "verifiedos_validation_revision": reader.git(ROOT, "rev-parse", "HEAD"),
+        "unchanged_native_driver_and_inputs_sha256": immutable_digests,
+        "frozen_source_revision": client.FROZEN_SOURCE_REVISION,
+        "prepared_outputs_matched": len(record["outputs"]),
+        "source_recipe_tool_digest_changes": drift,
+        "standalone_c17_syntax_exit": 0,
+        "target_reexecuted": True,
+        "negative_controls": negatives,
+        "native_cases_matched": native,
+        "stale_pin_validation_refusal": refusal,
+        "fixed_layout_replay_sha256": digest((task / "fixed-layout-replay.json").read_bytes()),
+        "fixed_trace_body_sha256": trace_bodies,
+        "activation_footprint_sha256": digest((task / "activation-footprint.json").read_bytes()),
+        "development_resource_envelope_sha256": digest((task / "development-resource-envelope.json").read_bytes()),
+        "scalar_baseline_comparison_sha256": digest((task / "scalar-baseline-comparison.json").read_bytes()),
+        **client.NON_ACCEPTANCE_FLAGS,
+    })
+    print(f"{len(record['outputs'])} frozen outputs, strict C17, {negatives} target controls, "
+          f"{native} native-to-target cases, both fixed placements and activation footprints match")
+
+
+if __name__ == "__main__":
+    main()

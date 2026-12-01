@@ -1,0 +1,72 @@
+{
+  "compiler_sha256": {
+    "q25bb": "3dae6ac7bd5a074053130fdcaaab84c42030bdc24be9fff6a4b244db272252f8",
+    "scalar": "ecaa5ce0cd29d1099016dc1b62a93d16ecab1fe1bcb3a0e363c2697f6294ddca"
+  },
+  "holdfast_revision": "74753bf5d1c0faf768459f15088efd2ac9c43bb1",
+  "installed_entry": null,
+  "production_admission": false,
+  "qualified_producer": false,
+  "scalar_accepted_revision": "c8a7234e63b44252a8fd43f990b589c452585336",
+  "scalar_comparison_unit": {
+    "path": "copy-service/test/target_unit.c",
+    "sha256": "cd3e7bc0effde5d11683323d1049c1b30fcc22ba40cbccac260b3ce518dc8abc"
+  },
+  "scalar_outcomes": {
+    "incomplete": "pass",
+    "none": "pass",
+    "stale": "pass"
+  },
+  "scalar_report": {
+    "path": "docs/implementation/retained-evidence/root/build/scalar-join/report.json",
+    "sha256": "dc203e82975804680726910504d08e46d0e56f834e07b0a656b349cd2c1f7b0b"
+  },
+  "schema": "verifiedos-holdfast-q25bb-scalar-baseline-comparison/1",
+  "simulator_sha256": {
+    "q25bb": "dae7008727781fe22368c8a1dbaa7c387e33af10a3e2613ef6c23fcbec11560f",
+    "scalar": "25196ad08c3e787363e078269b696476403d8e63348e68a9525f36e02484f793"
+  },
+  "source_identities": {
+    "copy-service/include/vos_copy_atomic.h": {
+      "q25bb_sha256": "25d1e540f344f87a45132f2b781b181c3de458588c9ca5bd626414e99ca024fd",
+      "scalar_sha256": "25d1e540f344f87a45132f2b781b181c3de458588c9ca5bd626414e99ca024fd"
+    },
+    "copy-service/include/vos_copy_notification.h": {
+      "q25bb_sha256": "d921b9ef8352d4dbdd2289c2c71388fdeb5642643523d0ec18283288f198ee57",
+      "scalar_sha256": "d921b9ef8352d4dbdd2289c2c71388fdeb5642643523d0ec18283288f198ee57"
+    },
+    "copy-service/include/vos_copy_service.h": {
+      "q25bb_sha256": "2f7b774dc6c3caacba7988cf0db86d734ca2874bd9e6d22e5df6571bf0b5575f",
+      "scalar_sha256": "2f7b774dc6c3caacba7988cf0db86d734ca2874bd9e6d22e5df6571bf0b5575f"
+    },
+    "copy-service/src/atomic_target.s": {
+      "q25bb_sha256": "918a34f314f66e11d04ac4ce647299d56416bd7bc37e1c48c095b5fa174d1dcf",
+      "scalar_sha256": "918a34f314f66e11d04ac4ce647299d56416bd7bc37e1c48c095b5fa174d1dcf"
+    },
+    "copy-service/src/copy_service.c": {
+      "q25bb_sha256": "2997ffebcfa67f0bdb10f37470464bbb06750e2a66d3a5b764620132cbb9d85d",
+      "scalar_sha256": "611340096b04a6dbb1be503657af24926465823dc3216163c9f9660c75f4bb92"
+    },
+    "copy-service/src/notification_target.s": {
+      "q25bb_sha256": "9792db07fff6c1f2d7d2a47d9bfc4a85fe1088fb80bea2aba799cba5a8c83fae",
+      "scalar_sha256": "9792db07fff6c1f2d7d2a47d9bfc4a85fe1088fb80bea2aba799cba5a8c83fae"
+    },
+    "copy-service/src/package_unit.c": {
+      "q25bb_sha256": "bcc7bbbeb66c80940a2a659ef3361583951778151146bbfe1fd097eb5ab86af4",
+      "scalar_sha256": null
+    },
+    "copy-service/src/target_layout.c": {
+      "q25bb_sha256": "5624fc53c6a53c23bd0620a9067585819dadf19ef16f5eef96cb81bc08880cc1",
+      "scalar_sha256": null
+    },
+    "interfaces/device-registers.json": {
+      "q25bb_sha256": "91e42e624bd22bc74c1da784a762778272dbfad80c307519085b5209ed96f970",
+      "scalar_sha256": "66170d7aa3c5568ed398ac90ef437d30fcaf4df1ae128083f96a696c3b17af21"
+    },
+    "interfaces/ring-reference.json": {
+      "q25bb_sha256": "96e0d8fc6993846ba43ea85d497132bf4852181a3a48800ba3a94d8c95cd74f0",
+      "scalar_sha256": "96e0d8fc6993846ba43ea85d497132bf4852181a3a48800ba3a94d8c95cd74f0"
+    }
+  },
+  "trial_acceptance": false
+}
