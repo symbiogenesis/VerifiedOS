@@ -41,7 +41,7 @@ def _observe_parser(source: Path, revision: str, owner: str, lane_root: Path,
     try:
         driver_paths = [root / "tools/vos/cli/compiler_build.py"]
         driver_paths.extend(root / f"tools/vos/q39_parser_{name}.py"
-                            for name in ("capture", "inputs", "observation", "static", "timing"))
+                            for name in ("capture", "inputs", "observation", "static", "timed_capture", "timing"))
         driver = tuple(FileBinding(path, digest(path)) for path in driver_paths)
         sources = InputSources(
             FileBinding(historical / "operation.json",
