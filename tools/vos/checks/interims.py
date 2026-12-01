@@ -18,6 +18,7 @@ decompressed before scanning. `K-93` is never auto-repaired.
 
 import re
 import zlib
+from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, cast
@@ -321,11 +322,11 @@ def read_lists(accept: str) -> Lists:
         if interim in read.consumers:
             read.faults.append(f"{GOVERNING} states {interim}'s consumer list twice")
             continue
-        members = [] if m.group("empty") else _MEMBER_RE.findall(m.group("members"))
-        twice = sorted({name for name in members if members.count(name) > 1})
+        members = Counter(() if m.group("empty") else _MEMBER_RE.findall(m.group("members")))
+        twice = sorted(name for name, count in members.items() if count > 1)
         read.faults += [f"{GOVERNING} enters {name} in {interim}'s consumer list twice"
                         for name in twice]
-        read.consumers[interim] = list(dict.fromkeys(members))
+        read.consumers[interim] = list(members)
     read.faults += [
         f"{GOVERNING} states no consumer list for {interim} in a form this rule reads: "
         f"'{BOTH_EMPTY}', or '{spelled}'s consumer list is empty', or "
