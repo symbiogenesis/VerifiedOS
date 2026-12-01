@@ -59,4 +59,3 @@ except ValueError as error:
 else:
     raise SystemExit("dependency-drift control passed unexpectedly")
 PY
-

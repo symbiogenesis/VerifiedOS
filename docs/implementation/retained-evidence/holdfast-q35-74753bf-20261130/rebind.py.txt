@@ -235,4 +235,3 @@ if __name__ == "__main__":
         main()
     except (KeyError, OSError, ValueError) as error:
         sys.exit(f"Q35 handoff refused: {error}")
-
