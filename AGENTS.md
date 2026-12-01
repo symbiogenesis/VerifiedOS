@@ -25,6 +25,9 @@ record the selected checks, and leave all pushes and hosted CI to the user.
 | [proofs/](proofs/) | Gallina sources and proof metadata |
 | [kernel/](kernel/README.md) | The kernel instance's C and its host harness |
 | [firmware/](firmware/README.md) | Boot-chain firmware and its boot-handoff harness |
+| [components/](components/README.md) | System services, libraries and their local harnesses |
+| [interfaces/](interfaces/) | Shared interface declarations and schemas |
+| [corpus/](corpus/) | Differential execution programs and manifest |
 | [tools/README.md](tools/README.md) | Commands, toolchain, validation, and tool-development rules |
 | [THIRD-PARTY.md](THIRD-PARTY.md) | Upstream licenses and incorporation status |
 

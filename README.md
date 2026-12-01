@@ -280,6 +280,22 @@ The [coverage matrix](docs/assurance/coverage-matrix.md) traces every registered
 
 [Design, requirements, evidence and implementation guides](docs/README.md)
 
+## Repository layout
+
+| Directory | What it owns |
+| --- | --- |
+| [firmware/](firmware/) | Boot chain, root-of-trust firmware and boot-handoff harnesses |
+| [kernel/](kernel/) | Kernel implementation and host harness |
+| [components/](components/) | System services, libraries and their local harnesses |
+| [interfaces/](interfaces/) | Shared interface declarations, schemas and examples |
+| [model/](model/) | Executable Sail ISA model |
+| [rtl/](rtl/) | Authored hardware RTL and synthesis configuration |
+| [proofs/](proofs/) | Gallina specifications, proofs and proof metadata |
+| [corpus/](corpus/) | Assembly programs and manifest for differential execution |
+| [tools/](tools/) | Build, generation and validation tools |
+| [upstream/](upstream/) | Pinned upstream repositories |
+| [docs/](docs/) | Design, requirements, contracts and evidence |
+
 ## ⚖️ License <a id="license"></a>
 
 Original documentation is [CC BY 4.0](LICENSE-docs.md); original code and proofs are [Apache 2.0](LICENSE.md). The modified [Sail model](model/) retains its [BSD two-clause license](model/LICENCE). The [licensing map](COPYRIGHT.md#the-map) owns path-specific terms and exceptions; [THIRD-PARTY.md](THIRD-PARTY.md) records upstream components.
