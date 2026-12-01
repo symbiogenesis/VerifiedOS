@@ -2214,22 +2214,6 @@ Implemented: `vos/ring.py` owns parsing/emission and direct library imports; com
   **Join:** focused affected test modules and Host CI on both platforms.
   **Execute:** consolidate equivalent code and leave distinct compiler policies
   explicit at the caller.
-- **Image placement replay. Start:** roster `boot compose` and the [fixed package
-  composition contract](docs/implementation/contracts/fixed-packages.md).
-  **Owns:** a fixture comparison of complete physical loads, entry and exports,
-  order, provenance and refusal coverage. **Check:** adopt a common placement
-  path only if the existing fixtures retain their artifact identities and
-  decisions and the fixed binder retains its package checks; otherwise record
-  the concrete gap. **Join:** both existing fixture producers. **Execute:**
-  compare existing fixture outputs first and stop at the first replacement gate
-  that fails.
-
-The [roster fixture](tools/boot/fixture-recipe.json) reproduces its recorded
-image digest. Binding its exact member bytes and addresses to fixed packages
-refuses overlapping reserved spans. The firmware span must include its data
-above the kernel and service entries. Both translated fixed fixtures pass
-read-only binding. Retain both placement paths under their current contracts.
-
 Both boot commands now share staged observation. The commit-trace library owns
 incremental fingerprints. The C suites share their compiler probes and control
 runs. Focused Windows controls cover boot, image and trace behavior. Focused
