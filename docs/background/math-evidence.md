@@ -640,15 +640,15 @@ Sorted reference payload SHA-256: `23b690105f12b96f3ef7a997cf508a5b775e70bcaf077
 | --- | --- |
 | [tools/vos/source_bindings.py](../../tools/vos/source_bindings.py) | `2e5f9e2b595edb7724bf31fd6cf2cf13e970951e08b619640da5ca91291ce4ac` |
 | [proofs/ProofSupport.v](../../proofs/ProofSupport.v) | `530d3f148985f32bb42d64efc32db0feac46a3250e467ee4baeaa921fdbc5449` |
-| [tools/pyproject.toml](../../tools/pyproject.toml) | `b66e20e16742335f6717ad56817096176c2313234a8dac8080eabcf5f8b41206` |
-| [tools/uv.lock](../../tools/uv.lock) | `1490e4872fda3e3e9e1195db07fb7bb5d9b2253807e9191afa2a38274ce183bb` |
+| [tools/pyproject.toml](../../tools/pyproject.toml) | `d056828ff3506ac868921e24643b52bdefadaeff292dd06baadafc1ecf0c6c08` |
+| [tools/uv.lock](../../tools/uv.lock) | `8ad59cd4d00edb194f341f0ce93ee63e9e35ce7a2b7b088541a9797dafd0cc3d` |
 | [tools/vos/composer.py](../../tools/vos/composer.py) | `b96169f76319dd55c7597462472257830370fe9c86c44236ae3379efe34bcd3e` |
 | [proofs/HandlerGraph.v](../../proofs/HandlerGraph.v) | `55c6d8415eebf9b84c36cc51e084d12d3daa016ed893ba3446f56c5c711274d3` |
 | [tools/vos/math_evidence.py](../../tools/vos/math_evidence.py) | `3f8239091e124265ef71aa1c984d146374fa58b361aabd29553ea00a0041c64c` |
 | [tools/vos/__init__.py](../../tools/vos/__init__.py) | `f4bf65b676335680ed2e74c496374a83a2d37380cb6bc32a0af94d192c788e36` |
 | [tools/vos/atomic.py](../../tools/vos/atomic.py) | `384e706e945f8cead1e1b3791f916f6e7f8783a7497c17dd3a551a765e670471` |
 | [tools/vos/copy_package_sources.py](../../tools/vos/copy_package_sources.py) | `85ac67a6394c91e40e7f4b19fa1b4b9d5bbd8ab61f74bc3765286cfeb704796f` |
-| [tools/vos/corpus.py](../../tools/vos/corpus.py) | `902c15dd9f7f6a8e4e07e837265ba780424923dcd8e75a108eaa7a7df6d55b08` |
+| [tools/vos/corpus.py](../../tools/vos/corpus.py) | `4175117d02f7962e312c4b9408b0ebf322e3c9c6652e49abc32ab9d56d0522ee` |
 | [tools/vos/env.py](../../tools/vos/env.py) | `6b66dcdbf87004a762b090c53bb71d0a53285ff63672580767da1b53b06f517d` |
 | [tools/vos/jsonutil.py](../../tools/vos/jsonutil.py) | `651b6cf84e7e3d3af970df71a286b5c700eea9b2b1b88f2db7dd44f572bfd8e5` |
 | [tools/vos/proof_staging.py](../../tools/vos/proof_staging.py) | `ab0615ff765fa486883a2f9846bc7660efe7ef225d562dfe5a0a800addf8d32c` |
@@ -656,7 +656,7 @@ Sorted reference payload SHA-256: `23b690105f12b96f3ef7a997cf508a5b775e70bcaf077
 | [tools/vos/prooflex.py](../../tools/vos/prooflex.py) | `d3cc29a77d0f9b214afeaa4bb7b54a8ffefac77e04bc7881ff5d25f237731913` |
 | [tools/vos/proofs.py](../../tools/vos/proofs.py) | `e97b1c3c7ae00098c9204396b27897eabdfc13cb4636d8daf4361421de51c226` |
 | [tools/vos/python_dependencies.py](../../tools/vos/python_dependencies.py) | `60a9f718a9588080c6aaee2ad60384fa9bdcb16f98c5b86c2eee383cbb44dad6` |
-| [tools/vos/receipts.py](../../tools/vos/receipts.py) | `25bbf0b0288363f3b1fe9b0eff3616839dce7d61720814fe2f350f1fbba8d822` |
+| [tools/vos/receipts.py](../../tools/vos/receipts.py) | `582113f4e478fd4eacdc79d141433fc5ea595c239642f338024ebf7dab35922f` |
 | [tools/vos/rocqterm.py](../../tools/vos/rocqterm.py) | `615415810520768480e6e41e3b20bb183bd33f638c5b0321711c37fb5084fa07` |
 | [tools/vos/sailbundle.py](../../tools/vos/sailbundle.py) | `ff5a1ef3aebf00b1f229d57cce63b4c3202d331309f8738e473f8acfc19bc862` |
 

@@ -12,11 +12,11 @@
     },
     {
       "path": "tools/pyproject.toml",
-      "sha256": "b66e20e16742335f6717ad56817096176c2313234a8dac8080eabcf5f8b41206"
+      "sha256": "d056828ff3506ac868921e24643b52bdefadaeff292dd06baadafc1ecf0c6c08"
     },
     {
       "path": "tools/uv.lock",
-      "sha256": "1490e4872fda3e3e9e1195db07fb7bb5d9b2253807e9191afa2a38274ce183bb"
+      "sha256": "8ad59cd4d00edb194f341f0ce93ee63e9e35ce7a2b7b088541a9797dafd0cc3d"
     },
     {
       "path": "tools/vos/composer.py",
@@ -136,7 +136,7 @@
     },
     {
       "path": "tools/vos/config.py",
-      "sha256": "5170e6144e97114abb19a7ac7cdb0a8cd393d836adb6fe3d3f97a56fe67785a6"
+      "sha256": "66c87ce0bbaaf1e1c110710b9b8612795f25578eb7becba57c1610fa6fc4f19c"
     },
     {
       "path": "tools/vos/copy_envelope.py",
@@ -148,7 +148,7 @@
     },
     {
       "path": "tools/vos/corpus.py",
-      "sha256": "902c15dd9f7f6a8e4e07e837265ba780424923dcd8e75a108eaa7a7df6d55b08"
+      "sha256": "4175117d02f7962e312c4b9408b0ebf322e3c9c6652e49abc32ab9d56d0522ee"
     },
     {
       "path": "tools/vos/dialect.py",
@@ -220,7 +220,7 @@
     },
     {
       "path": "tools/vos/receipts.py",
-      "sha256": "25bbf0b0288363f3b1fe9b0eff3616839dce7d61720814fe2f350f1fbba8d822"
+      "sha256": "582113f4e478fd4eacdc79d141433fc5ea595c239642f338024ebf7dab35922f"
     },
     {
       "path": "tools/vos/rocqterm.py",
@@ -236,7 +236,7 @@
     },
     {
       "path": "tools/vos/schema.py",
-      "sha256": "ed4a325020f896648ea596633c45893386c0731382cbea24c5079f5cd7fada08"
+      "sha256": "fbd6cedfc035470c88f73ee36653157829ae4b2d88a6151fd222b31065f69fd6"
     },
     {
       "path": "tools/vos/trace.py",
