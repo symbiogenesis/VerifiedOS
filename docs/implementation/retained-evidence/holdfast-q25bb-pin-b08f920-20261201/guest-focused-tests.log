@@ -1,0 +1,9 @@
+Using CPython 3.15.2
+Creating virtual environment at: /root/build/lane-hf-b08f920-copy/venv-linux
+Installed 12 packages in 25ms
+=== tests ===
+ok test_copy_q25bb_client: 6 case(s)
+the tools behave as their tests hold them to.
+=== tests ===
+ok test_copy_envelope: 3 case(s)
+the tools behave as their tests hold them to.
