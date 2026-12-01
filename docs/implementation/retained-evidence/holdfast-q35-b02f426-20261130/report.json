@@ -1,0 +1,225 @@
+{
+  "emitter_preflight": {
+    "checkout": "/mnt/c/Users/symbi/source/repos/VerifiedOS/.worktrees/hf-q35-b02f426",
+    "frozen_comparison": {
+      "candidate": "de79b0065b4c24208b24025bbaeef81cead7585ab5cc47abf621ec1825d6791b",
+      "comparison": "66b5d993dc14ea84e66f5eb79ef4e839b8e60fffdc851a506c41ce527a086837",
+      "handwritten_source": "915b983983421afcacb14a534c50f56619dd85a5bbb35097bb595c3116a9089e",
+      "inputs": "994cb4c2d980138c4160ebccffc6c481caac53d6a27940f0d07622968189b650",
+      "library_inputs": "13571c2dc44e92dd3dc5345f9ff01a11ad44a943dbe0153c4de81f516df13032",
+      "original": "a99773bed420a81e16997bea2fd8c21a7faaaa414edbe63f3e3c7de5e1e5f6df",
+      "refreshed_candidate": "46c682012c9fc0d3989e2dccbb867468fe7c0e559fee89fd1fe56aa3a211c610",
+      "refreshed_original": "830425547c6600bcf84518318c7929c1d02b3c11711c1e9bd34fe368195add4b"
+    },
+    "model_inputs": {
+      "configuration_sha256": "7ff6f9dec6fbe0c164d52eea4862cc2cd29fd5d73fe59f498ca6011a1b6f88c2",
+      "project_file_sha256": "e22ce7fca44ab5abb625fc17288ef5adbeb37f1bc52d4c2e85133c0e831c5bfe",
+      "sources_aggregate": "fab7c3049711d8f35d0e8c012c815944acf89033f6c84e8d24138ace87f8b983",
+      "sources_files": 133,
+      "target_cmake_sha256": "d0b9b05cace970751d70d25dda625a9bf3f4fe4ce56a2e03d8152622185de7df"
+    },
+    "retained_source_inputs": {
+      "backend_source_sha256": {
+        "candidate": "bda42286b5b4784a2dcd1490c96f697f335f35d208e382761bbff856eac44462",
+        "original": "3863856c7015e919b1dc253bbc8b49f205b679a2fd70404489a022c8b55ccfe3"
+      },
+      "dune_project_sha256": "2f9a1da15272991063deb9a17772229a2957cf550cadbfe4eb850ff7607483fa",
+      "license_sha256": "cc5133e58dd523cb772ac7b2c3047845b54667fe856165aef651f059ca51b2fe",
+      "patch_sha256": "d423635ebb802858793fd273e8d79211d6902ada6fe3912a5590b0b7f1fc1432"
+    },
+    "sail_version": "0.20.3",
+    "schema": "verifiedos-sail-emitter-preflight/1",
+    "source_lock_sha256": "dc3369477c1445d0be20e4dcd2122aa5d6c7b17e9ad75762e0dfe4c7681d8ed5",
+    "status": "pass"
+  },
+  "emulator_pair": {
+    "bound_populations": {
+      "patched": {
+        "flags_source": "patched.json",
+        "library_aggregate": "46c3d0b854b43815ac797aa5d69f9039cb52d70150fb8cd6eab55f03a475a8e9",
+        "plugins": {
+          "/root/build/fanout-retained/4b3b843a3b9fe80d0323/holdfast-20261124-canonical/lane/replay-inputs/plugins/sail_plugin_c.cmxs": "652eecd4fe77b093e653e0cf154f66633caab8859e06bbb4ed950d3e947ef2b8",
+          "/root/build/fanout-retained/4b3b843a3b9fe80d0323/holdfast-20261124-canonical/lane/replay-inputs/plugins/sail_plugin_coq.cmxs": "3f2fb3bdbbc3eb31e9e48afc299f7b1da0f13d9bbbde18b01795c39cf920f821",
+          "/root/build/fanout-retained/4b3b843a3b9fe80d0323/holdfast-20261124-canonical/lane/replay-inputs/plugins/sail_plugin_doc.cmxs": "8ba51e6dd365ac10eafd897878d064582b81d0a1f1885d42c65af3496c231c98",
+          "/root/build/fanout-retained/4b3b843a3b9fe80d0323/holdfast-20261124-canonical/lane/replay-inputs/plugins/sail_plugin_latex.cmxs": "825543bb3e6f5e255bb79000213a8624592dd0653ad21ce3ea07995afb310569",
+          "/root/build/fanout-retained/4b3b843a3b9fe80d0323/holdfast-20261124-canonical/lane/replay-inputs/plugins/sail_plugin_lean.cmxs": "503386b8aadb4fabbde17565d8d3180e40971af908d38cf40010847306d9ed99",
+          "/root/build/fanout-retained/4b3b843a3b9fe80d0323/holdfast-20261124-canonical/lane/replay-inputs/plugins/sail_plugin_lem.cmxs": "b2d2aa9e4f681b9d3b5412b7f783c07f6865392dc9ecbf0352adfa1c96642070",
+          "/root/build/fanout-retained/4b3b843a3b9fe80d0323/holdfast-20261124-canonical/lane/replay-inputs/plugins/sail_plugin_ocaml.cmxs": "1b7b0643090f8d415108c668df3d7bc926237074a06277a3ddb0f0507b26ddb9",
+          "/root/build/fanout-retained/4b3b843a3b9fe80d0323/holdfast-20261124-canonical/lane/replay-inputs/plugins/sail_plugin_output.cmxs": "e6e831ea6580e6d98ffde493087be978792285012a22e97077bf5fff0a08c1b0",
+          "/root/build/fanout-retained/4b3b843a3b9fe80d0323/holdfast-20261124-canonical/lane/replay-inputs/plugins/sail_plugin_smt.cmxs": "e9885b1ed1f333386e763f200a9b982d297ea543284e54963314f03672d11bd1",
+          "/root/build/fanout-retained/4b3b843a3b9fe80d0323/holdfast-20261124-canonical/lane/replay-inputs/plugins/sail_plugin_sv.cmxs": "3a424c95d1a3d86088734c75e500e75943edb0240072c27d6ee811aea2f83351"
+        },
+        "retained_receipt_sha256": "1ab6c838f879cbc79a34d4f9e315f5a300169db239c11046bfd97de22f85cbf3",
+        "sail_sha256": "6f97c72944ef83ae40a741d0a94145f4410270e2968dd2b53f420eaab8f86417",
+        "solver_sha256": "7b0f9d01672be3bcc973de8081d38df7156b019231f7681d3e1e7f5cfdbac29c",
+        "toolchain_differences": [],
+        "verdict": "matches"
+      },
+      "stock": {
+        "flags_source": "stock.json",
+        "library_aggregate": "46c3d0b854b43815ac797aa5d69f9039cb52d70150fb8cd6eab55f03a475a8e9",
+        "plugins": {
+          "/root/.opam/verifiedos-sail-0.20.3-ocaml-5.4.1/share/libsail/plugins/sail_plugin_c.cmxs": "652eecd4fe77b093e653e0cf154f66633caab8859e06bbb4ed950d3e947ef2b8",
+          "/root/.opam/verifiedos-sail-0.20.3-ocaml-5.4.1/share/libsail/plugins/sail_plugin_coq.cmxs": "1d12cc9bff610853d3f6478cb4f031b396da4b86fb90fafd7d4ee95b29ef8ce1",
+          "/root/.opam/verifiedos-sail-0.20.3-ocaml-5.4.1/share/libsail/plugins/sail_plugin_doc.cmxs": "8ba51e6dd365ac10eafd897878d064582b81d0a1f1885d42c65af3496c231c98",
+          "/root/.opam/verifiedos-sail-0.20.3-ocaml-5.4.1/share/libsail/plugins/sail_plugin_latex.cmxs": "825543bb3e6f5e255bb79000213a8624592dd0653ad21ce3ea07995afb310569",
+          "/root/.opam/verifiedos-sail-0.20.3-ocaml-5.4.1/share/libsail/plugins/sail_plugin_lean.cmxs": "503386b8aadb4fabbde17565d8d3180e40971af908d38cf40010847306d9ed99",
+          "/root/.opam/verifiedos-sail-0.20.3-ocaml-5.4.1/share/libsail/plugins/sail_plugin_lem.cmxs": "b2d2aa9e4f681b9d3b5412b7f783c07f6865392dc9ecbf0352adfa1c96642070",
+          "/root/.opam/verifiedos-sail-0.20.3-ocaml-5.4.1/share/libsail/plugins/sail_plugin_ocaml.cmxs": "1b7b0643090f8d415108c668df3d7bc926237074a06277a3ddb0f0507b26ddb9",
+          "/root/.opam/verifiedos-sail-0.20.3-ocaml-5.4.1/share/libsail/plugins/sail_plugin_output.cmxs": "e6e831ea6580e6d98ffde493087be978792285012a22e97077bf5fff0a08c1b0",
+          "/root/.opam/verifiedos-sail-0.20.3-ocaml-5.4.1/share/libsail/plugins/sail_plugin_smt.cmxs": "e9885b1ed1f333386e763f200a9b982d297ea543284e54963314f03672d11bd1",
+          "/root/.opam/verifiedos-sail-0.20.3-ocaml-5.4.1/share/libsail/plugins/sail_plugin_sv.cmxs": "3a424c95d1a3d86088734c75e500e75943edb0240072c27d6ee811aea2f83351"
+        },
+        "retained_receipt_sha256": "65209df73e4f5c6cd9801ebe762a616b5eff7bdaab09f05d421a3732e05f5780",
+        "sail_sha256": "6f97c72944ef83ae40a741d0a94145f4410270e2968dd2b53f420eaab8f86417",
+        "solver_sha256": "7b0f9d01672be3bcc973de8081d38df7156b019231f7681d3e1e7f5cfdbac29c",
+        "toolchain_differences": [],
+        "verdict": "matches"
+      }
+    },
+    "manifest_sha256": "eb6ef7fec1e686543a1b759dabe20c2d087a6830a1387d7cc8035dcc2c1806b6",
+    "status": "reused"
+  },
+  "holdfast": {
+    "consumer_input_git_blobs": {
+      "docs/assurance/compiler-route-contract.md": {
+        "after": "3e8707fc53684a157fc27929740427927309fdd8",
+        "before": "3e8707fc53684a157fc27929740427927309fdd8"
+      },
+      "docs/language/first-release.md": {
+        "after": "bf4b7dff441d8b7d79a1b852109485511c3d8e5c",
+        "before": "fec3bbc0b4175f7dbf89a9df898722f859002185"
+      },
+      "tools/rocq/packet_span_layout.v": {
+        "after": "f22ff6c25496ae04d0b643823f70c83b0d887a97",
+        "before": null
+      },
+      "tools/toolchain/first_slice.py": {
+        "after": "ae4e6bce8bf32d1edb098f6d4870051fa6fd779f",
+        "before": "09d3b217b1d81272b3aff966554abbc1738ec41e"
+      }
+    },
+    "dependency_clause_sha256": {
+      "q25am": {
+        "after": "d1059752072611dfbc9255f99885e6fe2d04c813d8975370697efca1b42c4505",
+        "before": "d1059752072611dfbc9255f99885e6fe2d04c813d8975370697efca1b42c4505"
+      },
+      "q25an": {
+        "after": "8a2b3682c09133cc0480c3a0d0ef9e92d23a1fccdb5dc44164de9609e137f315",
+        "before": "8a2b3682c09133cc0480c3a0d0ef9e92d23a1fccdb5dc44164de9609e137f315"
+      },
+      "q25ao": {
+        "after": "bfc664203d0e9c234cf05931f2214fdeef2808b9c05c9e68eac2a2b1997c0cff",
+        "before": "bfc664203d0e9c234cf05931f2214fdeef2808b9c05c9e68eac2a2b1997c0cff"
+      },
+      "q25ap": {
+        "after": "2d7925ba26335f0812fc012805caa2a8794da5fecbff4a9540f4cb9792563aa8",
+        "before": "ddeaf99125d8f4bbc36066a15f61827d457ca3be34d7281849ccb796feb52a7f"
+      },
+      "q25aq": {
+        "after": "bdd72139961e5c8621eaf1c237fb89419c5e3daeb5202b2cad7af832b7118ef8",
+        "before": "bdd72139961e5c8621eaf1c237fb89419c5e3daeb5202b2cad7af832b7118ef8"
+      },
+      "q25ar": {
+        "after": "8ccbd409ebf98eae0078294c4a8bad86e0caa82288e47606f604bd3579fece3d",
+        "before": "175c8edc41ffb3e174b06c97de23395700d5aa545bfa9a2f68f903265d84a684"
+      },
+      "q25at": {
+        "after": "b1aad28678fac3493fdd58355a778ba8f834ff233f8fcc1129adc4ab9453f3a8",
+        "before": "825827b4cacbaa163b47edeef60f69e79d3a4aee567e45be7370b935191d82cc"
+      }
+    },
+    "previous_revision": "5c8482e37838672cb771b79be51d631b1fda8256",
+    "reviewed_consumer_changes": {
+      "Q25ap": "Abstract laws cover backing-byte framing and descriptor field readability. The deployed caller must establish their premises.",
+      "Q25ar": "The entry layout source, compilation and audits join the development receipt. All three deployed claims still need evidence.",
+      "Q25at": "The lowerer checks scalar representations and rejects repeated runtime bindings. Checked source correspondence remains open.",
+      "first_slice.py": "Development packet lowering, tests and receipts changed. Q35 producer identities and pending production qualification are checked separately."
+    },
+    "revision": "b02f426039687fc8b8ecfd647a97db3b67dc619f"
+  },
+  "previous_handoff_manifest_sha256": "267a0f45abefe8ced076918b62b2a2f3cdecc9bba93882bc1faae408ef8b34a9",
+  "private_replay": {
+    "bound_input_inventory": "de1052b53c98962fe22ebb7da31a22d170a4f65ed91ad2d0da1ae9351183769d",
+    "closed_declaration_count": 1079,
+    "kernel_targets": [
+      "CanonicalPhysicalCallerBridge",
+      "CanonicalTagConservativity"
+    ],
+    "reader_source_count": 8,
+    "recursive_kernel_axioms": [
+      "rv64d.riscv_f32Add",
+      "rv64d.riscv_f32Div",
+      "rv64d.riscv_f32Mul",
+      "rv64d.riscv_f32MulAdd",
+      "rv64d.riscv_f32Sqrt",
+      "rv64d.riscv_f32Sub",
+      "rv64d.riscv_f32ToBF16",
+      "rv64d.riscv_f32ToF64",
+      "rv64d.riscv_f32ToI32",
+      "rv64d.riscv_f32ToI64",
+      "rv64d.riscv_f32ToUi32",
+      "rv64d.riscv_f32ToUi64",
+      "rv64d.riscv_f64Add",
+      "rv64d.riscv_f64Div",
+      "rv64d.riscv_f64Mul",
+      "rv64d.riscv_f64MulAdd",
+      "rv64d.riscv_f64Sqrt",
+      "rv64d.riscv_f64Sub",
+      "rv64d.riscv_f64ToF32",
+      "rv64d.riscv_f64ToI32",
+      "rv64d.riscv_f64ToI64",
+      "rv64d.riscv_f64ToUi32",
+      "rv64d.riscv_f64ToUi64",
+      "rv64d.riscv_i32ToF32",
+      "rv64d.riscv_i32ToF64",
+      "rv64d.riscv_i64ToF32",
+      "rv64d.riscv_i64ToF64",
+      "rv64d.riscv_ui32ToF32",
+      "rv64d.riscv_ui32ToF64",
+      "rv64d.riscv_ui64ToF32",
+      "rv64d.riscv_ui64ToF64"
+    ],
+    "replay_file_sha256": {
+      "assumptions.json": "f0b30da72eb9ae7c452c5029b9fa63c67f4b64bbdcba135c4c6895a76018d401",
+      "commands.json": "64ccb81443b781172816d67533a84bcad8f2789af2bd790a574aedc230e194c9",
+      "inputs.json": "de1052b53c98962fe22ebb7da31a22d170a4f65ed91ad2d0da1ae9351183769d",
+      "installed-comparison.json": "a55c4d78e2e61f69d2568bfa540cb137458bed2f7eaae6da0455427da7f2262d",
+      "kernel-check.json": "ebc735f6fbb2ee9fc65fc1731fbeeab6036b0722a5b9ff6319068d4defc9ef3a"
+    },
+    "reviewed_reader_change": {
+      "tools/vos/proofaudit.py": {
+        "after": "4e40105a6abeda8b9efcbd680fe98fbbdd66baf9d7ac366e3d5ab480deac1a78",
+        "before": "2db215e9ea440306ec64a163535ee5c401c5d5b0f0c6caa8da09c114f0bdc449",
+        "reviewed_change": "Add the shared precompile refusal helper and its Iterator import. The native inventory, assumption and kernel parsers are unchanged."
+      }
+    },
+    "status": "replayed",
+    "stdpp_file_count": 116,
+    "support_module_count": 29,
+    "whole_term_module_count": 3
+  },
+  "q25am_start": {
+    "open": [
+      "Q35o hosted immutable emitter qualification",
+      "Q35q hosted native support census, exact audits and all twelve corruption controls",
+      "Q35n cold production support carriage with independent snapshot import",
+      "Q35p binding acceptance on the qualified inputs",
+      "Q35b strict whole-term compile, size and exact closure on qualified support",
+      "F-480 review-gate disposition of the classified floating-point axioms under R-05-164"
+    ],
+    "status": "awaiting qualified producers"
+  },
+  "q25ao_start": {
+    "open": [
+      "Q25am machine interpretation and Q25an concrete resource laws",
+      "Q35d Stage 0 requires Q35b identity and closure and the pending F-480 review act",
+      "Q35d proofs require accepted Q35k/Q35l and accepted compiler and released bytes from Q39",
+      "Q35k requires carried Q35m dependencies, U-08 and a landed selected-subset agreement",
+      "Q35j delivered the bridge statement and witnesses, leaving the simulation and admission open"
+    ],
+    "status": "awaiting machine interpretation, concrete byte laws and qualified producers"
+  },
+  "schema": "verifiedos-holdfast-q35-rebind/3",
+  "verifiedos_revision": "4fdaf7a61a5e08fe3d1776ac82ba79307e4c46bc"
+}

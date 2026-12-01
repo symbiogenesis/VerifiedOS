@@ -316,17 +316,28 @@ plugin populations and between stock repeats. [Pinned Sail option](https://githu
 
 ## Bound and remaining acceptance
 
-The HoldFast `5c8482e` handoff recompiles the four private caller modules and
-reproduces the frozen assumption audit and both recursive kernel contexts. The
-emulator comparison binds the same model inputs and live stock and patched
-toolchain identities. The packet entry and receipt contracts require distinct
-deployed evidence of descriptor validity before the first metadata read.
-[Pin-bound handoff](../implementation/retained-evidence/holdfast-q35-5c8482e-20261130/manifest.json),
-SHA256 `267a0f45abefe8ced076918b62b2a2f3cdecc9bba93882bc1faae408ef8b34a9`.
+The HoldFast `b02f426` handoff strictly compiles the four private caller modules,
+audits 1,079 closed declarations and reproduces both recursive kernel contexts
+with the same 31 classified floating-point axioms. The emitter preflight matches
+133 frozen source files and binds both live emulator toolchain populations.
+The private caller input comparison identifies one digest change. It comes from
+the added precompile refusal helper and its import in the Rocq audit module.
+The native inventory, assumption and kernel checks reproduce the frozen readings.
+The handoff refuses stale pins and altered reader digests.
+[Pin-bound handoff](../implementation/retained-evidence/holdfast-q35-b02f426-20261130/manifest.json),
+SHA256 `ca0f9e89d74e5ca4bf82fc35b4e387d9d0f3df2c52f209ad6a74e38a6b368555`.
 
-The handoff compares the bindings and producer identities against the
-[preceding pilot handoff](../implementation/retained-evidence/holdfast-q35-6e26b92-20261130/manifest.json),
-SHA256 `6a4cea211b60d3fc495cfe48f8a2d12a903103dc54a33db5be3235d51a51b484`.
+HoldFast's packet layout proof derives framing and field readability from
+abstract entry premises. The deployed caller must establish those premises,
+including live capabilities and initialized fields before the first metadata
+read. [HoldFast foreign entry](https://github.com/symbiogenesis/HoldFast/blob/b02f426039687fc8b8ecfd647a97db3b67dc619f/docs/language/first-release.md#foreign-entry)
+
+The handoff compares producer identities with the
+[`5c8482e` handoff](../implementation/retained-evidence/holdfast-q35-5c8482e-20261130/manifest.json),
+SHA256 `267a0f45abefe8ced076918b62b2a2f3cdecc9bba93882bc1faae408ef8b34a9`.
+The [`6e26b92` handoff](../implementation/retained-evidence/holdfast-q35-6e26b92-20261130/manifest.json),
+SHA256 `6a4cea211b60d3fc495cfe48f8a2d12a903103dc54a33db5be3235d51a51b484`,
+binds the earlier comparison.
 
 The [canonical candidate replay](sail-rocq-emission.md#canonical-candidate-replay)
 establishes strict whole-term compilation, recursive kernel context and compiled
