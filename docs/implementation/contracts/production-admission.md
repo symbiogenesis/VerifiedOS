@@ -221,9 +221,10 @@ runtime census is not a definition of the checker-admitted set. The
 [proof-route contract](#production-proof-route-record) separates these obligations
 without changing the existing fixture/reference decisions or request schema.
 
-The next actual runtime export request is `copy-service`, owned by M7.1e with
-M7.1a/d owning the standalone installed-object and image join. Its
-[source inventory](../../../tools/composer/packages/copy-service.json) identifies
+The first runtime export request is `copy-service`. M7.1a/d own the standalone
+installed-object and image join. The accepted M7.1e implementation supplies the
+bounded [scalar comparison](../completion-log.md#m71e-realize-the-copy-based-service).
+The [source inventory](../../../tools/composer/packages/copy-service.json) identifies
 the existing core and target adapters, and its
 [executable boundary](../../../copy-service/README.md#executable-boundary)
 retains the caller-owned ring and authority obligations. The
@@ -257,7 +258,7 @@ The available consumers have the following concrete boundaries:
 | Required input | Source reading and disposition | Next owner |
 | --- | --- | --- |
 | Executable TAL profile, decoder, rule table and metatheory | [The language status](../../languages/typed-assembly-language.md#15-status) leaves the type system, checker and soundness proof unbuilt. [The certificate carrier](../../../proofs/AdmissionPath.v#Cert) contains versions, an artifact binding and judgment/move/facet/site metadata; [the host decision](../../../tools/vos/admission.py#decide) checks that metadata. [The assembler](../../../tools/vos/dialect.py#encode) encodes selected mnemonic rows; [the excluded-mnemonic matcher](../../../tools/vos/decode.py#encoder_rows) does not decode installed bytes. None supplies TAL-045's independent decoder or the rule-table judgment. | R-18-018(b) owns construction and its estimate before M7.1c consumes it. |
-| Concrete member certificate and source correspondence | The retained standalone product supplies development bytes. The canonical TAL derivation and theorem connecting the installed member to its exact source closure remain missing. [The artifact-admission foundation](../../assurance/unassigned-proof-map.md#5-the-closing-proofs) assigns the post-CompCert instrument and per-image records to their named owners. | M7.1e supplies the member derivation; M1.4/Q2c's artifact-admission owner supplies the correspondence instrument and record; M7.1a/d supply the actual installed mapping. |
+| Concrete member certificate and source correspondence | The retained standalone product supplies development bytes. The canonical TAL derivation and theorem connecting the installed member to its exact source closure remain missing. [The artifact-admission foundation](../../assurance/unassigned-proof-map.md#5-the-closing-proofs) assigns the post-CompCert instrument and per-image records to their named owners. | The copy-service executable owner supplies the member derivation. M1.4/Q2c's artifact-admission owner supplies the correspondence instrument and record. M7.1a/d supply the actual installed mapping. |
 | Actual CIC consumer for package and fresh linkage terms | [The reuse coordinator](../../../tools/vos/package_admission.py#Checkers) receives package, layout, linkage, generation and current-context checks as caller callbacks. [The CIC corpus reader](../../../tools/vos/cic_corpus.py#Constant) records queried declaration metadata and is no proof-term consumer. [The CIC qualification](../../assurance/cic-checker-qualification.md) retains the actual checker, serialized-term connection, assumptions and bounded-refinement requirements. A normal repository proof-gate receipt does not check the required artifact-local proposition on this install path. | M7.1c selects and binds the actual composition-time consumer; M6.2b retains its deferred checker-foundation and native implementation duties. |
 | Authenticated current-state reuse | [CurrentGeneration](../../../tools/vos/package_admission.py#CurrentGeneration) is a protocol for an externally supplied protected root. [Restoration](../../../tools/vos/package_admission.py#restore) verifies saved bytes against that supplied root; it does not obtain the root from an admitted generation or commit a successor transaction. The callbacks and root exercised in the host tests are fixtures. | M7.1c/M6.10 supply the trusted current-generation and authenticated transaction adapters. |
 
