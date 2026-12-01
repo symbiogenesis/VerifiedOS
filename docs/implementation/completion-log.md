@@ -2735,6 +2735,10 @@ Calibration: no original estimate was recorded; excluded from the fit.
 
 ### M1.1 · Locate and pin SECOMP2CHERI
 
+**Archived estimate** · M1 · 0.5 h actual
+
+**Original landing tier** · unrecorded
+
 `upstream/SECOMP` is pinned at `5c20b839`, the SECOMP2CHERI/CCS artifact carrying CompCert 3.17. The [licence record](../../THIRD-PARTY.md) binds the pin's non-commercial core terms; the gitlink conveys no source files.
 
 The compartment front/middle end is a reference, with unfinished top-level integration and admitted stacking work. Its CHERI backend is incomplete, unverified and unintegrated, with ISAv8-lineage assumptions that differ from the frozen purecap profile. M1.2 owns measured usability and the backend decision; the stated upstream tool requirements alone supply no build evidence.
@@ -2742,6 +2746,10 @@ The compartment front/middle end is a reference, with unfinished top-level integ
 <a id="m11a-decide-the-compiler-provenance-fork"></a>
 
 ### M1.1a · Decide the compiler-provenance fork
+
+**Archived estimate** · M1 · 1 h actual
+
+**Original landing tier** · unrecorded
 
 The compiler remains a contained build-time producer and is never redistributed. This reversible choice preserves [COPYRIGHT.md](../../COPYRIGHT.md)'s distribution map but forfeits a third party rebuilding the image from source and leaves the bootstrap/validation-instrument claim dependent on it. Obtain-terms and route-around alternatives remain open; reassessment is tied to whether third-party rebuilding becomes load-bearing at M1.2's midpoint.
 
@@ -2762,6 +2770,8 @@ This technical decision preserves M1.1a's containment restriction. Deferred robu
 <a id="m12-author-the-purecap-backend-over-compcerts-risc-v-one"></a>
 
 ### M1.2 · Author the purecap backend over CompCert's RISC-V one
+
+**Archived completion**
 
 The contained scalar backend starts from the pinned SECOMP `riscV/` tree and retains its compartment layer. The accepted children supply capability representation, tagged memory, permission and object types, typed calls and frames, and exact narrowing. The rebuilt backend compared generated C with Sail and ran the same component through host Wasm and purecap. Typed instruction output feeds the in-tree assembler. [Accepted compiler campaign](#m12f-close-the-acceptance-loop-both-ends) · [Start-from comparison](#m12a-re-baseline-the-delta-against-stock-compcerts-risc-v-backend)
 
@@ -2827,6 +2837,8 @@ Landed: Tier A. The technical acceptance and unavailable-actual accounting are r
 
 #### M1.2g · Author the capability value carrier and the tagged memval in common/
 
+**Archived completion**
+
 The contained capability carrier and tagged block-memory representation satisfy the selected scalar scope through [inhabited logical-memory qualification](#m12g-i-exercise-inhabited-capability-memory-semantics) and [source-value and emitted-memory integration](#m12g-ii-integrate-capability-values-with-source-operations-and-emitted-memory-traffic). Their actual source operations, typed memory injection and physical byte/tag effects join the [integrated backend comparison](#m12f-close-the-acceptance-loop-both-ends).
 
 The retained source/memory receipt SHA256 `0b996e6cb93cbb97b9baa343dd077554a1d3f074b29c4dbca8fa985b424544c1` reports successful compilation, recursive kernel checking and its named-theorem assumption audit. Its scope is separate from Q39's whole-environment audit. Validity, initialization, lifetime and placement remain premises; pass-level preservation remains R-05-024's deferred obligation. Heap allocation, legacy `cheririscV/` allocation constructors and non-RV64 consumers remain outside the qualified scalar build.
@@ -2860,6 +2872,8 @@ proofs, inherited assumptions, destructive controls, receipts and scope limits.
 
 ##### M1.2g-ii · Integrate capability values with source operations and emitted memory traffic
 
+**Archived estimate** · M1 · 7.5 h retained estimate, actual n/a · agent-parallel
+
 The contained scalar compiler implements the [source-value contract](contracts/compiler-source-values.md) through source operations, typed memory injection, byte/tag effects and emitted traffic. Object, code and nominal-grant identities remain bound to supplied/derived capabilities. Recursive checking passes the owned propositions and exact inherited APIs, with no new axiom or admission.
 
 The accepted compiler is `d1d70bd80a7d11841bab1dc87fd2a3a7b2efb063`, executable SHA256 `0c9e63e5fe6759852d2b533daf71f818b3b4288f91b9d811b8abced2a8459af3`; the completed build/owner inventory preserves that executable and earlier immutable receipts. The recorded Sail build, sources, assembler and selected scalar header are joined to original/preprocessed C. Positive source/interpreter/target campaigns pass; destructive byte and copy-store controls execute and are detected, clearing the affected tag while preserving adjacent capability state. No survivor or stillborn result is counted as a kill.
@@ -2889,6 +2903,8 @@ Landed: Tier A. The helper acceptance is read against its model owners, and the 
 <a id="m12d-author-the-frame-layout-and-the-calling-convention-against-the-slot-plan"></a>
 
 #### M1.2d · Author the frame layout and the calling convention against the slot plan
+
+**Archived completion**
 
 The [scalar ABI](contracts/purecap-abi.md) is realized at the selected bounded acyclic scalar composition. [M1.2d-i](#m12d-i-locate-lost-capability-kinds-and-state-the-lowering-prerequisites) identifies the kind-loss boundary and assigns the required interfaces; [M1.2d-ii](#m12d-ii-realize-typed-frame-call-and-primitive-lowering) carries typed kinds through actual compiler passes and emits frames, spills, stack arguments, sentry calls and exact-profile primitives. Its target, installation, cleanup and recursive retirement evidence supplies the accepted boundary joins. [M1.2f](#m12f-close-the-acceptance-loop-both-ends) closes the integrated generated-program, final-image narrowing and source-bound component comparisons at its recorded scope.
 
@@ -2923,6 +2939,8 @@ checks and handoff against their acceptance contract.
 
 ##### M1.2d-ii · Realize typed frame, call and primitive lowering
 
+**Archived estimate** · M1 · 7.5 h retained estimate, actual n/a · agent-parallel
+
 The scalar compiler preserves payload kinds/authority roles through the real lowering pipeline. Mandatory stage checks refuse unsupported kinds; frame/call/primitive operations, stack spills, globals, closed compatible indirect calls, typed copies, large frames and stack arguments follow the selected ABI. Exact primitive identity/signature/profile checks precede emission; M1.2g-ii binds the producer pair.
 
 Final target replays, actual-C boundary controls and timer interruptions pass. Bounded nested returns clear private stack/activation state and local return copies before publishing callers. Cleanup theorems and exact-loop certificates pass recursive checking under explicit installed-writable-authority, physical-store/machine-correspondence and local-return-copy confinement premises. Timer and Handle populations are distinct; scheduled kernel pauses are not performance measurements.
@@ -2946,6 +2964,8 @@ Landed: Tier A, with final hosted validation pending at publication, by the inte
 <a id="m12e-land-the-exactly-representable-narrowing-side-condition"></a>
 
 #### M1.2e · Land the exactly-representable narrowing side condition
+
+**Archived completion**
 
 [M1.2e-i's total plan-relative decision](#m12e-i-check-plan-relative-narrowing-requests) and [M1.2e-ii's mandatory emitter/provenance checks](#m12e-ii-enforce-plan-provenance-at-every-emitted-narrowing) close the selected scalar reference narrowing contract. [M1.2f's integrated acceptance](#m12f-close-the-acceptance-loop-both-ends) supplies the complete nonempty final-image census and actual-local operand join, including refusal of a statically valid request displaced from its declared local. The compiler-positive, Handle-positive and integrated kernel receipts bind matching narrowing decision, provenance and layout-audit sources.
 
@@ -2973,6 +2993,8 @@ source bindings and limitations against the qualification predicate.
 <a id="m12e-ii-enforce-plan-provenance-at-every-emitted-narrowing"></a>
 
 ##### M1.2e-ii · Enforce plan provenance at every emitted narrowing
+
+**Archived estimate** · M1 · 3.5 h retained estimate, actual n/a · agent-parallel
 
 The mandatory emitter enforces the total narrowing decision against independent composition/layout/request inputs and actual authority origin. Final-byte census joins every executable narrowing both ways, refusing missing, duplicate, orphaned, stale or invalid obligations; code-local data is separately declared. Physical/type-authority coordinates remain distinct, and equal numeric bits supply no provenance.
 
@@ -3047,6 +3069,10 @@ The findings retain configuration-union/site-ID ownership gaps, explicitly refus
 
 ### M1.5 · Run the CertiCoq-to-Wasm oracle
 
+**Archived estimate** · M1 · 3 h actual
+
+**Original landing tier** · unrecorded
+
 The [Wasm oracle](../../tools/wasm-oracle/) runs Gallina `demo.v` through released CertiRocq 0.9.1+9.1 and stock Node, returning `true`. The release replaces the prior source pin/compatibility patch and carries the Wasm backend; this refresh is qualified only by the same demo round trip. Its Rocq 9.1.1 dependency is separate from the contained compiler's Coq 8.20.1 environment.
 
 The native switch package/dependency closure was exercised. The container recipe's amd64 base/repository configuration was not tested on the arm64 host. Environment effects were addressed through repository-scoped WSL keepalive and the required proxy trust root. The later WSL Containers GA review kept that route declined: checkout filesystem placement, proxy trust and native hosted toolchain coverage remain the deciding boundaries. [The tool guide](../../tools/README.md#the-lane-as-a-fact-list-and-what-no-provisioner-reaches) owns that posture.
@@ -3099,6 +3125,10 @@ settled batch's validation handoff; a pending Guest CI run supplies no verdict.
 
 #### M1.8a · The instrument, its two renderings, its gate, and the checker rule
 
+**Archived estimate** · M1 · 9 h actual
+
+**Original landing tier** · unrecorded
+
 The [freeze instrument](../../tools/quarantine/freeze.py) and [report](../../tools/quarantine/freeze-report.py) implement the declared corpus, recipe, decision variants, joins and predicates. Both renderings derive from one record; absent operands name pending symbols. Value, n/a, pending and fixture are distinct, and synthetic fixtures cannot clear measurement predicates. The ordered recipe/decision passes remain explicit.
 
 **K-77** checks contract/instrument enumerations and declared relations in both directions, with relation floors and mutants; column schema/predicate behavior is held separately by tests. The recorded report decides four predicates and defers eight with all three producer inputs absent; none rejects. Host/tool/typecheck gates and seeded predicate controls pass. No WSL/model evidence was taken.
@@ -3147,9 +3177,15 @@ No lowering/emulator execution or whole-system verification is claimed. Composit
 
 ## M2 · Fast emulator, struck
 
+Sail is the development executor. [S4's throughput campaign](#s4-measure-sail-emulator-throughput-against-the-m2-gate) met the needs of the work through M6. Reopen the emulator decision if M7.1's composed boot exceeds S4's boot budget. R2 owns the independent RVFI-DII cross-check against Verilator and the multi-instance checks. The historical upstream editions are retained in [the licence record](../../THIRD-PARTY.md#compiler-and-emulator-references).
+
 <a id="m21-fork-cheri-qemu-and-narrow-compressed-capabilities"></a>
 
 ### M2.1 · Fork CHERI-QEMU and narrow compressed capabilities
+
+**Archived disposition** · struck
+
+**Original landing tier** · unrecorded
 
 The separately contained format/library experiment pins compressed-cap `78a34ba5` and CHERI-QEMU `d0bb921c` (QEMU 7.0.0). Its 64+1-bit instantiation agrees with 21,546 Sail-generated vectors and all format properties; the narrowed library passes its complete existing suite. The [historical upstream references](../../THIRD-PARTY.md#compiler-and-emulator-references) preserve the selected source editions.
 
@@ -3163,25 +3199,41 @@ The library implements the profile's explicit exponent, enumerated permission la
 
 ### M2.2 · Implement the frozen decode surface and bespoke machine
 
-* Struck in the checklist; no landing note was recorded.
+**Archived disposition** · struck
+
+**Original landing tier** · unrecorded
+
+Struck with the development fork. The format-library comparison in M2.1 ends before integration of the emulator's decode and device surface.
 
 <a id="m23-add-vlen4096-rvv-matrix-and-fec-datapaths"></a>
 
 ### M2.3 · Add VLEN=4096 RVV, matrix, and FEC datapaths
 
-* Struck in the checklist; no landing note was recorded.
+**Archived disposition** · struck
+
+**Original landing tier** · unrecorded
+
+Struck with the development fork. [S7's reconnaissance](#s7-reconnaissance-passes-on-r1b-m44-m62-and-m23) records the candidate datapath work and the pending matrix-profile decision.
 
 <a id="m24-reach-corpus-lockstep-with-m0-and-boot-m1-hello-world"></a>
 
 ### M2.4 · Reach corpus lockstep with M0 and boot M1 hello-world
 
-* Struck in the checklist; no landing note was recorded.
+**Archived disposition** · struck
+
+**Original landing tier** · unrecorded
+
+Struck with the development fork. R2 owns the independent model/RTL lockstep through the shared RVFI-DII trace format.
 
 ## M3 · Boot chain
 
 <a id="m31-add-rot-configuration-and-peripherals-to-the-curated-sail-tree"></a>
 
 ### M3.1 · Add RoT configuration and peripherals to the curated Sail tree
+
+**Archived estimate** · M3 · 13 h actual
+
+**Original landing tier** · unrecorded
 
 Added RoT lifecycle/fuse, entropy, counter and watchdog register slaves plus a same-model RoT composition. K-65 checks cross-configuration consistency and K-78 checks core-class features against the model. Build, properties, corpus, validator refusals, devicetree and host checks passed. The watchdog correction tests inclusive expiry, large advances and absorbing bite; independent event-source/reset wiring belongs to M3.5. Deterministic entropy replay/source qualification retain S5/S6 owners, and tools still lacked a configurable RoT loop at this landing.
 
@@ -3234,6 +3286,8 @@ Added RoT lifecycle/fuse, entropy, counter and watchdog register slaves plus a s
 
 ### M3.4 · Integrate verified cryptographic artifacts
 
+**Archived completion**
+
 The reference integration includes SHA-3, SHA-256, HMAC-DRBG, AES-GCM, ML-KEM and ML-DSA, together with the ROM signature-verification statement and tracked Fiat-Crypto field emission. The children record native proof and kernel acceptance, vector and oracle comparisons, and exact emission provenance where applicable. M7.1f supplies executable boot signature verification and M3.5b records its measured-boot integration. Production reduction, target refinement, masking and constant-time obligations stay with their named consumers. [Licence dispositions](../../THIRD-PARTY.md) · [Executable boot crypto](#m71f-realize-the-boot-verifiers-executable-crypto) · [PQ security-premise qualification](../assurance/pq-reference-contract.md#security-premise-qualification)
 
 Landed: Tier A for the functional references and emission.
@@ -3268,6 +3322,8 @@ Related findings: F-187.
 
 #### M3.4c · The rest of the classical suite, and the Fiat-Crypto generator run
 
+**Archived completion**
+
 The aggregate classical-reference/emission scope is covered by M3.4c-i and M3.4c-ii; AES-GCM belongs to M3.4d. Children retain their evidence and costs, with no duplicate parent actual. The signature artifact supplies no executable SLH-DSA verifier. Target refinement/timing remain consumer work, while assembled interface, Wasm validation and F-205g hash binding stay open. F-205d's suite disagreement still requires register disposition.
 
 Landed: Tier A.
@@ -3276,7 +3332,11 @@ Landed: Tier A.
 
 ##### M3.4c-i · SHA-256, HMAC-DRBG-SHA-256 and the boot verifier's signature statement in Gallina
 
-[Sha256.v](../../proofs/Sha256.v) and [HmacDrbg.v](../../proofs/HmacDrbg.v) supply classical functional references; [RomVerifier.v](../../proofs/RomVerifier.v) supplies the frozen signature's substrate and verifier statement, not SLH-DSA's algorithm. The VST acquisition routes were refused on prover compatibility and available content. Native audit accepted 216/145/163 constants with empty assumptions and kernel recheck; published answers, survivor-driven statements and host checks passed. No binary, target refinement, constant-time, masking or computational reduction is accepted.
+**Archived estimate** · M3 · 7 h actual
+
+**Original landing tier** · unrecorded
+
+[Sha256.v](../../proofs/Sha256.v) and [HmacDrbg.v](../../proofs/HmacDrbg.v) supply classical functional references; [RomVerifier.v](../../proofs/RomVerifier.v) supplies the frozen signature's substrate and verifier statement, not SLH-DSA's algorithm. SHA-256 and HMAC-SHA-256 follow FIPS 180-4 and FIPS 198-1. HMAC-DRBG follows SP 800-90A with R-15-241d's seeding discipline as a theorem premise. The ROM verifier statement uses M3.4a's SHAKE256 reference. The VST acquisition routes were refused on prover compatibility and available content. Native audit accepted 216/145/163 constants with empty assumptions and kernel recheck; published answers, survivor-driven statements and host checks passed. No binary, target refinement, constant-time, masking or computational reduction is accepted.
 
   * Five findings, two of them register acts reported rather than closed here.
     * **R-09-005a's permutation figure is not convicted or discharged by a call count.** The census bounds permutations from below and never from above, so a lower bound of 764 calls neither establishes the entry's figure nor refutes it, and the `Example` that computes it says calls in its own name, not permutations.
@@ -3337,6 +3397,8 @@ Landed: Tier A.
 
 ### M3.5 · Reach the machine-mode kernel through measured boot
 
+**Archived completion**
+
 M3.5a accepts the host release predicate and M3.5b the finite target chain. The final target campaign releases through the RoT, measured M-mode bytes and kernel verifier under [the boot-handoff contract](contracts/boot-handoff.md#9-the-target-chain). Child records own their tested revisions, receipts, retained estimates and limits; no earlier partial checkpoint substitutes for the final chain evidence.
 
 Landed: Tier A.
@@ -3364,6 +3426,8 @@ Retained evidence: [`/root/build/critical-fanout-20260926/boot-final/report.json
 <a id="m35b-lower-and-compose-the-remaining-measured-boot-chain"></a>
 
 #### M3.5b · Lower and compose the remaining measured boot chain
+
+**Archived estimate** · M3 · 8.5 h retained estimate, actual n/a · agent-parallel
 
 [The target chain](contracts/boot-handoff.md#9-the-target-chain) executes ROM measurement/signature release, runtime watchdog/reset/A-B recovery, separately signed M-mode verification and main-die kernel verification. [Run 37103959681](https://github.com/symbiogenesis/VerifiedOS/actions/runs/37103959681) passed all fifteen cases at 46c9ecef, with joined source/crypto identities reviewed. Receipt fields remain milestone_acceptance: open; this note records acceptance against the contract. [Section 9.15](contracts/boot-handoff.md#915-what-the-predicate-does-not-decide-and-findings) retains concurrency/privacy, response-authentication, timing, production reset, counter clearing/root enrollment/reset-vector, item-7 and kernel-acceptance limits. The 8.5 h estimate, range 6–11, remains retained because complete cross-session authoring intervals were not captured.
 
@@ -3403,11 +3467,19 @@ Related findings: F-738, F-745, F-721, F-722, F-746, F-756, F-758, F-762, F-766,
 
 ### M4.1 · Decide revocation sweep quanta
 
+**Archived estimate** · M4 · 1.5 h actual
+
+**Original landing tier** · unrecorded
+
 Declined quiescent-point sweep restructuring and retained R-08-007's incremental/preemptible background-slot discipline. [The alternatives record](../background/architectural-alternatives.md) owns grounds and reopening evidence: bitmap revocation is not reachability tracing and this design claims no mutator-overlap property for the proposed rule to discharge. Decision review/checker passed without a register/co-read change.
 
 <a id="m41a-decide-the-kernel-specification-provenance-fork"></a>
 
 ### M4.1a · Decide the kernel-specification provenance fork
+
+**Archived estimate** · M4 · 1 h actual
+
+**Original landing tier** · unrecorded
 
 Chose an authored kernel specification derived from this repository's design. Reviewed seL4 spec/proof objects are GPL-2.0-only and were not translated or incorporated; [THIRD-PARTY.md](../../THIRD-PARTY.md) records object-level terms and declined arms. The decision preserves clean specification ownership rather than importing incompatible derivative content.
 
@@ -3424,6 +3496,10 @@ Chose authored kernel C against the local Gallina specification. S7's file-level
 <a id="m42a-the-partition-context-the-switch-and-the-cyclic-executive-schedule"></a>
 
 #### M4.2a · The partition context, the switch, and the cyclic-executive schedule
+
+**Archived estimate** · M4 · 9 h actual
+
+**Original landing tier** · unrecorded
 
 [PartitionContext.v](../../proofs/PartitionContext.v) and [CyclicExecutive.v](../../proofs/CyclicExecutive.v) specify scalar restore/pending state, switch costs and schedule admission with arbitrary composition parameters and non-vacuous refutations. Native audit accepted 85 file constants without assumptions; seeded weakenings and host checks passed. Neither artifact executes a switch. S1's later register decisions are carried back at S25.
 
@@ -3596,6 +3672,10 @@ Landed: Tier A. The read accepts the actual reference model and quantified theor
 <a id="m60a-decide-the-control-plane-compiler-provenance"></a>
 
 ### M6.0a · Decide the control-plane compiler provenance
+
+**Archived estimate** · M6 · 1 h actual
+
+**Original landing tier** · unrecorded
 
 The control-plane route uses Vélus as a contained build-time producer under its separately read Inria non-commercial grant. [THIRD-PARTY.md](../../THIRD-PARTY.md) owns the licence reading, including use restrictions, reciprocal distribution and termination. CompCert's grant does not extend to Vélus.
 
