@@ -209,7 +209,7 @@ class Corpus:
     """The tracked Markdown of the repository, and what a link may name in it."""
 
     def __init__(self, root: Path, docs: list[Document], gitlinks: dict[str, str],
-                 tracked: list[str], indexed: set[str] | None = None) -> None:
+                 tracked: list[str], indexed: Iterable[str] | None = None) -> None:
         self.root = root
         self.docs = docs
         self.by_name = {d.name: d for d in docs}
@@ -427,4 +427,4 @@ def load(root: Path) -> Corpus:
             # Treat deletion after listing like any missing file: let each rule
             # report its absence rather than aborting the corpus load.
             continue
-    return Corpus(root, docs, index.gitlinks, sorted(tracked), set(index.indexed))
+    return Corpus(root, docs, index.gitlinks, sorted(tracked), index.indexed)
