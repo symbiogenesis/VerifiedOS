@@ -1524,7 +1524,7 @@ All tools must follow these rules:
 - **Share parsers in [vos/](vos/).** When two tools read the same artifact, the parser lives in `vos/` rather than being duplicated.
   JSON object readers use [vos/jsonutil.py](vos/jsonutil.py)'s ordered duplicate-key
   hook while keeping domain-specific numeric, encoding, and shape checks in each reader
-  ([consolidation acceptance](../PLAN.md#shared-json-duplicate-key-rejection)).
+  ([consolidation evidence](../docs/implementation/completion-log.md#shared-json-duplicate-key-rejection)).
   Memory-planner commands share duplicate-field diagnostics in
   [vos/memory_planner_json.py](vos/memory_planner_json.py).
 - **Use atomic publication.**
