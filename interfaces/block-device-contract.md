@@ -129,19 +129,40 @@ returns an error response; the core adapter maps it to the architectural fault.
 
 Offsets are relative to `base`; register values and data-window doublewords use
 little-endian byte order. `RO`, `WO` and `RW` describe direction; a forbidden
-direction faults. Every offset not admitted by this table faults.
+direction faults. Every offset outside the generated layout faults.
+[Modeled MMIO declarations](device-registers.json)
 
-| Offset | Name | Access | Value or effect |
-| --- | --- | --- | --- |
-| `0x00` | `VERSION` | RO | `1`, identifying this ABI. |
-| `0x08` | `BLOCK_BYTES` | RO | `B`. |
-| `0x10` | `BLOCK_COUNT` | RO | `N`. |
-| `0x18` | `STATUS` | RO | `0=IDLE`, `1=BUSY`, `2=DONE`, `3=ERROR`; all other bits zero. |
-| `0x20` | `RESULT` | RO | `0=OK`, `1=BAD_COMMAND`, `2=RANGE`, `3=INCOMPLETE`, `4=IO`; all other bits zero. Meaningful as an error code only in `ERROR`. |
-| `0x28` | `BLOCK` | RW | Unsigned logical block number, writable only in `IDLE`. Any 64-bit value may be staged; command acceptance checks the range. |
-| `0x30` | `COMMAND` | WO | `1=READ`, `2=WRITE`, `3=FLUSH`. Accepted only in `IDLE`; remaining encodings produce `BAD_COMMAND`. |
-| `0x38` | `ACK` | WO | Exactly `1` retires `DONE` or `ERROR` to `IDLE`. All other values or states fault. |
-| `0x100 + 8*i`, `0 <= i < B/8` | `DATA[i]` | RW | Staging doubleword. Writes allowed only in `IDLE`; reads allowed only in `DONE` following a successful `READ`. |
+<!-- block-register-layout:start -->
+| Offset | Name | Access |
+| --- | --- | --- |
+| `0x00` | `VERSION` | RO |
+| `0x08` | `BLOCK_BYTES` | RO |
+| `0x10` | `BLOCK_COUNT` | RO |
+| `0x18` | `STATUS` | RO |
+| `0x20` | `RESULT` | RO |
+| `0x28` | `BLOCK` | RW |
+| `0x30` | `COMMAND` | WO |
+| `0x38` | `ACK` | WO |
+| `0x100 + 8*i`, `0 <= i < B/8` | `DATA[i]` | RW |
+<!-- block-register-layout:end -->
+
+The registers have the following values and effects.
+
+- `VERSION` returns `1`, identifying this ABI. `BLOCK_BYTES` returns `B`
+  and `BLOCK_COUNT` returns `N`.
+- `STATUS` returns `0=IDLE`, `1=BUSY`, `2=DONE` or `3=ERROR`, with all
+  other bits zero.
+- `RESULT` returns `0=OK`, `1=BAD_COMMAND`, `2=RANGE`, `3=INCOMPLETE`
+  or `4=IO`, with all other bits zero. It is meaningful as an error code
+  only in `ERROR`.
+- `BLOCK` holds an unsigned logical block number and is writable only in
+  `IDLE`. Any 64-bit value may be staged. Command acceptance checks the range.
+- `COMMAND` accepts `1=READ`, `2=WRITE` or `3=FLUSH` in `IDLE`. The
+  remaining encodings produce `BAD_COMMAND`.
+- An `ACK` of exactly `1` retires `DONE` or `ERROR` to `IDLE`. All other
+  values or states fault.
+- `DATA[i]` is a staging doubleword. It is writable only in `IDLE` and
+  readable only in `DONE` following a successful `READ`.
 
 State holds `B` staging bytes and a written-doubleword bitmap, the staged block
 number, and at most one pending command with its latched block, data and remaining

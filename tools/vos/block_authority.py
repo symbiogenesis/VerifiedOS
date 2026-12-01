@@ -11,8 +11,9 @@ from vos import asm, capcauses, config
 ARTIFACT = "corpus/block-authority.s"
 CONFIG = "model/config/verifiedos.json"
 PERMISSIONS = "model/model/core/cap_common.sail"
+CONTRACT = "interfaces/block-device-contract.md"
 OWNERS = tuple(dict.fromkeys((CONFIG, PERMISSIONS, *capcauses.OWNERS,
-                              "interfaces/block-device-contract.md",
+                              CONTRACT,
                               "tools/generated/dialect-table.json")))
 # A generator resource bound, not a declaration of model capacity or admission.
 MAX_CAMPAIGN_BYTES = 256
@@ -67,7 +68,7 @@ def _number(text: str, pattern: str, label: str, base: int = 10) -> int:
     return int(values[0], base)
 
 
-def emit(root: Path) -> str:
+def emit(root: Path, *, contract: str | None = None) -> str:
     """Resolve profile owners and emit a self-checking, position-fixed program."""
     f = fixture(root)
     # Reuse the exception owner's fail-closed parser, including its packing check.
@@ -89,7 +90,9 @@ def emit(root: Path) -> str:
     for owner in OWNERS:
         # Normalize text line endings, so the same checkout on both OSes emits
         # the same fingerprint. The model owners retain their verbatim bytes.
-        text = (root / owner).read_text(encoding="utf-8")
+        text = (contract if owner == CONTRACT and contract is not None
+                else (root / owner).read_text(encoding="utf-8"))
+        text = text.replace("\r\n", "\n").replace("\r", "\n")
         lines.append(f"# Input {owner}: {hashlib.sha256(text.encode()).hexdigest()}")
     lines += ["        .text", "        .globl _start", "_start:",
               "        cmove c8, c1", "        la c11, handler",

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 module vos_devices_tb;
+  import device_registers_pkg::*;
   import vos_device_regs_pkg::*;
   import vos_soc_map_pkg::*;
   logic clk = 0, reset = 1;
@@ -71,11 +72,11 @@ module vos_devices_tb;
     step = 1; tick(); step = 0; #1;
   endtask
   task automatic prepare(input logic [63:0] target, input logic [511:0] contents);
-    bus(1, BLK_BLOCK, target, 0);
-    for (int i = 7; i >= 0; i--) bus(1, BLK_DATA + 64'(i*8), contents[i*64 +: 64], 0);
+    bus(1, BLKDEV_BLOCK_OFFSET, target, 0);
+    for (int i = 7; i >= 0; i--) bus(1, BLKDEV_DATA_OFFSET + 64'(i*8), contents[i*64 +: 64], 0);
   endtask
   task automatic ack;
-    bus(1, BLK_ACK, 1, 0);
+    bus(1, BLKDEV_ACK_OFFSET, 1, 0);
   endtask
   initial begin
     for (int i = 0; i < 64; i++) begin
@@ -84,70 +85,70 @@ module vos_devices_tb;
     end
     original0 = media_image[0];
     tick(); reset = 0; #1;
-    bus(0, BLK_VERSION, 0, 0, 1);
-    bus(0, BLK_BLOCK_BYTES, 0, 0, 64);
-    bus(0, BLK_BLOCK_COUNT, 0, 0, 2);
-    bus(0, BLK_STATUS, 0, 0, 0);
-    bus(0, BLK_DATA, 0, 1);
-    bus(0, BLK_COMMAND, 0, 1);
-    bus(0, BLK_ACK, 0, 1);
+    bus(0, BLKDEV_VERSION_OFFSET, 0, 0, 1);
+    bus(0, BLKDEV_BLOCK_BYTES_OFFSET, 0, 0, 64);
+    bus(0, BLKDEV_BLOCK_COUNT_OFFSET, 0, 0, 2);
+    bus(0, BLKDEV_STATUS_OFFSET, 0, 0, 0);
+    bus(0, BLKDEV_DATA_OFFSET, 0, 1);
+    bus(0, BLKDEV_COMMAND_OFFSET, 0, 1);
+    bus(0, BLKDEV_ACK_OFFSET, 0, 1);
     for (int n = 0; n < 17; n++) if (n != 8) begin
-      bn = 5'(n); bus(1, BLK_BLOCK, 1, 1);
+      bn = 5'(n); bus(1, BLKDEV_BLOCK_OFFSET, 1, 1);
     end
     bn = 8;
-    bus(1, BLK_BLOCK + 1, 1, 1);
+    bus(1, BLKDEV_BLOCK_OFFSET + 1, 1, 1);
     bus(1, 4092, 1, 1);
     bus(1, '1, 1, 1);
     bus(1, 64'h80, 1, 1);
-    bo = 0; bus(1, BLK_COMMAND, 1, 1); bo = 1;
+    bo = 0; bus(1, BLKDEV_COMMAND_OFFSET, 1, 1); bo = 1;
     for (int i = 0; i < 8; i++) expected[i*64 +: 64] = 64'h123456789abcdef0 ^ 64'(i);
     prepare(1, expected);
     expected[3*64 +: 64] = 64'hfedcba9876543210;
-    bus(1, BLK_DATA + 24, expected[3*64 +: 64], 0);
+    bus(1, BLKDEV_DATA_OFFSET + 24, expected[3*64 +: 64], 0);
     check(payload == '0 && !commit && !tear, "staging is private before submission");
-    bus(1, BLK_COMMAND, 2, 0);
+    bus(1, BLKDEV_COMMAND_OFFSET, 2, 0);
     check(payload == expected && command == 2 && block_number == 1, "submitted write payload");
-    bus(0, BLK_STATUS, 0, 0, 1);
-    bus(0, BLK_STATUS, 0, 0, 1);
-    bus(1, BLK_BLOCK, 0, 1);
-    bus(1, BLK_DATA, 0, 1);
+    bus(0, BLKDEV_STATUS_OFFSET, 0, 0, 1);
+    bus(0, BLKDEV_STATUS_OFFSET, 0, 0, 1);
+    bus(1, BLKDEV_BLOCK_OFFSET, 0, 1);
+    bus(1, BLKDEV_DATA_OFFSET, 0, 1);
     check(payload == expected, "busy refuses edits to the pending payload");
-    advance(); bus(0, BLK_STATUS, 0, 0, 1);
+    advance(); bus(0, BLKDEV_STATUS_OFFSET, 0, 0, 1);
     check(media_image[0] == original0 && media_image[1] != expected, "no prefinal write");
-    advance(); bus(0, BLK_STATUS, 0, 0, 2);
+    advance(); bus(0, BLKDEV_STATUS_OFFSET, 0, 0, 2);
     check(media_image[1] == expected && media_image[0] == original0, "last-block exact write, adjacent unchanged");
     check(payload == '0 && blockdev.block_data_q == '0, "completed write clears the payload bank");
-    bus(0, BLK_DATA, 0, 1);
-    bus(1, BLK_COMMAND, 1, 1);
-    bus(1, BLK_ACK, 0, 1); ack();
-    bus(1, BLK_BLOCK, '1, 0); bus(1, BLK_COMMAND, 3, 0); advance(); ack();
+    bus(0, BLKDEV_DATA_OFFSET, 0, 1);
+    bus(1, BLKDEV_COMMAND_OFFSET, 1, 1);
+    bus(1, BLKDEV_ACK_OFFSET, 0, 1); ack();
+    bus(1, BLKDEV_BLOCK_OFFSET, '1, 0); bus(1, BLKDEV_COMMAND_OFFSET, 3, 0); advance(); ack();
     reset = 1; tick(); reset = 0;
     check(media_image[1] == expected, "write and flush survive reset");
-    bus(1, BLK_BLOCK, 1, 0); bus(1, BLK_COMMAND, 1, 0); advance(); advance();
+    bus(1, BLKDEV_BLOCK_OFFSET, 1, 0); bus(1, BLKDEV_COMMAND_OFFSET, 1, 0); advance(); advance();
     check(payload == '0, "completed read does not drive a write payload");
-    for (int i = 0; i < 8; i++) bus(0, BLK_DATA + 64'(8*i), 0, 0, expected[i*64 +: 64]);
-    bus(0, BLK_DATA, 0, 0, expected[63:0]); ack();
-    bus(1, BLK_BLOCK, '1, 0); bus(1, BLK_COMMAND, 99, 0); bus(0, BLK_RESULT, 0, 0, 1); ack();
-    bus(1, BLK_BLOCK, 2, 0); bus(1, BLK_COMMAND, 2, 0); bus(0, BLK_RESULT, 0, 0, 2); ack();
-    prepare(0, ~original0); bus(1, BLK_BLOCK, 0, 0);
-    bus(1, BLK_COMMAND, 2, 0); bus(0, BLK_RESULT, 0, 0, 3); ack();
-    bus(1, BLK_COMMAND, 1, 0); backend_error = 1; advance(); advance(); backend_error = 0;
-    bus(0, BLK_RESULT, 0, 0, 4); bus(0, BLK_DATA, 0, 1); ack();
-    bus(1, BLK_COMMAND, 3, 0); backend_error = 1; advance(); backend_error = 0;
-    bus(0, BLK_RESULT, 0, 0, 4); ack();
+    for (int i = 0; i < 8; i++) bus(0, BLKDEV_DATA_OFFSET + 64'(8*i), 0, 0, expected[i*64 +: 64]);
+    bus(0, BLKDEV_DATA_OFFSET, 0, 0, expected[63:0]); ack();
+    bus(1, BLKDEV_BLOCK_OFFSET, '1, 0); bus(1, BLKDEV_COMMAND_OFFSET, 99, 0); bus(0, BLKDEV_RESULT_OFFSET, 0, 0, 1); ack();
+    bus(1, BLKDEV_BLOCK_OFFSET, 2, 0); bus(1, BLKDEV_COMMAND_OFFSET, 2, 0); bus(0, BLKDEV_RESULT_OFFSET, 0, 0, 2); ack();
+    prepare(0, ~original0); bus(1, BLKDEV_BLOCK_OFFSET, 0, 0);
+    bus(1, BLKDEV_COMMAND_OFFSET, 2, 0); bus(0, BLKDEV_RESULT_OFFSET, 0, 0, 3); ack();
+    bus(1, BLKDEV_COMMAND_OFFSET, 1, 0); backend_error = 1; advance(); advance(); backend_error = 0;
+    bus(0, BLKDEV_RESULT_OFFSET, 0, 0, 4); bus(0, BLKDEV_DATA_OFFSET, 0, 1); ack();
+    bus(1, BLKDEV_COMMAND_OFFSET, 3, 0); backend_error = 1; advance(); backend_error = 0;
+    bus(0, BLKDEV_RESULT_OFFSET, 0, 0, 4); ack();
     check(media_image[0] == original0, "failed read/flush leave media_image unchanged");
     for (int tear_case = 0; tear_case < 3; tear_case++) begin
       logic [511:0] before_write;
       before_write = media_image[0];
       mask = tear_case == 0 ? '0 : (tear_case == 1 ? '1 : {64{8'haa}});
-      prepare(0, ~before_write); bus(1, BLK_COMMAND, 2, 0);
+      prepare(0, ~before_write); bus(1, BLKDEV_COMMAND_OFFSET, 2, 0);
       backend_error = 1; advance(); advance(); backend_error = 0;
       check(media_image[0] == ((before_write & ~mask) | (~before_write & mask)), "write-error mask");
       check(media_image[1] == expected, "write error preserves adjacent block");
-      bus(0, BLK_RESULT, 0, 0, 4); ack();
+      bus(0, BLKDEV_RESULT_OFFSET, 0, 0, 4); ack();
     end
     original0 = media_image[0]; mask = {64{8'h55}};
-    prepare(0, ~original0); bus(1, BLK_COMMAND, 2, 0); advance();
+    prepare(0, ~original0); bus(1, BLKDEV_COMMAND_OFFSET, 2, 0); advance();
     reset = 1; step = 1; #1;
     check(tear && !commit && payload == ~original0, "reset wins final-step tie with pre-reset payload");
     tick(); reset = 0; step = 0; #1;
@@ -155,7 +156,7 @@ module vos_devices_tb;
     check(media_image[0] == ((original0 & ~mask) | (~original0 & mask)), "reset tear uses current media_image");
     original0 = media_image[0]; advance(); advance();
     check(media_image[0] == original0, "stale progress after reset has no effect");
-    bus(0, BLK_STATUS, 0, 0, 0); bus(0, BLK_BLOCK, 0, 0, 0); bus(0, BLK_DATA, 0, 1);
+    bus(0, BLKDEV_STATUS_OFFSET, 0, 0, 0); bus(0, BLKDEV_BLOCK_OFFSET, 0, 0, 0); bus(0, BLKDEV_DATA_OFFSET, 0, 1);
 
     ubus(0, UART_STATUS, 0, 0, 64'h3c);
     ubus(0, UART_RDATA, 0, 1);

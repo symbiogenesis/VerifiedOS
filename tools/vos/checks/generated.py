@@ -20,7 +20,7 @@ match its generator and owning inputs:
     [vos/boot_chain.py](../boot_chain.py)): manifest hashes, headers, dialect, frame
     sums, bound sources, and §9.13 freeze.
   - Device-register RTL package ([vos/device_regs.py](../device_regs.py)): indexed
-    `upstream/mocha` gitlink revision stamp, block constants, and UART constant format.
+    `upstream/mocha` gitlink revision stamp, modeled block bounds, and UART constant format.
 - **`external` rows**: finite replay receipts ([vos/matrix_identity.py](../matrix_identity.py))
   whose external inputs are not redistributed; the host checks indexed receipt bytes
   and source/checker hashes without re-running the external inputs.
@@ -241,7 +241,7 @@ def _device_regs_row(ctx: Context, row: Row, staged: bytes | None) -> Reading:
     are decided by the row's checker in a populated guest. This lane decides every other
     byte: the bytes against the index, the owner commit the stamp records, whole, against
     the commit the index carries, and the package against what the generator renders from
-    the block owners every checkout carries, that stamp and the package's own UART lines,
+    the modeled geometry bounds, that stamp and the package's own UART lines,
     which must be the generator's UART declarations in its order and form with only their
     values open. No repair: each answer is a regeneration from a checkout at the gitlink.
     """
@@ -265,13 +265,13 @@ def _device_regs_row(ctx: Context, row: Row, staged: bytes | None) -> Reading:
     except UnicodeDecodeError as exc:
         out.findings.append(f"{row.path} is not UTF-8: {exc}")
         return out
-    block: list[str] | None = None
+    bounds: list[str] | None = None
     uart: list[str] | None = None
     try:
-        block = device_regs.block_lines(ctx.root)
+        bounds = device_regs.block_bounds_lines(ctx.root)
     except (OSError, ValueError) as exc:
-        out.findings.append(f"{row.path}'s block constants cannot be derived from "
-                            f"{device_regs.BLOCK} and {device_regs.BLOCK_MODEL}: {exc}")
+        out.findings.append(f"{row.path}'s block geometry bounds cannot be derived from "
+                            f"{device_regs.BLOCK_MODEL}: {exc}")
     try:
         uart = device_regs.emitted_uart_lines(text)
     except ValueError as exc:
@@ -293,15 +293,15 @@ def _device_regs_row(ctx: Context, row: Row, staged: bytes | None) -> Reading:
             f"{device_regs.UPSTREAM} at {carried}; regenerate it with `{row.generator}` "
             "from a checkout at the gitlink, which re-derives what was read there and is "
             "never a token repair")
-    if block is not None and uart is not None:
-        rendered = device_regs.render(uart, block, recorded)
+    if bounds is not None and uart is not None:
+        rendered = device_regs.render(uart, bounds, recorded)
         if rendered != text:
             want, got = rendered.split("\n"), text.split("\n")
             line = next((i for i, (a, b) in enumerate(zip(want, got, strict=False), start=1)
                          if a != b), min(len(want), len(got)) + 1)
             out.findings.append(
                 f"{row.path} is not what `{row.generator}` renders from "
-                f"{device_regs.BLOCK}, {device_regs.BLOCK_MODEL}, its recorded owner "
+                f"{device_regs.BLOCK_MODEL}, its recorded owner "
                 f"revision and its own UART values, first differing at line {line}; "
                 f"regenerate it with `{row.generator}`")
     return out
@@ -340,14 +340,6 @@ def _wire_formats_emit(root: Path, bundle: sailbundle.Bundle | None) -> str:
     return wire_formats.emit(root)
 
 
-def _device_registers_proof(root: Path, bundle: sailbundle.Bundle | None) -> str:
-    return device_registers.emit_gallina(root, bundle)
-
-
-def _device_registers_rtl(root: Path, bundle: sailbundle.Bundle | None) -> str:
-    return device_registers.emit_sv(root, bundle)
-
-
 def _elastic_pool_campaign(root: Path, bundle: sailbundle.Bundle | None) -> str:
     return elastic_pool_campaign.render()
 
@@ -376,14 +368,25 @@ def _command_lanes(root: Path, bundle: sailbundle.Bundle | None) -> str:
     return commands.lane_reference()
 
 
-def _composition_output(root: Path, name: str, projections: Callable[[Path], dict[str, bytes]]) -> bytes:
-    """Select one UTF-8 artifact from the check's complete projection set."""
-    try:
-        data = projections(root)[name]
-        data.decode("utf-8")
-    except (OSError, UnicodeError) as error:
-        raise ValueError(f"production composition input cannot be read: {error}") from error
-    return data
+type Projection = Callable[[str, sailbundle.Bundle | None], bytes]
+
+
+def _projection_reader(root: Path) -> Projection:
+    """Share the composer output and checked MMIO layout within this check run."""
+    composition_outputs = cache(composition.projections)
+    register_layout = cache(device_registers.read)
+
+    def read(name: str, bundle: sailbundle.Bundle | None) -> bytes:
+        if name in device_registers.ARTIFACTS:
+            return device_registers.render(root, name, register_layout(root, bundle)).encode("utf-8")
+        try:
+            data = composition_outputs(root)[name]
+            data.decode("utf-8")
+        except (OSError, UnicodeError) as error:
+            raise ValueError(f"production composition input cannot be read: {error}") from error
+        return data
+
+    return read
 
 
 def _source_bindings_emit(relative: str,
@@ -409,7 +412,7 @@ class Row:
     `guest` row's cannot, so this gate decides the index and the owners and names the
     command that decides the rest. A row is never silently skipped for its lane.
 
-    Host rows name a text emitter or a member of the composer projection set.
+    Host rows name a text emitter or an artifact emitted from shared inputs.
     Guest rows use the generator on their declared lane. An `external` row holds
     a replay receipt whose pinned inputs are intentionally not redistributed.
     Its inspector checks source and result identities without rerunning those inputs.
@@ -456,10 +459,6 @@ GENERATED: tuple[Row, ...] = (
         generator="run.py vector-bitcount emit", lane="host",
         owners="the independent fixed-width oracle and bounded vector cases",
         checker="this gate", emit=_vector_bitcount_sail),
-    Row(path=block_authority.ARTIFACT,
-        generator="run.py block-authority emit", lane="host",
-        owners="the composition and profile exception and permission owners",
-        checker="this gate", emit=_block_authority),
     Row(path=commands.LANE_REFERENCE,
         generator="run.py check --fix", lane="host",
         owners="the declared command lanes and help classifications",
@@ -512,21 +511,20 @@ GENERATED: tuple[Row, ...] = (
         generator="run.py check --fix", lane="host",
         owners="the wire-format inventory, reviewed crown-jewel membership and grammar/proof owners",
         checker="this gate", emit=_wire_formats_emit),
-    Row(path=device_registers.PROOF_ARTIFACT,
-        generator="run.py device-registers emit", lane="host",
-        owners="the register declarations and reviewed modeled MMIO functions",
-        checker="this gate", emit=_device_registers_proof),
-    Row(path=device_registers.RTL_ARTIFACT,
-        generator="run.py device-registers emit", lane="host",
-        owners="the register declarations and reviewed modeled MMIO functions",
-        checker="this gate", emit=_device_registers_rtl),
+    *(Row(path=relative, generator="run.py device-registers emit", lane="host",
+          owners="the register declarations and reviewed modeled MMIO functions",
+          checker="this gate", projection=relative)
+      for relative in device_registers.ARTIFACTS),
+    Row(path=block_authority.ARTIFACT,
+        generator="run.py block-authority emit", lane="host",
+        owners="the block contract, composition and profile exception and permission owners",
+        checker="this gate", emit=_block_authority),
     # The simulation wrappers' register package, whose UART owners sit behind the Mocha
     # gitlink: a guest row whose host half is its index, its recorded owner commit and
     # every byte but the UART values.
     Row(path=device_regs.ARTIFACT,
         generator="run.py rtl device-regs", lane="guest",
-        owners="the Mocha gitlink's UART owners, the block contract and the model's "
-               "block bounds",
+        owners="the Mocha gitlink's UART owners and the model's block geometry bounds",
         checker="run.py rtl devicescheck", inspect=_device_regs_row),
     Row(path=supervisor_context.ARTIFACT,
         generator="run.py check --fix", lane="host",
@@ -640,7 +638,7 @@ def _owners(ctx: Context, row: Row, bundle: sailbundle.Bundle,
 
 
 def _host_row(ctx: Context, row: Row, bundle: sailbundle.Bundle | None,
-              projections: Callable[[Path], dict[str, bytes]] = composition.projections) -> Reading:
+              project: Projection | None = None) -> Reading:
     """A row whose generator runs here, held against what that generator writes now.
 
     This is what the table's `lane` column is *for*, and it is a stronger reading than
@@ -654,8 +652,7 @@ def _host_row(ctx: Context, row: Row, bundle: sailbundle.Bundle | None,
     Fail-closed on the input, on K-75's ground: a row whose generator cannot
     read what it is a function of decides nothing about the artifact and says so here
     rather than passing over it. The emitter raising is what says that, so a row that
-    needs the bundle and a row that needs only a configuration fail the same way and
-    the reading below carries no branch about which is which.
+    needs the bundle and a row that needs only a configuration fail the same way.
     """
     out = Reading(findings=[], fixed=[])
     on_disk = ctx.root / row.path
@@ -670,7 +667,9 @@ def _host_row(ctx: Context, row: Row, bundle: sailbundle.Bundle | None,
         return out
     try:
         if row.projection is not None:
-            expected = _composition_output(ctx.root, row.projection, projections)
+            expected = (project or _projection_reader(ctx.root))(row.projection, bundle)
+        elif row.path == block_authority.ARTIFACT and block_authority.CONTRACT in ctx.fixed:
+            expected = block_authority.emit(ctx.root, contract=ctx.fixed[block_authority.CONTRACT]).encode("utf-8")
         elif row.emit is not None:
             expected = row.emit(ctx.root, bundle).encode("utf-8")
         else:
@@ -810,9 +809,7 @@ def run(ctx: Context) -> None:
     with ctx.clock.timing("part", "staged blobs"):
         staged = corpus_mod.staged_blobs(
             ctx.root, (row.path for row in GENERATED if row.lane != "host"))
-    # The composer produces every projection together. Share that emission only
-    # within this run, after the first indexed projection requests it.
-    projections = cache(composition.projections)
+    project = _projection_reader(ctx.root)
     bindings_session = source_bindings._new_session(ctx.root)
     binding_paths = frozenset((*source_bindings.PACKAGE_FILES.values(), source_bindings.COMPOSITION))
     for row in GENERATED:
@@ -829,9 +826,9 @@ def run(ctx: Context) -> None:
                         owners=row.owners, checker=row.checker,
                         emit=_source_bindings_emit(row.path, bindings_session),
                     )
-                    reading = _host_row(ctx, active_row, settled, projections)
+                    reading = _host_row(ctx, active_row, settled, project)
                 else:
-                    reading = _host_row(ctx, row, settled, projections)
+                    reading = _host_row(ctx, row, settled, project)
             elif row.inspect is not None:
                 reading = row.inspect(ctx, row, staged[row.path])
             else:

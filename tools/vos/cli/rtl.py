@@ -386,6 +386,12 @@ def cmd_devicescheck(_args: argparse.Namespace) -> int:
         if (root / device_regs.ARTIFACT).read_text(encoding="utf-8") != device_regs.emit(root):
             print(f"FAIL {device_regs.ARTIFACT}: differs from its owners; regenerate with rtl device-regs")
             return 1
+        offsets = device_registers.render(root, device_registers.RTL_ARTIFACT,
+                                          device_registers.read(root)).encode("utf-8")
+        if (root / device_registers.RTL_ARTIFACT).read_bytes() != offsets:
+            print(f"FAIL {device_registers.RTL_ARTIFACT}: differs from its owners; "
+                  "regenerate with device-registers emit")
+            return 1
     except (OSError, ValueError) as error:
         print(f"FAIL device register generation: {error}")
         return 1

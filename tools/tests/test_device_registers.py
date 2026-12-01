@@ -60,6 +60,37 @@ def _current_layout_and_shift_mutant() -> None:
                "artifact-only shift must be rejected")
 
 
+def _block_contract_projection() -> None:
+    with sandbox_tree(_fixture()) as root:
+        path = root / regs.BLOCK_CONTRACT
+        layout = regs.read(root)
+        original = path.read_text(encoding="utf-8")
+        ack = "| `0x38` | `ACK` | WO |"
+        ensure(ack in original, "the contract must carry the modeled ACK offset and access")
+        for changed in ("| `0x40` | `ACK` | WO |", "| `0x38` | `ACK` | RW |"):
+            path.write_text(original.replace(ack, changed), encoding="utf-8", newline="\n")
+            ensure(regs.check(root) == [f"{regs.BLOCK_CONTRACT}: differs from declared layouts"],
+                   "the contract refuses both an offset and an access change")
+        prefix = "# Keep this authored line\n"
+        damaged = original.replace(ack, "| `0x40` | `ACK` | WO |")
+        path.write_text(prefix + damaged, encoding="utf-8", newline="\n")
+        ensure(regs.render(root, regs.BLOCK_CONTRACT, layout) == prefix + original,
+               "regeneration repairs the table without editing the authored text")
+        begin, end = regs.BLOCK_TABLE_BEGIN, regs.BLOCK_TABLE_END
+        before, _, table_and_end = original.partition(begin)
+        table, _, after = table_and_end.partition(end)
+        for malformed in (original.replace(begin, ""), original + begin,
+                          before + end + table + begin + after):
+            path.write_text(malformed, encoding="utf-8")
+            try:
+                regs.render(root, regs.BLOCK_CONTRACT, layout)
+            except regs.RegisterError as error:
+                ensure("one ordered block register table region" in str(error),
+                       f"wrong malformed-region refusal: {error}")
+            else:
+                raise AssertionError("malformed block register table region accepted")
+
+
 def _omitted_field_loses_review() -> None:
     tree = dict(_fixture())
     declaration = json.loads(tree[regs.DECLARATION])
@@ -193,6 +224,7 @@ def _missing_or_malformed_schema_refuses() -> None:
 
 def cases() -> list[Case]:
     return [Case("current-layout-and-shift-mutant", _current_layout_and_shift_mutant),
+            Case("block-contract-projection", _block_contract_projection),
             Case("omitted-field-loses-review", _omitted_field_loses_review),
             Case("invalid-layouts-refuse", _invalid_layouts_refuse),
             Case("new-aperture-and-duplicate-key-refuse", _new_aperture_and_duplicate_key_refuse),
