@@ -2953,6 +2953,52 @@ Join the settled batch through focused checks, typecheck and the local validatio
 handoff. Keep paired hosted timing and peak-memory comparisons for changed trace
 and observation paths pending under the [performance contract](tools/performance.md).
 
+### Shared validation and artifact readers
+
+- **CI dispatch and campaign setup. Start:** the instrument and boot target
+  workflows and [CI failure-prevention contract](tools/ci/failure-prevention.md).
+  **Owns:** shared exact-revision validation from the dispatch revision and
+  equivalent boot campaign setup. **Check:** preserve checkout verification
+  ordering, SHA and ancestry refusals, requested-ancestor support, permission
+  and cache boundaries, jobs, matrices, timeouts, artifacts and final verdicts.
+  **Join:** the existing trusted instrument and target Sail setup checkouts and
+  the hosted workflow checks. **Execute:** remove repeated verified steps where
+  the trusted source is already available and replay the focused workflow
+  controls. Paired hosted runs compare equivalent preparation work.
+- **Full-model target receipt binding. Start:** `vos/kernel_restore.py` and
+  the copy, boot and kernel target harnesses. **Owns:** common full-model
+  receipt validation and input revalidation, plus the shared typed copy
+  translation-unit build. **Check:** preserve complete model, simulator and
+  receipt bindings, diagnostic and report semantics, caller-specific controls,
+  compiler inputs and emitted bytes. Drift of each bound input must refuse.
+  **Join:** existing compiler provenance, target campaign source identities
+  and focused controls. **Execute:** begin with the three copy harnesses and
+  move equivalent full-model consumers without changing focused simulator
+  receipt acceptance or frozen campaigns.
+- **Copy trace fingerprints. Start:** the existing commit-trace identity item
+  and the live envelope, standalone client and ring readers. **Owns:** use of
+  the incremental fingerprint with each reader's acceptance logic intact.
+  **Check:** preserve raw-log binding, full and short digests, record counts,
+  malformed and truncated refusals, findings order and report fields. **Join:**
+  existing trace and copy controls and paired hosted timing and peak RSS.
+  **Execute:** consume ordered records directly where no later caller needs the
+  population materialized.
+- **Block register projections. Start:** the [block-device contract](interfaces/block-device-contract.md#register-layout)
+  and the modeled MMIO layout declaration. **Owns:** generated block register
+  address and access cells and use of the existing generated RTL offsets.
+  **Check:** preserve all register values, widths, accesses, RTL elaboration,
+  model correspondence, owner-drift refusals and independent device and
+  persistence behavior. **Join:** K-88, device and RTL consumers, and the pinned
+  UART owner. **Execute:** retire the Markdown address reader once both
+  projections derive from the checked layout and retain modeled geometry bounds.
+- **Rocq source admission before compilation. Start:** the proof gate and
+  baseline reading's five precompile refusals. **Owns:** one ordered rule set.
+  **Check:** preserve the proof gate's first finding and baseline reading's
+  complete findings and truncation, with no extra scans in the ordinary gate.
+  **Join:** focused proof-tool controls and hosted proof acceptance. **Execute:**
+  exercise clean, single-refusal and combined-refusal sources through the
+  existing callers while retaining their subsequent audits.
+
 ## Checked source references
 
 **Start:** Markdown links already written in source comments and Python docstrings,
