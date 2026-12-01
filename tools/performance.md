@@ -138,10 +138,10 @@ owns the performance measurement rules and recorded evidence.
 
 ## October 30 guardrail algorithms
 
-The [maintenance scope](../PLAN.md#guardrail-performance-optimization) preserves
-the existing decisions while reducing repeated work. Candidate publication to Host
-CI may precede measurements; an algorithmic improvement supplies no measured speed
-factor or native qualification verdict.
+The [maintenance changes](../docs/implementation/completion-log.md#guardrail-performance-optimization)
+reduced repeated work and preserved validation decisions. Candidate publication to
+Host CI may precede measurements. Measured speed and native qualification require
+their own evidence.
 
 The checker collects possible upstream-name line regions before scanning pin IDs.
 Its retained-archive pass shares glyph, pin and lineage facts while consuming all
@@ -234,9 +234,9 @@ the already large native graph. No persistent acceptance cache is added.
 
 ## Guardrail follow-through
 
-The [follow-through predicate](../PLAN.md#guardrail-performance-follow-through)
-selects the accepted follow-through changes from the checker's hosted profile and the
-complete Markdown comparison. The retained-archive scan remains the main checker
+The [follow-through record](../docs/implementation/completion-log.md#guardrail-performance-follow-through)
+summarizes the changes selected from the checker's hosted profile and the complete
+Markdown comparison. The retained-archive scan remains the main checker
 cost; complete Markdown parsing is the other targeted cost in the host gate.
 
 The name matcher establishes its initial left boundary once, then advances over
