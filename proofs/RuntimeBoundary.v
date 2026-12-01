@@ -143,6 +143,105 @@ Fixpoint utf8_valid_bytes (bs : list nat) : bool :=
         false
   end.
 
+(* The streaming state records the remaining continuation bytes. The four
+   restricted lead bytes get their own state for the first continuation. *)
+Inductive utf8_state :=
+  | Utf8Ready
+  | Utf8NeedOne
+  | Utf8NeedTwo
+  | Utf8NeedThree
+  | Utf8AfterE0
+  | Utf8AfterED
+  | Utf8AfterF0
+  | Utf8AfterF4.
+
+Definition utf8_continue (allowed : bool) (next : utf8_state)
+    : option utf8_state :=
+  if allowed then Some next else None.
+
+Definition utf8_step (state : utf8_state) (b : nat) : option utf8_state :=
+  match state with
+  | Utf8Ready =>
+      if b <? 128 then Some Utf8Ready
+      else if (194 <=? b) && (b <=? 223) then Some Utf8NeedOne
+      else if (224 <=? b) && (b <=? 239) then
+        if Nat.eqb b 224 then Some Utf8AfterE0
+        else if Nat.eqb b 237 then Some Utf8AfterED
+        else Some Utf8NeedTwo
+      else if (240 <=? b) && (b <=? 244) then
+        if Nat.eqb b 240 then Some Utf8AfterF0
+        else if Nat.eqb b 244 then Some Utf8AfterF4
+        else Some Utf8NeedThree
+      else None
+  | Utf8NeedOne => utf8_continue (is_cont_byte b) Utf8Ready
+  | Utf8NeedTwo => utf8_continue (is_cont_byte b) Utf8NeedOne
+  | Utf8NeedThree => utf8_continue (is_cont_byte b) Utf8NeedTwo
+  | Utf8AfterE0 => utf8_continue ((160 <=? b) && (b <=? 191)) Utf8NeedOne
+  | Utf8AfterED => utf8_continue ((128 <=? b) && (b <=? 159)) Utf8NeedOne
+  | Utf8AfterF0 => utf8_continue ((144 <=? b) && (b <=? 191)) Utf8NeedTwo
+  | Utf8AfterF4 => utf8_continue ((128 <=? b) && (b <=? 143)) Utf8NeedTwo
+  end.
+
+Fixpoint utf8_dfa_run (state : utf8_state) (bs : list nat) : bool :=
+  match bs with
+  | [] => match state with Utf8Ready => true | _ => false end
+  | b :: tail =>
+      match utf8_step state b with
+      | Some next => utf8_dfa_run next tail
+      | None => false
+      end
+  end.
+
+Definition utf8_dfa_valid (bs : list nat) : bool :=
+  utf8_dfa_run Utf8Ready bs.
+
+Theorem utf8_dfa_valid_equiv : forall bs,
+  utf8_dfa_valid bs = utf8_valid_bytes bs.
+Proof.
+  intro bs. unfold utf8_dfa_valid.
+  assert (Hbounded : forall n bytes, length bytes <= n ->
+    utf8_dfa_run Utf8Ready bytes = utf8_valid_bytes bytes).
+  {
+    induction n as [|n IH]; intros [|b0 rest] Hlen; try reflexivity.
+    - cbn [length] in Hlen. lia.
+    - cbn [utf8_dfa_run utf8_step utf8_valid_bytes].
+      destruct (b0 <? 128).
+      + apply IH. cbn [length] in Hlen. lia.
+      + destruct ((194 <=? b0) && (b0 <=? 223)).
+        * destruct rest as [|b1 tail].
+          -- reflexivity.
+          -- cbn [utf8_dfa_run utf8_step utf8_continue].
+             destruct (is_cont_byte b1); [apply IH|reflexivity].
+             cbn [length] in Hlen. lia.
+        * destruct ((224 <=? b0) && (b0 <=? 239)).
+          -- destruct rest as [|b1 [|b2 tail]];
+             destruct (Nat.eqb b0 224), (Nat.eqb b0 237).
+             all: repeat first
+               [ progress cbn [utf8_dfa_run utf8_step]
+               | progress unfold utf8_continue
+               | match goal with
+                 | |- context[if ?guard then _ else _] => destruct guard
+                 end ].
+             all: try reflexivity; apply IH; cbn [length] in Hlen; lia.
+          -- destruct ((240 <=? b0) && (b0 <=? 244)); [|reflexivity].
+             destruct rest as [|b1 [|b2 [|b3 tail]]];
+             destruct (Nat.eqb b0 240), (Nat.eqb b0 244).
+             all: repeat first
+               [ progress cbn [utf8_dfa_run utf8_step]
+               | progress unfold utf8_continue
+               | match goal with
+                 | |- context[if ?guard then _ else _] => destruct guard
+                 end ].
+             all: try reflexivity; apply IH; cbn [length] in Hlen; lia.
+  }
+  apply (Hbounded (length bs) bs). apply Nat.le_refl.
+Qed.
+
+Example utf8_dfa_valid_surrogate_boundary :
+  utf8_dfa_valid [237; 159; 191] = true /\
+  utf8_dfa_valid [237; 160; 128] = false.
+Proof. split; reflexivity. Qed.
+
 Definition subslice (bs : list nat) (s e : nat) : list nat :=
   firstn (e - s) (skipn s bs).
 
@@ -173,7 +272,7 @@ Definition range_valid_for (v : SliceView) (r : ValidatedRange) : bool :=
   && (vr_start r <=? vr_end r)
   && (vr_end r <=? sv_init v)
   && (if vr_require_utf8 r
-      then utf8_valid_bytes (subslice (sv_bytes v) (vr_start r) (vr_end r))
+      then utf8_dfa_valid (subslice (sv_bytes v) (vr_start r) (vr_end r))
       else true).
 
 Definition checked_slice_substr (v : SliceView) (r : ValidatedRange)
@@ -204,7 +303,7 @@ Proof.
   destruct Hs as [Hi [Hl [Hc Hbs]]].
   repeat split; try assumption.
   - apply subslice_length; [exact Hse|lia].
-  - intro Hreq. rewrite Hreq in Hutf. exact Hutf.
+  - intro Hreq. rewrite Hreq, utf8_dfa_valid_equiv in Hutf. exact Hutf.
 Qed.
 
 (* Two-pass callback safety: pass 1 validates an initial view; pass 2 may
