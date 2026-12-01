@@ -2,21 +2,34 @@
 """Build with validated default reuse, prime compilation hints, or inspect read-only."""
 
 import argparse
+import hashlib
 import json
 import sys
+from dataclasses import asdict
 from pathlib import Path
 
 from vos import compiler_build
 from vos.cli import positive_int
 from vos.corpus import find_root
 from vos.q39_parser_capture import observe
-from vos.q39_parser_inputs import InputSources, prepare
-from vos.q39_parser_static import FileBinding
+from vos.q39_parser_inputs import InputSources, PreparedObservation, prepare
+from vos.q39_parser_static import FileBinding, derive_argument_sites
 from vos.receipts import digest
+
+_TIMING_BASIS = FileBinding(Path("/root/build/lane-plan-q39-matched-20261129/parser-observation/continuation.json"),
+                            "8f2ac8b3f021c8f628f2bbe5b8b028d312c0849bc2710ed18ed3bb64dcd5b75b")
+_TIMING_CHECKER = "512386977ad72517d53ba0338139e111b1cb594b46bc3549bdb388242b8316bb"
+
+
+def _verify_timing_basis(prepared: PreparedObservation) -> None:
+    _TIMING_BASIS.verify()
+    if (prepared.checker.sha256 != _TIMING_CHECKER or prepared.basis is None
+            or prepared.basis.candidate != "vm-clean-rebuild-1"):
+        raise ValueError("timed observation requires the sealed matched-stop checker")
 
 
 def _observe_parser(source: Path, revision: str, owner: str, lane_root: Path,
-                    capture: bool) -> int:
+                    capture: bool, timed_preflight: bool = False) -> int:
     root = find_root()
     evidence = root / "docs/implementation/retained-evidence/q39"
     historical = evidence / "bounded-parser-profile-20261013"
@@ -28,7 +41,7 @@ def _observe_parser(source: Path, revision: str, owner: str, lane_root: Path,
     try:
         driver_paths = [root / "tools/vos/cli/compiler_build.py"]
         driver_paths.extend(root / f"tools/vos/q39_parser_{name}.py"
-                            for name in ("capture", "inputs", "observation", "static"))
+                            for name in ("capture", "inputs", "observation", "static", "timing"))
         driver = tuple(FileBinding(path, digest(path)) for path in driver_paths)
         sources = InputSources(
             FileBinding(historical / "operation.json",
@@ -41,7 +54,22 @@ def _observe_parser(source: Path, revision: str, owner: str, lane_root: Path,
         )
         catalog = FileBinding(evidence / "compilation-candidates-20261012.json",
                               "fe0f3e5f8829afd5e287eb7c74ed8937cdc1c5ce846b09439fa0f22a5dcd9dca")
-        prepared = prepare(sources, catalog=catalog, objdump=tool("objdump"), addr2line=tool("addr2line"))
+        objdump, addr2line = tool("objdump"), tool("addr2line")
+        prepared = prepare(sources, catalog=catalog, objdump=objdump, addr2line=addr2line)
+        if timed_preflight:
+            _verify_timing_basis(prepared)
+            cwd = lane_root / "parser-timing"
+            ledger = prepared.continuation(checkout=root, revision=revision, owner=owner,
+                                           lane_root=lane_root, cwd=cwd, driver=driver)
+            argument = derive_argument_sites(checker=prepared.checker, typeops=prepared.typeops,
+                                             phase=prepared.static, objdump=objdump, addr2line=addr2line)
+            prepared.recheck()
+            _TIMING_BASIS.verify()
+            print(json.dumps({"candidate": ledger.basis.candidate, "timed_sites": asdict(argument.sites),
+                              "disassembly_sha256": hashlib.sha256(argument.disassembly).hexdigest(),
+                              "source_lines_sha256": hashlib.sha256(argument.source_lines).hexdigest(),
+                              "checked_inputs": len(ledger.expected), "capture": "not_run"}, sort_keys=True))
+            return 0
         cwd = lane_root / "parser-observation"
         if capture:
             result = observe(prepared, checkout=root, revision=revision, owner=owner,
@@ -71,7 +99,10 @@ def main(argv: list[str] | None = None) -> int:
     observe_parser.add_argument("--revision", required=True, help="exact committed public worktree revision")
     observe_parser.add_argument("--owner", required=True)
     observe_parser.add_argument("--lane-root", type=Path, required=True)
-    observe_parser.add_argument("--capture", action="store_true", help="consume the one-shot launch allowance")
+    observer_mode = observe_parser.add_mutually_exclusive_group()
+    observer_mode.add_argument("--capture", action="store_true", help="consume the one-shot launch allowance")
+    observer_mode.add_argument("--timed-preflight", action="store_true",
+                               help="verify timed argument sites without launching a checker")
     for operation in ("build", "status", "prime"):
         command = operations.add_parser(operation, suggest_on_error=True)
         for name in ("source", "lane-root", "out", "cache", "driver-root", "driver-manifest",
