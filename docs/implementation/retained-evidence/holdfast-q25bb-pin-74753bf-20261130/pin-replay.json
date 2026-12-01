@@ -1,0 +1,65 @@
+{
+  "activation_footprint_sha256": "a5d2f6a61ffa93d987bdc2fc1d6ddf4c55866be8b08c8ef8d0ab8c210a21f1d6",
+  "development_resource_envelope_sha256": "1dd3a10a942f7421948fc30e6144dc6a17378c68573cc5081b5fe4a69f538b0a",
+  "fixed_layout_replay_sha256": "b0037af279e50ec7db63d1c58f6f6cf31b9bbafdaf44fb889c9162b6bd441116",
+  "fixed_trace_body_sha256": {
+    "lower/capture/trace.log": "438504748a80aac8ddf4e6add41c645e7f4384bfc901343b419144553bbd598d",
+    "lower/replay/trace.log": "438504748a80aac8ddf4e6add41c645e7f4384bfc901343b419144553bbd598d",
+    "upper/capture/trace.log": "8ec98fcfbab16c401ea3ba7140ae48dbfca86030efa7a72db32c3d972ed2c769",
+    "upper/replay/trace.log": "8ec98fcfbab16c401ea3ba7140ae48dbfca86030efa7a72db32c3d972ed2c769"
+  },
+  "frozen_source_revision": "498127d6be3d1a70581ba4a9cc025c2d923e66f7",
+  "holdfast_revision": "74753bf5d1c0faf768459f15088efd2ac9c43bb1",
+  "holdfast_toolchain_tree": "cb33334af86570b61fab66d855efbe5119450643",
+  "installed_entry": null,
+  "native_cases_matched": 5,
+  "negative_controls": 15,
+  "prepared_outputs_matched": 9,
+  "previous_pin": "b02f426039687fc8b8ecfd647a97db3b67dc619f",
+  "previous_pin_manifest": {
+    "path": "docs/implementation/retained-evidence/holdfast-q25bb-pin-b02f426-20261130/manifest.json",
+    "sha256": "5c63b9cbe3fd7a1a68a4054b891abe88090aca1363e589bf46472ebe2fa7da3e"
+  },
+  "production_admission": false,
+  "qualified_producer": false,
+  "scalar_baseline_comparison_sha256": "33e50e883caac54e64cde0cdaebf93ba0412ca6c7bcf4a4cdba2d9fa2d591c44",
+  "schema": "verifiedos-holdfast-q25bb-pin-replay/1",
+  "source_recipe_tool_digest_changes": {
+    "tools/pyproject.toml": {
+      "current_sha256": "d056828ff3506ac868921e24643b52bdefadaeff292dd06baadafc1ecf0c6c08",
+      "previous_sha256": "b66e20e16742335f6717ad56817096176c2313234a8dac8080eabcf5f8b41206"
+    },
+    "tools/uv.lock": {
+      "current_sha256": "8ad59cd4d00edb194f341f0ce93ee63e9e35ce7a2b7b088541a9797dafd0cc3d",
+      "previous_sha256": "1490e4872fda3e3e9e1195db07fb7bb5d9b2253807e9191afa2a38274ce183bb"
+    },
+    "tools/vos/config.py": {
+      "current_sha256": "66c87ce0bbaaf1e1c110710b9b8612795f25578eb7becba57c1610fa6fc4f19c",
+      "previous_sha256": "5170e6144e97114abb19a7ac7cdb0a8cd393d836adb6fe3d3f97a56fe67785a6"
+    },
+    "tools/vos/corpus.py": {
+      "current_sha256": "4175117d02f7962e312c4b9408b0ebf322e3c9c6652e49abc32ab9d56d0522ee",
+      "previous_sha256": "902c15dd9f7f6a8e4e07e837265ba780424923dcd8e75a108eaa7a7df6d55b08"
+    },
+    "tools/vos/receipts.py": {
+      "current_sha256": "582113f4e478fd4eacdc79d141433fc5ea595c239642f338024ebf7dab35922f",
+      "previous_sha256": "25bbf0b0288363f3b1fe9b0eff3616839dce7d61720814fe2f350f1fbba8d822"
+    },
+    "tools/vos/schema.py": {
+      "current_sha256": "fbd6cedfc035470c88f73ee36653157829ae4b2d88a6151fd222b31065f69fd6",
+      "previous_sha256": "ed4a325020f896648ea596633c45893386c0731382cbea24c5079f5cd7fada08"
+    }
+  },
+  "stale_pin_validation_refusal": "report: HoldFast revision differs from requested pin",
+  "standalone_c17_syntax_exit": 0,
+  "target_reexecuted": true,
+  "trial_acceptance": false,
+  "unchanged_native_driver_and_inputs_sha256": {
+    "docs/assurance/workflow-contract.md": "df6162ab8f616325b7a775495a440ed88c693ef2b89b6d7b97addfa9f8e4222f",
+    "tools/tests/fixtures/q25bb-copy-client.c": "c7aa335602bc1512892c571459226a6d9d164eda8e4f6e057414a67dfb683e44",
+    "tools/tests/fixtures/q25bb-copy-client.h": "7820ab3f57345e0d3c5bb0abc360e470493e572dfde9e2309c78b6b050c2c41d",
+    "tools/toolchain/cli/holdfast_copy_trial.py": "50e9acace599957c1e37c47b907da0b9dd53c2377db3fe595df6533bdbd075bf",
+    "tools/toolchain/hashing.py": "4b0b80603531c52cea529d573aa24ee38ae23ba33a8496816b733c06772c6bc1"
+  },
+  "verifiedos_validation_revision": "f30d50df8b0647ecfe2f94e3800b2f9d34f29a1a"
+}

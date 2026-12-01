@@ -1,0 +1,32 @@
+# SPDX-License-Identifier: Apache-2.0
+set -euo pipefail
+
+verify=$PWD
+lane=/root/build/lane-hf-copy-74753bf
+pin=74753bf5d1c0faf768459f15088efd2ac9c43bb1
+compiler=/root/build/lane-hf-q25ba-85b9462-20261127/ccomp-readonly/compiler/ccomp
+simulator=/root/build/q25b-simulator-1125/build/c_emulator/sail_riscv_sim
+holdfast=$(realpath "${1:?absolute HoldFast checkout required}")
+evidence=docs/implementation/retained-evidence
+work=$lane/q25bb-replay
+fixed=out/q25bb-fixed-layout-74753bf
+prior=/root/build/fanout-retained/1c0ede7e1437c3723ee1/hf-copy-b02f426/lane/q25bb-replay/fixed-layout
+
+mkdir -p "$work"
+git -c safe.directory="$holdfast" clone --no-local --no-checkout "$holdfast" "$lane/source"
+git -C "$lane/source" checkout --detach "$pin"
+test "$(git -C "$lane/source" rev-parse HEAD)" = "$pin"
+export UV_OFFLINE=1 PYTHONPYCACHEPREFIX="$lane/pycache"
+python3 tools/run.py test --only test_copy_q25bb_client > "$work/focused-tests.log" 2>&1
+python3 tools/run.py test --only test_copy_envelope >> "$work/focused-tests.log" 2>&1
+python="$lane/venv-linux/bin/python"
+"$python" -B tools/vos/copy_q25bb_client.py \
+    --checkout "$verify" --holdfast-repo "$lane/source" --holdfast-revision "$pin" \
+    --compiler "$compiler" --simulator "$simulator" --output "$work/target" \
+    --cc /usr/bin/aarch64-linux-gnu-gcc-15 > "$work/replay-with-venv.log" 2>&1
+PYTHONPATH="$verify/tools" "$python" -B \
+    "$evidence/m71a-retained-copy-fixed-replay-20261129/driver.py.txt" \
+    "$fixed" "$work/fixed-layout" > "$work/fixed-layout.log" 2>&1
+"$python" -B "$evidence/holdfast-q25bb-pin-74753bf-20261130/compare.py.txt" \
+    --source "$lane/source" --output "$work" --fixed-replay "$verify/$fixed" \
+    --prior-fixed-traces "$prior"
