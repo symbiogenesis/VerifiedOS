@@ -476,6 +476,11 @@ The mapping follows three register obligations:
 - **No admission checker, and no behaviour of one past what it matches on.** IDL-046 fixes that, on [§8](#8-declared-parameters)'s row: matching is decided on the recorded profile version and the recorded content address rather than on a structural comparison of two Gallina terms. Everything else about how a checker decides is unstated here. R-12-010 and R-18-037 both name that checker, and no artifact of this repository is it.
 - **No marshalling, no parser, and no systems-language binding.** IDL-035 states what is generated and from what. One generator exists and reaches [§4.3.6](#436-the-generated-interface-artifact)'s interface artifact alone, emitting Gallina; the marshalling code, IDL-022's verified Narcissus parsers, and IDL-047's client and server bindings are obligations rather than files.
 
+The [strict UTF-8 DFA](../../proofs/RuntimeBoundary.v#utf8_dfa_valid_equiv)
+is the starting point for byte validation in the generated `WF-4` string codec.
+The codec proof connects that check to the declared string bound, decoded scalar
+sequence and copy-once parser.
+
 ---
 
 ## 8. Declared parameters
