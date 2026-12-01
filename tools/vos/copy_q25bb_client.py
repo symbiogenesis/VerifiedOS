@@ -1007,17 +1007,17 @@ def _check_operation_observations(operations: object) -> None:
     exercised = {"vos_copy_init_generation", "vos_copy_submit", "vos_copy_take"}
     for name in copy_envelope.PUBLIC_ENTRIES:
         operation = operations[name]
-        if not isinstance(operation, Mapping):
-            raise ValueError(f"envelope: {name} must be an object")
-        calls = operation.get("call_count")
+        _require(isinstance(operation, Mapping), f"envelope: {name} must be an object")
+        operation_map = cast(Mapping[str, object], operation)
+        calls = operation_map.get("call_count")
         if type(calls) is not int or calls < (1 if name in exercised else 0):
             raise ValueError(f"envelope: {name} invalid call_count")
         for metric, minimum in (("retired_instructions", 1), ("memory_writes", 0), ("stack_frame_bytes", 0)):
-            reading = operation.get(metric)
+            reading = operation_map.get(metric)
             label = f"envelope: {name}.{metric}"
-            if not isinstance(reading, Mapping):
-                raise ValueError(f"{label} must be an object")
-            per_call = reading.get("per_call")
+            _require(isinstance(reading, Mapping), f"{label} must be an object")
+            reading_map = cast(Mapping[str, object], reading)
+            per_call = reading_map.get("per_call")
             if not isinstance(per_call, list) or len(per_call) != calls:
                 raise ValueError(f"{label}.per_call must cover every call")
             if any(type(value) is not int or value < minimum for value in per_call):
@@ -1028,8 +1028,8 @@ def _check_operation_observations(operations: object) -> None:
                 {"min": min(per_call, default=None), "max": peak, "total": sum(per_call)}
             )
             for field, value in expected.items():
-                actual = reading.get(field)
-                if field not in reading or type(actual) is not type(value) or actual != value:
+                actual = reading_map.get(field)
+                if field not in reading_map or type(actual) is not type(value) or actual != value:
                     raise ValueError(f"{label}.{field} disagrees with per-call evidence")
 
 
