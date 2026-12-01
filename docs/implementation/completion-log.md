@@ -38,6 +38,10 @@ K-84 checks that holder citations name registered rules and that Tier-B declarat
 
 ### S3 · Delete the dormant backends and inert vendored surface; initialize the gitlinks
 
+**Archived estimate** · S · 2.1 h actual
+
+**Original landing tier** · unrecorded
+
 Removed dormant Lean, Lem, Isabelle and HOL4 targets and unused imported support while preserving Rocq, SMT, live test downloads and build dependencies. Initialized the imported cores reached by R1b/R1c; absent OpenTitan still blocked elaboration. Model build, tests, profile sweep, corpus, proof audit and host checks passed; affected owner claims were repaired.
 
 <a id="s4-measure-sail-emulator-throughput-against-the-m2-gate"></a>
@@ -117,6 +121,8 @@ Extracted [the findings register](../assurance/findings-register.md). K-82 holds
 
 ### S10 · Shard the hot files for ten-lane operation
 
+**Archived completion**
+
 Both child items landed; their evidence follows.
 
 <a id="s10a-shard-countspy-by-rule-family"></a>
@@ -132,6 +138,8 @@ Split counts rules into sibling modules while retaining the claim table and run 
 <a id="s10b-move-the-per-item-completion-notes-to-the-completion-log"></a>
 
 #### S10b · Move the per-item completion notes to the completion log
+
+**Archived estimate** · S · 0.8 h actual
 
 Moved landing notes into this log and kept completed checklist cells, summaries and entry links. K-82 checks entry membership and K-12 checks links. Live calibration holds in frozen notes were removed. Host checks, mutation selftests, tools tests, typechecks and idempotent repair passed; no model, RTL or proof run was required.
 
@@ -250,6 +258,10 @@ Moved deferred freeze/bank-count instruments into [quarantine](../../tools/quara
 <a id="s17-re-read-the-standing-adoptions-against-the-ratified-extension-list"></a>
 
 ### S17 · Re-read the standing adoptions against the ratified extension list
+
+**Archived estimate** · S · 1.5 h actual
+
+**Original landing tier** · unrecorded
 
 The dated source review kept all five proposed extension adoptions active and unratified, updating [the profile](../hardware/isa-profile.md). Host checks, mutation selftests and typechecks passed without register/co-read change. R-15-067p's scalar premise and R-15-067k's review-trigger vocabulary required owner amendments; this survey admitted no instructions.
 
@@ -497,6 +509,8 @@ Added K-102 to check completed-roster membership against checklist items while p
 
 ### S31 · Supply independent specification and tooling prerequisites
 
+**Archived completion**
+
 Accepted schedule, register-accessor, wire-format and calibration prerequisites under [the landed map](../assurance/unassigned-proof-map.md). At `9100fd96`, native proof audit passed compilation, symbol/assumption enumeration and kernel recheck; RTL lint and focused host checks passed. Final Windows/Ubuntu Host CI belongs to the published revision. No target execution, physical qualification, ownership theorem, Narcissus derivation or mode transition was accepted. Incomplete per-item author/review/integration intervals leave every child at retained estimate, actual n/a.
 
 Landed: Tier A. This is the integrator's full read of the four artifacts, the crown-jewel status edits and their generated coverage effects. **K-88** holds generated views and source validation; **K-109** holds the authored schedule's requirement fingerprint. Neither proves the semantic coverage judgments.
@@ -538,6 +552,8 @@ Landed: Tier A, including the inventory's correspondence to the crown-jewel memb
 <a id="s31d-state-calibration-field-classes-and-the-digest-binding"></a>
 
 #### S31d · State calibration field classes and the digest binding
+
+**Archived estimate** · S · 8 h retained estimate, actual n/a · agent-parallel
 
 [The calibration schema](../hardware/calibration-manifest.md) defines unpopulated classes and reserved canonical-digest binding. Focused tests/K-88 detect invalid classes/bindings and stale views; independent review passed. R5 owns concrete fields/qualified bounds; authentication, encoding and measured-boot population remain open. Original estimate: 8 h, range 5–11; actual n/a because authoring/shared integration lacked complete intervals.
 
@@ -798,6 +814,8 @@ Landed: Tier A. The existing holder rules decide manifest equality and exclusion
 
 ### Q19 · Qualify existing proof tooling and one reusable component
 
+**Archived completion**
+
 Closed bounded tooling decisions and canceled the uncommissioned generic trial. Child outcomes distinguish rejected qualification from canceled execution; mandatory compiler/admission/assurance duties retain owners.
 
 Landed: Tier A.
@@ -822,6 +840,8 @@ The integration validation record is [`out/q19a-closeout-20260916/validation.jso
 
 #### Q19b · Qualify selective libraries and replayable automation
 
+**Archived estimate** · Q · 2.2 h actual · agent-parallel
+
 [Selective-library trials](../assurance/proof-tooling-qualification.md) retained handwritten helpers after Stdlib, Equations and standalone sauto comparisons. CopyRing statements/empty assumptions were preserved; clients replayed and concrete/transport trials passed without global UIP. Incorporation was declined and the locked environment unchanged. The 2.2 h is a conservative overlapping upper bound over shared intervals, excluded from calibration. Q19a provides no presentation environment.
 
 Landed: Tier A.
@@ -829,6 +849,8 @@ Landed: Tier A.
 <a id="q19c-test-one-generic-bounded-component-over-proved-cheri-primitives"></a>
 
 #### Q19c · Test one generic bounded component over proved CHERI primitives
+
+**Archived disposition** · struck
 
 Canceled before execution on 2026-09-26: concrete laws/machine connection were unavailable and uncommissioned. Former 21 h, range 12–30 estimate removed without execution credit. Required lowering/correspondence/admission/validation stay with owners. Re-entry needs a current consumer, checked prerequisites, usable environment, finite stop threshold and full reviewed estimate under a new suffixed ID.
 
@@ -838,6 +860,8 @@ Landed: Tier A. This is a scope disposition, not successful execution of the can
 
 ### Q20 · Test the combined language and production-artifact goal
 
+**Archived completion**
+
 Retained the reviewed contract and canceled uncommissioned workflow/promotion trials. Mandatory producer duties remain; no experiment is recorded as executed.
 
 Landed: Tier A.
@@ -846,13 +870,17 @@ Landed: Tier A.
 
 #### Q20a · Author the combined acceptance and benchmark contract
 
+**Archived estimate** · Q · 0.5 h actual · agent-parallel
+
 [The workflow contract](https://github.com/symbiogenesis/HoldFast/blob/main/docs/assurance/workflow-contract.md) fixes parser client, held-out service, exits/cases, semantic probes, evidence identities and cost thresholds. Independent/integrated review and host document checks passed with proof/model/interfaces unchanged. The contract is authored; trials are unopened and missing copying baselines remain entry conditions.
 
 Landed: Tier A. The independent read covers the intended outputs, every exit, negative-case obligations, semantic invalidation and full-cost comparison; mechanical document checks cannot decide those contracts, and no Tier-B holder is claimed. The absence of copying baselines is an explicit trial-entry condition, per Q20a's permission to prepare its contract before those implementations exist.
 
 <a id="q20b-compare-one-integrated-source-and-proof-workflow-on-a-held-out-client"></a>
 
-##### Q20b · Compare one integrated source and proof workflow on a held-out client
+#### Q20b · Compare one integrated source and proof workflow on a held-out client
+
+**Archived disposition** · struck
 
 Canceled before execution on 2026-09-26: no qualified presentation environment/generic instance released the trial. Former 14 h, range 8–20 estimate removed without execution credit. Mandatory duties remain; re-entry needs Q19c's conditions and a new suffixed ID.
 
@@ -862,6 +890,8 @@ Landed: Tier A. This is a scope disposition, not successful execution of the can
 
 #### Q20c · Join the optimized artifact to its evidence and measure production promotion
 
+**Archived disposition** · struck
+
 Canceled before execution on 2026-09-26: workflow/production-evidence prerequisites were unavailable. Former 18 h, range 10–26 estimate removed without execution credit. Required correspondence/validation remain with producers; re-entry needs Q19c's conditions and a new suffixed ID.
 
 Landed: Tier A. This is a scope disposition, not successful execution of the canceled trial.
@@ -869,6 +899,8 @@ Landed: Tier A. This is a scope disposition, not successful execution of the can
 <a id="q21-scope-the-unified-language-core-and-compiler-route-comparison"></a>
 
 ### Q21 · Scope the unified language core and compiler-route comparison
+
+**Archived completion**
 
 Children decline core qualification/paired compiler commissioning, retaining contracts/reopening evidence. Q2c's foundation rejection and Q20a protocol stay the common boundary. Existing compiler duties, parser waypoint and checked-law gate are unchanged; the parent has no estimate/actual.
 
@@ -890,6 +922,8 @@ implementation or executed qualification case is claimed.
 <a id="q21b-price-the-compiler-alternatives-and-define-their-artifact-trial"></a>
 
 #### Q21b · Price the compiler alternatives and define their artifact trial
+
+**Archived estimate** · Q · 0.2 h actual · agent-parallel
 
 [The route contract](https://github.com/symbiogenesis/HoldFast/blob/main/docs/assurance/compiler-route-contract.md) rejects commissioning without full-endpoint price for contextual foundation, direct producer and maintenance. Independent/integrated review preserves equivalent endpoints/evidence and mandatory duties. Closing review is excluded from calibration; paired budget is conditional/unbooked. Neither route receives a feasibility, performance or production-theorem verdict.
 
@@ -1188,6 +1222,8 @@ Landed: Tier A. The report states new claims about whether R-18-004e closes on t
 
 ### Q27 · Settle the certified-search question and record what a qualified-source survey supplies
 
+**Archived completion**
+
 The integrated disposition accepts inconclusive placement-search diagnostics and declines new certificate machinery on present evidence. Reopening requires a concrete composition case and reviewed acceptance contract. The source-bearing audit adds missing consumer notes while incorporating no source or proof and changing no estimates. Children own actuals; this parent duplicates no effort.
 
 Landed: Tier A. The integrated read checks the decision against the current
@@ -1235,6 +1271,8 @@ Landed: Tier A. The record states which open cell each newly qualified source be
 <a id="q27c-record-which-candidates-terms-decide-which-consumer"></a>
 
 #### Q27c · Record which candidate's terms decide which consumer
+
+**Archived estimate** · Q · 0.3 h actual · agent-parallel
 
 [THIRD-PARTY.md](../../THIRD-PARTY.md) records five candidates whose terms decide existing consumers, distinguishing copyleft dependencies, non-commercial exclusion and absent/unread grants. Reads stay owed at the incorporation milestone; no source is fetched, pinned or incorporated. CakePB and VeriPB remain excluded with the HOL4/Lean class rather than receiving a consumer row.
 
@@ -1618,6 +1656,8 @@ Landed: Tier A. The read covers the lock and its export, the release-archive rea
 
 ### Q38 · Modernize and harden the proof corpus at Rocq 9.3.0
 
+**Archived completion**
+
 Q38a–Q38l hardened proof-source readers, qualified instrument switches, adopted Rocq 9.3 syntax and reduced proof-checking cost. Their entries below own evidence and estimates; the parent has no estimate or actual.
 
 **Allocation.** Q38a/Q38d close gate settings and lexical bypasses; Q38b hardens other source readers; Q38c supplies elaborated-reading comparison; Q38e moves Stdlib-only instruments; Q38f/Q38g/Q38l settle QuickChick, the Wasm oracle and hosted switch validation; Q38h rewrites sources; Q38i/Q38j reduce evaluation cost and schedule checking; Q38k refuses coinductive forms affected by missing kernel fixes. An edit changing an elaborated statement, transparent body, opacity, assumption or witness returns to the requirement owner under [the portable proof workflow](../assurance/proof-assistance.md).
@@ -1914,6 +1954,8 @@ Landed: Tier A. The integrator's read covers the whole diff against the cell: ev
 <a id="q38j-schedule-the-proof-gate-by-dependency-and-size-its-kernel-workers-from-measured-peaks"></a>
 
 #### Q38j · Schedule the proof gate by dependency and size its kernel workers from measured peaks
+
+**Archived estimate** · Q · 0.8 h actual · agent-parallel
 
 The proof gate schedules compile/audit work when dependencies finish, prioritizing the longest dependent chain. Unreadable dependencies retain the wave schedule; failed dependencies block consumers and remove stale objects. Each run logs its spans replayed under the prior schedule. The 10 GiB kernel budget rests on repeated runner peaks; a 16 GB runner admits one kernel/four compile workers. F-581's proposed literals buy no second kernel worker.
 
