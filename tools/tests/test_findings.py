@@ -348,8 +348,29 @@ def _landed_shapes() -> None:
            "an absent plan is one finding")
 
 
+def _unpriced_archives() -> None:
+    plan = "* [ ] **S1 · Open** · 1 h, range 1–2 · I\n"
+    archive = ("### S2 · Finished parent\n\n**Archived completion**\n\nLanded: Tier A.\n\n"
+               "### S3 · Refused route\n\n**Archived disposition** · struck\n\n"
+               "**Original landing tier** · unrecorded\n")
+    read = findings.plan(plan, archive)
+    ensure(read.archived == {"S2", "S3"} and not read.archive_findings,
+           "the log records unpriced completions and struck routes")
+    ensure(not findings.shapes(plan, read), "the archived log covers a plan with only open rows")
+    for broken in (archive.replace(" · struck", " · pending"),
+                   archive.replace("Landed: Tier A.", ""),
+                   archive + "\nLanded: Tier A.\n",
+                   archive.replace("**Archived completion**",
+                                   "**Archived completion**\n\n**Archived disposition** · struck")):
+        ensure(bool(findings.plan(plan, broken).archive_findings), "ambiguous archive status must refuse")
+    collision = plan.replace("S1 · Open", "S2 · Open")
+    ensure(bool(findings.plan(collision, archive).archive_findings),
+           "an unpriced archive ID cannot also occur in the checklist")
+
+
 def cases() -> list[Case]:
     return [
+        Case("unpriced-archives", _unpriced_archives),
         Case("parse-entries", _parse_entries),
         Case("fenced-template-is-not-an-entry", _fenced_template_is_not_an_entry),
         Case("absent-register", _absent_register),

@@ -5,8 +5,8 @@
 Validates that:
 - Every finding entry in `REGISTER` has a valid `TYPES` kind, `Raised` item, `DISPOSITIONS`
   state, and existing `Restates` target.
-- Each landed or struck checklist item links its own entry in `LOG`.
-  Completed leaves can instead have a single archived entry in `LOG`.
+- Each landed or struck checklist item links its own entry in `LOG` or has a
+  single archived entry there.
 - Every numbered findings block (`"<Word> findings."`) in `PLAN` or `LOG` matches its
   nested bullet count, and the non-prose entries in `REGISTER` for each item match the
   total findings recorded in that item's note.
@@ -37,7 +37,12 @@ _COUNTS = {figures.words(n).capitalize(): n for n in range(1, 100)}
 
 _ITEM_RE = re.compile(r"^[^\S\r\n]*\* (?:\[(?P<box>[ x])\] |(?P<struck>~~))\*\*(?P<label>[^*\r\n]+?)\*\*")
 _LOG_ITEM_RE = re.compile(r"^#{3,6} (?P<label>\S[^\r\n]*?)[ \t]*$")
-_ARCHIVE = "**Archived estimate**"
+_ARCHIVE_ESTIMATE = "**Archived estimate**"
+_ARCHIVE_COMPLETION = "**Archived completion**"
+_ARCHIVE_DISPOSITION = "**Archived disposition**"
+_ARCHIVE_MARKERS = (_ARCHIVE_ESTIMATE, _ARCHIVE_COMPLETION, _ARCHIVE_DISPOSITION)
+_ORIGINAL_TIER = "**Original landing tier**"
+_UNRECORDED_TIER = f"{_ORIGINAL_TIER} · unrecorded"
 _ARCHIVE_TIER_RE = re.compile(r"^(?:\* )?Landed: Tier ([AB])\b")
 # Longest words first so hyphenated numbers (`Twenty-three`) match before their prefixes (`Twenty`).
 _BLOCK_RE = re.compile(r"^(?P<ind>[^\S\r\n]*)\* \*{0,2}(?P<word>"
@@ -83,11 +88,16 @@ class Block:
 
 @dataclass(frozen=True)
 class ArchivedEstimate:
-    label: str
     section: str
     cell: str
+
+
+@dataclass(frozen=True)
+class ArchivedItem:
+    label: str
     line: int
-    tier_a: bool
+    tier: str | None
+    estimate: ArchivedEstimate | None
 
 
 @dataclass
@@ -116,39 +126,48 @@ def _head(label: str) -> str:
     return label.partition(" · ")[0].strip()
 
 
-def archived_estimates(text: str) -> tuple[list[ArchivedEstimate], list[str]]:
-    """Read the estimate declaration associated with each archived log heading."""
+def archived_items(text: str) -> tuple[list[ArchivedItem], list[str]]:
+    """Read the status and any estimate under each archived log heading."""
     lines = _unfenced(text)
     headings = [i for i, line in enumerate(lines) if line.startswith("#")]
     labels = Counter(_head(match.group("label")) for i in headings
                      if (match := _LOG_ITEM_RE.fullmatch(lines[i])) is not None)
-    archived: list[ArchivedEstimate] = []
+    archived: list[ArchivedItem] = []
     malformed: list[str] = []
     for start, end in zip([-1, *headings], [*headings, len(lines)], strict=True):
-        markers = [i for i in range(start + 1, end) if lines[i].startswith(_ARCHIVE)]
+        markers = [i for i in range(start + 1, end) if lines[i].startswith(_ARCHIVE_MARKERS)]
+        originals = [line for line in lines[start + 1:end] if line.startswith(_ORIGINAL_TIER)]
+        if originals and not markers:
+            malformed.append(f"{LOG}:{start + 1}: original landing tier requires an archive declaration")
         if not markers:
             continue
         marker = markers[0]
         where = f"{LOG}:{marker + 1}"
         heading = _LOG_ITEM_RE.fullmatch(lines[start]) if start >= 0 else None
         if heading is None:
-            malformed.append(f"{where}: archived estimate has no item heading")
+            malformed.append(f"{where}: archive declaration has no item heading")
             continue
         label = heading.group("label")
         if len(markers) != 1 or labels[_head(label)] != 1:
-            malformed.append(f"{where}: {label} needs one archived estimate and one log heading")
+            malformed.append(f"{where}: {label} needs one archive declaration and one log heading")
             continue
         fields = lines[marker].split(" · ", 2)
-        if len(fields) != 3 or fields[0] != _ARCHIVE or not fields[1] or not fields[2]:
-            malformed.append(f"{where}: expected an archived estimate with a subtotal name and hours cell")
+        estimate = None
+        if fields[0] == _ARCHIVE_ESTIMATE:
+            if len(fields) != 3 or not fields[1] or not fields[2]:
+                malformed.append(f"{where}: expected an archived estimate with a subtotal name and hours cell")
+                continue
+            estimate = ArchivedEstimate(fields[1], " · " + fields[2])
+        elif fields not in ([_ARCHIVE_COMPLETION], [_ARCHIVE_DISPOSITION, "struck"]):
+            malformed.append(f"{where}: invalid archive status")
             continue
         tiers = [tier.group(1) for line in lines[start + 1:end]
                  if (tier := _ARCHIVE_TIER_RE.match(line.strip())) is not None]
-        if len(tiers) != 1:
-            malformed.append(f"{where}: {label} needs one landing tier")
+        unrecorded = not tiers and originals == [_UNRECORDED_TIER]
+        if not unrecorded and (len(tiers) != 1 or originals):
+            malformed.append(f"{where}: {label} needs one landing tier or one unrecorded original tier")
             continue
-        archived.append(ArchivedEstimate(label, fields[1], " · " + fields[2],
-                                         marker + 1, tiers[0] == "A"))
+        archived.append(ArchivedItem(label, marker + 1, tiers[0] if tiers else None, estimate))
     return archived, malformed
 
 
@@ -279,11 +298,11 @@ def plan(text: str, log: str = "") -> Plan:
                 read.log_items.add(label)
                 read.log_anchors.setdefault(label, slug(head.group("label")))
         read.blocks.extend(_blocks(LOG, log_lines, log_at))
-        archived, read.archive_findings = archived_estimates(log)
+        archived, read.archive_findings = archived_items(log)
         for item in archived:
             label = _head(item.label)
             if label in read.items:
-                read.archive_findings.append(f"{label} has an archived estimate in {LOG} "
+                read.archive_findings.append(f"{label} has an archived entry in {LOG} "
                                              f"and still has a checklist item in {PLAN}")
             else:
                 read.archived.add(label)
@@ -300,9 +319,8 @@ def shapes(text: str, read: Plan) -> list[str]:
     if not text:
         return [f"{PLAN} is not in the checker's corpus, so no landed item's shape is "
                 "read"]
-    if not read.done:
-        return [f"{PLAN} carries no landed or struck item this rule can read, so the "
-                "one-line summary it keeps for each is held against nothing"]
+    if not read.done and not read.archived:
+        return [f"{PLAN} and {LOG} carry no landed, struck or archived item this rule can read"]
 
     found: list[str] = []
     lines = _unfenced(text)

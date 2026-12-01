@@ -341,7 +341,7 @@ Radio rows 19–22 fall outside this milestone clock. The 802.11 MLME (21) belon
 ### Checklist conventions
 
 * **Name the accepted artifact.** Distinguish specifications, statements, surveys and calculations from implementations and measurements. Implementation and measurement need executable or measured evidence at the claimed boundary. A landed specification names the remaining implementation owner and predicate. Compilation and closed assumptions alone are insufficient.
-* **Keep landed entries short.** Archive an accepted priced leaf in the completion log by moving its estimate and removing its checklist entry. A landed item still listed here keeps its header, estimate cell, one figure-free result line and a link to the log. Keep open notes here. Each landed or struck item has one log heading matching the label, with its result, decisive validation and provenance, material limits, findings and landing tier. K-82 checks correspondence and findings, K-84 checks tier declarations, K-113 checks the summary and own-entry link, and K-12 resolves the link. [Completion log](docs/implementation/completion-log.md)
+* **Keep landed entries short.** Archive accepted or struck items in the completion log with their exact labels and remove their checklist entries. Move completed estimate cells with priced items. A landed item still listed here keeps its header, estimate cell, one figure-free result line and a link to the log. Keep open notes here. Each landed or struck item has one log heading matching the label, with its result, decisive validation and provenance, material limits, findings and landing tier. K-82 checks correspondence and findings, K-84 checks tier declarations, K-113 checks the summary and own-entry link, and K-12 resolves the link. [Completion log](docs/implementation/completion-log.md)
 * **Report reproducible, item-specific evidence.** State what the gate measured, the counting predicate and the revision. Keep the M0.6f profile sweep (199 of 199 refusals) and legacy-rig prefix (67 records across all 54 `rv64ui-p-*` members) only where they change. For proofs, count constants in the item's own file. F-208 covers ambiguous counts. [Proofs](proofs/)
 * **Use one estimate cell per priced item.** Write `· 6 h, range 4–8 · X` for open work and `· 1.9 h actual` for completed work. Use attended session hours by default. The estimate is the midpoint of the range. Re-price splits, leave parents with priced children unpriced, and omit grand-total shares from cells.
 * **Keep the last estimate when actual timing is irrecoverable.** Write `· 6 h retained estimate, actual n/a`. The log keeps the original range, accepted evidence and missing intervals. Require Tier A and unchanged technical gates. Current review or build time cannot stand in for missing intervals. Both calibration columns read `n/a` for retained entries still in the checklist, and unmeasured archives can omit the row (K-96). Derive retained weights and item counts separately. Completed scope adds actuals and retained weights as planning quantities.
@@ -353,7 +353,7 @@ Radio rows 19–22 fall outside this milestone clock. The 802.11 MLME (21) belon
 * **Use the Wasm oracle when required.** `Wasm-parallel` is a legacy completion label. Gallina authoring needs its reviewed contract, proof environment and applicable proof or generated checks. Consumers own target compilation and image staging. M1.5 demonstrates the Wasm oracle and M4.3 its staged IPC comparison.
 * **Reuse validated proof verdicts for unchanged inputs.** `python tools/run.py proofs` covers the current corpus. Share identical-input evidence and keep item-specific semantic reviews and campaigns. Use `proofs status` to check source and output freshness without reprobes. Run proof acceptance through the hosted handoff. [Evidence reuse and full rechecks](tools/README.md#current-evidence-and-generated-documentation)
 * **Use Tier A for full attended review.** It covers register, profile, crown-jewel, absence and coverage edits, changed co-read pairs, new normative claims and decisions. Tier B spot-reads findings once the checker passes, every mutant is killed, the ledger is unchanged, every new fact has a holder and Tier A is unnecessary.
-* **Declare the landing tier in the log.** Use one `Landed: Tier A` or `Landed: Tier B under` line. Bold every Tier-B holder rule and use plain IDs for discussion. Extended rules may qualify. K-84 checks registered IDs and requires a Tier-B holder. Retired rules may appear in historical evidence. Historical entries keep their existing declarations. Review checks each holder's adequacy. [Rule registry](tools/check-rules.md)
+* **Declare the landing tier in the log.** Use one `Landed: Tier A` or `Landed: Tier B under` line. Bold every Tier-B holder rule and use plain IDs for discussion. Extended rules may qualify. K-84 checks registered IDs and requires a Tier-B holder. Retired rules may appear in historical evidence. Preserve original tier declarations. For a historically accepted or struck item whose original record has no tier, record that absence in the archive. Review checks each holder's adequacy. [Rule registry](tools/check-rules.md)
 * **Land the acceptance predicate before implementation.** Put it in the task cell at entry or record the refusal and missing input there. This enables self-checking and Tier B. [S18's log](docs/implementation/completion-log.md#s18-author-the-acceptance-predicates-five-open-items-owe)
 * **Generate cases where an oracle exists.** M2.1 generated 21,546 vectors. R1a generated 658,659 and killed twelve seeded defects. Hand-written cases are findings where generation suffices.
 * **Give each fact one owner.** Generate cross-artifact restatements from the model, register or contract during checking. A check on hand-copied values is insufficient.
@@ -1813,33 +1813,6 @@ Each task starts with a concrete witness and a refuted alternative, then extends
 ## Build-loop instruments
 
 These items count toward the grand total, outside milestone subtotals, with one estimate cell each. Benchmark every change before adoption; canonical `-O2` RelWithDebInfo remains the exit criterion.
-
-* [x] **Initial check/emit/FAST tooling** · 0.9 h actual
-  * The first check, emit and FAST tooling, landed before the notes began. ([note](docs/implementation/completion-log.md#initial-checkemitfast-tooling))
-* [x] **I0 · Standardize the tools on one language** · 6 h actual
-  * Every tool is Python on the one interpreter both lanes carry, with the shared parses in one package. ([note](docs/implementation/completion-log.md#i0-standardize-the-tools-on-one-language))
-* ~~**I1 · Move sources to WSL ext4 and uncap local parallelism**~~ · struck
-  * Two clauses closed, the source move was refused on measurement, and host-only settings remain outside this tree. ([note](docs/implementation/completion-log.md#i1-move-sources-to-wsl-ext4-and-uncap-local-parallelism))
-* [x] **I2 · Use one shared content-keyed SMT memo cache** · 0.9 h actual
-  * Declined on the pinned compiler's cache format; a lane copies a warm cache instead of sharing one. ([note](docs/implementation/completion-log.md#i2-use-one-shared-content-keyed-smt-memo-cache))
-* [x] **I3 · Benchmark a current z3 binary on a cold emission** · 0.8 h actual
-  * The pinned solver is the faster one on a cold emission, and the cold figure the tools quoted was stale. ([note](docs/implementation/completion-log.md#i3-benchmark-a-current-z3-binary-on-a-cold-emission))
-* [x] **I4 · Add shared ccache, then emit only when generated output changes** · 1.1 h actual
-  * ccache is on every configure; the emit-only-on-change clause is declined because measuring it removed its premise. ([note](docs/implementation/completion-log.md#i4-add-shared-ccache-then-emit-only-when-generated-output-changes))
-* [x] **I5 · Benchmark generated-TU flags, clang versus gcc, and mold** · 0.9 h actual
-  * clang compiles the generated unit about twice as fast as gcc; the prefix map and mold are declined on their own measurements. ([note](docs/implementation/completion-log.md#i5-benchmark-generated-tu-flags-clang-versus-gcc-and-mold))
-* [x] **I6 · Benchmark the same Sail 0.20.2 binary built with flambda** · 0.7 h actual
-  * Declined: a flambda-built Sail emits no faster than the stock binary. ([note](docs/implementation/completion-log.md#i6-benchmark-the-same-sail-0202-binary-built-with-flambda))
-* [x] **I7 · Run canonical builds in the background and standardize worktree lanes** · 1.4 h actual
-  * Every checkout carries a build lane derived from its worktree, a build holds its lane, and a lane stands up by copying the warm caches. ([note](docs/implementation/completion-log.md#i7-run-canonical-builds-in-the-background-and-standardize-worktree-lanes))
-* [x] **I8 · Optionally move quick checks to push CI and canonical tests to nightly CI** · 1 h actual
-  * Declined on a measurement: no edit loop is slow enough to move, and the nightly half cannot ride a stock hosted runner. ([note](docs/implementation/completion-log.md#i8-optionally-move-quick-checks-to-push-ci-and-canonical-tests-to-nightly-ci))
-* [x] **I9 · Hold the co-stated facts and derive the reading view** · 4.1 h actual
-  * K-68 pins the facts stated across two co-read pairs, and run.py view derives the reading join. ([note](docs/implementation/completion-log.md#i9-hold-the-co-stated-facts-and-derive-the-reading-view))
-* [x] **I10 · Flip the model build's compiler to clang** · 0.5 h actual
-  * The model build's compiler is clang on every configure that finds one. ([note](docs/implementation/completion-log.md#i10-flip-the-model-builds-compiler-to-clang))
-* [x] **I11 · Hold the upstream pins against the gitlinks that own them** · 2.4 h actual
-  * K-81 holds every upstream pin against the gitlink that owns it and every restating site against the record. ([note](docs/implementation/completion-log.md#i11-hold-the-upstream-pins-against-the-gitlinks-that-own-them))
 
 **Instrument subtotal:** 38.8 h · 1% · 38.8 h complete.
 

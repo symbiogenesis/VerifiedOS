@@ -672,17 +672,29 @@ def _k84(box: Sandbox) -> bool:
 
 
 def _k82_entry(box: Sandbox) -> bool:
-    """Delete a landed item's completion-log heading and its link in `PLAN.md`."""
-    heading = "### M0.5 · Reconcile the baselines\n\n"
+    """Add a struck checklist item without its own completion-log heading."""
+    return box.write(PLAN, box.read(PLAN) + "\n"
+                     "* ~~**K82-fixture · Refuse a candidate**~~ · struck\n"
+                     "  * Refused. ([note](docs/implementation/completion-log.md#build-loop-instruments))\n")
+
+
+def _k113_summary(box: Sandbox, *, wrong_link: bool) -> bool:
+    """Return the struck I1 record to the checklist with a malformed summary."""
     log = box.read(LOG)
-    if heading not in log:
+    entry = re.search(r"(?m)^(### I1 · [^\n]+)\n\n"
+                      r"\*\*Archived disposition\*\* · struck\n\n"
+                      r"\*\*Original landing tier\*\* · unrecorded\n\n", log)
+    if entry is None:
         return False
-    plan = box.read(PLAN)
-    link = " ([note](docs/implementation/completion-log.md#m05-reconcile-the-baselines))"
-    if link not in plan:
-        return False
-    return (box.write(LOG, log.replace(heading, "", 1))
-            and box.write(PLAN, plan.replace(link, "", 1)))
+    anchor = ("i0-standardize-the-tools-on-one-language" if wrong_link else
+              "i1-move-sources-to-wsl-ext4-and-uncap-local-parallelism")
+    label = entry.group(1).removeprefix("### ")
+    item = (f"* ~~**{label}**~~ · struck\n"
+            f"  * Refused. ([note](docs/implementation/completion-log.md#{anchor}))\n")
+    if not wrong_link:
+        item += "    * Exit evidence left behind by the move.\n"
+    return (box.write(LOG, replace_span(log, entry, entry.group(1) + "\n\n"))
+            and box.write(PLAN, box.read(PLAN) + "\n" + item))
 
 
 def _k82_figure(box: Sandbox) -> bool:
@@ -991,9 +1003,9 @@ CASES: list[Case] = [
                1, "999")),
 
     ("K-34", "a retained completion estimate attached to an open checkbox",
-     _first_match(PLAN,
-                  r"(?m)^\s*\* \[x\] \*\*[^*]+\*\* · [\d.,]+ h retained estimate, actual n/a",
-                  lambda m: m.group().replace("[x]", "[ ]", 1))),
+     lambda box: box.write(PLAN, box.read(PLAN).replace(
+         "**S subtotal:", "* [ ] **K34-fixture · Open retained estimate** · 1 h retained estimate, actual n/a\n\n"
+         "**S subtotal:", 1))),
 
     ("K-34", "an archived estimate without a matching subtotal",
      _first_match(LOG, r"(?m)^\*\*Archived estimate\*\* · [^\r\n·]+ · ",
@@ -1463,19 +1475,17 @@ CASES: list[Case] = [
      _first_match(LOG, r"(?m)^\*\*Archived estimate\*\* · [^\r\n]+",
                   lambda m: "")),
 
+    ("K-82", "an unpriced archive with an invented disposition",
+     _literal(LOG, "**Archived disposition** · struck", "**Archived disposition** · pending")),
+
     ("K-82", "a register entry raised at an item the plan does not carry",
      _literal(FINDINGS, "· Raised: I11", "· Raised: I12")),
 
     ("K-113", "a landed item keeping a note line under its summary",
-     _literal(PLAN, "is M0.8c's to close. ([note](docs/implementation/completion-log.md#s1-discharge-the-owed-"
-                    "register-acts))\n",
-              "is M0.8c's to close. ([note](docs/implementation/completion-log.md#s1-discharge-the-owed-"
-              "register-acts))\n    * Exit evidence left behind by the move.\n")),
+     lambda box: _k113_summary(box, wrong_link=False)),
 
     ("K-113", "a landed item's summary linking another item's entry",
-     _literal(PLAN, "([note](docs/implementation/completion-log.md#s2-adopt-the-two-tier-landing-rule-and-"
-                    "hold-it-by-rule))",
-              "([note](docs/implementation/completion-log.md#s1-discharge-the-owed-register-acts))")),
+     lambda box: _k113_summary(box, wrong_link=True)),
 
     ("K-85", "an elision table naming a record kind the meeting table also carries",
      _literal(CORPUS_DOC,

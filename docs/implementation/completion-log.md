@@ -10,7 +10,7 @@ Use the exact checklist labels and order, with child headings one level below pa
 
 Link to retained verbatim evidence that survives working-storage cleanup. Preserve its identity and bind measurements to their recorded inputs. [Retained evidence](retained-evidence/README.md)
 
-An archived priced leaf keeps its exact heading, accepted result and landing tier here. Give its estimate in the form `**Archived estimate** · Q · 6 h actual`, where `Q` is the name before `subtotal` in PLAN.md. Use the plan's completed hours forms and optional `· agent-parallel` clock. A retained estimate requires Tier A, the original range and an explanation of the missing actual. The checker counts the leaf in its original subtotal and resolves its work-order references by the same ID. [Checklist conventions](../../PLAN.md#checklist-conventions)
+An archived item keeps its exact heading, result and original landing tier here. Mark an unpriced completed item with `**Archived completion**` and a struck item with `**Archived disposition** · struck`. Give its estimate in the form `**Archived estimate** · Q · 6 h actual`, where `Q` is the name before `subtotal` in PLAN.md. Use the plan's completed hours forms and optional `· agent-parallel` clock. A retained estimate requires Tier A, the original range and an explanation of the missing actual. The checker counts the leaf in its original subtotal and resolves its work-order references by the same ID. An accepted or struck historical record without a declared tier carries `**Original landing tier** · unrecorded` in place of a tier declaration. [Checklist conventions](../../PLAN.md#checklist-conventions)
 
 ## S · Serial-path decisions and program instruments
 
@@ -3826,11 +3826,19 @@ Landed: Tier A. The read accepts an opening plan with explicit implementation an
 
 ### Initial check/emit/FAST tooling
 
-  * No note was recorded at this item's landing.
+**Archived estimate** · Instrument · 0.9 h actual
+
+**Original landing tier** · unrecorded
+
+  * The initial tools provided checking, emission and the FAST build loop. The original landing recorded no validation evidence.
 
 <a id="i0-standardize-the-tools-on-one-language"></a>
 
 ### I0 · Standardize the tools on one language
+
+**Archived estimate** · Instrument · 6 h actual
+
+**Original landing tier** · unrecorded
 
   * Consolidated tools in Python on one interpreter, with shared parses in one package.
 
@@ -3838,11 +3846,19 @@ Landed: Tier A. The read accepts an opening plan with explicit implementation an
 
 ### I1 · Move sources to WSL ext4 and uncap local parallelism
 
+**Archived disposition** · struck
+
+**Original landing tier** · unrecorded
+
   * Struck the WSL ext4 migration. Measurements favored the current layout, and two machine-setting clauses were outside repository control. S9 provisions the existing layout. A dedicated host can apply its own settings per run. [Filesystem measurements](../../tools/README.md#where-a-file-lives-and-which-lane-touches-it)
 
 <a id="i2-use-one-shared-content-keyed-smt-memo-cache"></a>
 
 ### I2 · Use one shared content-keyed SMT memo cache
+
+**Archived estimate** · Instrument · 0.9 h actual
+
+**Original landing tier** · unrecorded
 
   * Declined a shared SMT memo file because Sail rewrites it without locking or atomic publication. Corruption was reproduced deterministically. I7 supplies copy-on-create seeding and private lane caches; no cache crosses a solver or distribution boundary.
 
@@ -3852,11 +3868,19 @@ Landed: Tier A. The read accepts an opening plan with explicit implementation an
 
 ### I3 · Benchmark a current z3 binary on a cold emission
 
+**Archived estimate** · Instrument · 0.8 h actual
+
+**Original landing tier** · unrecorded
+
   * Retained pinned z3 5.1.0: cold emission averaged about 214.6 s against distribution z3 4.13.3's 280.5 s, with byte-identical generated output. All four cold runs and three warm anchors succeeded, without crossing solver cache boundaries.
 
 <a id="i4-add-shared-ccache-then-emit-only-when-generated-output-changes"></a>
 
 ### I4 · Add shared ccache, then emit only when generated output changes
+
+**Archived estimate** · Instrument · 1.1 h actual
+
+**Original landing tier** · unrecorded
 
   * Enabled ccache when available, without sloppiness. Declined the additional emit-only-on-change alteration: byte-identical regeneration already reduced follow-on compilation/linking to 4.5 s. Cache sharing across build trees did not produce hits because their command paths differ.
 
@@ -3866,17 +3890,29 @@ Landed: Tier A. The read accepts an opening plan with explicit implementation an
 
 ### I5 · Benchmark generated-TU flags, clang versus gcc, and mold
 
+**Archived estimate** · Instrument · 0.9 h actual
+
+**Original landing tier** · unrecorded
+
   * At the same canonical flags, clang compiled the generated unit in 38.7 s against gcc's 81.8 s; I10 owns adoption. Kept canonical debug flags and declined mold's roughly half-second saving. All eighteen compiles and nine links succeeded.
 
 <a id="i6-benchmark-the-same-sail-0202-binary-built-with-flambda"></a>
 
 ### I6 · Benchmark the same Sail 0.20.2 binary built with flambda
 
+**Archived estimate** · Instrument · 0.7 h actual
+
+**Original landing tier** · unrecorded
+
   * Declined a second flambda Sail switch: median emission improved from 34.4 s to 33.8 s, with byte-identical output, insufficient to justify maintaining another switch. The trial switch was retired.
 
 <a id="i7-run-canonical-builds-in-the-background-and-standardize-worktree-lanes"></a>
 
 ### I7 · Run canonical builds in the background and standardize worktree lanes
+
+**Archived estimate** · Instrument · 1.4 h actual
+
+**Original landing tier** · unrecorded
 
   * Added background canonical builds, checkout-derived private lanes and build leases. A new lane built successfully; a competing build refused the live lease, and `wait` returned the completed build's verdict.
 
@@ -3888,6 +3924,10 @@ Landed: Tier A. The read accepts an opening plan with explicit implementation an
 
 ### I8 · Optionally move quick checks to push CI and canonical tests to nightly CI
 
+**Archived estimate** · Instrument · 1 h actual
+
+**Original landing tier** · unrecorded
+
   * Declined moving the then-local edit checks to push/nightly CI on the recorded cost comparison. This historical decision describes those landing inputs; current hosted validation follows the repository's current rules.
 
   * **Finding: this tree carried CI workflow files, their being inert was what kept them green, and S3 has since answered it by deleting them.** Two of `ci.yml`'s own lines showed why that was load-bearing: its ninja line named `generated_smt_rv32d`, a target that does not exist since the prover-backend loop reduced to the RV64 arm, and its cmake line passed `-DFIRST_PARTY_TESTS`, an option no `CMakeLists.txt` declares since M0.18.
@@ -3896,17 +3936,29 @@ Landed: Tier A. The read accepts an opening plan with explicit implementation an
 
 ### I9 · Hold the co-stated facts and derive the reading view
 
+**Archived estimate** · Instrument · 4.1 h actual
+
+**Original landing tier** · unrecorded
+
   * Added owner-derived counts and checks for co-stated facts, and generated the register reading view. Checker mutations, repairs, co-reads and tool tests passed.
 
 <a id="i10-flip-the-model-builds-compiler-to-clang"></a>
 
 ### I10 · Flip the model build's compiler to clang
 
+**Archived estimate** · Instrument · 0.5 h actual
+
+**Original landing tier** · unrecorded
+
   * Adopted clang for model builds when available, with the default compiler as fallback. The new build and all twenty-four differential members passed with unchanged trace digests.
 
 <a id="i11-hold-the-upstream-pins-against-the-gitlinks-that-own-them"></a>
 
 ### I11 · Hold the upstream pins against the gitlinks that own them
+
+**Archived estimate** · Instrument · 2.4 h actual
+
+**Original landing tier** · unrecorded
 
   * Added **K-81** to bind licence-record pins and restated sites to the Git index in both directions, including unpopulated gitlinks. Parser tests and checker mutations passed.
 

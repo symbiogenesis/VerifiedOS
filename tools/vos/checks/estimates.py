@@ -155,26 +155,28 @@ class Section:
 
 def _add_archived(log: str, items: list[Item], sections: list[Section],
                   malformed: list[str]) -> None:
-    archives, failures = findings.archived_estimates(log)
+    archives, failures = findings.archived_items(log)
     malformed.extend(failures)
     checklist_ids = {_head(item.label) for item in items}
     for archive in archives:
+        if (estimate := archive.estimate) is None:
+            continue
         where = f"{findings.LOG}:{archive.line} {archive.label}"
         if _head(archive.label) in checklist_ids:
             malformed.append(f"{where}: an archived leaf still has a checklist estimate")
             continue
-        destinations = [section for section in sections if section.name == archive.section]
+        destinations = [section for section in sections if section.name == estimate.section]
         if len(destinations) != 1:
             malformed.append(f"{where}: archived estimate must name one subtotal, "
-                             f"found {len(destinations)} for {archive.section}")
+                             f"found {len(destinations)} for {estimate.section}")
             continue
-        actual = DONE_RE.fullmatch(archive.cell)
-        cell = actual or RETAINED_RE.fullmatch(archive.cell)
+        actual = DONE_RE.fullmatch(estimate.cell)
+        cell = actual or RETAINED_RE.fullmatch(estimate.cell)
         if (cell is None or cell.group("pct") is not None
                 or cell.group("tail") not in ("", f" · {AGENT_PARALLEL}")):
             malformed.append(f"{where}: archived estimate requires a completed hours cell")
             continue
-        if actual is None and not archive.tier_a:
+        if actual is None and archive.tier != "A":
             malformed.append(f"{where}: a retained estimate requires Tier A")
             continue
         hours = _hours(cell.group("h"))

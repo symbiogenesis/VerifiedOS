@@ -71,10 +71,11 @@ def run(ctx: Context) -> None:
                f"{sum(b.size for b in read.blocks)} the notes count and "
                f"{sum(1 for e in index.entries if e.in_prose)} more they state in "
                f"prose, the log covers {len(read.done)} landed checklist items and "
-               f"{len(read.archived)} archived leaves, and {opened} open owed acts stand "
+               f"{len(read.archived)} archived items, and {opened} open owed acts stand "
                "where S1 reads them")
+    clean = (f"each of the plan's {len(read.done)} landed items keeps its header, one "
+             "summary line and a link to its own completion-log entry" if read.done else
+             "the plan keeps no summaries for the archived items")
     rep.report("K-113", "landed item(s) keeping more than one summary line and the link "
-               "to its completion-log entry:", findings.shapes(plan_text, read),
-               f"each of the plan's {len(read.done)} landed items keeps its header, one "
-               "summary line and a link to its own completion-log entry")
+               "to its completion-log entry:", findings.shapes(plan_text, read), clean)
     rep.line()

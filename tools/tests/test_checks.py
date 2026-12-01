@@ -227,11 +227,17 @@ def _archived_estimate_preserves_scope_and_identity() -> None:
     measured, _, malformed = estimates._parse(
         plan, archive.replace("2 h retained estimate, actual n/a", "2 h actual"))
     ensure(not malformed, "a measured archive has a readable completion cell")
+    historical = archive.replace("Landed: Tier A.", "**Original landing tier** · unrecorded")
+    measured_history = historical.replace("2 h retained estimate, actual n/a", "2 h actual")
+    historical_items, _, historical_errors = estimates._parse(plan, measured_history)
+    ensure(not historical_errors and historical_items[-1] == measured[-1],
+           "an unrecorded original tier preserves a measured actual")
     estimates._fit([], {"Q1": measured[-1]}, "calibration", "completed item", calibration)
     ensure(bool(calibration), "measured archives still require calibration rows")
     for broken in (archive.replace(" · Q · ", " · Missing · "),
                    archive.replace("Tier A", "Tier B"),
                    archive.replace("Landed: Tier A.", ""),
+                   historical,
                    archive.replace("2 h retained estimate, actual n/a", "2 h, range 1–3 · I"),
                    archive + archive):
         ensure(bool(estimates._parse(plan, broken)[2]), "malformed archives must refuse")
