@@ -4760,3 +4760,11 @@ Landed: Tier A. Local strict Rocq proofs, `rocqchk`, assumption closure, C17 ASa
 ## Tooling maintenance
 
 **Change-aware CI selection.** Hosted checks and local fan-out use one classifier for prose, executable Markdown, model, RTL, proof and mixed changes. Focused selection, override and resumption controls and static analysis passed. Full-source Host CI passed at `6ddfd5dc8ab739f6271912f90d32fd7a40862c9d`, and every Guest lane was dispatched for that revision. `ci-scope-20261101-final` recorded the prose-only hosted control. [Host CI](https://github.com/symbiogenesis/VerifiedOS/actions/runs/41316405666) · [Guest dispatch](https://github.com/symbiogenesis/VerifiedOS/actions/runs/41317609248) · [Selection contract](../../tools/ci/README.md#change-selection) · [Local handoff contract](../../tools/fanout.md)
+
+### Image placement replay
+
+**Archived completion**
+
+Retain separate placement paths. The roster fixture reproduced its recorded image digest. Its firmware's fixed-package reservation would run from its `0x80000000` entry through the initializer at `0x80008000`, overlapping the existing kernel and service entries. The fixed-package binder refused those reserved spans at `8bad874f`, deciding the comparison at the first replacement gate. Both translated fixed-package layouts still validate against the same stored package identities and reproduce their image bytes without reassembling. The roster composition and focused `test_boot_fixed_fixture` controls passed at `09609bd4`. The result covers fixture placement. Production admission and roster integration retain their own acceptance predicates. [Roster fixture](../../tools/boot/fixture-recipe.json) · [Fixed-package placement contract](contracts/fixed-packages.md#composition-without-rewriting)
+
+**Original landing tier** · unrecorded
