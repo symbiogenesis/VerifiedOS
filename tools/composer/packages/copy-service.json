@@ -172,7 +172,7 @@
     },
     {
       "path": "tools/vos/corpus.py",
-      "sha256": "4175117d02f7962e312c4b9408b0ebf322e3c9c6652e49abc32ab9d56d0522ee"
+      "sha256": "5ae4209bd763c79c00c0b388d62d9cd1f322a68735ab9f8d8c8ae19bbf30736d"
     },
     {
       "path": "tools/vos/device_registers.py",
