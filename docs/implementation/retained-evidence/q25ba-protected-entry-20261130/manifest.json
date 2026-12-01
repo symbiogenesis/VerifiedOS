@@ -1,0 +1,34 @@
+{
+  "files": {
+    "overlap.sail.log": {
+      "bytes": 20429,
+      "encoding": "identity",
+      "path": "overlap.sail.log",
+      "sha256": "2d2c2b9cbb86089887782b1a793388011c55197ff923cf65ee770fdc4518d52b"
+    },
+    "report.json": {
+      "bytes": 8734,
+      "encoding": "identity",
+      "path": "report.json",
+      "sha256": "9d44b44fd5395842eb914148461cb8088f0339aa88c386245a1d2c326674d0f0"
+    },
+    "short.sail.log": {
+      "bytes": 16651,
+      "encoding": "identity",
+      "path": "short.sail.log",
+      "sha256": "74f7dd404787d2085d91ec1da2c9402bd9e781234bf39eedd48c6ecbe176b3d4"
+    },
+    "truncated.sail.log": {
+      "bytes": 8694,
+      "encoding": "identity",
+      "path": "truncated.sail.log",
+      "sha256": "734dda9e472bf5a420189f1912b6c928bcd0c8266ae27abf9eee331e80c27a4f"
+    },
+    "verifiedos-replay.json": {
+      "bytes": 712,
+      "encoding": "identity",
+      "path": "verifiedos-replay.json",
+      "sha256": "bcba11ec8fcb71b69cce146f54c2efe62a23ccedc728a5972efe7db1f6c78b6e"
+    }
+  }
+}
