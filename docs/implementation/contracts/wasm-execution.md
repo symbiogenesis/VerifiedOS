@@ -169,6 +169,10 @@ linear-memory object safety or constant-time execution of secrets.
    Neither a branch offset nor a function index is a native PC. Bound the pass's
    work, scratch, record widths and expansion before allocating; malformed,
    oversized or unrepresentable input follows the existing typed refusal.
+   For length-delimited Core names, the
+   [strict UTF-8 DFA](../../../proofs/RuntimeBoundary.v#utf8_dfa_valid_equiv)
+   supplies the byte validity check. The bounded parser proof connects it and
+   the decoded scalar sequence to the pinned Core name grammar.
    Preparation executes no guest instruction or import. The baseline persists
    the raw immutable module and reconstructs decoded records through verified
    validation/preparation at activation. It never restores persisted prepared
