@@ -1,0 +1,16 @@
+{
+  "command": [
+    "python3",
+    "tools/run.py",
+    "holdfast-parser",
+    "first-slice-bindings",
+    "/root/build/lane-hf-packet-b02f426/qualification-missing-unrun-or-pending-checks.json"
+  ],
+  "producer_revision": "b02f426039687fc8b8ecfd647a97db3b67dc619f",
+  "qualification_sha256": "d1be03135f2639e0ed36da4575a3e31a864d03c33d4ec1803c2a84b62a132662",
+  "refusal_control": "missing-unrun-or-pending-checks",
+  "refused_receipt_sha256": "b81c75769590dac1330506a2b5dc34b8fa5b43b6237daa2a0f951339e2ca4ce9",
+  "returncode": 1,
+  "stderr": "FAIL holdfast-parser: first-slice receipt foundation inventory differs from the checkout or retained assumption ledger\n",
+  "stdout": ""
+}

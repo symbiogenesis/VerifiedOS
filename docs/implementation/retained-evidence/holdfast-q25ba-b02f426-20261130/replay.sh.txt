@@ -1,0 +1,24 @@
+set -euo pipefail
+lane=/root/build/lane-hf-packet-b02f426
+pin=b02f426039687fc8b8ecfd647a97db3b67dc619f
+verify=/mnt/c/Users/symbi/source/repos/VerifiedOS/.worktrees/hf-packet-b02f426
+bundle=/mnt/c/Users/symbi/AppData/Local/Temp/vos-hf-packet-b02f426/holdfast.bundle
+mkdir -p "$lane"
+if [ ! -d "$lane/source-pin/.git" ]; then
+    if [ -f "$bundle" ]; then
+        git clone --no-checkout "$bundle" "$lane/source-pin"
+    else
+        git clone --no-local --no-checkout /mnt/c/Users/symbi/source/repos/HoldFast "$lane/source-pin"
+    fi
+    git -C "$lane/source-pin" checkout --detach "$pin"
+fi
+test "$(git -C "$lane/source-pin" rev-parse HEAD)" = "$pin"
+git -C "$lane/source-pin" diff --exit-code HEAD
+cd "$lane/source-pin"
+export VOS_BUILD_ROOT="$lane/build-pin"
+export VOS_BUILD_DIR=/root/build/q25b-simulator-1125/build
+export VOS_MODEL="$verify/model"
+export UV_OFFLINE=1
+compiler=/root/build/lane-hf-q25ba-85b9462-20261127/ccomp-readonly/compiler/ccomp
+python3 tools/run.py holdfast-parser first-slice --ccomp "$compiler" > "$lane/first-slice-pin.log" 2>&1
+python3 "$verify/docs/implementation/retained-evidence/holdfast-q25ba-b02f426-20261130/driver.py.txt"
