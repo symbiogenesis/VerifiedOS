@@ -86,16 +86,14 @@ def _syntax_text(normalized: str,
     return tuple(fenced), tuple(headings)
 
 
-def _syntax(lines: list[str]) -> tuple[list[bool], list[tuple[int, str]]]:
+def _syntax(lines: list[str]) -> tuple[tuple[bool, ...], tuple[tuple[int, str], ...]]:
     """Read code regions and headings from maintained token source maps."""
-    fenced, headings = _syntax_text("\n".join(line.removesuffix("\r") for line in lines),
-                                    len(lines))
-    return list(fenced), list(headings)
+    return _syntax_text("\n".join(line.removesuffix("\r") for line in lines), len(lines))
 
 
 def fence_lines(lines: list[str]) -> list[bool]:
     """Mask fenced, container and indented code, retaining the historical API name."""
-    return _syntax(lines)[0]
+    return list(_syntax(lines)[0])
 
 
 def slug(heading: str) -> str:
@@ -160,8 +158,8 @@ def from_text(raw: str, name: str) -> Document:
         fenced, headings = _syntax(lines)
     except ValueError as exc:
         raise RuntimeError(f"{name}: {exc}") from exc
-    return Document(name=name, raw=raw, lines=lines, starts=starts, fenced=fenced,
-                    headings=headings)
+    return Document(name=name, raw=raw, lines=lines, starts=starts, fenced=list(fenced),
+                    headings=list(headings))
 
 
 PROSE = "docs/spec.md"
