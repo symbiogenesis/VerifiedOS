@@ -45,7 +45,7 @@ def native_guards() -> None:
         result = subprocess.run([cc, "-std=c17", "-O1", "-Wall", "-Wextra",
             "-Wstrict-prototypes", "-Werror",
             "-pedantic", "-DVOS_HOST_MODEL", "-fsanitize=address,undefined",
-            "-I" + str(root / "kernel/include"), "-I" + str(root / "supervisor/include"),
+            "-I" + str(root / "kernel/include"), "-I" + str(root / "components/supervisor/include"),
             str(root / "kernel/src/copy_loan.c"), str(root / "kernel/test/copy_loan.c"),
             "-o", executable], capture_output=True, text=True, check=False)
         ensure(result.returncode == 0, result.stderr)

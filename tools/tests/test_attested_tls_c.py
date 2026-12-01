@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Independent Python oracles and native C17 controls for `AttestedSession.v` and `attested-tls/`."""
+"""Independent Python oracles and native C17 controls for `AttestedSession.v` and `components/attested-tls/`."""
 
 import hashlib
 import hmac
@@ -17,13 +17,13 @@ from vos.proofs import strip_comments
 INDEPENDENT_CASES = True
 
 ROOT = Path(__file__).resolve().parents[2]
-ATLS_DIR = ROOT / "attested-tls"
+ATLS_DIR = ROOT / "components/attested-tls"
 ATLS_H = ATLS_DIR / "include" / "vos_attested_tls.h"
 ATLS_C = ATLS_DIR / "src" / "attested_tls.c"
 ATLS_TEST_C = ATLS_DIR / "test" / "test_attested_tls.c"
 ATLS_README = ATLS_DIR / "README.md"
-CRYPTO_INCLUDE = ROOT / "storage" / "include"
-CRYPTO_SOURCE = ROOT / "storage" / "src" / "crypto_core.c"
+CRYPTO_INCLUDE = ROOT / "components/storage" / "include"
+CRYPTO_SOURCE = ROOT / "components/storage" / "src" / "crypto_core.c"
 PROOFS_V = ROOT / "proofs" / "AttestedSession.v"
 
 DOMAIN = b"VerifiedOS/Q22c/TLS-attestation/v1"

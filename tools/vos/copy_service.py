@@ -164,9 +164,9 @@ def comparison_source(cases: list[Comparison], output: str) -> str:
 def build_host(root: Path, work: Path, compiler: str) -> subprocess.CompletedProcess[str]:
     work.mkdir(parents=True, exist_ok=True)
     (work / "copy_service_config.h").write_text(configuration_header(configuration(root)), encoding="utf-8", newline="")
-    return subprocess.run([compiler, *CFLAGS, "-I", str(work), "-I", str(root / "copy-service" / "include"),
-                           str(root / "copy-service" / "src" / "copy_service.c"),
-                           str(root / "copy-service" / "test" / "host.c"), "-o", str(work / "copy-host")],
+    return subprocess.run([compiler, *CFLAGS, "-I", str(work), "-I", str(root / "components/copy-service" / "include"),
+                           str(root / "components/copy-service" / "src" / "copy_service.c"),
+                           str(root / "components/copy-service" / "test" / "host.c"), "-o", str(work / "copy-host")],
                           capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60, check=False)
 
 
@@ -182,7 +182,7 @@ def check(root: Path, work: Path) -> tuple[int, list[str]]:
     proof_inputs = proof_staging.inputs(root, ("RingContract.v", "CopyRingService.v"))
     identities = [root / name for name in proof_inputs]
     identities += [root / name for name in proof_staging.IMPLEMENTATION_SOURCES]
-    identities += [root / "copy-service" / name for name in SOURCES]
+    identities += [root / "components/copy-service" / name for name in SOURCES]
     identities += [root / "tools" / "vos" / "copy_service.py", root / "interfaces" / "ring-reference.json"]
     identities += [root / "tools" / "vos" / "ring.py",
                    root / "tools" / "vos" / "schema.py",

@@ -189,8 +189,8 @@ def target_compile_unit() -> None:
         with patch.object(cd, "compile_c", return_value=result) as compile_c:
             actual = copy_target.compile_unit(root, out, compiler, arguments, configuration, 13)
         compile_c.assert_called_once_with([str(compiler), *arguments, "-fverifiedos-typed", f"-I{out}",
-                                           f"-I{root / 'copy-service/include'}"],
-                                          root / "copy-service/test/target_unit.c", out / "compiler", 13)
+                                           f"-I{root / 'components/copy-service/include'}"],
+                                          root / "components/copy-service/test/target_unit.c", out / "compiler", 13)
         ensure(actual == (stream, preprocessed.sha256), "compiler result was rewritten")
         ensure((out / "copy_service_config.h").read_text(encoding="utf-8")
                == c.configuration_header(configuration), "typed copy header changed")

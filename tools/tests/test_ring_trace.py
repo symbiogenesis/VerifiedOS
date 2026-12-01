@@ -341,7 +341,7 @@ def _retained_inputs() -> tuple[bytes, CopyRingInputs, str, int]:
     take = bounds["vos_copy_take"]
     # The load pair follows the entry and fence sequence, and the submit
     # stores spill the scalar request arguments at their fixed ABI offsets in
-    # [the target adapter](../../copy-service/src/atomic_target.s).
+    # [the target adapter](../../components/copy-service/src/atomic_target.s).
     layout = CopyRingLayout(
         labels["notification_ring"][1], send, 1, int(envelope_report["htif_address"], 16),
         range(bounds["vos_copy_init_generation"], bounds["vos_copy_init_refuse"], 4),

@@ -294,7 +294,7 @@ def run(root: Path, ccomp: Path, config: Path, simulator: Path, build_receipt: P
     receipts.write(out / "report.json", {"status": "incomplete", "ok": False})
     inputs = ("kernel/include/vos_copy_loan.h", "kernel/src/copy_loan.c", "kernel/test/copy_loan_target.c",
               "kernel/include/vos_effects.h", "kernel/include/vos_platform.h", "kernel/include/vos_kernel.h",
-              "supervisor/include", "tools/vos/copy_loan.py", "tools/vos/asm.py", "tools/vos/image.py",
+              "components/supervisor/include", "tools/vos/copy_loan.py", "tools/vos/asm.py", "tools/vos/image.py",
               "tools/vos/compiler_diff.py", "tools/vos/kernel_restore.py", "tools/vos/kernelrun.py",
               "tools/vos/dialect.py", "tools/vos/jsonc.py", "tools/vos/trace.py", *model_build_receipt.INPUTS,
               "tools/generated/dialect-table.json", "model")
@@ -305,7 +305,7 @@ def run(root: Path, ccomp: Path, config: Path, simulator: Path, build_receipt: P
     model_receipt.require_model(external[str(simulator)], receipts.inputs(root, "model"))
     compiled = cd.compile_c([str(ccomp), "-conf", str(config), "-fverifiedos-typed",
                             "-I" + str(root / "kernel/include"),
-                            "-I" + str(root / "supervisor/include")],
+                            "-I" + str(root / "components/supervisor/include")],
                            root / "kernel/test/copy_loan_target.c", out / "compiled", timeout)
     if compiled.exit_code or compiled.stream is None:
         raise ValueError(f"loan C compilation failed: {compiled.said}")

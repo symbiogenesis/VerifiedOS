@@ -1,6 +1,6 @@
 # Same-session application host
 
-Q34f-i supplies the [bounded C host](../../../wasm-host/README.md) and its
+Q34f-i supplies the [bounded C host](../../../components/wasm-host/README.md) and its
 [lifecycle model](../../../proofs/WasmAppHost.v). Q34f-ii retains live interpreter
 and producer integration, native yields, adapter refinement and target measurements.
 Q34g owns interpreter refinement, and Q34h owns the resident guest compiler and

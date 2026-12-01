@@ -9,7 +9,7 @@ the unit capacity is read from the existing supervisor source interface.
 import re
 from pathlib import Path
 
-ARTIFACT = "supervisor/include/vos_context_layout.h"
+ARTIFACT = "components/supervisor/include/vos_context_layout.h"
 REQUEST = ("SEQUENCE", "OPERATION", "EPOCH", "MEMBERS", "COUNT", "ATTEMPTS")
 ACK = ("SEQUENCE", "STATUS", "OPERATION", "EPOCH", "PHASE", "MEMBERS",
        "STARTED", "COUNT", "REFUSED", "ATTEMPTS", "NOW", "DEADLINE")
@@ -19,7 +19,7 @@ STATUS = ("OK", "INVALID", "STALE", "INCOMPLETE", "EARLY", "START_REFUSED")
 
 
 def layout(root: Path) -> dict[str, int]:
-    source = (root / "supervisor/include/vos_supervisor.h").read_text(encoding="utf-8")
+    source = (root / "components/supervisor/include/vos_supervisor.h").read_text(encoding="utf-8")
     counts = re.findall(r"^#define VOS_SUPERVISOR_UNITS (\d+)U$", source, re.MULTILINE)
     if len(counts) != 1 or not 1 <= int(counts[0]) <= 16:
         raise ValueError("context slots require one supervisor capacity in [1, 16]")

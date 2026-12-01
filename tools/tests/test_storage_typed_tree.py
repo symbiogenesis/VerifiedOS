@@ -81,15 +81,15 @@ def _build(directory: Path, source: str | None = None) -> Path:
     if compiler is None:
         raise RuntimeError("no native C compiler")
     directory.mkdir(parents=True, exist_ok=True)
-    reader = ROOT / "storage/src/typed_tree.c"
+    reader = ROOT / "components/storage/src/typed_tree.c"
     if source is not None:
         reader = directory / "typed_tree.c"
         reader.write_text(source, encoding="utf-8", newline="")
     binary = directory / "typed-tree"
     result = subprocess.run([
         compiler, "-std=c17", "-O1", "-Wall", "-Wextra", "-Werror", "-Wstrict-prototypes",
-        "-pedantic", "-I" + str(ROOT / "storage/include"), str(reader),
-        str(ROOT / "storage/src/typed_entry.c"), str(ROOT / "storage/host/typed_tree.c"),
+        "-pedantic", "-I" + str(ROOT / "components/storage/include"), str(reader),
+        str(ROOT / "components/storage/src/typed_entry.c"), str(ROOT / "components/storage/host/typed_tree.c"),
         "-o", str(binary)
     ], capture_output=True, text=True, timeout=60, check=False)
     ensure(result.returncode == 0, f"typed tree compile failure is not a mutant kill: {result.stderr}")
@@ -919,7 +919,7 @@ def _exercise_full_batch_geometry(binary: Path) -> None:
 
 
 def typed_tree_mutants() -> None:
-    source = (ROOT / "storage/src/typed_tree.c").read_text(encoding="utf-8")
+    source = (ROOT / "components/storage/src/typed_tree.c").read_text(encoding="utf-8")
     mutations = [
         ("omit version comparison", "i < 6u", "i < 5u"),
         ("route equality left", "compare(&node->keys[route], key) <= 0",
@@ -950,7 +950,7 @@ def typed_tree_mutants() -> None:
 
 
 def typed_update_mutants() -> None:
-    source = (ROOT / "storage/src/typed_tree.c").read_text(encoding="utf-8")
+    source = (ROOT / "components/storage/src/typed_tree.c").read_text(encoding="utf-8")
     mutations = [
         ("lose updated digest metadata", "draft.extents[at] = *update->extent;",
          "draft.extents[at] = *update->extent; draft.extents[at].content_digest[31] ^= 1u;"),
@@ -978,7 +978,7 @@ def typed_update_mutants() -> None:
 
 
 def typed_delete_mutants() -> None:
-    source = (ROOT / "storage/src/typed_tree.c").read_text(encoding="utf-8")
+    source = (ROOT / "components/storage/src/typed_tree.c").read_text(encoding="utf-8")
     mutations = [
         ("missing key accepted", "vos_typed_tree_lookup(&del.prior, limits, root, key, &checked) != VOS_TREE_FOUND",
          "vos_typed_tree_lookup(&del.prior, limits, root, key, &checked) == VOS_TREE_REFUSED"),
@@ -1010,7 +1010,7 @@ def typed_delete_mutants() -> None:
 
 
 def typed_insert_batch_mutants() -> None:
-    source = (ROOT / "storage/src/typed_tree.c").read_text(encoding="utf-8")
+    source = (ROOT / "components/storage/src/typed_tree.c").read_text(encoding="utf-8")
     mutations = [
         ("accept empty or oversized batch", "entry_count == 0u || entry_count > VOS_TREE_MAX_BATCH",
          "entry_count > VOS_TREE_MAX_BATCH + 1u"),
@@ -1045,7 +1045,7 @@ def typed_insert_batch_mutants() -> None:
 
 
 def typed_compact_mutants() -> None:
-    source = (ROOT / "storage/src/typed_tree.c").read_text(encoding="utf-8")
+    source = (ROOT / "components/storage/src/typed_tree.c").read_text(encoding="utf-8")
     mutations = [
         ("skip prior off-route admission on compact",
          "vos_typed_tree_lookup(&prior, limits, root, &zero_key, &checked)",

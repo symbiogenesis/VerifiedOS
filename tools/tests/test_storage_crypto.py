@@ -14,9 +14,9 @@ from tests.harness import Case, ensure
 
 INDEPENDENT_CASES = True
 ROOT = Path(__file__).resolve().parents[2]
-SOURCE = ROOT / "storage" / "src" / "crypto_core.c"
-INCLUDE = ROOT / "storage" / "include"
-HARNESS = ROOT / "storage" / "host" / "crypto_regressions.c"
+SOURCE = ROOT / "components/storage" / "src" / "crypto_core.c"
+INCLUDE = ROOT / "components/storage" / "include"
+HARNESS = ROOT / "components/storage" / "host" / "crypto_regressions.c"
 
 
 def _multiply_byte(a: int, b: int) -> int:

@@ -237,19 +237,20 @@ def checked_manifest(root: Path) -> dict[str, bytes]:
 
 def build_host(source: Path, binary: Path, compiler: str) -> subprocess.CompletedProcess[str]:
     binary.parent.mkdir(parents=True, exist_ok=True)
-    snapshot = checked_manifest(source.parent)
+    root = source.parent.parent
+    snapshot = checked_manifest(root)
     manifest = binary.parent / f"{binary.name}-manifest.c"
     manifest.write_bytes(snapshot["manifest.c"])
     built = subprocess.run(
         [compiler, *CFLAGS, "-I", str(source / "include"),
-         "-I", str(source.parent / "kernel" / "include"),
+         "-I", str(root / "kernel" / "include"),
          str(manifest),
          *(str(source / name) for name in SOURCES),
-         *(str(source.parent / "kernel" / name) for name in KERNEL_SOURCES),
+         *(str(root / "kernel" / name) for name in KERNEL_SOURCES),
          "-o", str(binary)],
         capture_output=True, text=True, encoding="utf-8", errors="replace",
         timeout=60, check=False, cwd=binary.parent.resolve())
-    if checked_manifest(source.parent) != snapshot or manifest.read_bytes() != snapshot["manifest.c"]:
+    if checked_manifest(root) != snapshot or manifest.read_bytes() != snapshot["manifest.c"]:
         raise composition.CompositionError("supervisor manifest changed during compilation")
     return built
 
@@ -280,18 +281,18 @@ def check(root: Path, work: Path, *, generated_manifest: bool = False) -> tuple[
                   root / "tools" / "vos" / "supervisor.py",
                   *(root / "tools" / "vos" / name for name in
                     ("receipts.py", "proofenv.py", "atomic.py")),
-                  root / "supervisor" / "include" / "vos_supervisor.h",
-                  root / "supervisor" / "include" / "vos_supervisor_effects.h",
+                  root / "components/supervisor" / "include" / "vos_supervisor.h",
+                  root / "components/supervisor" / "include" / "vos_supervisor_effects.h",
                   root / composition.EXAMPLE,
                   *(root / composition.GENERATED / name for name in MANIFESTS),
                   *(root / "kernel" / name for name in (*KERNEL_SOURCES, *KERNEL_HEADERS)),
-                  *(root / "supervisor" / name for name in SOURCES)]
+                  *(root / "components/supervisor" / name for name in SOURCES)]
     inputs_before = {path.relative_to(root).as_posix(): _digest(path) for path in identities}
     compiler_before = _digest(Path(compiler))
     prover_before = _digest(Path(found.argv[0]))
     binary = work / "supervisor-host"
     try:
-        built = build_host(root / "supervisor", binary, compiler)
+        built = build_host(root / "components/supervisor", binary, compiler)
     except (ValueError, OSError) as error:
         return 1, [f"FAIL supervisor manifest: {error}", WAITS]
     (logs / "compile.log").write_text(built.stdout + built.stderr, encoding="utf-8", newline="")

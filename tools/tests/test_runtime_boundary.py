@@ -25,7 +25,7 @@ def _live_source_inventory() -> None:
            "host-source boundary scan must never claim production_admission")
     expected_scanned = [
         *rb.ACTIVE_TARGET_COMPONENTS,
-        *(c for c in rb.OPTIONAL_TARGET_COMPONENTS if (_REPO_ROOT / c).is_dir()),
+        *(c for c in rb.OPTIONAL_TARGET_COMPONENTS if (_REPO_ROOT / "components" / c).is_dir()),
     ]
     ensure(inv["components_scanned"] == expected_scanned,
            f"unexpected scanned component list: {inv['components_scanned']!r}")
@@ -61,12 +61,13 @@ def _optional_component_graceful() -> None:
     with tempfile.TemporaryDirectory(prefix="vos-q47-opt-") as td:
         root = Path(td)
         for comp in rb.ACTIVE_TARGET_COMPONENTS:
-            (root / comp / "include").mkdir(parents=True, exist_ok=True)
-            (root / comp / "src").mkdir(parents=True, exist_ok=True)
-            (root / comp / "include" / "stub.h").write_text(
+            source = root / (comp if comp == "kernel" else f"components/{comp}")
+            (source / "include").mkdir(parents=True, exist_ok=True)
+            (source / "src").mkdir(parents=True, exist_ok=True)
+            (source / "include" / "stub.h").write_text(
                 "int stub_op(int *out);\n", encoding="utf-8", newline=""
             )
-            (root / comp / "src" / "stub.c").write_text(
+            (source / "src" / "stub.c").write_text(
                 "int stub_op(int *out) { *out = 1; return 0; }\n",
                 encoding="utf-8",
                 newline="",
@@ -76,14 +77,14 @@ def _optional_component_graceful() -> None:
                f"absent optional components not recorded: {inv_without['components_absent_optional']!r}")
 
         # Now add an optional component (`attested-tls`) and ensure it is scanned dynamically.
-        (root / "attested-tls" / "include").mkdir(parents=True, exist_ok=True)
-        (root / "attested-tls" / "src").mkdir(parents=True, exist_ok=True)
-        (root / "attested-tls" / "include" / "tls.h").write_text(
+        (root / "components/attested-tls" / "include").mkdir(parents=True, exist_ok=True)
+        (root / "components/attested-tls" / "src").mkdir(parents=True, exist_ok=True)
+        (root / "components/attested-tls" / "include" / "tls.h").write_text(
             "int vos_tls_handshake(void (*cb)(void *), void *ctx);\n",
             encoding="utf-8",
             newline="",
         )
-        (root / "attested-tls" / "src" / "tls.c").write_text(
+        (root / "components/attested-tls" / "src" / "tls.c").write_text(
             "int vos_tls_handshake(void (*cb)(void *), void *ctx) { if (cb) cb(ctx); return 0; }\n",
             encoding="utf-8",
             newline="",

@@ -1135,7 +1135,7 @@ CASES: list[Case] = [
     ("K-52", "an authored Sail project fixture whose license mark has gone",
      _literal("tools/sail-lsp/fixtures/qualification.sail_project", "// SPDX-License-Identifier: Apache-2.0\n", "")),
     ("K-52", "an authored Lustre node whose license mark has gone",
-     _literal("supervisor/route/start_restart.lus", "-- SPDX-License-Identifier: Apache-2.0\n", "")),
+     _literal("components/supervisor/route/start_restart.lus", "-- SPDX-License-Identifier: Apache-2.0\n", "")),
 
     ("K-53", "a tracked file whose kind the tool no longer rules on",
      _literal("tools/vos/checks/marks.py",
@@ -1546,7 +1546,7 @@ CASES: list[Case] = [
      _literal("tools/composer/packages/admission.json", '"tools/vos/jsonutil.py"',
               '"tools/vos/omitted-jsonutil.py"')),
     ("K-88", "a supervisor acknowledgment field aliases the publication sequence",
-     _literal("supervisor/include/vos_context_layout.h",
+     _literal("components/supervisor/include/vos_context_layout.h",
               "#define VOS_CTX_ACK_STATUS 1U", "#define VOS_CTX_ACK_STATUS 0U")),
     ("K-88", "a calibration field class outside the declared vocabulary",
      _literal("interfaces/calibration-schema.json",

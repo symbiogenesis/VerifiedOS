@@ -42,16 +42,16 @@ def _build(directory: Path, *, source: str | None = None) -> Path:
     if compiler is None:
         raise AssertionError("native C compiler missing")
     directory.mkdir(parents=True, exist_ok=True)
-    reader = ROOT / "storage" / "src" / "tree_image.c"
+    reader = ROOT / "components/storage" / "src" / "tree_image.c"
     if source is not None:
         reader = directory / "tree_image.c"
         reader.write_text(source, encoding="utf-8", newline="")
     binary = directory / "tree-image"
     built = subprocess.run([compiler, "-std=c17", "-O1", "-Wall", "-Wextra",
                             "-Wstrict-prototypes", "-Werror", "-pedantic",
-                            "-I", str(ROOT / "storage" / "include"), str(reader),
-                            str(ROOT / "storage" / "src" / "node_image.c"),
-                            str(ROOT / "storage" / "host" / "tree_image.c"), "-o", str(binary)],
+                            "-I", str(ROOT / "components/storage" / "include"), str(reader),
+                            str(ROOT / "components/storage" / "src" / "node_image.c"),
+                            str(ROOT / "components/storage" / "host" / "tree_image.c"), "-o", str(binary)],
                            capture_output=True, text=True, timeout=60, check=False)
     ensure(built.returncode == 0, f"C compilation failed (not a mutation kill): {built.stderr}")
     return binary
@@ -210,7 +210,7 @@ def _native_campaign() -> None:
 
 
 def _compiled_controls() -> None:
-    source = (ROOT / "storage" / "src" / "tree_image.c").read_text(encoding="utf-8")
+    source = (ROOT / "components/storage" / "src" / "tree_image.c").read_text(encoding="utf-8")
     blocks, generations = _demo()
     reversed_right = blocks.copy()
     reversed_right[1] = _block(1, 1, [7, 5], [70, 50])

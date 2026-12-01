@@ -50,14 +50,14 @@ def _complete_recipe() -> None:
                "recipe compiles the actual target core")
         ensure('#include "target_layout.c"' in unit and "comparison" not in unit,
                "standalone unit has shared layout checks and no comparison wrapper")
-        comparison = (TOOLS.parent / "copy-service/test/target_unit.c").read_text(encoding="utf-8")
+        comparison = (TOOLS.parent / "components/copy-service/test/target_unit.c").read_text(encoding="utf-8")
         ensure('#include "../src/target_layout.c"' in comparison,
                "existing target comparison uses the same layout owner")
         for relative in package.C_FILES:
-            ensure((output / relative).read_bytes() == (root / "copy-service" / relative).read_bytes(),
+            ensure((output / relative).read_bytes() == (root / "components/copy-service" / relative).read_bytes(),
                    f"complete copied source: {relative}")
         for relative in package.ADAPTERS:
-            raw = (root / "copy-service" / relative).read_text(encoding="utf-8")
+            raw = (root / "components/copy-service" / relative).read_text(encoding="utf-8")
             ensure((output / relative).read_text(encoding="utf-8").endswith(raw),
                    f"complete adapter retained: {relative}")
         config = copy_service.configuration(root)
@@ -76,11 +76,11 @@ def _source_and_include_refusals() -> None:
             package.prepare(root, output)
             prior = (output / package.RECORD).read_bytes()
             if defect == "include":
-                path = root / "copy-service/src/package_unit.c"
+                path = root / "components/copy-service/src/package_unit.c"
                 path.write_text(path.read_text(encoding="utf-8") + '#include "target_comparison.c"\n', encoding="utf-8")
                 _refuses(lambda: package.prepare(root, output), "unbound local C include")
             elif defect == "adapter":
-                (root / "copy-service/src/notification_target.s").unlink()
+                (root / "components/copy-service/src/notification_target.s").unlink()
                 _refuses(lambda: package.prepare(root, output), "regular file")
             else:
                 path = root / "tools/vos/copy_target.py"
@@ -95,7 +95,7 @@ def _input_drift_before_publication() -> None:
         prior = (output / package.RECORD).read_bytes()
         original = copy_service.configuration
         def changed(staging: Path) -> copy_service.Config:
-            path = root / "copy-service/src/copy_service.c"
+            path = root / "components/copy-service/src/copy_service.c"
             path.write_bytes(path.read_bytes() + b"\n/* concurrent edit */\n")
             return original(staging)
         with patch.object(copy_service, "configuration", changed):
@@ -127,7 +127,7 @@ def _hidden_include_refusals() -> None:
     with _fixture() as (root, output):
         package.prepare(root, output)
         prior = (output / package.RECORD).read_bytes()
-        unit = root / "copy-service/src/package_unit.c"
+        unit = root / "components/copy-service/src/package_unit.c"
         original = unit.read_bytes()
         for directive, phrase in spellings:
             encoded = directive.encode("utf-8")
@@ -188,7 +188,7 @@ def _aliases_preserve_inputs_and_record() -> None:
             prior = (output / package.RECORD).read_bytes()
             target = output / "src/atomic_target.s"
             target.unlink()
-            source = root / "copy-service/src/atomic_target.s" if defect == "input" else output / "src/copy_service.c"
+            source = root / "components/copy-service/src/atomic_target.s" if defect == "input" else output / "src/copy_service.c"
             before = source.read_bytes()
             os.link(source, target)
             _refuses(lambda: package.prepare(root, output), "aliases")

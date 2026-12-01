@@ -3,15 +3,15 @@
   "package_id": "crypto-core",
   "sources": [
     {
-      "path": "storage/src/crypto_core.c",
-      "sha256": "7a6249b9b27fdafd262531ed3c8ac10bfe75ab417592f13c4ed7e7a42c0e8075"
+      "path": "components/storage/src/crypto_core.c",
+      "sha256": "137d84e4a8655aef53d4392c3851b7a8910a569a7efa847aa39324869cc31988"
     },
     {
-      "path": "storage/include/vos_crypto_core.h",
+      "path": "components/storage/include/vos_crypto_core.h",
       "sha256": "679eccc29b72d1c934065e1f996de69ac4de6b5144d2084abdf2743ddfa10499"
     },
     {
-      "path": "storage/include/vos_crypto_client.h",
+      "path": "components/storage/include/vos_crypto_client.h",
       "sha256": "65883932ff10de5d345e79ac833258190e0b8bf31bbe2ac2b0a5fd62be1d9f1f"
     },
     {
@@ -35,22 +35,22 @@
     {
       "id": "storage-crypto-boundary",
       "source": {
-        "path": "storage/README.md",
-        "sha256": "44940e8624e7f53f398abcc1789b5c13e6c585c529a655b7f6d145306f3b686b"
+        "path": "components/storage/README.md",
+        "sha256": "013f97967c9cb9b871867a34d7846635329717fadeb65de8cda4b7746e314a7c"
       }
     },
     {
       "id": "storage-compartment",
       "source": {
         "path": "docs/implementation/contracts/boot-roster.md",
-        "sha256": "8c03beac1c922c924945a13d97da632e5b80d65b72bd78ad28635d676574c3d5"
+        "sha256": "0e75b376b63b54e54e51e7271d020ce36fbd5fa5ebefb89e6c80e318eaf892b4"
       }
     },
     {
       "id": "storage-authentication",
       "source": {
         "path": "docs/implementation/storage-recovery-policy.md",
-        "sha256": "bfb609d9da6abc9d3e2cb9320b10998688e2f56eb2090c1ebfb7e85dac438743"
+        "sha256": "4449ec95fdbcc8d601a536c96244a4bd0e5218001b7d4004d8d891508709742d"
       }
     }
   ],

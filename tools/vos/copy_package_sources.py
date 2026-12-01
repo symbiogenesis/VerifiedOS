@@ -23,5 +23,5 @@ ENTRYPOINTS: Final = ("tools/vos/copy_package.py", "tools/vos/cli/copy_service.p
 
 def source_paths(root: Path) -> tuple[str, ...]:
     """Share recipe declarations while reading the selected checkout's imports."""
-    return tuple(sorted({*(f"copy-service/{name}" for name in (*C_FILES, *ADAPTERS)),
+    return tuple(sorted({*(f"components/copy-service/{name}" for name in (*C_FILES, *ADAPTERS)),
                          *DATA_INPUTS, *python_dependencies.sources(root, ENTRYPOINTS)}))

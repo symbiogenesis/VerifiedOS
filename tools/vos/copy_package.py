@@ -30,7 +30,7 @@ class PackageError(ValueError):
 
 
 def _capture(root: Path) -> dict[str, bytes]:
-    initial = {name: (root / "copy-service" / name).read_bytes() for name in C_FILES}
+    initial = {name: (root / "components/copy-service" / name).read_bytes() for name in C_FILES}
     _includes({**initial, "include/copy_service_config.h": b""})
     captured: dict[str, bytes] = {}
     for relative in source_paths(root):
@@ -104,10 +104,10 @@ def _outputs(captured: dict[str, bytes], staging: Path) -> dict[str, bytes]:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(captured[relative])
     for relative in ADAPTERS:
-        path = staging / "copy-service" / relative
+        path = staging / "components/copy-service" / relative
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(captured[f"copy-service/{relative}"])
-    outputs = {name: captured[f"copy-service/{name}"] for name in C_FILES}
+        path.write_bytes(captured[f"components/copy-service/{relative}"])
+    outputs = {name: captured[f"components/copy-service/{name}"] for name in C_FILES}
     config = copy_service.configuration(staging)
     outputs["include/copy_service_config.h"] = copy_service.configuration_header(config).encode("utf-8")
     outputs[ADAPTERS[0]] = copy_target.adapter(staging).encode("utf-8")

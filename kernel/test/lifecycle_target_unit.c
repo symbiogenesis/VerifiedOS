@@ -5,7 +5,7 @@
 #define VOS_EFFECTS_TYPED 1
 #define VOS_KERNEL_EFFECT_UNITS 3
 #include "../src/context.c"
-#include "../../supervisor/src/supervisor.c"
+#include "../../components/supervisor/src/supervisor.c"
 #include "../src/effects.c"
 #include "../src/lifecycle.c"
 

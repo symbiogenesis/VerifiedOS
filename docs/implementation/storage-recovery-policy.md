@@ -138,8 +138,8 @@ is reusable only for identical relevant source/configuration/image inputs;
 changed adapters rerun the affected cuts. This ordering supplies no performance
 credit or estimate reduction before measured integration evidence exists.
 
-[The C publication and reopen producer](../../storage/src/storage_publish.c) and
-[crypto-core compartment](../../storage/src/crypto_core.c) implement `Reserve`,
+[The C publication and reopen producer](../../components/storage/src/storage_publish.c) and
+[crypto-core compartment](../../components/storage/src/crypto_core.c) implement `Reserve`,
 `Stage`, `Publish` and `Reopen` over real bounded node-image and CoW B+ tree
 bytes (`node_image.c`, `tree_image.c`, `tree_update.c`), coordinate-derived
 96-bit AES-GCM nonces (R-10-022a, F-458), domain-separated keyed digests
@@ -149,7 +149,7 @@ logical-block serialization (`64` blocks of `128` bytes) with `"VOSBLK01"`
 header framing (`vos_storage_encode_blkdev_image`,
 `vos_storage_reopen_blkdev_image`, `vos_storage_apply_block_tear`) joined
 directly to the emulator's [persistent `blkdev_image` adapter](../../model/c_emulator/blkdev_image.cpp)
-in [`storage/host/storage_blkdev_join.cpp`](../../storage/host/storage_blkdev_join.cpp).
+in [`components/storage/host/storage_blkdev_join.cpp`](../../components/storage/host/storage_blkdev_join.cpp).
 `python tools/run.py test --only storage_publish` exercises all five crash cuts
 (`VOS_STORAGE_CUT_AFTER_RESERVE`, `VOS_STORAGE_CUT_MID_PAYLOAD`,
 `VOS_STORAGE_CUT_BEFORE_CHECKPOINT`, `VOS_STORAGE_CUT_BEFORE_EPOCH_SEAL`,

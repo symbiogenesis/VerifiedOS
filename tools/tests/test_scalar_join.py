@@ -366,7 +366,7 @@ def generated_pipeline(generated: bool = True, drift: str = "") -> None:
                        f"-DVOS_JOIN_OWNED_BYTES={scalar_join.copy_partition.OWNED_BYTES}" in args,
                        "generated mode changed the joined epoch or complete copy allocation")
                 ensure(unit == (out / "manifest-target.c" if generated else
-                                root / "supervisor/test/context_join.c"),
+                                root / "components/supervisor/test/context_join.c"),
                        "scalar kernel compiled the wrong manifest producer")
                 if generated:
                     ensure((out / "manifest.c").read_bytes() == snapshot["manifest.c"],
@@ -377,10 +377,10 @@ def generated_pipeline(generated: bool = True, drift: str = "") -> None:
                         changed = unit if drift == "compile-unit" else out / drift
                         changed.write_bytes(changed.read_bytes() + b" ")
             elif role == "supervisor":
-                ensure(unit == root / "supervisor/test/context_join.c",
+                ensure(unit == root / "components/supervisor/test/context_join.c",
                        "reactor compiled a replacement implementation")
             else:
-                ensure(unit == root / "copy-service/test/target_unit.c",
+                ensure(unit == root / "components/copy-service/test/target_unit.c",
                        "joined source omitted the real copy producer")
             return SimpleNamespace(stream=f"{role}_body:\n    ret\n", said="")
 

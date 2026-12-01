@@ -43,16 +43,16 @@ def _build(directory: Path, source: str | None = None) -> Path:
     if compiler is None:
         raise AssertionError("native C compiler missing")
     directory.mkdir(parents=True, exist_ok=True)
-    updater = ROOT / "storage" / "src" / "tree_update.c"
+    updater = ROOT / "components/storage" / "src" / "tree_update.c"
     if source is not None:
         updater = directory / "tree_update.c"
         updater.write_text(source, encoding="utf-8", newline="")
     binary = directory / "tree-update"
     command = [compiler, "-std=c17", "-O1", "-Wall", "-Wextra",
                "-Wstrict-prototypes", "-Werror", "-pedantic",
-               "-I", str(ROOT / "storage" / "include"), str(updater),
-               *(str(ROOT / "storage" / "src" / name) for name in ("node_image.c", "tree_image.c")),
-               str(ROOT / "storage" / "host" / "tree_update.c"), "-o", str(binary)]
+               "-I", str(ROOT / "components/storage" / "include"), str(updater),
+               *(str(ROOT / "components/storage" / "src" / name) for name in ("node_image.c", "tree_image.c")),
+               str(ROOT / "components/storage" / "host" / "tree_update.c"), "-o", str(binary)]
     result = subprocess.run(command, capture_output=True, text=True, timeout=60, check=False)
     ensure(result.returncode == 0, f"compile failure is not a mutation kill: {result.stderr}")
     return binary
@@ -342,7 +342,7 @@ def _native_campaign() -> None:
 
 
 def _compiled_controls() -> None:
-    source = (ROOT / "storage" / "src" / "tree_update.c").read_text(encoding="utf-8")
+    source = (ROOT / "components/storage" / "src" / "tree_update.c").read_text(encoding="utf-8")
     full = Arena(2, _leaf(2, [1, 5], [10, 50]) + b"\0" * (64 * 7), [0] * 8)
     mutants = [
         ("replacement-value", "values[route] = update->value;", "values[route] = 0u;", _empty(2), 9, 90),

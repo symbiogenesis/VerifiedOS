@@ -11,31 +11,31 @@ from typing import Any, Final
 from vos import supervisor
 
 INPUTS: Final = (
-    "supervisor/include/vos_supervisor.h", "supervisor/include/vos_supervisor_context.h",
-    "supervisor/include/vos_supervisor_effects.h", "supervisor/include/vos_context_layout.h",
-    "supervisor/src/supervisor.c", "supervisor/src/context.c",
-    "supervisor/test/manifest_context.c", "kernel/include/vos_kernel.h",
+    "components/supervisor/include/vos_supervisor.h", "components/supervisor/include/vos_supervisor_context.h",
+    "components/supervisor/include/vos_supervisor_effects.h", "components/supervisor/include/vos_context_layout.h",
+    "components/supervisor/src/supervisor.c", "components/supervisor/src/context.c",
+    "components/supervisor/test/manifest_context.c", "kernel/include/vos_kernel.h",
     "kernel/include/vos_platform.h", "kernel/include/vos_effects.h",
     "kernel/include/vos_lifecycle.h", "kernel/src/context.c", "kernel/src/effects.c",
     "kernel/src/lifecycle.c", "tools/vos/supervisor_manifest_join.py",
     "tools/vos/supervisor.py",
 )
 SOURCES: Final = (
-    "supervisor/src/supervisor.c", "supervisor/src/context.c",
-    "supervisor/test/manifest_context.c", "kernel/src/context.c",
+    "components/supervisor/src/supervisor.c", "components/supervisor/src/context.c",
+    "components/supervisor/test/manifest_context.c", "kernel/src/context.c",
     "kernel/src/effects.c", "kernel/src/lifecycle.c",
 )
 MUTATIONS: Final = (
-    ("start order", "supervisor/src/supervisor.c",
+    ("start order", "components/supervisor/src/supervisor.c",
      "plan.starts[plan.count].unit = unit;",
      "plan.starts[plan.count].unit = m->units - 1U - unit;"),
-    ("retired grant", "supervisor/src/supervisor.c",
+    ("retired grant", "components/supervisor/src/supervisor.c",
      "plan.starts[plan.count].grants = m->edges[unit] & ~epoch->retired[unit];",
      "plan.starts[plan.count].grants = m->edges[unit];"),
-    ("acknowledgment watermark", "supervisor/src/context.c",
+    ("acknowledgment watermark", "components/supervisor/src/context.c",
      "s->acknowledged_sequence = ack[VOS_CTX_ACK_SEQUENCE];",
      "s->acknowledged_sequence = ack[VOS_CTX_ACK_SEQUENCE] + 1U;"),
-    ("early backoff", "supervisor/src/context.c",
+    ("early backoff", "components/supervisor/src/context.c",
      "restart && ack[VOS_CTX_ACK_NOW] < ack[VOS_CTX_ACK_DEADLINE]", "0"),
 )
 
@@ -100,7 +100,7 @@ def run(root: Path, work: Path, compiler: str | None = None) -> dict[str, Any]:
         executable = lane / "manifest-context"
         arguments = [str(compiler_path), *supervisor.CFLAGS, "-DVOS_HOST_MODEL",
                      "-DVOS_EFFECTS_TYPED", "-DVOS_KERNEL_EFFECT_UNITS=3",
-                     "-I" + str(lane / "supervisor/include"),
+                     "-I" + str(lane / "components/supervisor/include"),
                      "-I" + str(lane / "kernel/include"),
                      str(lane / "manifest.c"), *(str(lane / name) for name in SOURCES),
                      "-o", str(executable)]

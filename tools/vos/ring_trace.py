@@ -153,7 +153,7 @@ def observe_copy_ring(lines: Iterable[str], layout: CopyRingLayout, *, capacity:
 
     The caller supplies the actual image's adapter extents and MMIO layout. The
     observer expects an isolated reset followed by ordinary one-slot publications
-    and takes, whose index bytes the [target layout unit](../../copy-service/src/target_layout.c)
+    and takes, whose index bytes the [target layout unit](../../components/copy-service/src/target_layout.c)
     checks. A send to the paired identity counts once even when the pending bit
     was already set. Trace order is an instruction index. The caller selects the
     first instruction after the observed drain for its checkpoint. The fixed
@@ -287,7 +287,7 @@ def _observe_copy_ring(lines: Iterable[str], layout: CopyRingLayout, *, capacity
         if pc in submit_stores:
             index = submit_stores.index(pc)
             # These are the generation, request, operation and length spills in
-            # [the target submit adapter](../../copy-service/src/atomic_target.s).
+            # [the target submit adapter](../../components/copy-service/src/atomic_target.s).
             frame_offset, expected_width = ((32, 4), (36, 4), (40, 4), (64, 8))[index]
             if index == 0:
                 submit_frame = address - frame_offset

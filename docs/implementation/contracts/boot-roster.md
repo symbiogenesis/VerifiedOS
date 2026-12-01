@@ -41,8 +41,8 @@ the supervisor's [immutable typed C manifest](../../../tools/composer/generated/
 The bounded host consumer regenerates its expected C and JSON projections, checks their
 published bytes and source bindings, and compiles the checked C snapshot. Its native
 controls check the declared service order and current-epoch start/restart grants.
-The default scalar target uses the [handwritten comparison manifest](../../../supervisor/src/manifest.c).
-[The generated target mode](../../../supervisor/README.md#generated-manifest-target) prepares the exact
+The default scalar target uses the [handwritten comparison manifest](../../../components/supervisor/src/manifest.c).
+[The generated target mode](../../../components/supervisor/README.md#generated-manifest-target) prepares the exact
 checked production manifest for the bounded contained consumer; its native object
 layout and compiled mutation checks pass. Actual generated-manifest target execution
 requires valid locked compiler provenance. Binding the manifest to the admitted image
@@ -280,7 +280,7 @@ validation and target execution, M7.1a owns placement and image construction, an
 M7.1c owns the actual derivation checks and final admission record. Generated
 derivation references supply no proof evidence. These projections extend the
 existing composer and harness. The bounded host supervisor consumes the checked
-production manifest. The [generated-manifest target adapters](../../../supervisor/README.md#generated-manifest-target)
+production manifest. The [generated-manifest target adapters](../../../components/supervisor/README.md#generated-manifest-target)
 prepare and validate the same projections, with qualified-compiler execution and
 authenticated full-roster handoff still pending. Ordinary scalar mode retains
 its handwritten manifest, and the fixture graph/admission schemas retain their

@@ -32,11 +32,11 @@ def _sandbox() -> Generator[tuple[Path, dict[str, Any]]]:
                 paths.update(ref["path"] for ref in composition._package_sources(package))
     for producer in raw["producers"]:
         paths.update(ref["path"] for ref in producer["sources"])
-    paths.update(f"supervisor/{name}" for name in supervisor.SOURCES)
+    paths.update(f"components/supervisor/{name}" for name in supervisor.SOURCES)
     paths.update(f"kernel/{name}" for name in
                  (*supervisor.KERNEL_SOURCES, *supervisor.KERNEL_HEADERS))
-    paths.update(("supervisor/include/vos_supervisor.h",
-                  "supervisor/include/vos_supervisor_effects.h"))
+    paths.update(("components/supervisor/include/vos_supervisor.h",
+                  "components/supervisor/include/vos_supervisor_effects.h"))
     paths.update(supervisor_manifest_join.INPUTS)
     with tempfile.TemporaryDirectory(prefix="vos-supervisor-manifest-") as temporary:
         root = Path(temporary)
@@ -89,7 +89,7 @@ def _projection_refusals() -> None:
             _refused(lambda: supervisor.checked_manifest(root),
                      f"unreadable supervisor projection: {name}")
     with _sandbox() as (root, _raw):
-        path = root / "supervisor/src/manifest.c"
+        path = root / "components/supervisor/src/manifest.c"
         path.write_bytes(path.read_bytes() + b"// changed declared source\n")
         _refused(lambda: supervisor.checked_manifest(root), "stale source binding")
 
@@ -103,14 +103,14 @@ def _compilation_snapshot() -> None:
         def compile_snapshot(argv: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
             compiled = work / "consumer-manifest.c"
             ensure(str(compiled) in argv, "compiler did not consume the checked snapshot")
-            ensure(str(root / "supervisor/src/manifest.c") not in argv,
+            ensure(str(root / "components/supervisor/src/manifest.c") not in argv,
                    "compiler retained the handwritten manifest")
             ensure(compiled.read_bytes() == before["manifest.c"], "compiler snapshot differs")
             ensure(kwargs["cwd"] == work.resolve(), "compiler inherited a checkout directory")
             return subprocess.CompletedProcess(argv, 0, "", "")
 
         with patch.object(supervisor.subprocess, "run", side_effect=compile_snapshot) as compiler:
-            result = supervisor.build_host(root / "supervisor", binary, "native-cc")
+            result = supervisor.build_host(root / "components/supervisor", binary, "native-cc")
         ensure(result.returncode == 0 and compiler.call_count == 1, "valid snapshot was refused")
 
 
@@ -131,7 +131,7 @@ def _compilation_drift() -> None:
                       f"stale supervisor projection: {name}")
             with patch.object(supervisor.subprocess, "run", side_effect=drift):
                 _refused(lambda root=root, binary=binary:
-                         supervisor.build_host(root / "supervisor", binary, "native-cc"),
+                         supervisor.build_host(root / "components/supervisor", binary, "native-cc"),
                          phrase)
 
 
@@ -145,17 +145,17 @@ def _native_consumer() -> None:
     with _sandbox() as (root, raw):
         # The bound legacy comparison source is deliberately not compilable.
         # Only consumption of the generated immutable C can build this control.
-        legacy = root / "supervisor/src/manifest.c"
+        legacy = root / "components/supervisor/src/manifest.c"
         legacy.write_bytes(b"#error handwritten manifest must not compile\n")
         for member in raw["members"]:
             for index, ref in enumerate(member["sources"]):
-                if ref["path"] == "supervisor/src/manifest.c":
+                if ref["path"] == "components/supervisor/src/manifest.c":
                     member["sources"][index] = composition.reference(root, ref["path"])
         (root / composition.EXAMPLE).write_bytes(composer.canonical_bytes(raw))
         composition.emit(root, composition.EXAMPLE, composition.GENERATED)
         with tempfile.TemporaryDirectory(prefix="native-", dir=work) as temporary:
             binary = Path(temporary) / "consumer"
-            built = supervisor.build_host(root / "supervisor", binary, compiler)
+            built = supervisor.build_host(root / "components/supervisor", binary, compiler)
             ensure(built.returncode == 0, built.stderr)
             ran = subprocess.run([str(binary), "controls"], capture_output=True, text=True,
                                  timeout=60, check=False, cwd=binary.parent.resolve())

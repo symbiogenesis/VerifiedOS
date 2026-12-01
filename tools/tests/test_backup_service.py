@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Independent Python oracles and native C17 controls for `BackupObject.v` and `backup/`."""
+"""Independent Python oracles and native C17 controls for `BackupObject.v` and `components/backup/`."""
 
 import hashlib
 import re
@@ -16,13 +16,13 @@ from vos.proofs import strip_comments
 INDEPENDENT_CASES = True
 
 ROOT = Path(__file__).resolve().parents[2]
-BACKUP_DIR = ROOT / "backup"
+BACKUP_DIR = ROOT / "components/backup"
 BACKUP_H = BACKUP_DIR / "include" / "vos_backup.h"
 BACKUP_C = BACKUP_DIR / "src" / "backup.c"
 BACKUP_TEST_C = BACKUP_DIR / "test" / "test_backup.c"
 BACKUP_README = BACKUP_DIR / "README.md"
-CRYPTO_INCLUDE = ROOT / "storage" / "include"
-CRYPTO_SOURCE = ROOT / "storage" / "src" / "crypto_core.c"
+CRYPTO_INCLUDE = ROOT / "components/storage" / "include"
+CRYPTO_SOURCE = ROOT / "components/storage" / "src" / "crypto_core.c"
 PROOFS_V = ROOT / "proofs" / "BackupObject.v"
 
 MAGIC = b"VOSBK001"

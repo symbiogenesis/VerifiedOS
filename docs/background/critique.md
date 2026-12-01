@@ -63,7 +63,7 @@ Q2 owns the single-source lowering route. M1.6 measures it on the wire-parser co
 runtime witness authenticates the requested Merkle path; the stronger complete-DAG
 audit remains a cold-image check. The numeric L1 fixture does not represent L2's
 complete key or inline extent authentication metadata. The
-[bounded typed codec](../../storage/typed-entry.md) supplies those bytes and fitted
+[bounded typed codec](../../components/storage/typed-entry.md) supplies those bytes and fitted
 geometry; M5.3d/M5.4 still owe typed-node routing, retained-root selection and the
 C/Gallina/target correspondence. Q44 owns protected immutable resident backing
 and its lifecycle evidence; mutable host buffers retain byte authentication even

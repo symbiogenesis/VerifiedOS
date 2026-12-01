@@ -130,18 +130,18 @@ def native_pool_c_and_mutant_controls() -> None:
     root = TOOLS.parent
     work = toolenv.environment(root, sys.platform).parent / "elastic-pool-c-tests"
     work.mkdir(parents=True, exist_ok=True)
-    pool_src = (root / "pool/src/elastic_pool.c").read_text(encoding="utf-8")
+    pool_src = (root / "components/pool/src/elastic_pool.c").read_text(encoding="utf-8")
     support_sources = (
-        str(root / "pool/test/test_elastic_pool.c"),
+        str(root / "components/pool/test/test_elastic_pool.c"),
         str(root / "kernel/src/effects.c"),
         str(root / "kernel/src/context.c"),
-        str(root / "supervisor/src/supervisor.c"),
-        str(root / "supervisor/src/manifest.c"),
+        str(root / "components/supervisor/src/supervisor.c"),
+        str(root / "components/supervisor/src/manifest.c"),
     )
-    includes = ("-I", str(root / "pool/include"),
-                "-I", str(root / "pool/test"),
+    includes = ("-I", str(root / "components/pool/include"),
+                "-I", str(root / "components/pool/test"),
                 "-I", str(root / "kernel/include"),
-                "-I", str(root / "supervisor/include"))
+                "-I", str(root / "components/supervisor/include"))
 
     with tempfile.TemporaryDirectory(prefix="pool-c-", dir=work) as tmp:
         scratch = Path(tmp)

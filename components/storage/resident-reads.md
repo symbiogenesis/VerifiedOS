@@ -1,0 +1,242 @@
+# Bounded C resident adapter
+
+[Q44's landed contract](../../docs/implementation/contracts/resident-object-reads.md)
+owns acceptance. [The C adapter](src/resident_reads.c) adds executable reservation,
+request and completion operations over service-owned immutable backing and two
+independent holders. It copies publication bytes, binds exact owner, domain,
+object, version, root, boot, token and window, and keeps each holder's request
+sequence across retirement and crash. Exhaustion refuses before wrapping.
+
+Two fixed slots each reserve up to 512 payload bytes. Initial publication
+requires empty backing. Publication reads payload from outside the owner.
+Explicit CoW replacement copies a newer version of
+the same object into the free slot and admits new reservations only against that
+version. An existing reservation or pending transfer retains its original slot,
+full identity and byte window. Current authority, generation, expiry and the
+per-read verifier still apply. A third version refuses while the predecessor
+occupies its slot, including when the predecessor is closed in quarantine.
+
+Exact-identity predecessor retirement closes its backing and cancels only the
+holders and transfers using it. A completed barrier input allows that slot to
+be zeroed and reused. A missing barrier preserves its bytes and capacity
+charge. The current slot and other holders' transfers stay available. With
+both slots occupied, whole-owner retirement closes both before releasing any
+bytes, and crash closes both while keeping their backing occupied.
+
+Individual close cancels exactly one holder's reservation and pending transfer,
+including after expiry or grant/generation invalidation. It retains that holder's
+monotonic request sequence, the peer's reservation and transfer, and the occupied
+backing. Readmission allocates a fresh nonwrapping token, so a delayed old close,
+renewal or completion cannot act on the successor. Close releases no backing and
+supplies no sweep or reuse evidence.
+
+One explicit renewal per admitted reservation may extend expiry up to the
+composition's finite counter limit. Renewal requires the exact live handle and
+current authority; it preserves identity, window, token and any pending transfer.
+Refused renewal writes no owner state. These explicit lifecycle events are
+outside the fixed-reservation repeated-read traffic class.
+
+Matching completion checks current rights and expiry, calls the verifier on an
+isolated snapshot of the whole actual backing, then checks that the owner and
+pending request stayed unchanged before publishing exact window bytes. Empty
+reads still invoke verification. Wrong identities, a stale completion, changed
+system generation, revocation, failed authentication and output aliases into the
+owner refuse without publishing payload. The root is an opaque identity supplied
+by the caller: the adapter implements no cryptographic authentication or generation
+admission. The native fixture's independent expected bytes and roots supply its
+verifier seam.
+
+The stored inventory has three parts. `common` contains backing, identity,
+reservations, grants, admission/version/token limits and the generation/boot;
+`pending` and `sequence` are holder-private; caller outputs are reply storage.
+After initialization, every explicit adapter store to those regions calls the
+observer, including same-value stores. Initialization and bounded stack snapshots
+are outside the repeated-read owner-state projection. The native observer derives
+classification from the actual destination address and rejects a mismatched label.
+With fixed admissions, successful begin/completion calls store only holder-private
+state and replies, with both holders serving independently expected bytes.
+
+The observer is a trusted read-only harness hook. Verifier implementation work and
+arbitrary external writes through its opaque argument are outside that hook's
+coverage. A fixture callback that changes common state receives no payload because
+the completion snapshot check detects persistent drift; this is no rollback or
+complete callback-write observation. The verifier's immutable-argument contract
+also applies to its isolated identity and payload snapshots: casting away `const`
+is outside the interface. Neither these explicit-store observations nor
+an unchanged common snapshot establishes a complete caller-to-owner target trace.
+
+Retirement closes admission and cancels the complete finite holder/request set
+before touching backing. It never waits for holder cooperation. Without its
+trusted barrier input it leaves closed, occupied, unchanged backing in quarantine
+and refuses replacement. With that input it zeroes and releases backing. The
+barrier is an explicit test seam; this source does not establish actual kernel
+containment, sweep, zeroization completion or physical reuse. Crash invalidates
+reservations and grants while retaining monotonic request counters; retained bytes
+never recreate an old reservation.
+
+## Scalar retirement adapter
+
+[The scalar adapter](src/resident_scalar.c) specializes the accepted
+[kernel producer](../../kernel/include/vos_effects.h) to the finite resident
+holder/window shape. Its [private attempt record](include/vos_resident_scalar.h)
+binds the current kernel epoch, the exact composition-declared closed victim
+set and every configured holder slot, including slots with pending transfers.
+An uncovered slot or stale initial epoch refuses before effects. Declared
+kernel clearing regions must be disjoint from the retained owner and attempt.
+These pointer checks do not establish the composition's complete machine
+holder/base inventory or authentic capability bounds.
+
+Prepare closes admission and cancels every reservation and transfer using the
+existing resident owner, then obtains the actual kernel's one-use publication
+ticket. A producer refusal leaves occupied bytes unchanged in closed quarantine
+and never waits for holder acknowledgment. Finish checks the unchanged closed
+owner and current epoch, consumes the actual publication ticket, invokes
+`vos_kernel_retire`, and requires its semantic completion and exact successor
+epoch. Attempt failure is sticky, including a partial teardown that advanced
+the kernel epoch without complete architectural observations. Late transfers,
+changed resident identity and replayed finish calls cannot advance the attempt.
+The adapter has no read entry, so repeated reads introduce no attempt stores.
+
+Semantic completion keeps both occupied slots unchanged in quarantine. The
+attempt compares its complete closed snapshot, including both slots, before
+kernel publication. Post-barrier sweep, complete
+sanitization and reuse evidence remain with their machine owners under the
+[retirement qualification order](../../docs/implementation/contracts/workflow-formal.md#concrete-retirement-adapters-and-qualification-order).
+Actual bitmap publication/readback, resident-register scrub, exclusive dispatch
+and complete composition ownership remain the scalar producer's trusted target
+prerequisites; this source adapter manufactures none of them.
+
+`python tools/run.py test --only test_resident_scalar --jobs 1` registers the
+native campaign for Linux, including Host CI's Ubuntu runner. It links the real
+kernel, supervisor, resident, storage-publication and crypto-core sources,
+exercises both root kinds (`system-integrity` and `user-data`) over committed
+CoW B+ tree roots verified through `vos_storage_verify_resident` with
+independent pending readers and a failed holder, and checks actual clearing of
+declared private bytes and saved capability slots. The existing architectural
+observation seam is mocked. Refusals cover corrupted checkpoint MACs, incomplete
+holder coverage, stale epochs, aliasing clearing regions, active copy work, an
+open victim set, missing publication or scrub, owner drift and late completion.
+Compiled defects omit coverage, epoch binding, cancellation or semantic
+completion, change the retained binding, or release backing on semantic
+completion; each must fail its intended oracle after compiling. This
+source-level campaign supplies no target correspondence, complete writer trace
+or safe-reuse proof.
+The dual-backing case starts independent pending transfers against the
+predecessor and a bounded fixture successor, then verifies whole-owner
+cancellation and retention of both slots through semantic completion.
+
+`python tools/run.py test --only test_resident_reads_c --jobs 1` compiles the native
+fixture and every defect before executing it. The pristine fixture exercises both
+root kinds, independent holders, finite repeated/empty reads, current rights,
+identity/window checks, callback drift, quarantine, retirement, reuse, crash and
+counter exhaustion. Close/renewal controls preserve peer payloads, exact pending
+transfers, failed-operation state and nonwrapping reservation/request identities.
+Their compiled defects omit cancellation or renewal authority/bounds, redirect a
+pending transfer, cancel the peer, accept stale lifecycle handles, release backing
+early or preserve an exhausted renewal count on readmission. Executed traffic
+defects add a common increment/decrement, replacement
+touch or hidden reacquisition, omit domain/authentication/sequence checks, exceed
+the counter bound or zero retained bytes early. A compilation failure is reported
+as stillborn and supplies no kill evidence.
+
+The predecessor controls exercise both root kinds, independent expected bytes
+and exact transfers across replacement, closed-quarantine capacity, zeroization
+after a barrier, reuse, system-generation change and crash. Compiled defects
+overwrite an occupied predecessor, read current bytes using a predecessor
+handle, cancel a peer transfer and release the predecessor without a barrier.
+
+The same fixture includes the real [node-image producer](src/node_image.c) and
+decoder under their committed interface. For both root kinds, it independently
+constructs the expected canonical leaf bytes, publishes the actual encoder output,
+serves two independent entry/full-image windows and decodes the returned whole
+image. This concrete byte witness retains the fixture-verifier seam and supplies
+no equivalence to cryptographic storage authentication.
+
+## Authenticated storage and crypto verifier join
+
+[The storage publication producer](src/storage_publish.c) and
+[crypto-core compartment](src/crypto_core.c) supply the real cryptographic
+verifier callback `vos_storage_verify_resident` for `vos_resident_complete`
+under [its public header](include/vos_storage_publish.h). Given an open
+`vos_storage_store` (`system-integrity` at `VOS_RESIDENT_SYSTEM` or
+`user-data` at `VOS_RESIDENT_USER`), `vos_storage_bind_resident_identity`
+computes the domain-separated `vos_crypto_core_keyed_digest` (R-10-016) over the
+object bytes and encodes the deterministic B+ tree authenticator entry
+`resident_tree_value(root, version)`. During every `vos_resident_complete` call,
+`vos_storage_verify_resident` validates the store's domain, root kind, active
+authenticated checkpoint and any sealed `Fresh` epoch floor (R-10-013e). It
+recomputes the domain-separated object digest over the isolated backing snapshot
+and looks up `identity->object` in the store's authenticated CoW B+ tree (R-10-001,
+R-10-003, R-10-006a, R-10-006b). Any tampered backing byte, wrong domain,
+uncommitted object or rolled-back store state refuses before `vos_resident_complete`
+copies a byte to the caller, while repeated reads across independent holders
+record zero writes to `VOS_RESIDENT_COMMON`.
+
+`vos_storage_admit_resident` authenticates the identity, bytes and tree membership
+once into a receipt held privately by the serialized owner.
+`vos_storage_verify_admitted_resident` reuses that membership while the exact
+store, medium, crypto slot, checkpoint, key epoch and resident identity remain
+bound. It checks key availability, its admitted key-context token and the current
+`Fresh` seal, and hashes the actual mutable host backing on each completion.
+A checkpoint change requires new admission for this callback. A locked key,
+advanced seal, changed backing, identity or length refuses. Reopening, replacing
+the storage or crypto objects, or cycling the key requires new admission.
+Repeated reads leave the receipt and common resident state unchanged.
+Previously authenticated resident bytes remain valid if only the external arena
+blocks change. A new storage lookup detects that corruption. The
+[persistent-image join](host/storage_blkdev_join.cpp) uses the receipt callback.
+
+The [receipt campaign](host/resident_receipt.c), registered by
+`python tools/run.py test --only storage_resident_receipt`, exercises both root
+kinds, independent reader windows, unchanged owner/receipt state, admission
+refusal, backing/checkpoint/identity substitution, lock and Fresh-epoch
+invalidation. The same actual verifier serves a pending read past its original
+expiry after renewal, refuses a closed transfer and serves both holders after
+fresh-token readmission. This host adapter retains byte authentication.
+Eliminating that hash requires the protected immutable backing and lifetime evidence in the
+[resident contract](../../docs/implementation/contracts/resident-object-reads.md).
+
+### Pinned predecessor
+
+`vos_storage_verify_retained_resident` adds a bounded rollbackable user-data
+path for an owner-held receipt issued after pinning its original generation.
+It checks the original authenticated checkpoint and the producer's exact
+active successor checkpoint. The pin must appear in both checkpoints and the
+current authenticated lookup must still find the same object key. Membership
+in the original checkpoint comes from the retained admission. Each completion
+rehashes the actual original backing and checks its exact receipt identity
+under the same key context. The callback refuses a checkpoint beyond the direct
+successor, a changed system generation, and a predecessor under sealed
+`Fresh` state. Receipt disposal and resident reservation invalidation are
+required on reopen, even when the same objects are reused at the same addresses.
+
+The native receipt campaign uses the storage producer to pin, stage and publish
+a replacement for both root kinds. The pending user-data read returns original
+bytes across CoW replacement. The corresponding system-integrity read refuses
+following a generation change. The campaign checks backing and checkpoint
+damage, refusal after deletion or a sealed `Fresh` successor, retirement
+that preserves an independent successor transfer, and invalidation at
+crash/reopen. Compiled controls remove the original pin, original checkpoint MAC,
+current membership, system-generation and `Fresh` checks. Full authenticated
+lifetime correspondence, complete writer observation and target qualification
+remain open.
+
+`python tools/run.py test --only storage_publish` exercises
+`vos_storage_verify_resident` across both storage instances and kills a compiled
+mutant that skips the authenticated B+ tree lookup.
+`python tools/run.py test --only resident_correspondence` additionally builds
+[the C-to-Gallina correspondence harness](host/resident_reads_correspondence.c)
+with `-fsanitize=address,undefined` across `resident_reads.c`,
+`resident_scalar.c`, `storage_publish.c` and `crypto_core.c` for both
+`SystemImage` and `UserData` (two-holder repeated reads with zero common
+writes, two-slot CoW predecessor replacement, barrier/quarantine retirement,
+close/renew/fresh-token readmission, crash/reopen and scalar kernel
+retirement), translates the observed trace into a finite Gallina module compiled
+under strict Rocq 9.3.0 against [ResidentReads.v](../../proofs/ResidentReads.v)
+with `rocqchk`, rejects a tampered trace, and kills compiled C behavioral
+mutants. Purecap/Sail target execution and complete concrete writer/resource
+qualification remain open. Complete hosted model/proof acceptance follows the
+repository validation handoff; behavior counts here supply no benchmark or
+throughput claim.
+
+This document uses `CC-BY-4.0` under [COPYRIGHT.md](../../COPYRIGHT.md).

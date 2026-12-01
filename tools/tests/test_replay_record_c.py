@@ -21,13 +21,13 @@ from vos.proofs import strip_comments
 INDEPENDENT_CASES = True
 
 ROOT = Path(__file__).resolve().parents[2]
-REPLAY_DIR = ROOT / "replay"
+REPLAY_DIR = ROOT / "components/replay"
 REPLAY_H = REPLAY_DIR / "include" / "vos_replay_record.h"
 REPLAY_C = REPLAY_DIR / "src" / "replay_record.c"
 REPLAY_TEST_C = REPLAY_DIR / "test" / "test_replay_record.c"
 REPLAY_README = REPLAY_DIR / "README.md"
-CRYPTO_INCLUDE = ROOT / "storage" / "include"
-CRYPTO_SOURCE = ROOT / "storage" / "src" / "crypto_core.c"
+CRYPTO_INCLUDE = ROOT / "components/storage" / "include"
+CRYPTO_SOURCE = ROOT / "components/storage" / "src" / "crypto_core.c"
 PROOFS_V = ROOT / "proofs" / "ReplayRecord.v"
 
 _WIRE_MAGIC = b"VOSRR01\x00"

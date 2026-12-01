@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """The supervisor route's Clight exchange normalizer, token comparison and control rows.
 
-[supervisor/route/](../../supervisor/route/README.md) holds three authored tools that
+[components/supervisor/route/](../../components/supervisor/route/README.md) holds three authored tools that
 M6.1b-iii's bounded exchange trial runs: `normalize.py` erases the alignment groups C11
 forbids from Vélus's printed library Clight, `token_compare.py` checks a normalization
 through clang's lexer without reading the normalizer, and `control.py` generates the
@@ -19,7 +19,7 @@ from types import ModuleType
 
 from tests.harness import TOOLS, Case, ensure
 
-ROUTE = TOOLS.parent / "supervisor" / "route"
+ROUTE = TOOLS.parent / "components/supervisor" / "route"
 
 STRUCTS = """struct demo;
 struct fun$step$demo;
@@ -80,7 +80,7 @@ def _load(name: str) -> ModuleType:
     spec = importlib.util.spec_from_file_location(f"supervisor_route_{name}",
                                                   ROUTE / f"{name}.py")
     if spec is None or spec.loader is None:
-        raise ValueError(f"cannot load supervisor/route/{name}.py")
+        raise ValueError(f"cannot load components/supervisor/route/{name}.py")
     module = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = module
     spec.loader.exec_module(module)

@@ -19,7 +19,7 @@ from vos import toolenv
 from vos.inference_contract import Ceiling, Costs, Refusal, Shape
 
 ROOT = Path(__file__).resolve().parents[2]
-COMP_DIR = ROOT / "inference-admission"
+COMP_DIR = ROOT / "components/inference-admission"
 HEADER_PATH = COMP_DIR / "include" / "vos_inference_admission.h"
 SOURCE_PATH = COMP_DIR / "src" / "inference_admission.c"
 TEST_C_PATH = COMP_DIR / "test" / "test_inference_admission.c"

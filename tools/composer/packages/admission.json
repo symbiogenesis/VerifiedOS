@@ -4,7 +4,7 @@
   "sources": [
     {
       "path": "tools/vos/source_bindings.py",
-      "sha256": "2e5f9e2b595edb7724bf31fd6cf2cf13e970951e08b619640da5ca91291ce4ac"
+      "sha256": "a25fee469e0fcdfdc938883050a497b8719541c61b91e081b214adef3eb1a40c"
     },
     {
       "path": "proofs/ProofSupport.v",
@@ -68,7 +68,7 @@
     },
     {
       "path": "docs/requirements-register.md",
-      "sha256": "b18ca4e5320de0ac35b5c1fe7f83bc80537af03b14bfa4b34a230a7e18312492"
+      "sha256": "67dbef42d9a39af10da17dcf049ac9482ca293f3b8fb4065584266f8826970cb"
     },
     {
       "path": "tools/vos/__init__.py",
@@ -100,7 +100,7 @@
     },
     {
       "path": "tools/vos/copy_package_sources.py",
-      "sha256": "85ac67a6394c91e40e7f4b19fa1b4b9d5bbd8ab61f74bc3765286cfeb704796f"
+      "sha256": "56c485b22965d08be561ec09906059da62bfea2f242c7a50326ec5246b6aa092"
     },
     {
       "path": "tools/vos/corpus.py",
@@ -199,7 +199,7 @@
       "id": "composition-projections",
       "source": {
         "path": "docs/implementation/contracts/boot-roster.md",
-        "sha256": "8c03beac1c922c924945a13d97da632e5b80d65b72bd78ad28635d676574c3d5"
+        "sha256": "0e75b376b63b54e54e51e7271d020ce36fbd5fa5ebefb89e6c80e318eaf892b4"
       }
     }
   ],

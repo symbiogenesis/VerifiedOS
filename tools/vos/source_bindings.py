@@ -89,7 +89,7 @@ def _sources(view: str, session: _Session) -> tuple[str, ...]:
         members = GROUPS[name]
         if name == "copy-service-package":
             copy_sources = tuple(sorted({
-                *(f"copy-service/{item}" for item in
+                *(f"components/copy-service/{item}" for item in
                   (*copy_package_sources.C_FILES, *copy_package_sources.ADAPTERS)),
                 *copy_package_sources.DATA_INPUTS,
                 *python_dependencies._sources(

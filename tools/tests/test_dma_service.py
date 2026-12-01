@@ -17,9 +17,9 @@ from vos import ring as ring_owner
 from vos.corpus import find_root
 from vos.jsonutil import unique_object
 
-HEADER = "dma-service/include/vos_dma_service.h"
-SOURCE = "dma-service/src/dma_service.c"
-FIXTURE = "dma-service/test/test_dma_service.c"
+HEADER = "components/dma-service/include/vos_dma_service.h"
+SOURCE = "components/dma-service/src/dma_service.c"
+FIXTURE = "components/dma-service/test/test_dma_service.c"
 
 
 @dataclass(frozen=True)
@@ -390,7 +390,7 @@ def native_dma_controls() -> None:
                 [
                     clang_path, "-std=c17", "-O1", "-Wall", "-Wextra",
                     "-Wstrict-prototypes", "-Werror", "-pedantic",
-                    "-I", str(scratch), "-I", str(root / "dma-service" / "include"),
+                    "-I", str(scratch), "-I", str(root / "components/dma-service" / "include"),
                     str(root / SOURCE), str(root / FIXTURE),
                     "-o", str(clang_exe),
                 ],
@@ -409,7 +409,7 @@ def native_dma_controls() -> None:
                     san_compiler, "-std=c17", "-O1", "-Wall", "-Wextra",
                     "-Wstrict-prototypes", "-Werror", "-pedantic",
                     "-fsanitize=address,undefined", "-fno-omit-frame-pointer",
-                    "-I", str(scratch), "-I", str(root / "dma-service" / "include"),
+                    "-I", str(scratch), "-I", str(root / "components/dma-service" / "include"),
                     str(c_path), str(root / FIXTURE),
                     "-o", str(exe_path),
                 ],

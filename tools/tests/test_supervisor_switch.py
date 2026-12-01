@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """The supervisor route's Clight switch rewrite, its token comparison and its split drivers.
 
-[supervisor/route/](../../supervisor/route/README.md) holds the authored tools M6.1b-iv's
+[components/supervisor/route/](../../components/supervisor/route/README.md) holds the authored tools M6.1b-iv's
 bounded trial runs: `switch_rewrite.py` lowers the `switch` shapes Vélus's one Obc
 `Switch` translation site prints into `if` chains, `switch_compare.py` checks a rewrite
 through clang's lexer without reading the rewrite, `split_probe.py` splits the probe's
@@ -21,7 +21,7 @@ from types import ModuleType
 
 from tests.harness import TOOLS, Case, ensure
 
-ROUTE = TOOLS.parent / "supervisor" / "route"
+ROUTE = TOOLS.parent / "components/supervisor" / "route"
 
 HEAD = """struct demo;
 struct fun$step$demo;
@@ -121,7 +121,7 @@ def _load(name: str) -> ModuleType:
     spec = importlib.util.spec_from_file_location(f"supervisor_switch_{name}",
                                                   ROUTE / f"{name}.py")
     if spec is None or spec.loader is None:
-        raise ValueError(f"cannot load supervisor/route/{name}.py")
+        raise ValueError(f"cannot load components/supervisor/route/{name}.py")
     module = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = module
     spec.loader.exec_module(module)

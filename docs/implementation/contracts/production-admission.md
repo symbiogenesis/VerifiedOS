@@ -226,7 +226,7 @@ installed-object and image join. The accepted M7.1e implementation supplies the
 bounded [scalar comparison](../completion-log.md#m71e-realize-the-copy-based-service).
 The [source inventory](../../../tools/composer/packages/copy-service.json) identifies
 the existing core and target adapters, and its
-[executable boundary](../../../copy-service/README.md#executable-boundary)
+[executable boundary](../../../components/copy-service/README.md#executable-boundary)
 retains the caller-owned ring and authority obligations. The
 [retained development exporter](../../../tools/composer/README.md#retained-copy-service-development-bytes)
 reassembles the complete standalone compiler stream and both runtime adapters
@@ -236,7 +236,7 @@ the first accepted case. The
 [scalar join](../../../tools/vos/scalar_join.py#source) embeds the compiled copy
 stream, atomic/notification adapters and partition entry in a shared kernel and
 supervisor image. The
-[compiled unit](../../../copy-service/test/target_unit.c) also includes the target
+[compiled unit](../../../components/copy-service/test/target_unit.c) also includes the target
 comparison implementation. A symbol-delimited slice of that harness, the source
 inventory alone or a successful component replay does not establish a standalone
 member's complete installed executable population.
@@ -337,7 +337,7 @@ holding saved contexts, roots or kernel-private lifecycle state.
 
 The [declared supervisor source inventory](../../../tools/composer/packages/supervisor.json)
 contains the planning core and
-[nonblocking publisher](../../../supervisor/src/context.c#vos_supervisor_context_step)
+[nonblocking publisher](../../../components/supervisor/src/context.c#vos_supervisor_context_step)
 with their headers. The publisher writes scalar start/retire requests; it does
 not call trusted effect callbacks. The
 [kernel decoder](../../../kernel/src/lifecycle.c#vos_kernel_lifecycle_prepare)
@@ -381,7 +381,7 @@ admission.
 The [current combined source inventory](../../../tools/composer/packages/storage.json)
 and [publication checkpoint](../storage-recovery-policy.md#early-executable-publication-checkpoint)
 join node/tree codecs, updates, recovery and resident verification. The
-[resident verifier](../../../storage/src/storage_publish.c#vos_storage_verify_resident)
+[resident verifier](../../../components/storage/src/storage_publish.c#vos_storage_verify_resident)
 checks a digest and membership through its store and crypto context; that
 context does not establish an independently protected signed boot-root reader.
 The inventory's transactor statement likewise supplies no separate installed

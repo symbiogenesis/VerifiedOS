@@ -55,8 +55,8 @@ def compile_unit(root: Path, out: Path, ccomp: Path, arguments: list[str], confi
     """Compile the shared typed translation unit and return its stream and preprocessed digest."""
     (out / "copy_service_config.h").write_text(copy_service.configuration_header(config), encoding="utf-8")
     compiled = cd.compile_c([str(ccomp), *arguments, "-fverifiedos-typed", f"-I{out}",
-                             f"-I{root / 'copy-service/include'}"],
-                            root / "copy-service/test/target_unit.c", out / "compiler", timeout)
+                             f"-I{root / 'components/copy-service/include'}"],
+                            root / "components/copy-service/test/target_unit.c", out / "compiler", timeout)
     if compiled.exit_code or compiled.stream is None:
         raise ValueError(f"{stage} failed: {compiled.said}")
     return compiled.stream, compiled.preprocessed.sha256
@@ -96,7 +96,7 @@ def wakeup_litmus(fenced: bool) -> tuple[int, list[tuple[str, ...]]]:
 def adapter(root: Path) -> str:
     config = copy_service.configuration(root)
     return (f".equ COPY_MAX_BATCH, {config.batch}\n.equ COPY_GENERATION, {config.generation}\n"
-            + (root / "copy-service/src/atomic_target.s").read_text(encoding="utf-8"))
+            + (root / "components/copy-service/src/atomic_target.s").read_text(encoding="utf-8"))
 
 
 def execute(simulator: Path, profile: Path, elf: Path, timeout: int) -> dict[str, object]:

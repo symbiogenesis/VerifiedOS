@@ -46,12 +46,12 @@ def _real_component_identities() -> None:
     ensure(supervisor["package_id"] == "supervisor" and copy["package_id"] == "copy-service",
            "real independently expected package identities")
     ensure({source["path"] for source in supervisor["sources"]} == {
-        "supervisor/src/supervisor.c", "supervisor/src/context.c", "supervisor/include/vos_supervisor.h",
-        "supervisor/include/vos_supervisor_context.h", "supervisor/include/vos_context_layout.h"},
+        "components/supervisor/src/supervisor.c", "components/supervisor/src/context.c", "components/supervisor/include/vos_supervisor.h",
+        "components/supervisor/include/vos_supervisor_context.h", "components/supervisor/include/vos_context_layout.h"},
         "bounded supervisor C and actual context ABI sources")
     ensure({item["id"]: item["source"]["path"] for item in copy["interfaces"]} == {
         "ring-reference": "interfaces/ring-reference.json",
-        "copy-service-boundary": "copy-service/README.md"}, "copy boundary owners are existing artifacts")
+        "copy-service-boundary": "components/copy-service/README.md"}, "copy boundary owners are existing artifacts")
     non_image_roles = {"rot-firmware": "rot", "composer": "offline", "admission": "offline"}
     roster = boot.load_roster(ROOT, boot.CONTRACT)
     ensure({member.id: member.kind for member in roster.members if member.kind != "image"} == non_image_roles,
@@ -77,10 +77,10 @@ def _roster_inventory_owners() -> None:
         "rot-firmware": ("firmware/chain/rom.c", "docs/implementation/contracts/boot-handoff.md"),
         "mmode-firmware": ("firmware/chain/mmode.c", "docs/implementation/contracts/purecap-abi.md"),
         "kernel": ("kernel/src/lifecycle.c", "kernel/README.md"),
-        "supervisor": ("supervisor/src/context.c", "docs/implementation/contracts/supervisor-context.md"),
-        "crypto-core": ("storage/src/crypto_core.c", "docs/implementation/contracts/boot-roster.md"),
-        "storage": ("storage/src/storage_publish.c", "docs/implementation/storage-recovery-policy.md"),
-        "copy-service": ("copy-service/src/copy_service.c", "interfaces/ring-reference.json"),
+        "supervisor": ("components/supervisor/src/context.c", "docs/implementation/contracts/supervisor-context.md"),
+        "crypto-core": ("components/storage/src/crypto_core.c", "docs/implementation/contracts/boot-roster.md"),
+        "storage": ("components/storage/src/storage_publish.c", "docs/implementation/storage-recovery-policy.md"),
+        "copy-service": ("components/copy-service/src/copy_service.c", "interfaces/ring-reference.json"),
         "composer": ("tools/vos/composition.py", "tools/composer/composition.schema.json"),
         "admission": ("tools/vos/admission_production.py", "tools/admission/README.md"),
     }
@@ -96,7 +96,7 @@ def _roster_inventory_owners() -> None:
                f"{name}: exact source bytes")
     for name in ("crypto-core", "storage"):
         paths = {ref["path"] for ref in slots[name]["package"]["sources"]}
-        ensure(bool(paths) and all(path.startswith(("storage/", "proofs/")) for path in paths),
+        ensure(bool(paths) and all(path.startswith(("components/storage/", "proofs/")) for path in paths),
                f"{name}: compartment sources bind storage C and Gallina statements without borrowing firmware code")
     recipe = json.loads(c.projections(ROOT)["recipe-members.json"])["payload"]["members"]
     ensure(all(member["status"] != "executable" for member in recipe),

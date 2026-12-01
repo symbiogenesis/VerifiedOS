@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Independent Python oracles and native C17 controls for `BackupTrustedScreen.v` and `trusted-screen/`."""
+"""Independent Python oracles and native C17 controls for `BackupTrustedScreen.v` and `components/trusted-screen/`."""
 
 import hashlib
 import hmac
@@ -17,15 +17,15 @@ from vos.proofs import strip_comments
 INDEPENDENT_CASES = True
 
 ROOT = Path(__file__).resolve().parents[2]
-TS_DIR = ROOT / "trusted-screen"
+TS_DIR = ROOT / "components/trusted-screen"
 TS_H = TS_DIR / "include" / "vos_trusted_screen.h"
 TS_C = TS_DIR / "src" / "trusted_screen.c"
 TS_TEST_C = TS_DIR / "test" / "test_trusted_screen.c"
 TS_README = TS_DIR / "README.md"
-BACKUP_INCLUDE = ROOT / "backup" / "include"
-BACKUP_SOURCE = ROOT / "backup" / "src" / "backup.c"
-CRYPTO_INCLUDE = ROOT / "storage" / "include"
-CRYPTO_SOURCE = ROOT / "storage" / "src" / "crypto_core.c"
+BACKUP_INCLUDE = ROOT / "components/backup" / "include"
+BACKUP_SOURCE = ROOT / "components/backup" / "src" / "backup.c"
+CRYPTO_INCLUDE = ROOT / "components/storage" / "include"
+CRYPTO_SOURCE = ROOT / "components/storage" / "src" / "crypto_core.c"
 PROOFS_V = ROOT / "proofs" / "BackupTrustedScreen.v"
 
 UPPER_HEX = "0123456789ABCDEF"

@@ -2346,7 +2346,7 @@ Each entry states one atomic obligation with an acceptance criterion a reviewer 
 · Trace: CJ-COMPCERT
 
 **R-10-008** MUST: L0 is re-expressed from that design directly in Gallina and lowered GC-free through the CompCert-C + VST/Iris path, with CN + Fulminate as the CHERI-C reference that de-risks it and its SMT automation an untrusted oracle.
-· Accept: no bespoke Goose-to-C translator is built; what is rebuilt for L0 is the refinement proof against the C, not an extraction tool, while first-order fuel-bounded Gallina index and journal kernels (`ExecutableIndex.v`) may lower relationally to CompCert C through the existing Rupicola/bedrock2 derivation loop (`tools/bedrock2-lowering/README.md`) over the fixed-width byte-codec primitive (`storage/src/node_image.c`) so tree traversal and split/delete logic need not be hand-maintained in duplicate C.
+· Accept: no bespoke Goose-to-C translator is built; what is rebuilt for L0 is the refinement proof against the C, not an extraction tool, while first-order fuel-bounded Gallina index and journal kernels (`ExecutableIndex.v`) may lower relationally to CompCert C through the existing Rupicola/bedrock2 derivation loop (`tools/bedrock2-lowering/README.md`) over the fixed-width byte-codec primitive (`components/storage/src/node_image.c`) so tree traversal and split/delete logic need not be hand-maintained in duplicate C.
 · Trace: CJ-COMPCERT
 
 **R-10-009** MUST: The four-layer stack is wholly non-TCB, holding the read-only content-addressed system image and the mutable per-profile user subvolumes alike; the only storage component in the TCB is the system-integrity reader and A/B transactor.

@@ -89,7 +89,7 @@ def native_consumer_controls() -> None:
     work.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="native-", dir=work) as directory:
         binary = Path(directory) / "host"
-        compiled = s.build_host(TOOLS.parent / "supervisor", binary, compiler)
+        compiled = s.build_host(TOOLS.parent / "components/supervisor", binary, compiler)
         ensure(compiled.returncode == 0, compiled.stderr)
         done = subprocess.run([str(binary), "controls"], capture_output=True,
                               text=True, timeout=60, check=False)

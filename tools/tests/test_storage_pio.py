@@ -9,7 +9,7 @@ from pathlib import Path
 from tests.harness import Case, ensure
 
 INDEPENDENT_CASES = True
-STORAGE = Path(__file__).resolve().parents[2] / "storage"
+STORAGE = Path(__file__).resolve().parents[2] / "components/storage"
 
 
 def _native(*defines: str) -> None:

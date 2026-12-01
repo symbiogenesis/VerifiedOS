@@ -202,7 +202,7 @@ int main(void) {
                 (work / "manifest.c").write_bytes(changed)
             binary = work / ("mutant" if mutated else "control")
             built = subprocess.run([compiler, *supervisor.CFLAGS, "-DVOS_JOIN_KERNEL",
-                                    f"-I{TOOLS.parent / 'supervisor/include'}",
+                                    f"-I{TOOLS.parent / 'components/supervisor/include'}",
                                     f"-I{TOOLS.parent / 'kernel/include'}", str(unit), "-o", str(binary)],
                                    capture_output=True, text=True, timeout=60, check=False, cwd=work)
             ensure(built.returncode == 0, f"generated target wrapper did not compile: {built.stderr}")

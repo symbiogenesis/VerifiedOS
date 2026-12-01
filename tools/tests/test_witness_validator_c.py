@@ -19,13 +19,13 @@ from vos.proofs import strip_comments
 INDEPENDENT_CASES = True
 
 ROOT = Path(__file__).resolve().parents[2]
-WV_DIR = ROOT / "witness-validator"
+WV_DIR = ROOT / "components/witness-validator"
 WV_H = WV_DIR / "include" / "vos_witness_validator.h"
 WV_C = WV_DIR / "src" / "witness_validator.c"
 WV_TEST_C = WV_DIR / "test" / "test_witness_validator.c"
 WV_README = WV_DIR / "README.md"
-CRYPTO_INCLUDE = ROOT / "storage" / "include"
-CRYPTO_SOURCE = ROOT / "storage" / "src" / "crypto_core.c"
+CRYPTO_INCLUDE = ROOT / "components/storage" / "include"
+CRYPTO_SOURCE = ROOT / "components/storage" / "src" / "crypto_core.c"
 PROOFS_V = ROOT / "proofs" / "WitnessContinuity.v"
 
 

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Executable tests for `crypto-core` (`storage/src/crypto_core.c`) and the
-`M5.3d` early executable publication checkpoint (`storage/src/storage_publish.c`),
+"""Executable tests for `crypto-core` (`components/storage/src/crypto_core.c`) and the
+`M5.3d` early executable publication checkpoint (`components/storage/src/storage_publish.c`),
 including the `Q44` authenticated resident-read verifier join.
 """
 
@@ -16,18 +16,18 @@ from tests.harness import Case, ensure
 INDEPENDENT_CASES = True
 
 ROOT = Path(__file__).resolve().parents[2]
-CRYPTO_HEADER = ROOT / "storage" / "include" / "vos_crypto_core.h"
-PUBLISH_HEADER = ROOT / "storage" / "include" / "vos_storage_publish.h"
-CRYPTO_SOURCE = ROOT / "storage" / "src" / "crypto_core.c"
-PUBLISH_SOURCE = ROOT / "storage" / "src" / "storage_publish.c"
-NODE_SOURCE = ROOT / "storage" / "src" / "node_image.c"
-TREE_IMAGE_SOURCE = ROOT / "storage" / "src" / "tree_image.c"
-TREE_UPDATE_SOURCE = ROOT / "storage" / "src" / "tree_update.c"
-TYPED_ENTRY_SOURCE = ROOT / "storage" / "src" / "typed_entry.c"
-TYPED_TREE_SOURCE = ROOT / "storage" / "src" / "typed_tree.c"
-RESIDENT_SOURCE = ROOT / "storage" / "src" / "resident_reads.c"
-HARNESS = ROOT / "storage" / "host" / "storage_publish.c"
-BLKDEV_JOIN_HARNESS = ROOT / "storage" / "host" / "storage_blkdev_join.cpp"
+CRYPTO_HEADER = ROOT / "components/storage" / "include" / "vos_crypto_core.h"
+PUBLISH_HEADER = ROOT / "components/storage" / "include" / "vos_storage_publish.h"
+CRYPTO_SOURCE = ROOT / "components/storage" / "src" / "crypto_core.c"
+PUBLISH_SOURCE = ROOT / "components/storage" / "src" / "storage_publish.c"
+NODE_SOURCE = ROOT / "components/storage" / "src" / "node_image.c"
+TREE_IMAGE_SOURCE = ROOT / "components/storage" / "src" / "tree_image.c"
+TREE_UPDATE_SOURCE = ROOT / "components/storage" / "src" / "tree_update.c"
+TYPED_ENTRY_SOURCE = ROOT / "components/storage" / "src" / "typed_entry.c"
+TYPED_TREE_SOURCE = ROOT / "components/storage" / "src" / "typed_tree.c"
+RESIDENT_SOURCE = ROOT / "components/storage" / "src" / "resident_reads.c"
+HARNESS = ROOT / "components/storage" / "host" / "storage_publish.c"
+BLKDEV_JOIN_HARNESS = ROOT / "components/storage" / "host" / "storage_blkdev_join.cpp"
 BLKDEV_IMAGE_CPP = ROOT / "model" / "c_emulator" / "blkdev_image.cpp"
 BLKDEV_IMAGE_H = ROOT / "model" / "c_emulator" / "blkdev_image.h"
 
@@ -66,7 +66,7 @@ def _keyed_digest(master_key: bytes, domain_id: int,
 
 
 def _check_python_crypto_and_kdf_oracle() -> None:
-    """Verify the Python reference vectors embedded in `storage/host/storage_publish.c`."""
+    """Verify the Python reference vectors embedded in `components/storage/host/storage_publish.c`."""
     ensure(
         hashlib.sha256(b"abc").digest()
         == bytes.fromhex(

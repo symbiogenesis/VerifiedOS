@@ -444,10 +444,11 @@ def scan_boundary_inventory(
     extra_components: tuple[str, ...] = (),
 ) -> BoundaryInventory:
     """Discover target C headers and sources directly from `root` and audit boundaries."""
-    ordered_specs: list[tuple[str, bool]] = [
-        *((name, False) for name in ACTIVE_TARGET_COMPONENTS),
-        *((name, True) for name in OPTIONAL_TARGET_COMPONENTS),
-        *((name, False) for name in extra_components if name not in ACTIVE_TARGET_COMPONENTS),
+    ordered_specs: list[tuple[str, Path, bool]] = [
+        *((name, root / (name if name == "kernel" else f"components/{name}"), False)
+          for name in ACTIVE_TARGET_COMPONENTS),
+        *((name, root / "components" / name, True) for name in OPTIONAL_TARGET_COMPONENTS),
+        *((name, root / name, False) for name in extra_components if name not in ACTIVE_TARGET_COMPONENTS),
     ]
 
     components_scanned: list[str] = []
@@ -460,8 +461,7 @@ def scan_boundary_inventory(
     # First pass collects callback typedef names across headers so function signatures
     # referencing typedefs in other headers (e.g. `vos_kernel_effect_state`) resolve cleanly.
     headers_by_comp: dict[str, list[Path]] = {}
-    for comp, optional in ordered_specs:
-        comp_dir = root / comp
+    for comp, comp_dir, optional in ordered_specs:
         if not comp_dir.is_dir():
             if optional:
                 components_absent_optional.append(comp)
@@ -475,8 +475,7 @@ def scan_boundary_inventory(
             for m in _FUNC_PTR_TYPEDEF_RE.finditer(no_preproc):
                 known_callbacks.add(m.group(2))
 
-    for comp, optional in ordered_specs:
-        comp_dir = root / comp
+    for comp, comp_dir, optional in ordered_specs:
         if not comp_dir.is_dir():
             continue
         components_scanned.append(comp)

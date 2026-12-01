@@ -11,7 +11,7 @@ from tests.harness import Case, ensure
 from vos import toolenv
 from vos.corpus import find_root
 
-SOURCE = "storage/src/resident_scalar.c"
+SOURCE = "components/storage/src/resident_scalar.c"
 
 
 def _variants(source: str) -> list[tuple[str, str, str]]:
@@ -52,12 +52,12 @@ def scalar_resident_controls() -> None:
     work = toolenv.environment(root, sys.platform).parent / "resident-scalar-tests"
     work.mkdir(parents=True, exist_ok=True)
     source = (root / SOURCE).read_text(encoding="utf-8")
-    dependencies = ("storage/src/node_image.c", "storage/src/tree_image.c",
-                    "storage/src/tree_update.c", "storage/src/crypto_core.c",
-                    "storage/src/storage_publish.c", "storage/src/resident_reads.c",
+    dependencies = ("components/storage/src/node_image.c", "components/storage/src/tree_image.c",
+                    "components/storage/src/tree_update.c", "components/storage/src/crypto_core.c",
+                    "components/storage/src/storage_publish.c", "components/storage/src/resident_reads.c",
                     "kernel/src/effects.c", "kernel/src/context.c",
-                    "supervisor/src/supervisor.c", "supervisor/src/effects.c",
-                    "supervisor/src/manifest.c", "storage/test/resident_scalar.c")
+                    "components/supervisor/src/supervisor.c", "components/supervisor/src/effects.c",
+                    "components/supervisor/src/manifest.c", "components/storage/test/resident_scalar.c")
     with tempfile.TemporaryDirectory(prefix="resident-scalar-", dir=work) as directory:
         scratch = Path(directory)
         for name, candidate, expected in _variants(source):
@@ -68,7 +68,7 @@ def scalar_resident_controls() -> None:
                 "-Wstrict-prototypes",
                 "-Werror", "-pedantic", "-DVOS_HOST_MODEL",
                 *("-I" + str(root / include) for include in
-                  ("storage/include", "kernel/include", "supervisor/include")),
+                  ("components/storage/include", "kernel/include", "components/supervisor/include")),
                 str(path), *(str(root / dep) for dep in dependencies), "-o", str(executable)],
                 capture_output=True, text=True, timeout=30, check=False)
             ensure(compiled.returncode == 0,

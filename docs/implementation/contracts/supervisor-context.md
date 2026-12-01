@@ -6,7 +6,7 @@ surface admitted by those entries and R-07-031b. It adds neither an invocation
 number nor an object, table, thread, queue or scheduled worker. M7.1b owns the
 nonblocking supervisor adapter, M4.4b-i the boundary consumer and trusted effects,
 and M7.1a their actual target join. The existing synchronous
-[effects interface](../../../supervisor/include/vos_supervisor_effects.h) remains
+[effects interface](../../../components/supervisor/include/vos_supervisor_effects.h) remains
 a kernel-internal orchestration and comparison seam, not an ordinary compartment
 call into privileged C.
 

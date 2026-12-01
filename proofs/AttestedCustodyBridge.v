@@ -4,7 +4,7 @@
 
    Concrete implementation-to-model bridge connecting the bounded C17
    protected TLS-context and key-custody vault
-   ([vos_session_custody.h](../session-custody/include/vos_session_custody.h))
+   ([vos_session_custody.h](../components/session-custody/include/vos_session_custody.h))
    to [CredentialHandles.v](CredentialHandles.v#authorize_and_charge) (R-12-015a)
    and [AttestedSession.v](AttestedSession.v#attested_session_binding)
    (R-12-015c, R-09-025a) under

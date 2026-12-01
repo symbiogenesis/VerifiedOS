@@ -40,7 +40,7 @@ SLOT = 200000
 STACK = 16384
 MANIFEST_SLOT = 512
 GRANTS_PER_GENERATION = 3
-INPUTS = ("supervisor/include", "supervisor/src", "supervisor/test/context_join.c",
+INPUTS = ("components/supervisor/include", "components/supervisor/src", "components/supervisor/test/context_join.c",
           "kernel/include", "kernel/src", "tools/vos/lifecycle_target.py",
           "tools/vos/asm.py", "tools/vos/dialect.py", "tools/vos/image.py",
           "tools/vos/kernel_effects.py", "tools/vos/kernel_restore.py",
@@ -154,7 +154,7 @@ def manifest_unit(root: Path, out: Path) -> tuple[Path, dict[str, bytes], bytes]
         (out / name).write_bytes(data)
     unit = out / "manifest-target.c"
     unit.write_text('#define VOS_JOIN_GENERATED_MANIFEST 1\n'
-                    f'#include "{(root / "supervisor/test/context_join.c").as_posix()}"\n'
+                    f'#include "{(root / "components/supervisor/test/context_join.c").as_posix()}"\n'
                     '#include "manifest.c"\n',
                     encoding="utf-8", newline="\n")
     return unit, snapshot, expected
@@ -802,15 +802,15 @@ def run(root: Path, ccomp: Path, config: Path, simulator: Path,
                 "simulator": receipts.digest(simulator)}
     external["model_receipt"] = model_build_receipt.bind(build_receipt, external["simulator"], model)
     args = [str(ccomp), "-conf", str(config), "-fverifiedos-typed",
-            "-I" + str(root / "supervisor/include"), "-I" + str(root / "kernel/include")]
-    source_path = root / "supervisor/test/context_join.c"
+            "-I" + str(root / "components/supervisor/include"), "-I" + str(root / "kernel/include")]
+    source_path = root / "components/supervisor/test/context_join.c"
     snapshot: dict[str, bytes] = {}
     expected_manifest = None
     if generated_manifest:
         source_path, snapshot, expected_manifest = manifest_unit(root, out)
     unit_bytes = source_path.read_bytes() if generated_manifest else b""
     kernel = compiler_diff.compile_c([*args, "-DVOS_JOIN_KERNEL"], source_path, out / "kernel")
-    supervisor_component = compiler_diff.compile_c(args, root / "supervisor/test/context_join.c", out / "supervisor")
+    supervisor_component = compiler_diff.compile_c(args, root / "components/supervisor/test/context_join.c", out / "supervisor")
     if generated_manifest:
         manifest_unchanged(root, out, snapshot)
         if source_path.read_bytes() != unit_bytes:

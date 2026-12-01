@@ -71,12 +71,12 @@ def owned_storage_controls() -> None:
     with tempfile.TemporaryDirectory(prefix='kernel-effects-', dir=work) as directory:
         executable = Path(directory) / 'effects'
         sources = ('kernel/src/effects.c', 'kernel/src/context.c',
-                   'supervisor/src/supervisor.c', 'supervisor/src/effects.c',
-                   'supervisor/src/manifest.c', 'kernel/test/effects.c')
+                   'components/supervisor/src/supervisor.c', 'components/supervisor/src/effects.c',
+                   'components/supervisor/src/manifest.c', 'kernel/test/effects.c')
         result = subprocess.run([cc, '-std=c17', '-O1', '-Wall', '-Wextra',
             '-Wstrict-prototypes', '-Werror',
             '-pedantic', '-DVOS_HOST_MODEL', '-I' + str(root / 'kernel/include'),
-            '-I' + str(root / 'supervisor/include'), *(str(root / name) for name in sources),
+            '-I' + str(root / 'components/supervisor/include'), *(str(root / name) for name in sources),
             '-o', str(executable)], capture_output=True, text=True, check=False)
         ensure(result.returncode == 0, result.stderr)
         result = subprocess.run([str(executable)], capture_output=True, text=True,

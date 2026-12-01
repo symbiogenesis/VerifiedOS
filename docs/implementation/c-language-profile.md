@@ -56,7 +56,7 @@ do not by themselves supply VST refinement proofs.
 
 The [kernel's compiler findings](../../kernel/README.md#under-the-contained-compiler)
 explain restrictions beyond standard C. The
-[atomic interface](../../copy-service/include/vos_copy_atomic.h) deliberately
+[atomic interface](../../components/copy-service/include/vos_copy_atomic.h) deliberately
 uses C11 atomics on the host and separately bound ISA operations on the target.
 Host pointer-to-integer overlap checks are host seams; the target source-value
 contract does not admit pointer round trips through `uintptr_t`.

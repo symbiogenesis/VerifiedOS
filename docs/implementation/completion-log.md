@@ -3766,7 +3766,7 @@ Proof compilation, exact zero-assumption readings, host checks and the complete 
 
 **Archived estimate** · M6 · 1.5 h retained estimate, actual n/a · agent-parallel
 
-The [bounded trial](../../supervisor/route/README.md) selects the existing C producer for M8a. Its [source-bound result](../../supervisor/route/result.json) binds Vélus `27ba860c2624ba232816591290c6c119b9ead88a`, CompCert `22c33b91d42c7df986c97b13b6cd630866a56494`, licences, toolchain and products. The real node compiles in Vélus, but the accepted purecap frontend refuses its printed parameter alignment. No target assembly, image or comparison verdict exists; this refuses the tested exchange, not every Vélus route.
+The [bounded trial](../../components/supervisor/route/README.md) selects the existing C producer for M8a. Its [source-bound result](../../components/supervisor/route/result.json) binds Vélus `27ba860c2624ba232816591290c6c119b9ead88a`, CompCert `22c33b91d42c7df986c97b13b6cd630866a56494`, licences, toolchain and products. The real node compiles in Vélus, but the accepted purecap frontend refuses its printed parameter alignment. No target assembly, image or comparison verdict exists; this refuses the tested exchange, not every Vélus route.
 
 The frozen C/Gallina baseline passes, and prepared start/restart rows do not replace missing target execution. M6.1b-ii retains complete Vélus delivery after M8a; M7.1b keeps actual privilege, handoff, fault and restart joins.
 
@@ -3782,7 +3782,7 @@ Accounting: original midpoint 1.5 h, range 1–2; retained planning estimate, ac
 
 **Archived estimate** · M6 · 2.5 h retained estimate, actual n/a · agent-parallel
 
-The [alignment normalizer](../../supervisor/route/normalize.py) and independent [token comparison](../../supervisor/route/token_compare.py) pass their declared erasure/refusal checks. [The frozen result](../../supervisor/route/exchange-result.json) records native node/oracle agreement, then the first failed target predicate: the accepted typed route refuses Clight `switch`. Check 5 is not reached. The switch-free control compiles but its straight-line driver exceeds the text window; neither driver has a target run. C remains the M8a route.
+The [alignment normalizer](../../components/supervisor/route/normalize.py) and independent [token comparison](../../components/supervisor/route/token_compare.py) pass their declared erasure/refusal checks. [The frozen result](../../components/supervisor/route/exchange-result.json) records native node/oracle agreement, then the first failed target predicate: the accepted typed route refuses Clight `switch`. Check 5 is not reached. The switch-free control compiles but its straight-line driver exceeds the text window; neither driver has a target run. C remains the M8a route.
 
 Review tightens pointer-alignment refusals; retained equivalence evidence confirms repaired tools reproduce every trial product/report. Frozen identities remain unchanged. The source-bound result owns the separate post-verdict observations and provenance limits, including the licence-read attestation. Route tools pass direct pinned type/lint checks.
 
@@ -3805,9 +3805,9 @@ Retained evidence: [`/root/build/lane-m61biii-fix-20260928/equiv/equivalence.jso
 
 **Archived estimate** · M6 · 0.7 h actual · agent-parallel
 
-The [switch rewrite](../../supervisor/route/switch_rewrite.py) lowers only declared Vélus printer shapes to `if` chains, refusing other shapes and preserving other bytes. Independent [token comparison](../../supervisor/route/switch_compare.py) detects moved labels/statements; generated probe/control splits fit the target window.
+The [switch rewrite](../../components/supervisor/route/switch_rewrite.py) lowers only declared Vélus printer shapes to `if` chains, refusing other shapes and preserving other bytes. Independent [token comparison](../../components/supervisor/route/switch_compare.py) detects moved labels/statements; generated probe/control splits fit the target window.
 
-[The source-bound trial](../../supervisor/route/switch-result.json) at `1f90ae78` passes every frozen check: exact producer replay, declared-shape comparison/refusals, accepted typed compilation, native/target agreement and final rehash. All 576 probe rows and 576 control rows agree; a compiled perturbed probe fails on target. F-472/F-473 close for this tested exchange, without changing contained compiler switch typing. Translation-site/printer hashes remain `0edb3ffa…`/`25a3f848…`; rewrite soundness is an argument outside the compiler theorems (F-467). C remains the M8a route.
+[The source-bound trial](../../components/supervisor/route/switch-result.json) at `1f90ae78` passes every frozen check: exact producer replay, declared-shape comparison/refusals, accepted typed compilation, native/target agreement and final rehash. All 576 probe rows and 576 control rows agree; a compiled perturbed probe fails on target. F-472/F-473 close for this tested exchange, without changing contained compiler switch typing. Translation-site/printer hashes remain `0edb3ffa…`/`25a3f848…`; rewrite soundness is an argument outside the compiler theorems (F-467). C remains the M8a route.
 
 Calibration: 0.7 h agent-parallel actual against 3.5 h estimate, range 2–5, class X; integration review and hosted validation excluded.
 
@@ -3821,7 +3821,7 @@ Calibration: 0.7 h agent-parallel actual against 3.5 h estimate, range 2–5, cl
   * **Each control driver resets the node at its start**, so the control program's state is exercised only over runs of 24 instants. Standing. F-730.
   * **The rewrite's soundness is an argument, not a proof.** It rests on Clight expressions having no side effects and on the site's layout having no fall-through. The rewritten text, like the printed text, stays outside every theorem (F-467). Standing. F-731.
 
-Retained evidence: [source-bound result](../../supervisor/route/switch-result.json) freezes 38 inputs, the tracked [orchestration](../../supervisor/route/switch_trial.py) and 15 tool identities at `1f90ae78` before provisioning. The tool identities include clang's `libclang-cpp` and gcc's `cc1`. Checks 1 to 5 pass in the 52 s after provisioning, 2026-10-03 01:53:45–01:54:37 UTC ([`/root/build/lane-m61biv-switch-20261002/trial/state/trial.json`](retained-evidence/root/build/lane-m61biv-switch-20261002/trial/state/trial.json).
+Retained evidence: [source-bound result](../../components/supervisor/route/switch-result.json) freezes 38 inputs, the tracked [orchestration](../../components/supervisor/route/switch_trial.py) and 15 tool identities at `1f90ae78` before provisioning. The tool identities include clang's `libclang-cpp` and gcc's `cc1`. Checks 1 to 5 pass in the 52 s after provisioning, 2026-10-03 01:53:45–01:54:37 UTC ([`/root/build/lane-m61biv-switch-20261002/trial/state/trial.json`](retained-evidence/root/build/lane-m61biv-switch-20261002/trial/state/trial.json).
 
 * Landed: Tier A. The integrator's read covers four things:
   * the declared shapes against the translation site and the printer;
@@ -3980,7 +3980,7 @@ Landed: Tier A.
 
 **Archived estimate** · M7 · 14 h retained estimate, actual n/a · agent-parallel
 
-The [bounded C copy service](../../copy-service/README.md) passes the final joint scalar aggregate on 2026-09-27, bound by [M4.4b-i's record](#m44b-i-bind-scalar-restart-and-service-effects) to accepted code `c8a7234e63b44252a8fd43f990b589c452585336`. Typed C, declaration-generated offsets and the actual fenced/atomic notification adapter realize the finite [CopyRingService](../../proofs/CopyRingService.v)/[RingContract](../../proofs/RingContract.v) reference.
+The [bounded C copy service](../../components/copy-service/README.md) passes the final joint scalar aggregate on 2026-09-27, bound by [M4.4b-i's record](#m44b-i-bind-scalar-restart-and-service-effects) to accepted code `c8a7234e63b44252a8fd43f990b589c452585336`. Typed C, declaration-generated offsets and the actual fenced/atomic notification adapter realize the finite [CopyRingService](../../proofs/CopyRingService.v)/[RingContract](../../proofs/RingContract.v) reference.
 
 Target campaigns pass payload/capacity/wrap/notification cases with executed altered-answer, lost-publication and authority-refusal controls. The joint supervisor/kernel/copy campaign passes normal restart, stale-grant refusal and incomplete-completion refusal, with independent release evidence. The private copy allocation remains continuously owned; small-slot revocation does not cover the large ring. Callers keep source bytes stable while staging.
 

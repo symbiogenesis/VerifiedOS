@@ -11,8 +11,8 @@ from tests.harness import Case, ensure
 from vos import toolenv
 from vos.corpus import find_root
 
-SOURCE = "storage/src/resident_reads.c"
-FIXTURE = "storage/test/resident_reads.c"
+SOURCE = "components/storage/src/resident_reads.c"
+FIXTURE = "components/storage/test/resident_reads.c"
 TRAFFIC_MARK = "    /* BEGIN_TRAFFIC: all persistent read stores are holder-private or output. */"
 
 
@@ -115,8 +115,8 @@ def resident_c_controls() -> None:
             executable = scratch / name
             compiled = subprocess.run([compiler, "-std=c17", "-O1", "-Wall", "-Wextra",
                 "-Wstrict-prototypes",
-                "-Werror", "-pedantic", "-I" + str(root / "storage/include"),
-                str(path), str(root / "storage/src/node_image.c"), str(root / FIXTURE),
+                "-Werror", "-pedantic", "-I" + str(root / "components/storage/include"),
+                str(path), str(root / "components/storage/src/node_image.c"), str(root / FIXTURE),
                 "-o", str(executable)],
                 capture_output=True, text=True, timeout=30, check=False)
             ensure(compiled.returncode == 0,

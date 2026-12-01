@@ -158,7 +158,7 @@ producer sources. The C manifest binds that identity in its generated comment;
 the JSON manifest carries its full source bindings. Numeric policy fields have
 the existing C manifest's meanings and capacity bounds. The bounded supervisor
 host implementation revalidates and compiles this generated manifest. The
-[generated-manifest target and joined scalar consumer](../../supervisor/README.md#generated-manifest-target)
+[generated-manifest target and joined scalar consumer](../../components/supervisor/README.md#generated-manifest-target)
 also prepare and validate these projections. Ordinary scalar comparison mode
 retains its handwritten manifest. Qualified-compiler target execution,
 authenticated handoff and full-roster admission remain open.
@@ -242,7 +242,7 @@ The inventory writer checks every resolved destination before publishing, refusi
 escapes, aliases and malformed inputs without replacing earlier outputs. Each file
 is published atomically; the output set is not a filesystem transaction.
 Their source digests identify the actual checkout bytes. The storage and
-crypto-core inventories bind their bounded `storage/` C compartment sources and
+crypto-core inventories bind their bounded `components/storage/` C compartment sources and
 Gallina statements without borrowing the boot verifier's C.
 None of these inventories carries a target product, producer qualification,
 refinement, derivation or admission verdict.

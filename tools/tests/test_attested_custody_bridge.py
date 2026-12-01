@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Independent Python oracles, proof-surface checks, and C17 controls for `AttestedCustodyBridge.v` and `session-custody/`."""
+"""Independent Python oracles, proof-surface checks, and C17 controls for `AttestedCustodyBridge.v` and `components/session-custody/`."""
 
 import hashlib
 import hmac
@@ -17,15 +17,15 @@ from vos.proofs import strip_comments
 INDEPENDENT_CASES = True
 
 ROOT = Path(__file__).resolve().parents[2]
-SC_DIR = ROOT / "session-custody"
+SC_DIR = ROOT / "components/session-custody"
 SC_H = SC_DIR / "include" / "vos_session_custody.h"
 SC_C = SC_DIR / "src" / "session_custody.c"
 SC_TEST_C = SC_DIR / "test" / "test_session_custody.c"
 SC_README = SC_DIR / "README.md"
-ATLS_INCLUDE = ROOT / "attested-tls" / "include"
-ATLS_SOURCE = ROOT / "attested-tls" / "src" / "attested_tls.c"
-CRYPTO_INCLUDE = ROOT / "storage" / "include"
-CRYPTO_SOURCE = ROOT / "storage" / "src" / "crypto_core.c"
+ATLS_INCLUDE = ROOT / "components/attested-tls" / "include"
+ATLS_SOURCE = ROOT / "components/attested-tls" / "src" / "attested_tls.c"
+CRYPTO_INCLUDE = ROOT / "components/storage" / "include"
+CRYPTO_SOURCE = ROOT / "components/storage" / "src" / "crypto_core.c"
 BRIDGE_V = ROOT / "proofs" / "AttestedCustodyBridge.v"
 
 DOMAIN = b"VerifiedOS/Q22c/TLS-attestation/v1"

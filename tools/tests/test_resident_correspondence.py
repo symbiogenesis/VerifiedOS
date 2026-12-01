@@ -14,9 +14,9 @@ from vos import env, proof_staging, toolenv
 from vos.jsonutil import unique_object
 
 ROOT = Path(__file__).resolve().parents[2]
-HARNESS = ROOT / "storage" / "host" / "resident_reads_correspondence.c"
-RESIDENT_SOURCE = ROOT / "storage" / "src" / "resident_reads.c"
-SCALAR_SOURCE = ROOT / "storage" / "src" / "resident_scalar.c"
+HARNESS = ROOT / "components/storage" / "host" / "resident_reads_correspondence.c"
+RESIDENT_SOURCE = ROOT / "components/storage" / "src" / "resident_reads.c"
+SCALAR_SOURCE = ROOT / "components/storage" / "src" / "resident_scalar.c"
 
 STRICT_ROCQ_FLAGS = (
     "-w",
@@ -439,16 +439,16 @@ def _compile_harness(directory: Path, resident_src: Path | None = None,
     deps = [
         str(resident_src if resident_src is not None else RESIDENT_SOURCE),
         str(scalar_src if scalar_src is not None else SCALAR_SOURCE),
-        str(ROOT / "storage" / "src" / "storage_publish.c"),
-        str(ROOT / "storage" / "src" / "crypto_core.c"),
-        str(ROOT / "storage" / "src" / "node_image.c"),
-        str(ROOT / "storage" / "src" / "tree_image.c"),
-        str(ROOT / "storage" / "src" / "tree_update.c"),
+        str(ROOT / "components/storage" / "src" / "storage_publish.c"),
+        str(ROOT / "components/storage" / "src" / "crypto_core.c"),
+        str(ROOT / "components/storage" / "src" / "node_image.c"),
+        str(ROOT / "components/storage" / "src" / "tree_image.c"),
+        str(ROOT / "components/storage" / "src" / "tree_update.c"),
         str(ROOT / "kernel" / "src" / "effects.c"),
         str(ROOT / "kernel" / "src" / "context.c"),
-        str(ROOT / "supervisor" / "src" / "supervisor.c"),
-        str(ROOT / "supervisor" / "src" / "effects.c"),
-        str(ROOT / "supervisor" / "src" / "manifest.c"),
+        str(ROOT / "components/supervisor" / "src" / "supervisor.c"),
+        str(ROOT / "components/supervisor" / "src" / "effects.c"),
+        str(ROOT / "components/supervisor" / "src" / "manifest.c"),
         str(HARNESS),
     ]
     cmd = [
@@ -462,9 +462,9 @@ def _compile_harness(directory: Path, resident_src: Path | None = None,
         "-pedantic",
         *san_flags,
         "-DVOS_HOST_MODEL",
-        "-I" + str(ROOT / "storage" / "include"),
+        "-I" + str(ROOT / "components/storage" / "include"),
         "-I" + str(ROOT / "kernel" / "include"),
-        "-I" + str(ROOT / "supervisor" / "include"),
+        "-I" + str(ROOT / "components/supervisor" / "include"),
         *deps,
         "-o",
         str(binary),

@@ -1,6 +1,6 @@
 # Compatibility contract for an editor-driven native test cycle
 
-Q9-i supplies the [bounded C job service](../../../compat-workflow/README.md)
+Q9-i supplies the [bounded C job service](../../../components/compat-workflow/README.md)
 and the [workflow proof model](../../../proofs/CompatibilityWorkflow.v).
 Q9-ii retains the live two-generation run and turnaround measurements. The
 reference Zed workflow edits, builds and proves the candidate, admits it,

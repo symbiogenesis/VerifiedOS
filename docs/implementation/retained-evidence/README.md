@@ -3,8 +3,8 @@
 This directory keeps verbatim copies of the evidence records that tracked files cite
 by path, among them the [completion log](../completion-log.md), the
 [project plan](../../../PLAN.md), the
-[supervisor route record](../../../supervisor/route/result.json) and its
-[exchange result](../../../supervisor/route/exchange-result.json).
+[supervisor route record](../../../components/supervisor/route/result.json) and its
+[exchange result](../../../components/supervisor/route/exchange-result.json).
 Those paths name working storage: the guest build and log roots, and a checkout's
 ignored `out/` directory. A clone carries neither, later runs overwrite the tools'
 fixed work directories, and lane cleanup removes native outputs. The copies keep each

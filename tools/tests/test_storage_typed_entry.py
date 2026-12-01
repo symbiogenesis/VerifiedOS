@@ -55,8 +55,8 @@ def typed_entries() -> None:
         binary = scratch / "typed-entry"
         result = subprocess.run([
             compiler, "-std=c17", "-O2", "-Wall", "-Wextra", "-Werror", "-Wstrict-prototypes",
-            "-pedantic", "-I" + str(ROOT / "storage/include"), "-I" + str(scratch),
-            str(ROOT / "storage/src/typed_entry.c"), str(ROOT / "storage/host/typed_entry.c"),
+            "-pedantic", "-I" + str(ROOT / "components/storage/include"), "-I" + str(scratch),
+            str(ROOT / "components/storage/src/typed_entry.c"), str(ROOT / "components/storage/host/typed_entry.c"),
             "-o", str(binary)
         ], capture_output=True, text=True, timeout=60, check=False)
         ensure(result.returncode == 0, f"typed entry compilation failed: {result.stderr}")

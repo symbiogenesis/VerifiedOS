@@ -15,7 +15,7 @@ def native_context_controls() -> None:
     ensure(compiler is not None, "native C compiler is missing")
     if compiler is None:
         return
-    source = TOOLS.parent / "supervisor"
+    source = TOOLS.parent / "components/supervisor"
     work = toolenv.environment(TOOLS.parent, sys.platform).parent / "supervisor-context-tests"
     work.mkdir(parents=True, exist_ok=True)
     mutations = (

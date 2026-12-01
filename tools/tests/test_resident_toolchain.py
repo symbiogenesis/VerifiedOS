@@ -18,13 +18,13 @@ from vos.proofs import strip_comments
 INDEPENDENT_CASES = True
 
 ROOT = Path(__file__).resolve().parents[2]
-RTC_DIR = ROOT / "resident-toolchain"
+RTC_DIR = ROOT / "components/resident-toolchain"
 RTC_H = RTC_DIR / "include" / "vos_resident_tc.h"
 RTC_C = RTC_DIR / "src" / "resident_tc.c"
 RTC_TEST_C = RTC_DIR / "test" / "test_resident_tc.c"
 RTC_README = RTC_DIR / "README.md"
-CRYPTO_INCLUDE = ROOT / "storage" / "include"
-CRYPTO_SOURCE = ROOT / "storage" / "src" / "crypto_core.c"
+CRYPTO_INCLUDE = ROOT / "components/storage" / "include"
+CRYPTO_SOURCE = ROOT / "components/storage" / "src" / "crypto_core.c"
 PROOFS_V = ROOT / "proofs" / "ResidentToolchain.v"
 
 ROUTE_INDEPENDENT_IMPL = 1

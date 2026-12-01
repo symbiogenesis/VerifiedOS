@@ -13,9 +13,9 @@ from tests.host_c import supports_flags
 from vos import toolenv
 from vos.corpus import find_root
 
-HEADER = "router/include/vos_router.h"
-SOURCE = "router/src/router.c"
-FIXTURE = "router/test/test_router.c"
+HEADER = "components/router/include/vos_router.h"
+SOURCE = "components/router/src/router.c"
+FIXTURE = "components/router/test/test_router.c"
 
 
 @dataclass(frozen=True)
@@ -127,7 +127,7 @@ def oracle_router_model() -> None:
 
 
 def source_discipline_check() -> None:
-    """Verify SPDX headers and GC-free C17 constraints across router/ sources."""
+    """Verify SPDX headers and GC-free C17 constraints across components/router/ sources."""
     root = find_root()
     for rel in (HEADER, SOURCE, FIXTURE):
         text = (root / rel).read_text(encoding="utf-8")
@@ -241,7 +241,7 @@ def _variants(source: str) -> list[tuple[str, str, str]]:
 
 
 def native_router_controls() -> None:
-    """Compile router/ C17 sources with ASan/UBSan and execute all behavioral mutation kills."""
+    """Compile components/router/ C17 sources with ASan/UBSan and execute all behavioral mutation kills."""
     candidates = [path for name in ("clang", "cc", "gcc") if (path := shutil.which(name)) is not None]
     ensure(bool(candidates), "native router controls require clang, cc, or gcc")
     root = find_root()
@@ -262,7 +262,7 @@ def native_router_controls() -> None:
                 [
                     clang_path, "-std=c17", "-O1", "-Wall", "-Wextra",
                     "-Wstrict-prototypes", "-Werror", "-pedantic",
-                    "-I", str(root / "router" / "include"),
+                    "-I", str(root / "components/router" / "include"),
                     str(root / SOURCE), str(root / FIXTURE),
                     "-o", str(clang_exe),
                 ],
@@ -281,7 +281,7 @@ def native_router_controls() -> None:
                     san_compiler, "-std=c17", "-O1", "-Wall", "-Wextra",
                     "-Wstrict-prototypes", "-Werror", "-pedantic",
                     "-fsanitize=address,undefined", "-fno-omit-frame-pointer",
-                    "-I", str(root / "router" / "include"),
+                    "-I", str(root / "components/router" / "include"),
                     str(c_path), str(root / FIXTURE),
                     "-o", str(exe_path),
                 ],

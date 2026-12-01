@@ -4,7 +4,7 @@
   "sources": [
     {
       "path": "tools/vos/source_bindings.py",
-      "sha256": "2e5f9e2b595edb7724bf31fd6cf2cf13e970951e08b619640da5ca91291ce4ac"
+      "sha256": "a25fee469e0fcdfdc938883050a497b8719541c61b91e081b214adef3eb1a40c"
     },
     {
       "path": "proofs/ProofSupport.v",
@@ -19,35 +19,35 @@
       "sha256": "8ad59cd4d00edb194f341f0ce93ee63e9e35ce7a2b7b088541a9797dafd0cc3d"
     },
     {
-      "path": "copy-service/include/vos_copy_atomic.h",
+      "path": "components/copy-service/include/vos_copy_atomic.h",
       "sha256": "25d1e540f344f87a45132f2b781b181c3de458588c9ca5bd626414e99ca024fd"
     },
     {
-      "path": "copy-service/include/vos_copy_notification.h",
+      "path": "components/copy-service/include/vos_copy_notification.h",
       "sha256": "d921b9ef8352d4dbdd2289c2c71388fdeb5642643523d0ec18283288f198ee57"
     },
     {
-      "path": "copy-service/include/vos_copy_service.h",
+      "path": "components/copy-service/include/vos_copy_service.h",
       "sha256": "2f7b774dc6c3caacba7988cf0db86d734ca2874bd9e6d22e5df6571bf0b5575f"
     },
     {
-      "path": "copy-service/src/atomic_target.s",
+      "path": "components/copy-service/src/atomic_target.s",
       "sha256": "918a34f314f66e11d04ac4ce647299d56416bd7bc37e1c48c095b5fa174d1dcf"
     },
     {
-      "path": "copy-service/src/copy_service.c",
+      "path": "components/copy-service/src/copy_service.c",
       "sha256": "2997ffebcfa67f0bdb10f37470464bbb06750e2a66d3a5b764620132cbb9d85d"
     },
     {
-      "path": "copy-service/src/notification_target.s",
+      "path": "components/copy-service/src/notification_target.s",
       "sha256": "9792db07fff6c1f2d7d2a47d9bfc4a85fe1088fb80bea2aba799cba5a8c83fae"
     },
     {
-      "path": "copy-service/src/package_unit.c",
+      "path": "components/copy-service/src/package_unit.c",
       "sha256": "bcc7bbbeb66c80940a2a659ef3361583951778151146bbfe1fd097eb5ab86af4"
     },
     {
-      "path": "copy-service/src/target_layout.c",
+      "path": "components/copy-service/src/target_layout.c",
       "sha256": "5624fc53c6a53c23bd0620a9067585819dadf19ef16f5eef96cb81bc08880cc1"
     },
     {
@@ -148,15 +148,15 @@
     },
     {
       "path": "tools/vos/copy_notification.py",
-      "sha256": "85f55e1ba28b916553d1006fc182102dff55647257d878acbbd903c7803e3bc9"
+      "sha256": "2d848c16312476b7976a9fde16838211e1abdd34b10832ef8897ef422062bd15"
     },
     {
       "path": "tools/vos/copy_package.py",
-      "sha256": "68733fe286d627d118b5b42e6c6646a43802bf0e44c1ad5c59e8b673278c121f"
+      "sha256": "ec20ea98ae2ede0f5da6c4dc330541ff6d7a3196c452d0223f23aea7e6065fc1"
     },
     {
       "path": "tools/vos/copy_package_sources.py",
-      "sha256": "85ac67a6394c91e40e7f4b19fa1b4b9d5bbd8ab61f74bc3765286cfeb704796f"
+      "sha256": "56c485b22965d08be561ec09906059da62bfea2f242c7a50326ec5246b6aa092"
     },
     {
       "path": "tools/vos/copy_partition.py",
@@ -164,11 +164,11 @@
     },
     {
       "path": "tools/vos/copy_service.py",
-      "sha256": "4ee82618272003d2d5c1ab5e4047e77f65678e6e31b9677c0b7d2393b78937bf"
+      "sha256": "05ecd35919945df3775d3bb93b3e2d3c4133b820f962829d00c9a89e503b9e17"
     },
     {
       "path": "tools/vos/copy_target.py",
-      "sha256": "0864ffd48da84d588ccac4dcade1010add3a6feefe5b21b0c19d86ab50ff3496"
+      "sha256": "2313ae9ec7db2235a20d5c9e7a2d9836eb05b11cfd73e72c10a56661470e19b3"
     },
     {
       "path": "tools/vos/corpus.py",
@@ -228,7 +228,7 @@
     },
     {
       "path": "tools/vos/lifecycle_target.py",
-      "sha256": "88e730247c51a8efddfde52be23c1265d795eba0207ad7602b570bf377272bb7"
+      "sha256": "2add2410fbd248252806648918d8aacc4cd104144bc246bde38d02923a00388c"
     },
     {
       "path": "tools/vos/model_build_receipt.py",
@@ -284,7 +284,7 @@
     },
     {
       "path": "tools/vos/scalar_join.py",
-      "sha256": "431c225219db15033830d335f4634dd654e971fff50795ff5fb393b026187a97"
+      "sha256": "869dad12a0c49d958778a6394dd19b26de4f73f8bca92d56e564e1c014c8f6d4"
     },
     {
       "path": "tools/vos/schema.py",
@@ -296,11 +296,11 @@
     },
     {
       "path": "tools/vos/supervisor.py",
-      "sha256": "55c99e16b9adbf256585a8c95f2f3d4db54259c83c2dc1f63deac87482b5fc77"
+      "sha256": "87b81f29528a556c3c4ba6990596bd9f65d7b6d80fbed1171e7fd7a3a39b15fa"
     },
     {
       "path": "tools/vos/supervisor_context.py",
-      "sha256": "5291352fcd3102a31fc2d87b63d0c4636a98d555bb8d23c1ac904abb03a8717b"
+      "sha256": "d57a03def2ed8fcb8a6ee83c4959b59e90b98e53f1f937dfd6668aa72d9a7167"
     },
     {
       "path": "tools/vos/trace.py",
@@ -318,8 +318,8 @@
     {
       "id": "copy-service-boundary",
       "source": {
-        "path": "copy-service/README.md",
-        "sha256": "9a6dc4a2bd877e568a932c2007e1ddddc13f76cc0d72c49d0f9561f4060afc6f"
+        "path": "components/copy-service/README.md",
+        "sha256": "9876f5d1eadddff9dcdfc40bb3a8c516e859d8b580dd1a125ada5ab4c6711f91"
       }
     }
   ],

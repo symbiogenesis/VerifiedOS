@@ -311,7 +311,7 @@
         "M1.2f"
       ],
       "artifacts": [
-        "supervisor/README.md",
+        "components/supervisor/README.md",
         "docs/implementation/contracts/boot-roster.md"
       ],
       "unmet": [],

@@ -1008,7 +1008,7 @@ CompCert agreements do not extend to Vélus. Any commercial route must address b
 **Contained supervisor route evaluation.** M6.1b-i reads `LICENSE` at Vélus
 `27ba860c2624ba232816591290c6c119b9ead88a` and its CompCert gitlink
 `22c33b91d42c7df986c97b13b6cd630866a56494` before building the selected producer.
-The [trial receipt](supervisor/route/result.json) binds both license hashes and
+The [trial receipt](components/supervisor/route/result.json) binds both license hashes and
 the private toolchain. This finite research/evaluation use emits printed Clight
 for the authored supervisor node; the accepted purecap frontend refuses that
 unchanged exchange. Upstream source, binaries and generated trial products
@@ -1020,7 +1020,7 @@ or redistributed.
 license files before running the retained producer, by its implementer's
 attestation; Sections 2, 3, 4 and 7 read as recorded above, and the license and
 binary hashes match M6.1b-i's receipt. The
-[exchange result](supervisor/route/exchange-result.json) binds them. This
+[exchange result](components/supervisor/route/exchange-result.json) binds them. This
 finite research/evaluation use re-emits the node's printed Clight and emits an
 authored control program's. An authored normalizer removes the `_Alignas(8)`
 groups C11 forbids from that text, and the accepted purecap frontend then
@@ -1039,7 +1039,7 @@ copied none of it.
 as timestamped, hashed stages that print each file in full, once before
 authoring-time runs of the retained producer and once at provisioning; Sections
 2, 3, 4 and 7 read as recorded above, and the license and binary hashes match
-M6.1b-i's receipt. The [switch result](supervisor/route/switch-result.json) binds
+M6.1b-i's receipt. The [switch result](components/supervisor/route/switch-result.json) binds
 them. This finite research/evaluation use re-emits the node's printed Clight and
 M6.1b-iii's control program's, and emits an authored switch control program's.
 An authored rewrite lowers the five declared `switch` shapes of that text, after

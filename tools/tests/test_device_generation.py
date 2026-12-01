@@ -18,13 +18,13 @@ from vos.proofs import strip_comments
 INDEPENDENT_CASES = True
 
 ROOT = Path(__file__).resolve().parents[2]
-DGEN_DIR = ROOT / "device-generation"
+DGEN_DIR = ROOT / "components/device-generation"
 DGEN_H = DGEN_DIR / "include" / "vos_device_gen.h"
 DGEN_C = DGEN_DIR / "src" / "device_gen.c"
 DGEN_TEST_C = DGEN_DIR / "test" / "test_device_gen.c"
 DGEN_README = DGEN_DIR / "README.md"
-CRYPTO_INCLUDE = ROOT / "storage" / "include"
-CRYPTO_SOURCE = ROOT / "storage" / "src" / "crypto_core.c"
+CRYPTO_INCLUDE = ROOT / "components/storage" / "include"
+CRYPTO_SOURCE = ROOT / "components/storage" / "src" / "crypto_core.c"
 PROOFS_V = ROOT / "proofs" / "DeviceGeneration.v"
 
 ORIGIN_LOCAL_AUTHORED = 1

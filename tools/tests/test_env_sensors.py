@@ -16,7 +16,7 @@ from vos.proofs import strip_comments
 INDEPENDENT_CASES = True
 
 ROOT = Path(__file__).resolve().parents[2]
-ES_DIR = ROOT / "env-sensors"
+ES_DIR = ROOT / "components/env-sensors"
 ES_H = ES_DIR / "include" / "vos_env_sensors.h"
 ES_C = ES_DIR / "src" / "env_sensors.c"
 ES_TEST_C = ES_DIR / "test" / "test_env_sensors.c"

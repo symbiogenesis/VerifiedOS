@@ -18,13 +18,13 @@ from vos.proofs import strip_comments
 INDEPENDENT_CASES = True
 
 ROOT = Path(__file__).resolve().parents[2]
-WHOST_DIR = ROOT / "wasm-host"
+WHOST_DIR = ROOT / "components/wasm-host"
 WHOST_H = WHOST_DIR / "include" / "vos_wasm_host.h"
 WHOST_C = WHOST_DIR / "src" / "wasm_host.c"
 WHOST_TEST_C = WHOST_DIR / "test" / "test_wasm_host.c"
 WHOST_README = WHOST_DIR / "README.md"
-CRYPTO_INCLUDE = ROOT / "storage" / "include"
-CRYPTO_SOURCE = ROOT / "storage" / "src" / "crypto_core.c"
+CRYPTO_INCLUDE = ROOT / "components/storage" / "include"
+CRYPTO_SOURCE = ROOT / "components/storage" / "src" / "crypto_core.c"
 PROOFS_V = ROOT / "proofs" / "WasmAppHost.v"
 
 PHASE_FREE = 0
@@ -749,7 +749,7 @@ def _surface_and_proof_contract() -> None:
     for link_target in re.findall(r"\[[^\]]+\]\(([^)#]+)(?:#[^)]*)?\)", readme_text):
         if "://" not in link_target:
             resolved = (WHOST_README.parent / link_target).resolve()
-            ensure(resolved.exists(), f"broken link in wasm-host/README.md: {link_target}")
+            ensure(resolved.exists(), f"broken link in components/wasm-host/README.md: {link_target}")
 
     c_src = WHOST_C.read_text(encoding="utf-8")
     for fn in (

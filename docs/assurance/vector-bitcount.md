@@ -84,8 +84,8 @@ existing contracts; enabling kernel vectors would create caller-state
 preservation, privileged spill/cleanup and class-specific timing obligations.
 
 A narrow candidate for M1.3 is the ordinary-byte staging loop in
-[`vos_copy_stage`](../../copy-service/src/copy_service.c), under the
-[copy service's](../../copy-service/README.md) guarded length, disjoint extents
+[`vos_copy_stage`](../../components/copy-service/src/copy_service.c), under the
+[copy service's](../../components/copy-service/README.md) guarded length, disjoint extents
 and source-quiescence contract. A strip-mined implementation can use a chunk/index
 invariant and pointwise byte equivalence. Acceptance still requires zero length,
 short and final partial vectors, exact source-read coverage without overreads,

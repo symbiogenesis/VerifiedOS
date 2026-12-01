@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Python reference oracle, proof-surface audit, and C17 ASan/UBSan + mutation controls for `checkpoint/`."""
+"""Python reference oracle, proof-surface audit, and C17 ASan/UBSan + mutation controls for `components/checkpoint/`."""
 
 import hashlib
 import hmac
@@ -19,13 +19,13 @@ from vos.proofs import strip_comments
 INDEPENDENT_CASES = True
 
 ROOT = Path(__file__).resolve().parents[2]
-CP_DIR = ROOT / "checkpoint"
+CP_DIR = ROOT / "components/checkpoint"
 CP_H = CP_DIR / "include" / "vos_checkpoint.h"
 CP_C = CP_DIR / "src" / "checkpoint.c"
 CP_TEST_C = CP_DIR / "test" / "test_checkpoint.c"
 CP_README = CP_DIR / "README.md"
-CRYPTO_INCLUDE = ROOT / "storage" / "include"
-CRYPTO_SOURCE = ROOT / "storage" / "src" / "crypto_core.c"
+CRYPTO_INCLUDE = ROOT / "components/storage" / "include"
+CRYPTO_SOURCE = ROOT / "components/storage" / "src" / "crypto_core.c"
 PROOFS_V = ROOT / "proofs" / "SemanticCheckpoint.v"
 
 MAGIC = b"VOSSEM01"

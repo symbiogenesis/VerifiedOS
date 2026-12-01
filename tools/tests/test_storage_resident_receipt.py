@@ -11,7 +11,7 @@ from tests.harness import Case, ensure
 from vos import toolenv
 
 ROOT = Path(__file__).resolve().parents[2]
-SOURCE = ROOT / "storage/src/storage_publish.c"
+SOURCE = ROOT / "components/storage/src/storage_publish.c"
 
 
 def _variants(source: str) -> list[tuple[str, str, str]]:
@@ -58,7 +58,7 @@ def resident_receipt() -> None:
         raise RuntimeError("no native C compiler")
     work = toolenv.environment(ROOT, sys.platform).parent / "resident-receipt-tests"
     work.mkdir(parents=True, exist_ok=True)
-    sources = [ROOT / "storage/src" / f"{name}.c" for name in (
+    sources = [ROOT / "components/storage/src" / f"{name}.c" for name in (
         "crypto_core", "node_image", "tree_image", "tree_update", "resident_reads"
     )]
     with tempfile.TemporaryDirectory(prefix="receipt-", dir=work) as directory:
@@ -69,8 +69,8 @@ def resident_receipt() -> None:
             binary = scratch / name
             compiled = subprocess.run([
                 compiler, "-std=c17", "-O2", "-Wall", "-Wextra", "-Werror",
-                "-Wstrict-prototypes", "-pedantic", "-I" + str(ROOT / "storage/include"),
-                *map(str, sources), str(source), str(ROOT / "storage/host/resident_receipt.c"),
+                "-Wstrict-prototypes", "-pedantic", "-I" + str(ROOT / "components/storage/include"),
+                *map(str, sources), str(source), str(ROOT / "components/storage/host/resident_receipt.c"),
                 "-o", str(binary),
             ], capture_output=True, text=True, timeout=60, check=False)
             ensure(compiled.returncode == 0,

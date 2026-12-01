@@ -18,13 +18,13 @@ from vos.proofs import strip_comments
 INDEPENDENT_CASES = True
 
 ROOT = Path(__file__).resolve().parents[2]
-COMPAT_DIR = ROOT / "compat-workflow"
+COMPAT_DIR = ROOT / "components/compat-workflow"
 COMPAT_H = COMPAT_DIR / "include" / "vos_compat_workflow.h"
 COMPAT_C = COMPAT_DIR / "src" / "compat_workflow.c"
 COMPAT_TEST_C = COMPAT_DIR / "test" / "test_compat_workflow.c"
 COMPAT_README = COMPAT_DIR / "README.md"
-CRYPTO_INCLUDE = ROOT / "storage" / "include"
-CRYPTO_SOURCE = ROOT / "storage" / "src" / "crypto_core.c"
+CRYPTO_INCLUDE = ROOT / "components/storage" / "include"
+CRYPTO_SOURCE = ROOT / "components/storage" / "src" / "crypto_core.c"
 PROOFS_V = ROOT / "proofs" / "CompatibilityWorkflow.v"
 
 LC_FREE = 0

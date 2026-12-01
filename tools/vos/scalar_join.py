@@ -739,8 +739,8 @@ def run(root: Path, out: Path, ccomp: Path, arguments: list[str], simulator: Pat
     external["build_receipt"] = model_receipt.sha256
     private = compiler_inputs(arguments)
     model_receipt.require_model(external["simulator"], model)
-    args = [str(ccomp), *arguments, "-fverifiedos-typed", f"-I{root / 'supervisor/include'}", f"-I{root / 'kernel/include'}"]
-    unit = root / "supervisor/test/context_join.c"
+    args = [str(ccomp), *arguments, "-fverifiedos-typed", f"-I{root / 'components/supervisor/include'}", f"-I{root / 'kernel/include'}"]
+    unit = root / "components/supervisor/test/context_join.c"
     snapshot: dict[str, bytes] = {}
     expected_manifest = None
     if generated_manifest:
@@ -748,7 +748,7 @@ def run(root: Path, out: Path, ccomp: Path, arguments: list[str], simulator: Pat
     unit_bytes = unit.read_bytes() if generated_manifest else b""
     kernel = cd.compile_c([*args, "-DVOS_JOIN_KERNEL", "-DVOS_JOIN_INITIAL_EPOCH=1",
                            f"-DVOS_JOIN_OWNED_BYTES={copy_partition.OWNED_BYTES}"], unit, out / "kernel", timeout)
-    supervisor = cd.compile_c(args, root / "supervisor/test/context_join.c", out / "supervisor", timeout)
+    supervisor = cd.compile_c(args, root / "components/supervisor/test/context_join.c", out / "supervisor", timeout)
     if generated_manifest:
         lifecycle_target.manifest_unchanged(root, out, snapshot)
         if unit.read_bytes() != unit_bytes:
@@ -756,7 +756,7 @@ def run(root: Path, out: Path, ccomp: Path, arguments: list[str], simulator: Pat
     config = copy_service.configuration(root)
     (out / "copy_service_config.h").write_text(copy_service.configuration_header(config), encoding="utf-8")
     copy = cd.compile_c([str(ccomp), *arguments, "-fverifiedos-typed", f"-I{out}",
-                        f"-I{root / 'copy-service/include'}"], root / "copy-service/test/target_unit.c", out / "copy", timeout)
+                        f"-I{root / 'components/copy-service/include'}"], root / "components/copy-service/test/target_unit.c", out / "copy", timeout)
     if kernel.stream is None or supervisor.stream is None or copy.stream is None:
         raise ValueError(f"typed join compilation refused: {kernel.said};{supervisor.said};{copy.said}")
     counts = lifecycle_target.instruction_counts(kernel.stream)

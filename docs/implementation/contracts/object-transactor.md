@@ -1,6 +1,6 @@
 # Object-store and transactor authoring contract
 
-M5.4-i supplies the [bounded C transactor](../../../transactor/README.md) and the
+M5.4-i supplies the [bounded C transactor](../../../components/transactor/README.md) and the
 Gallina proofs below. M5.4-ii retains purecap integration with storage, boot,
 admission and witness checks in the [project plan](../../../PLAN.md). R-06-005,
 R-10-001, R-10-001a, R-10-009, R-10-032, R-11-001, R-11-002, R-11-005 and R-13-023b

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Independent Python oracles and native C17 controls for `ObjectTransactor.v` and `transactor/`."""
+"""Independent Python oracles and native C17 controls for `ObjectTransactor.v` and `components/transactor/`."""
 
 import hashlib
 import hmac
@@ -17,13 +17,13 @@ from vos.proofs import strip_comments
 INDEPENDENT_CASES = True
 
 ROOT = Path(__file__).resolve().parents[2]
-TRANSACTOR_DIR = ROOT / "transactor"
+TRANSACTOR_DIR = ROOT / "components/transactor"
 TRANSACTOR_H = TRANSACTOR_DIR / "include" / "vos_transactor.h"
 TRANSACTOR_C = TRANSACTOR_DIR / "src" / "transactor.c"
 TRANSACTOR_TEST_C = TRANSACTOR_DIR / "test" / "test_transactor.c"
 TRANSACTOR_README = TRANSACTOR_DIR / "README.md"
-CRYPTO_INCLUDE = ROOT / "storage" / "include"
-CRYPTO_SOURCE = ROOT / "storage" / "src" / "crypto_core.c"
+CRYPTO_INCLUDE = ROOT / "components/storage" / "include"
+CRYPTO_SOURCE = ROOT / "components/storage" / "src" / "crypto_core.c"
 PROOFS_V = ROOT / "proofs" / "ObjectTransactor.v"
 
 

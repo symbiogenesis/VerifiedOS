@@ -58,15 +58,15 @@ def _build(directory: Path, *, source: str | None = None) -> Path:
     if compiler is None:
         raise AssertionError("native C compiler missing")
     directory.mkdir(parents=True, exist_ok=True)
-    codec = ROOT / "storage" / "src" / "node_image.c"
+    codec = ROOT / "components/storage" / "src" / "node_image.c"
     if source is not None:
         codec = directory / "node_image.c"
         codec.write_text(source, encoding="utf-8", newline="")
     binary = directory / "node-image"
     built = subprocess.run([compiler, "-std=c17", "-O1", "-Wall", "-Wextra",
                             "-Wstrict-prototypes", "-Werror", "-pedantic",
-                            "-I", str(ROOT / "storage" / "include"), str(codec),
-                            str(ROOT / "storage" / "host" / "node_image.c"), "-o", str(binary)],
+                            "-I", str(ROOT / "components/storage" / "include"), str(codec),
+                            str(ROOT / "components/storage" / "host" / "node_image.c"), "-o", str(binary)],
                            capture_output=True, text=True, timeout=60, check=False)
     ensure(built.returncode == 0, f"C compilation failed (not a mutation kill): {built.stderr}")
     return binary
@@ -208,7 +208,7 @@ def _native_campaign() -> None:
 
 
 def _compiled_controls() -> None:
-    source = (ROOT / "storage" / "src" / "node_image.c").read_text(encoding="utf-8")
+    source = (ROOT / "components/storage" / "src" / "node_image.c").read_text(encoding="utf-8")
     leaf = _image(0, 7, MAXIMUM, [3], [5], 112)
     branch = bytearray(_image(1, 7, MAXIMUM, [9], [1, 18], 112))
     branch[48:56] = struct.pack("<Q", 19)

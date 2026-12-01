@@ -23,12 +23,12 @@ def lifecycle_controls() -> None:
     with tempfile.TemporaryDirectory(prefix="lifecycle-", dir=work) as directory:
         executable = Path(directory) / "lifecycle"
         sources = ("kernel/src/effects.c", "kernel/src/context.c",
-                   "kernel/src/lifecycle.c", "supervisor/src/supervisor.c",
+                   "kernel/src/lifecycle.c", "components/supervisor/src/supervisor.c",
                    "kernel/test/lifecycle.c")
         compiled = subprocess.run([cc, "-std=c17", "-O1", "-Wall", "-Wextra",
             "-Wstrict-prototypes", "-Werror",
             "-pedantic", "-DVOS_HOST_MODEL", "-DVOS_EFFECTS_TYPED", "-DVOS_KERNEL_EFFECT_UNITS=3",
-            "-I" + str(root / "kernel/include"), "-I" + str(root / "supervisor/include"),
+            "-I" + str(root / "kernel/include"), "-I" + str(root / "components/supervisor/include"),
             *(str(root / name) for name in sources), "-o", str(executable)],
             capture_output=True, text=True, check=False)
         ensure(compiled.returncode == 0, compiled.stderr)

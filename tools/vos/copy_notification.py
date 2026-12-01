@@ -61,7 +61,7 @@ def layout(root: Path) -> tuple[int, int, int]:
 def adapter(root: Path) -> str:
     _, _, identities = layout(root)
     return (f".equ COPY_NOTIFICATION_IDENTITIES, {identities}\n"
-            + (root / "copy-service/src/notification_target.s").read_text(encoding="utf-8"))
+            + (root / "components/copy-service/src/notification_target.s").read_text(encoding="utf-8"))
 
 
 def controls(root: Path) -> str:
