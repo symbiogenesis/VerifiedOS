@@ -1,5 +1,0 @@
-=== tests ===
-ok test_holdfast_first_slice: 14 case(s)
-ok test_holdfast_first_slice_receipts: 18 case(s)
-32 case(s) run; 0 slow case(s) skipped; 0 case(s) skipped for unavailable lanes.
-the tools behave as their tests hold them to.

@@ -335,15 +335,6 @@ read. [HoldFast foreign entry](https://github.com/symbiogenesis/HoldFast/blob/b0
 The handoff compares producer identities with the
 [`74753bf` handoff](../implementation/retained-evidence/holdfast-q35-74753bf-20261130/manifest.json),
 SHA256 `1231f0f819bab29b344638d7fe8fbad5ee5ed78ffdf99f7ea6efc8c604abfc3f`.
-The prior comparison uses the
-[`b02f426` handoff](../implementation/retained-evidence/holdfast-q35-b02f426-20261130/manifest.json),
-SHA256 `ca0f9e89d74e5ca4bf82fc35b4e387d9d0f3df2c52f209ad6a74e38a6b368555`.
-Earlier comparisons bind the
-[`5c8482e` handoff](../implementation/retained-evidence/holdfast-q35-5c8482e-20261130/manifest.json),
-SHA256 `267a0f45abefe8ced076918b62b2a2f3cdecc9bba93882bc1faae408ef8b34a9`.
-The [`6e26b92` handoff](../implementation/retained-evidence/holdfast-q35-6e26b92-20261130/manifest.json),
-SHA256 `6a4cea211b60d3fc495cfe48f8a2d12a903103dc54a33db5be3235d51a51b484`,
-binds the earlier comparison.
 
 The [canonical candidate replay](sail-rocq-emission.md#canonical-candidate-replay)
 establishes strict whole-term compilation, recursive kernel context and compiled
