@@ -418,12 +418,11 @@ def reference_program(root: Path) -> str:
         names.append(name)
         lines.append(f"Example {name} : {proposition} := eq_refl.")
     example("composer_graph_agrees", "demo_graph = " + _gallina_graph(compose(composition)))
-    declared = tuple(edge for index in composition.roster
+    declared = tuple((edge, edge_conjuncts(composition, edge)) for index in composition.roster
                      for edge in composition.descriptors[index].desc_edges)
     for index in range(12):
-        weakened = Graph(composition.roster, tuple(edge for edge in declared
-                          if all(good for k, good in enumerate(edge_conjuncts(composition, edge))
-                                 if k != index)))
+        weakened = Graph(composition.roster, tuple(edge for edge, checks in declared
+                          if all(good for k, good in enumerate(checks) if k != index)))
         example(f"composer_drop_{index}",
                 f"compose_without {index} demo demo_ambient demo_roster = " + _gallina_graph(weakened))
     for index, refused in enumerate(refused_edges(composition)):
