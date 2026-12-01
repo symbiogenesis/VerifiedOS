@@ -316,16 +316,16 @@ plugin populations and between stock repeats. [Pinned Sail option](https://githu
 
 ## Bound and remaining acceptance
 
-The HoldFast `74753bf` handoff strictly compiles four private caller modules,
-audits 1,079 closed declarations and reproduces both recursive kernel contexts
-with the same 31 classified floating-point axioms. The emitter preflight matches
-133 frozen source files and binds both live emulator toolchain populations.
-The replay binds the updated HoldFast development locks separately from the
-VerifiedOS Rocq and Sail locks. A comment-only change to the VerifiedOS proof reader
-preserves its Python AST and the frozen assumption readings. The controls refuse
-a stale pin, an altered reader digest and a changed Q25am contract.
-[Pin-bound handoff](../implementation/retained-evidence/holdfast-q35-74753bf-20261130/manifest.json),
-SHA256 `1231f0f819bab29b344638d7fe8fbad5ee5ed78ffdf99f7ea6efc8c604abfc3f`.
+The HoldFast `b08f920` handoff strictly compiles four private caller modules
+with locked Rocq 9.3.0. It audits 1,079 closed declarations and reproduces both
+recursive kernel contexts with the same 31 classified floating-point axioms.
+The emitter preflight matches 133 frozen source files and both live emulator
+toolchain populations. The replay binds the selected HoldFast source and locks
+and checks that the nine pilot dependency contracts retain their producer
+clauses. All 29 focused cases pass, and the stale-pin, altered-reader and
+changed-contract controls refuse.
+[Pin-bound handoff](../implementation/retained-evidence/holdfast-q35-b08f920-20261201/manifest.json),
+SHA256 `2c51ff1d517a97296ab21423fc5e152d7cca29723a15a44df90cddd87d3acaf6`.
 
 HoldFast's packet layout proof derives framing and field readability from
 abstract entry premises. The deployed caller must establish those premises,
@@ -333,6 +333,9 @@ including live capabilities and initialized fields before the first metadata
 read. [HoldFast foreign entry](https://github.com/symbiogenesis/HoldFast/blob/b08f9202d10e533b595828647ad3196c55d5b734/docs/language/first-release.md#foreign-entry)
 
 The handoff compares producer identities with the
+[`74753bf` handoff](../implementation/retained-evidence/holdfast-q35-74753bf-20261130/manifest.json),
+SHA256 `1231f0f819bab29b344638d7fe8fbad5ee5ed78ffdf99f7ea6efc8c604abfc3f`.
+The prior comparison uses the
 [`b02f426` handoff](../implementation/retained-evidence/holdfast-q35-b02f426-20261130/manifest.json),
 SHA256 `ca0f9e89d74e5ca4bf82fc35b4e387d9d0f3df2c52f209ad6a74e38a6b368555`.
 Earlier comparisons bind the
