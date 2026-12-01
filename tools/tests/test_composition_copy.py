@@ -377,8 +377,11 @@ def _target_configuration_binding() -> None:
             path.write_bytes(original)
             validate = fixed_composition.validate
 
-            def drift(*args: Any, **kwargs: Any) -> dict[str, object]:
-                report = validate(*args, **kwargs)
+            def drift(
+                checkout: Path, recipe: str, store: str, image_path: str, *,
+                check_members: Callable[[tuple[package_artifacts.Placement, ...]], None] | None = None,
+            ) -> dict[str, object]:
+                report = validate(checkout, recipe, store, image_path, check_members=check_members)
                 path.write_bytes(config("SecondClass"))
                 return report
 
