@@ -988,8 +988,8 @@ CASES: list[Case] = [
 
     ("K-34", "a checklist item whose estimate cell the document cannot read",
      _first_match(PLAN,
-                  rf"(?m)^\* \[x\] \*\*[^*]+\*\* {MID} [\d.,]+ h actual",
-                  lambda m: re.sub(rf" {MID} [\d.,]+ h actual",
+                  rf"(?m)^\* \[ \] \*\*[^*]+\*\* {MID} [\d.,]+ h, range [\d.,]+–[\d.,]+",
+                  lambda m: re.sub(rf" {MID} [\d.,]+ h, range [\d.,]+–[\d.,]+$",
                                    " (about half a day)", m.group()))),
 
     ("K-34", "an open item's cell carrying no authority class",
@@ -1026,7 +1026,7 @@ CASES: list[Case] = [
      _renumber(PLAN, r"(?m)^\*\*[^*]+ subtotal:\*\* ([\d.,]+)(?= h )", 1, "999")),
 
     ("K-36", "a legacy percentage reintroduced into an item cell",
-     _first_match(PLAN, r"(?m)^\* \[x\] \*\*[^*]+\*\* · [\d.,]+ h actual",
+     _first_match(PLAN, r"(?m)^\* \[ \] \*\*[^*]+\*\* · [\d.,]+ h, range [\d.,]+–[\d.,]+",
                   lambda m: m.group() + " · 99.9%")),
 
     ("K-37", "a restated grand total the items do not give",
@@ -1476,7 +1476,8 @@ CASES: list[Case] = [
                   lambda m: "")),
 
     ("K-82", "an unpriced archive with an invented disposition",
-     _literal(LOG, "**Archived disposition** · struck", "**Archived disposition** · pending")),
+     _first_match(LOG, r"^\*\*Archived disposition\*\* · struck$",
+                  lambda _m: "**Archived disposition** · pending")),
 
     ("K-82", "a register entry raised at an item the plan does not carry",
      _literal(FINDINGS, "· Raised: I11", "· Raised: I12")),

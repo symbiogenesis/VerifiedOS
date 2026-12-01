@@ -231,7 +231,7 @@ NON_PREMISE: dict[tuple[str, str], NonPremise] = {
         "informing the masking half without discharging it",
         ("behavior as the oracle", "dependency enters the golden model",
          "gadget proofs inform the Boolean half")),
-    (PLAN, "Post-M10 · Author the Boolean composition half"): NonPremise(
+    (PLAN, "Post-M10c · Author the Boolean composition half"): NonPremise(
         (EASYCRYPT,), "EasyCrypt's masking proofs as a source in the weakest sense, "
         "credited with no reduction", ("a source in the weakest of the three senses",)),
     (RECORD, "upstream/hacl-star"): NonPremise(

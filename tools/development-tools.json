@@ -2119,7 +2119,7 @@
       "id": "CHERI-QEMU fork",
       "tool": "CHERI-QEMU fork",
       "license": "`GPL-2.0`, with file-specific terms below",
-      "standing": "Historical source for the struck [M2 experiment](PLAN.md#m2--fast-emulator-struck).",
+      "standing": "Historical source for the struck [M2 experiment](docs/implementation/completion-log.md#m2--fast-emulator-struck).",
       "disposition": "the historical source revision is recorded under emulator references"
     },
     {

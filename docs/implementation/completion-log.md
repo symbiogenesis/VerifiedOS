@@ -123,6 +123,8 @@ Extracted [the findings register](../assurance/findings-register.md). K-82 holds
 
 **Archived completion**
 
+**Original landing tier** · unrecorded
+
 Both child items landed; their evidence follows.
 
 <a id="s10a-shard-countspy-by-rule-family"></a>

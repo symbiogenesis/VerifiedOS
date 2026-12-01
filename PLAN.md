@@ -54,8 +54,7 @@ robust CompCert-CHERI preservation, on-artifact constant time, RTL ⊑ Sail and
 WCET certificates against those references during hardening.
 
 The Sail **golden emulator** is the daily reference. Verilated scalar RTL develops
-in parallel and uses M7.1's image independently of M8a's measurements. M2 records
-the retired QEMU path and its reopening criterion. [Reference execution](#10-emulating-the-hardware-reference-execution-and-rtl-comparison) · [M8a and M8b](#11-building-an-fpga-from-it-all)
+in parallel and uses M7.1's image independently of M8a's measurements. [Reference execution](#10-emulating-the-hardware-reference-execution-and-rtl-comparison) · [M8a and M8b](#11-building-an-fpga-from-it-all)
 
 ## 0. The discipline: two languages, two golden models
 
@@ -261,7 +260,7 @@ Their golden models are essentially their production forms.
 
 ## 10. Emulating the hardware: reference execution and RTL comparison
 
-The Sail-generated emulator is the host-side reference for bring-up. S4 measures throughput, and M7.1 measures composed boot against that budget. M2 records the retired QEMU fork and the condition for reopening it.
+The Sail-generated emulator is the host-side reference for bring-up. S4 measures throughput, and M7.1 measures composed boot against that budget. [Retired QEMU path and reopening criterion](docs/implementation/completion-log.md#m2--fast-emulator-struck)
 
 - **Logic:** prove/check Gallina with generated campaigns. Reuse executable component oracles, staging new ones only at their consuming tasks; host logic needs no target compiler.
 - **Target** Compile GC-free through the accepted purecap backend and M1.4′ assembler/composer. During bring-up, execution campaigns use the Sail emulator. Reuse a [validated model snapshot](tools/ci/README.md#hosted-model-snapshots) with matching inputs where the consumer accepts its receipt. M3.5 owns measured boot, M4.4 one kernel, M5.3 storage/block device, and M7.1 their userland-spine composition. Implement the roster's devices against reviewed contracts.
@@ -328,7 +327,7 @@ Build scalar first. Add V/M/FEC datapaths last (M10) when measurements justify t
 
 Review each crown jewel independently under R-05-150 as soon as it becomes `authored`, at the edition its proofs consume.
 
-Read each upstream's own license before incorporating it. An inspection pin grants no incorporation terms. Each item records the terms covering vendoring or translation. M1.1a, M6.0a and M4.1a decide the non-permissive compiler, control-plane compiler and shipped kernel specification. M2.1 contains the development-only emulator fork. Incompatible terms may require discarding prior work. [Upstream decisions](THIRD-PARTY.md) · [Repository licenses](COPYRIGHT.md)
+Read each upstream's own license before incorporating it. An inspection pin grants no incorporation terms. Each item records the terms covering vendoring or translation. M1.1a, M6.0a and M4.1a decide the non-permissive compiler, control-plane compiler and shipped kernel specification. Incompatible terms may require discarding prior work. [Upstream decisions](THIRD-PARTY.md) · [Repository licenses](COPYRIGHT.md)
 
 Pinned Wasm guest semantics (row 25, R-14-013b) gates first-release same-session apps. WasmCert/Iris-Wasm still needs binary parsing, concrete numeric/SIMD and array operations, dependency compatibility and host-confinement correspondence. Q34g prices U-15 curation, the U-16 pin, interpreter and both theorems. Source selection and subset review carry no completion credit. M1's host CertiCoq → Wasm oracle serves build-farm comparisons and supplies no device claim under R-05-085. [Wasm qualification scope](docs/assurance/proof-reuse/parsers.md#wasmcert-coq-type-safety-and-interpreter-refinement-with-concrete-boundaries)
 
@@ -520,7 +519,7 @@ Each row names the deciding work or bounding property and retains completed find
 | **Limited attended authority-class calibration sample.** | High for conclusions, low for actions | [Calibration records](#calibration-record) own the sample; generated results report its fit. The ratio informs range width and a separate calibrated total, not a claim that every member overran. Attended and agent-parallel clocks/fits remain separate. |
 | **M1.1b forfeits SECOMP's robust-preservation integration path.** | High: [§5](docs/spec.md#5-languages--verification) end-state | The decision records each arm and forfeit. Recomposition, blame and back-translation concern the compartment layer, not `cheririscV/`, so retain the front/middle-end pin. Refusing the arm costs M1.2's repricing, not that structure. |
 | **CHERI-seL4 licensing foreclosed the start-from.** | Taken: M4.4, M6.3a and M6.5a repriced upward | S7's four passes took 6 h and found GPL-2.0-only tags in 733 of 1,045 tracked files, including CHERI contributions. M4.1b chose fresh authorship at 0.4 h; all three reprices are applied. Remaining exposure is authorship. |
-| **M2's strike fails because real SMP or more throughput is needed.** | High for struck scope | M4.4 took the multi-hart ruling; S4 found throughput sufficient through M6 and conditional thereafter on M7.1's boot budget. Both upstreams remain gitlinks, keeping reinstatement at the pin boundary. |
+| **Composed boot exceeds the Sail emulator's throughput budget.** | High for the retired M2 scope | S4 found throughput sufficient through M6. M7.1 measures composed boot against S4's budget. The [M2 disposition](docs/implementation/completion-log.md#m2--fast-emulator-struck) records the reopening criterion and the historical source references. |
 | **Register changes invalidate Gallina authoring.** | Medium | S1 runs first. M4.2a authored fixed obligations and refused unsettled ones. |
 | **Tier B misses a defect a full read would catch.** | Medium | Each created fact needs a holder rule and the checker/mutation gates. Review determines absence of Tier-A edits; K-84 checks the holder declaration. S14 declined a second unattended runner on measured evidence. |
 | **The model bundle cannot replace parser inputs.** | Answered partially | S15 found the bundle had never built on this host and four live parsers, `banks.py` having moved to quarantine at S16. All four now read its definitions. None of the seven rules retires: they hold hand-authored prose or SystemVerilog figures, which need separately scoped, currently unpriced generators. |
