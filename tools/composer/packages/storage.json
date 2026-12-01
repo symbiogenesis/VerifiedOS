@@ -141,7 +141,7 @@
       "id": "block-device",
       "source": {
         "path": "interfaces/block-device-contract.md",
-        "sha256": "bfe26f6c7fc218e31ee9b6078eac3213b095dfddb6fa6fd589f534ed50a62479"
+        "sha256": "436d071c9d8ee04aaac66b866faa17fbd6f53d04194eb01105145b58e215b3f8"
       }
     },
     {

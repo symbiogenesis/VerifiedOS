@@ -88,11 +88,11 @@
     },
     {
       "path": "tools/vos/boot_crypto_target.py",
-      "sha256": "7b1d8b830a603c01f2b9cc2e5a8d11580f24c6f55ffb79827d288351039bee1f"
+      "sha256": "12e9e75a0d65fbdd9b15bcc436972f31f46c61650616965c0f08b953f7153d96"
     },
     {
       "path": "tools/vos/boot_handoff.py",
-      "sha256": "dd1152c4380264b96338d535c81db5c6274806413fb0da8347d00024138800c2"
+      "sha256": "e0a5db6d1ad49917bc5e99a35cdf0b57c24dec4370f67bc16b37bac6d324c7d8"
     },
     {
       "path": "tools/vos/boot_signing.py",
@@ -100,7 +100,7 @@
     },
     {
       "path": "tools/vos/boot_target.py",
-      "sha256": "73783ef15a9a75bbc3f3a749e5ae687a7d6410e119dc5d43bbbe4fc7ec37b73d"
+      "sha256": "036f0a1bacfc39329efd26f249cecd70877ab820180488bacb2be333657b076c"
     },
     {
       "path": "tools/vos/chain_mmode.py",
@@ -140,7 +140,7 @@
     },
     {
       "path": "tools/vos/copy_envelope.py",
-      "sha256": "29aa1e30347969235e8a26240b56e630040d57409ebe528e5b356ad766ec469e"
+      "sha256": "9f4999df0ce1a99457e90339172ca17b440afd1c251060f2d35d560f895b2d11"
     },
     {
       "path": "tools/vos/copy_package_sources.py",
@@ -187,12 +187,8 @@
       "sha256": "651b6cf84e7e3d3af970df71a286b5c700eea9b2b1b88f2db7dd44f572bfd8e5"
     },
     {
-      "path": "tools/vos/kernel_restore.py",
-      "sha256": "3fd1d750f3682e6ae6411106114b26d6fe53e52b03a6de08b3547b9111fa8f8d"
-    },
-    {
-      "path": "tools/vos/kernelrun.py",
-      "sha256": "85f06df190f9460e7f701f8827f6e81766e31c10292a737ab297480e8229766a"
+      "path": "tools/vos/model_build_receipt.py",
+      "sha256": "46724250e7ec7e80bed9028dc789c1cd96f5664beae77c3cbe76c34a25f4fb49"
     },
     {
       "path": "tools/vos/openssl.py",

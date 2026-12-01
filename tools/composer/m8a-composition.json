@@ -239,7 +239,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/rot-firmware.json",
-        "sha256": "8b110f23c0b332fe085e7924421e66f0eaab97698d39ae37134dda495b7b91cd"
+        "sha256": "03b199bdd854f33a5315bec27c44ee6279e1784d749373119f40c51f1614d6a6"
       },
       "artifact_slot": "rot-firmware-artifact",
       "entry": null,
@@ -263,7 +263,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/mmode-firmware.json",
-        "sha256": "446d15edffffcfcdf5ef7ca721b18c03b5be2dbfedc21f53c28e4990386dee9a"
+        "sha256": "27da8c5db3bc86158a9caa44c114b5eaf5ded2d4b7120349621df6dd1906595a"
       },
       "artifact_slot": "mmode-firmware-artifact",
       "entry": null,
@@ -391,7 +391,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/storage.json",
-        "sha256": "cbdd23f467bb7e98b9d97634fb7de14c760923c56d134503ff75cba4e44c2902"
+        "sha256": "0b1f4f66b50b2e44d94d5defde55f2ab6a62f4da40866715403e61a45f84cadb"
       },
       "artifact_slot": "storage-artifact",
       "entry": null,
@@ -510,7 +510,7 @@
         },
         {
           "path": "tools/vos/boot_handoff.py",
-          "sha256": "dd1152c4380264b96338d535c81db5c6274806413fb0da8347d00024138800c2"
+          "sha256": "e0a5db6d1ad49917bc5e99a35cdf0b57c24dec4370f67bc16b37bac6d324c7d8"
         },
         {
           "path": "tools/vos/boot_signing.py",
@@ -518,7 +518,7 @@
         },
         {
           "path": "tools/vos/boot_target.py",
-          "sha256": "73783ef15a9a75bbc3f3a749e5ae687a7d6410e119dc5d43bbbe4fc7ec37b73d"
+          "sha256": "036f0a1bacfc39329efd26f249cecd70877ab820180488bacb2be333657b076c"
         },
         {
           "path": "tools/vos/cli/__init__.py",
@@ -554,7 +554,7 @@
         },
         {
           "path": "tools/vos/copy_notification.py",
-          "sha256": "d0978b1dccb3dcfcf57df032d50de3e20b1dcef660576271d482a8670371a49a"
+          "sha256": "85f55e1ba28b916553d1006fc182102dff55647257d878acbbd903c7803e3bc9"
         },
         {
           "path": "tools/vos/copy_package.py",
@@ -566,7 +566,7 @@
         },
         {
           "path": "tools/vos/copy_partition.py",
-          "sha256": "0b6a1e2a67a22f45762ed3a90a1dab54e5864c6cad2c2e7b7e5974306e240529"
+          "sha256": "c0575e61146e3d54eb1fcf231e51685f8b1ea3f8d2766fef1182d7b6ce48d4bd"
         },
         {
           "path": "tools/vos/copy_service.py",
@@ -574,7 +574,7 @@
         },
         {
           "path": "tools/vos/copy_target.py",
-          "sha256": "95f0115386fe74a8bb6fd5648e365e2a7ba4d4506edce2ae25ce0f280f475488"
+          "sha256": "0864ffd48da84d588ccac4dcade1010add3a6feefe5b21b0c19d86ab50ff3496"
         },
         {
           "path": "tools/vos/corpus.py",
@@ -582,7 +582,7 @@
         },
         {
           "path": "tools/vos/device_registers.py",
-          "sha256": "51bdb5c5954cf20356dff160fe780d9d0f34288e3c0cd0023c094637f4b08aec"
+          "sha256": "671dde137be37203cec8c92b3b11d5db3169d92235a3bc71f86121180cc79380"
         },
         {
           "path": "tools/vos/dialect.py",
@@ -618,15 +618,15 @@
         },
         {
           "path": "tools/vos/kernel_effects.py",
-          "sha256": "1abd8de28e371d17a9565c864220b82c2b6ff6336e40f357d624e058b110229b"
+          "sha256": "56b2bf54cd4e253e08ee4c0320f0898cd8955131bfe113d0761d72a8a46f3baa"
         },
         {
           "path": "tools/vos/kernel_restore.py",
-          "sha256": "3fd1d750f3682e6ae6411106114b26d6fe53e52b03a6de08b3547b9111fa8f8d"
+          "sha256": "fc02aff24ceac32c67f14b8a2fab256dd922e0b8ebc7846326cc7af7a985baec"
         },
         {
           "path": "tools/vos/kernel_target.py",
-          "sha256": "45abda4ea9816d9dcaf7cbe2b8d300091f4b4faa21f55949bc5e3319a86bead2"
+          "sha256": "a96460958fd800bc69d482451f1d23950af8cdd1625eeb44ea557e3d80175d4e"
         },
         {
           "path": "tools/vos/kernelrun.py",
@@ -634,7 +634,11 @@
         },
         {
           "path": "tools/vos/lifecycle_target.py",
-          "sha256": "9645b6f25b70a5009cca899aee98217e1bfa53788748f1896ea101c48fa8083c"
+          "sha256": "88e730247c51a8efddfde52be23c1265d795eba0207ad7602b570bf377272bb7"
+        },
+        {
+          "path": "tools/vos/model_build_receipt.py",
+          "sha256": "46724250e7ec7e80bed9028dc789c1cd96f5664beae77c3cbe76c34a25f4fb49"
         },
         {
           "path": "tools/vos/openssl.py",
@@ -686,7 +690,7 @@
         },
         {
           "path": "tools/vos/scalar_join.py",
-          "sha256": "5855fac8e42b09b53c9874e57c05f7a06525636616bc5f48e573bd6bbcfacebd"
+          "sha256": "431c225219db15033830d335f4634dd654e971fff50795ff5fb393b026187a97"
         },
         {
           "path": "tools/vos/schema.py",
@@ -711,7 +715,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/copy-service.json",
-        "sha256": "4044f825fe6ce46e74fa2e06cb4403ed5683c6094769b452c557fa8df6d7b4ce"
+        "sha256": "3f8b4aedcdfcab68938538e5606810cc289db111f10b0354d142bc8cddc09ff7"
       },
       "artifact_slot": "copy-service-artifact",
       "entry": null,
@@ -814,11 +818,11 @@
         },
         {
           "path": "tools/vos/boot_crypto_target.py",
-          "sha256": "7b1d8b830a603c01f2b9cc2e5a8d11580f24c6f55ffb79827d288351039bee1f"
+          "sha256": "12e9e75a0d65fbdd9b15bcc436972f31f46c61650616965c0f08b953f7153d96"
         },
         {
           "path": "tools/vos/boot_handoff.py",
-          "sha256": "dd1152c4380264b96338d535c81db5c6274806413fb0da8347d00024138800c2"
+          "sha256": "e0a5db6d1ad49917bc5e99a35cdf0b57c24dec4370f67bc16b37bac6d324c7d8"
         },
         {
           "path": "tools/vos/boot_signing.py",
@@ -826,7 +830,7 @@
         },
         {
           "path": "tools/vos/boot_target.py",
-          "sha256": "73783ef15a9a75bbc3f3a749e5ae687a7d6410e119dc5d43bbbe4fc7ec37b73d"
+          "sha256": "036f0a1bacfc39329efd26f249cecd70877ab820180488bacb2be333657b076c"
         },
         {
           "path": "tools/vos/chain_mmode.py",
@@ -866,7 +870,7 @@
         },
         {
           "path": "tools/vos/copy_envelope.py",
-          "sha256": "29aa1e30347969235e8a26240b56e630040d57409ebe528e5b356ad766ec469e"
+          "sha256": "9f4999df0ce1a99457e90339172ca17b440afd1c251060f2d35d560f895b2d11"
         },
         {
           "path": "tools/vos/copy_package_sources.py",
@@ -913,12 +917,8 @@
           "sha256": "651b6cf84e7e3d3af970df71a286b5c700eea9b2b1b88f2db7dd44f572bfd8e5"
         },
         {
-          "path": "tools/vos/kernel_restore.py",
-          "sha256": "3fd1d750f3682e6ae6411106114b26d6fe53e52b03a6de08b3547b9111fa8f8d"
-        },
-        {
-          "path": "tools/vos/kernelrun.py",
-          "sha256": "85f06df190f9460e7f701f8827f6e81766e31c10292a737ab297480e8229766a"
+          "path": "tools/vos/model_build_receipt.py",
+          "sha256": "46724250e7ec7e80bed9028dc789c1cd96f5664beae77c3cbe76c34a25f4fb49"
         },
         {
           "path": "tools/vos/openssl.py",
@@ -975,7 +975,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/composer.json",
-        "sha256": "4cc824a12dce675d4754a2120fc75c39912b8ae9914ca82c97bcc1f36a9fc3ad"
+        "sha256": "4d04ecb636059ff6b62e3e8a1a86e0cdc943a5a40e308447498e2f357a33c4b1"
       },
       "artifact_slot": "composer-artifact",
       "entry": null,
