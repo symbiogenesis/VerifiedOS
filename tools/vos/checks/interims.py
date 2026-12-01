@@ -506,7 +506,7 @@ def scan(ctx: Context, excluded: dict[str, str], snapshots: bool = False) -> Sca
     sensitive, folded = archive_needles()
     # `tracked` is what is on disk; `indexed` keeps a stage-zero file the working tree
     # has lost, which is what lets that loss be reported rather than walked past
-    for rel in sorted(set(ctx.corpus.tracked) | ctx.corpus.indexed):
+    for rel in sorted(ctx.corpus.indexed.union(ctx.corpus.tracked)):
         matched = {row for row in excluded if _excludes(row, rel)}
         if matched:
             used |= matched
