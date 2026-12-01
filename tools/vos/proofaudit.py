@@ -3,6 +3,7 @@
 
 import re
 from collections import defaultdict
+from collections.abc import Iterator
 from typing import TypedDict
 
 from vos import proofcites
@@ -335,3 +336,22 @@ def unsupported_abstractions(text: str) -> list[str]:
         if declared or signature or "(" in header or ":" in header:
             found.append(sentence)
     return found
+
+
+_PRECOMPILE_RULES = (
+    (unreadable_tokens, "sources may not declare tokens the gate's lexer cannot follow: "),
+    (coinductive_forms,
+     "sources may not write coinductive types or cofixpoints, or declare a token "
+     "that would hide one from the gate, while the locked Rocq lacks the guard "
+     "fixes for rocq#22386 and rocq#22389: "),
+    (dynamic_sources, "sources may not load files, plugins or plugin primitives the gate cannot read: "),
+    (unsupported_abstractions, "native inventory cannot enumerate inaccessible module bodies: "),
+    (pinned_overrides, "sources may not change the gate's pinned settings: "),
+)
+
+
+def precompile_refusals(text: str) -> Iterator[tuple[str, list[str]]]:
+    """Yield each violated rule's diagnostic prefix and findings in gate order."""
+    for scan, reason in _PRECOMPILE_RULES:
+        if findings := scan(text):
+            yield reason, findings

@@ -703,32 +703,8 @@ def _check_source(root: Path, source: Path, sources: list[Path] | ProofAnalysis,
     try:
         text = (sources.index.texts[source] if isinstance(sources, ProofAnalysis)
                 else source.read_text(encoding="utf-8"))
-        tokens = proofaudit.unreadable_tokens(text)
-        if tokens:
-            raise proofaudit.AuditError(
-                "sources may not declare tokens the gate's lexer cannot follow: "
-                + "; ".join(tokens))
-        coinductive = proofaudit.coinductive_forms(text)
-        if coinductive:
-            raise proofaudit.AuditError(
-                "sources may not write coinductive types or cofixpoints, or declare a token "
-                "that would hide one from the gate, while the locked Rocq lacks the guard "
-                "fixes for rocq#22386 and rocq#22389: "
-                + "; ".join(coinductive))
-        loads = proofaudit.dynamic_sources(text)
-        if loads:
-            raise proofaudit.AuditError(
-                "sources may not load files, plugins or plugin primitives the gate "
-                "cannot read: " + "; ".join(loads))
-        unsupported = proofaudit.unsupported_abstractions(text)
-        if unsupported:
-            raise proofaudit.AuditError(
-                "native inventory cannot enumerate inaccessible module bodies: "
-                + "; ".join(unsupported))
-        overrides = proofaudit.pinned_overrides(text)
-        if overrides:
-            raise proofaudit.AuditError(
-                "sources may not change the gate's pinned settings: " + "; ".join(overrides))
+        for reason, findings in proofaudit.precompile_refusals(text):
+            raise proofaudit.AuditError(reason + "; ".join(findings))
         if not compiled:
             done = _compile(root, source)
             if done.returncode or done.stderr.strip():

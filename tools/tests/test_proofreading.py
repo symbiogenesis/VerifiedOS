@@ -642,6 +642,19 @@ def _sources_compile_as_the_gate_compiles() -> None:
             ensure(isinstance(result, str) and "B.v" not in compiled
                    and not (folder / "objects" / "B.vo").exists(),
                    f"{label} was compiled past: {compiled} {result}")
+        findings = ('Notation "a ^. b" := (Nat.add a b) (at level 50)',
+                    "CoInductive s := C : s -> s", 'Load "Other"', "Module Type T",
+                    'Set Warnings "' + "x" * 2000 + '"')
+        combined = ".\n".join(reversed(findings)) + ".\n"
+        compiled, _, result = attempt({"A.v": combined})
+        ensure(not compiled and result == (
+            "A.v holds what the proof gate refuses before compiling: "
+            + "; ".join(findings)[:2000]), "baseline reading's refusal order or limit changed")
+        source = folder / "objects" / "A.v"
+        with patch.object(proofs_cli, "_compile", side_effect=AssertionError("compiled")):
+            checked = proofs_cli._check_source(folder, source, [source])
+        ensure(checked.error == "sources may not declare tokens the gate's lexer cannot follow: "
+               + findings[0], "ordinary gate must report only its first violated rule")
         _, _, result = attempt({})
         ensure(isinstance(result, str), "a directory with no source was compiled")
 

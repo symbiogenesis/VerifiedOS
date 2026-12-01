@@ -161,9 +161,8 @@ def compile_sources(sources: Path, objects: Path, jobs: int) -> dict[str, str]:
     copies = sorted(objects.glob("*.v"))
     for copy in copies:
         text = copy.read_text(encoding="utf-8")
-        refused = [*proofaudit.unreadable_tokens(text), *proofaudit.coinductive_forms(text),
-                   *proofaudit.dynamic_sources(text), *proofaudit.unsupported_abstractions(text),
-                   *proofaudit.pinned_overrides(text)]
+        refused = [finding for _, findings in proofaudit.precompile_refusals(text)
+                   for finding in findings]
         if refused:
             raise proofreading.ReadingError(
                 f"{copy.name} holds what the proof gate refuses before compiling: "
