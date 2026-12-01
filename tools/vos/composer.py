@@ -238,8 +238,8 @@ def validate_graph(composition: CompositionInput, data: bytes,
     """Hold exact canonical bytes and, when supplied, the boot roster's order."""
     if data != graph_bytes(composition):
         raise ComposerError("graph differs from the declared descriptors and roster")
-    expected = tuple(composition.descriptors[index].package_id for index in composition.roster)
-    if package_ids is not None and package_ids != expected:
+    if package_ids is not None and package_ids != tuple(
+            composition.descriptors[index].package_id for index in composition.roster):
         raise ComposerError("graph package_ids differ from the boot roster")
 
 
