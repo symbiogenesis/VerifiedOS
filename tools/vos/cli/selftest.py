@@ -1574,8 +1574,7 @@ CASES: list[Case] = [
      _first_match("rtl/vos_device_regs_pkg.sv",
                   r"^(// UART owner revision: upstream/mocha at )([0-9a-f])",
                   lambda m: m[1] + ("1" if m[2] != "1" else "2"))),
-    ("K-88", "a block-contract register offset moved without regenerating the "
-             "device-register package",
+    ("K-88", "a generated block-contract register offset differs from the declaration",
      _literal("interfaces/block-device-contract.md", "| `0x38` | `ACK` |",
               "| `0x40` | `ACK` |")),
     ("K-88", "the device-register generator's header changed without regenerating "

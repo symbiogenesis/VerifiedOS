@@ -24,7 +24,8 @@ _EXECUTABLE_PROSE = frozenset({
     "docs/background/math-evidence.md", "docs/assurance/differential-corpus.md",
 })
 # New Markdown consumers must add their executable inputs here before receiving
-# the prose exemption. Directory entries reserve families of parsed contracts.
+# the prose exemption. Directory entries reserve families of parsed contracts
+# and bound inputs such as the block-device contract used by the authority corpus.
 _EXECUTABLE_PREFIXES = (
     "docs/hardware/", "docs/implementation/contracts/", "docs/implementation/phase-service/",
     "docs/languages/", "docs/implementation/static-memory/", "interfaces/",

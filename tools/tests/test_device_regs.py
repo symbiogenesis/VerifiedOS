@@ -19,21 +19,18 @@ _UART = "\n".join(f"parameter logic [5:0] UART_{name}_OFFSET = 6'h {offset};"
                    for name, offset in (("STATUS", "14"), ("RDATA", "18"), ("WDATA", "1c")))
 _SPEC = "\n".join(f'{{ bits: "{i}" name: "{name}" }}' for i, name in enumerate(
     ("TXFULL", "RXFULL", "TXEMPTY", "TXIDLE", "RXIDLE", "RXEMPTY")))
-_BLOCK = "\n".join(f"| `0x{i*8:02x}` | `{name}` | RO | value |" for i, name in enumerate(
-    ("VERSION", "BLOCK_BYTES", "BLOCK_COUNT", "STATUS", "RESULT", "BLOCK", "COMMAND", "ACK")))
-_BLOCK += "\n| `0x100 + 8*i`, `0 <= i < B/8` | `DATA[i]` | RW | staging |\n"
 _MODEL = "let blkdev_max_bytes : int(8192) = 8192\nlet blkdev_max_block_bytes : int(4096) = 4096\n"
 
 
 def _tree() -> dict[str, str]:
-    return {regs.UART: _UART, regs.UART_SPEC: _SPEC, regs.BLOCK: _BLOCK, regs.BLOCK_MODEL: _MODEL}
+    return {regs.UART: _UART, regs.UART_SPEC: _SPEC, regs.BLOCK_MODEL: _MODEL}
 
 
 def _owners_drive_offsets_and_fields() -> None:
     with sandbox_tree(_tree()) as root:
         before = regs.emit(root, _REV)
-        ensure("UART_WDATA = 64'h1c" in before and "BLK_DATA = 64'h100" in before,
-               "both register owners supply their offsets")
+        ensure("UART_WDATA = 64'h1c" in before and "BLK_MAX_BLOCK_BYTES = 4096" in before,
+               "UART offsets and modeled bounds both follow their owners")
         (root / regs.UART).write_text(_UART.replace("6'h 1c", "6'h 2c"), encoding="utf-8")
         after = regs.emit(root, _REV)
         ensure(after == before.replace("UART_WDATA = 64'h1c", "UART_WDATA = 64'h2c"),
@@ -60,14 +57,15 @@ def _block_half_needs_no_mocha_owner() -> None:
     with sandbox_tree(_tree()) as root:
         text = regs.emit(root, _REV)
         lines = text.splitlines()
-        uart, block = regs.uart_lines(root), regs.block_lines(root)
-        ensure(lines[8:8 + len(uart) + len(block)] == uart + block,
-               "the package is the UART half followed by the block half")
+        uart, block = regs.uart_lines(root), regs.block_bounds_lines(root)
+        start = lines.index("package vos_device_regs_pkg;") + 1
+        ensure(lines[start:-1] == uart + block,
+               "the package contains the UART lines followed by the block bounds")
     tree = _tree()
     del tree[regs.UART], tree[regs.UART_SPEC]
     with sandbox_tree(tree) as root:
-        ensure(regs.block_lines(root) == block,
-               "the block half is derived without the Mocha checkout")
+        ensure(regs.block_bounds_lines(root) == block,
+               "the block bounds are derived without the Mocha checkout")
         try:
             regs.uart_lines(root)
         except OSError:
@@ -81,7 +79,7 @@ def _package_renders_from_its_own_uart_lines() -> None:
     # back are the emitted ones, and rendering around them reproduces every byte.
     with sandbox_tree(_tree()) as root:
         text = regs.emit(root, _REV)
-        uart, block = regs.uart_lines(root), regs.block_lines(root)
+        uart, block = regs.uart_lines(root), regs.block_bounds_lines(root)
     ensure(regs.emitted_uart_lines(text) == uart,
            "the package's UART lines read back in generator order")
     ensure(regs.render(uart, block, _REV) == text,
@@ -108,7 +106,7 @@ def _uart_lines_outside_the_generators_form_refuse() -> None:
 def _tracked_package_renders_from_this_checkout() -> None:
     root = TOOLS.parent
     text = (root / regs.ARTIFACT).read_text(encoding="utf-8")
-    ensure(regs.render(regs.emitted_uart_lines(text), regs.block_lines(root),
+    ensure(regs.render(regs.emitted_uart_lines(text), regs.block_bounds_lines(root),
                        regs.recorded_revision(text)) == text,
            f"{regs.ARTIFACT} is what the generator renders around its own UART values")
 

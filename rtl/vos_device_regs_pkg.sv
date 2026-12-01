@@ -3,7 +3,6 @@
 // UART: upstream/mocha/hw/vendor/lowrisc_ip/ip/uart/rtl/uart_reg_pkg.sv
 // Status fields: upstream/mocha/hw/vendor/lowrisc_ip/ip/uart/data/uart.hjson
 // UART owner revision: upstream/mocha at 464c027ebf284d10183bcc6e261f124632c181e5
-// Block: interfaces/block-device-contract.md
 // Model bounds: model/model/sys/block_device.sail
 package vos_device_regs_pkg;
   localparam logic [63:0] UART_STATUS = 64'h14;
@@ -15,15 +14,6 @@ package vos_device_regs_pkg;
   localparam int unsigned UART_TXIDLE_BIT = 3;
   localparam int unsigned UART_RXIDLE_BIT = 4;
   localparam int unsigned UART_RXEMPTY_BIT = 5;
-  localparam logic [63:0] BLK_VERSION = 64'h0;
-  localparam logic [63:0] BLK_BLOCK_BYTES = 64'h8;
-  localparam logic [63:0] BLK_BLOCK_COUNT = 64'h10;
-  localparam logic [63:0] BLK_STATUS = 64'h18;
-  localparam logic [63:0] BLK_RESULT = 64'h20;
-  localparam logic [63:0] BLK_BLOCK = 64'h28;
-  localparam logic [63:0] BLK_COMMAND = 64'h30;
-  localparam logic [63:0] BLK_ACK = 64'h38;
-  localparam logic [63:0] BLK_DATA = 64'h100;
   localparam int unsigned BLK_MAX_BYTES = 8192;
   localparam int unsigned BLK_MAX_BLOCK_BYTES = 4096;
 endpackage

@@ -22,7 +22,9 @@ module vos_block_device #(
   output logic [63:0] backend_block_o,
   output logic [BlockBytes*8-1:0] backend_payload_o
 );
-  import vos_device_regs_pkg::*;
+  import device_registers_pkg::*;
+  import vos_device_regs_pkg::BLK_MAX_BYTES;
+  import vos_device_regs_pkg::BLK_MAX_BLOCK_BYTES;
   localparam int unsigned Words = BlockBytes / 8;
   localparam logic [1:0] Idle = 0, Busy = 1, Done = 2, Error = 3;
   localparam logic [1:0] Read = 1, Write = 2, Flush = 3;
@@ -39,15 +41,15 @@ module vos_block_device #(
   initial begin
     if (BlockBytes == 0 || BlockBytes % 8 != 0 || BlockBytes > BLK_MAX_BLOCK_BYTES
         || BlockCount == 0 || 64'(BlockCount) * BlockBytes > 64'(BLK_MAX_BYTES)
-        || 64'(ApertureBytes) < BLK_DATA || 64'(BlockBytes) > 64'(ApertureBytes) - BLK_DATA
+        || 64'(ApertureBytes) < BLKDEV_DATA_OFFSET || 64'(BlockBytes) > 64'(ApertureBytes) - BLKDEV_DATA_OFFSET
         || ReadSteps == 0 || WriteSteps == 0 || FlushSteps == 0)
       $fatal(1, "block geometry/service parameters violate the bounded contract");
   end
   assign rsp_valid_o = req_valid_i && !reset_i;
   assign rsp_tag_o = 1'b0;
   assign accepted = rsp_valid_o && !rsp_error_o;
-  assign data_window = req_offset_i >= BLK_DATA && req_offset_i < BLK_DATA + 64'(BlockBytes);
-  assign word_index = int'((req_offset_i - BLK_DATA) >> 3);
+  assign data_window = req_offset_i >= BLKDEV_DATA_OFFSET && req_offset_i < BLKDEV_DATA_OFFSET + 64'(BlockBytes);
+  assign word_index = int'((req_offset_i - BLKDEV_DATA_OFFSET) >> 3);
   assign final_step = status_q == Busy && step_i && remaining_q == 1;
   assign backend_commit_o = !reset_i && final_step && !backend_error_i;
   assign backend_tear_o = status_q == Busy && command_q == Write
@@ -71,18 +73,18 @@ module vos_block_device #(
         && req_offset_i[2:0] == 0 && req_offset_i <= 64'(ApertureBytes) - 8) begin
       if (req_write_i) begin
         case (req_offset_i)
-          BLK_BLOCK, BLK_COMMAND: rsp_error_o = status_q != Idle;
-          BLK_ACK: rsp_error_o = !((status_q == Done || status_q == Error) && req_data_i == 1);
+          BLKDEV_BLOCK_OFFSET, BLKDEV_COMMAND_OFFSET: rsp_error_o = status_q != Idle;
+          BLKDEV_ACK_OFFSET: rsp_error_o = !((status_q == Done || status_q == Error) && req_data_i == 1);
           default: if (data_window) rsp_error_o = status_q != Idle;
         endcase
       end else begin
         case (req_offset_i)
-          BLK_VERSION: begin rsp_error_o = 0; rsp_data_o = 1; end
-          BLK_BLOCK_BYTES: begin rsp_error_o = 0; rsp_data_o = 64'(BlockBytes); end
-          BLK_BLOCK_COUNT: begin rsp_error_o = 0; rsp_data_o = 64'(BlockCount); end
-          BLK_STATUS: begin rsp_error_o = 0; rsp_data_o = 64'(status_q); end
-          BLK_RESULT: begin rsp_error_o = 0; rsp_data_o = 64'(result_q); end
-          BLK_BLOCK: begin rsp_error_o = 0; rsp_data_o = block_q; end
+          BLKDEV_VERSION_OFFSET: begin rsp_error_o = 0; rsp_data_o = 1; end
+          BLKDEV_BLOCK_BYTES_OFFSET: begin rsp_error_o = 0; rsp_data_o = 64'(BlockBytes); end
+          BLKDEV_BLOCK_COUNT_OFFSET: begin rsp_error_o = 0; rsp_data_o = 64'(BlockCount); end
+          BLKDEV_STATUS_OFFSET: begin rsp_error_o = 0; rsp_data_o = 64'(status_q); end
+          BLKDEV_RESULT_OFFSET: begin rsp_error_o = 0; rsp_data_o = 64'(result_q); end
+          BLKDEV_BLOCK_OFFSET: begin rsp_error_o = 0; rsp_data_o = block_q; end
           default: if (data_window && status_q == Done && command_q == Read) begin
             rsp_error_o = 0;
             rsp_data_o = block_data_q[word_index*64 +: 64];
@@ -117,9 +119,9 @@ module vos_block_device #(
       end
       if (accepted && req_write_i) begin
         case (req_offset_i)
-          BLK_ACK: clear_volatile();
-          BLK_BLOCK: begin block_q <= req_data_i; block_data_q <= '0; written_q <= '0; end
-          BLK_COMMAND: begin
+          BLKDEV_ACK_OFFSET: clear_volatile();
+          BLKDEV_BLOCK_OFFSET: begin block_q <= req_data_i; block_data_q <= '0; written_q <= '0; end
+          BLKDEV_COMMAND_OFFSET: begin
             // [Command acceptance](../interfaces/block-device-contract.md#command-completion-and-error-transitions)
             // closes MMIO access to the bank while the backend owns the payload.
             if (command_result != 0 || req_data_i != 2) block_data_q <= '0;
