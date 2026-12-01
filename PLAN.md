@@ -1100,90 +1100,12 @@ No assessment completion automatically increases a performance estimate. For an 
 
 ### M0 · Hardware reference
 
-Curated Sail model ([§1](#1-the-processor-the-fusion-soc-sail)) → single-core RV64IMV+CHERI emulator; ISA tests green. Define the profile-freeze measurement contract ([§0](#0-the-discipline-two-languages-two-golden-models)): versioned corpus manifest, emitter-provenance schema, report schema, admitted region classes, and per-choice acceptance thresholds. Publish the shared [differential-testing corpus and the capability-widened commit-trace schema](docs/assurance/differential-corpus.md) ([§10](#10-emulating-the-hardware-reference-execution-and-rtl-comparison)) that every later executor emits.
+The curated Sail model supplies the scalar reference emulator. Its [profile-freeze contract](docs/implementation/contracts/freeze-measurement.md) and [differential corpus and trace schema](docs/assurance/differential-corpus.md) govern downstream comparisons.
 
-#### Baselines
-
-* [x] **M0.1 · Pin upstream models** · 0.7 h actual
-  * Both upstream models are pinned, and the CHERI tree is found to embed an older base, so reconciliation is a semantic transplant. ([note](docs/implementation/completion-log.md#m01-pin-upstream-models))
-
-* [x] **M0.2 · Stand up the Sail toolchain** · 0.5 h actual
-  * The Sail toolchain stands up in WSL with Sail and the solver fidelity-pinned. ([note](docs/implementation/completion-log.md#m02-stand-up-the-sail-toolchain))
-
-* [x] **M0.3 · Build stock `sail-riscv` baseline** · 0.6 h actual
-  * The stock sail-riscv emulator builds out of tree with its tests green. ([note](docs/implementation/completion-log.md#m03-build-stock-sail-riscv-baseline))
-
-* [x] **M0.4 · Build stock `sail-cheri-riscv` baseline** · 0.5 h actual
-  * The stock CHERI emulator builds against its embedded base and stays the capability-semantics oracle. ([note](docs/implementation/completion-log.md#m04-build-stock-sail-cheri-riscv-baseline))
-
-* [x] **M0.5 · Reconcile the baselines** · 0.2 h actual
-  * Current sail-riscv is the base and the CTSRD capability layer is transplanted onto it. ([note](docs/implementation/completion-log.md#m05-reconcile-the-baselines))
-
-#### M0.6 · Curate the frozen profile
-
-* [x] **M0.6a · Stand up the curated tree** · 0.5 h actual
-  * The curated tree is vendored byte-identically from the pin and builds out of tree. ([note](docs/implementation/completion-log.md#m06a-stand-up-the-curated-tree))
-
-* [x] **M0.6b · Measure configuration-level curation** · 0.4 h actual
-  * Configuration-level curation is measured: it identifies the deletion worklist and does not substitute for source removal. ([note](docs/implementation/completion-log.md#m06b-measure-configuration-level-curation))
-
-* [x] **M0.6c · Remove excluded source surface**
-  * The excluded source surface is removed in four batches, each gated on typecheck, build, schema validation and the profile-subset tests. ([note](docs/implementation/completion-log.md#m06c-remove-excluded-source-surface))
-
-  * [x] **c1 · Leaf extensions** · 1.9 h actual
-    * Unentangled excluded modules, dormant hooks and dormant targets are removed. ([note](docs/implementation/completion-log.md#c1-leaf-extensions))
-
-  * [x] **c2 · Entangled extensions** · 1.9 h actual
-    * The compressed, cache-management, pointer-masking, CFI and counter extensions are removed with their core and system hooks. ([note](docs/implementation/completion-log.md#c2-entangled-extensions))
-
-  * [x] **c3 · Privilege and translation batch** · 4 h actual
-    * S and U modes, address translation, PMP, the reservation plumbing and the performance counters are removed, and the privilege type with them. ([note](docs/implementation/completion-log.md#c3-privilege-and-translation-batch))
-
-  * [x] **c4 · Vector fork** · 3.5 h actual
-    * The scalar floating-point file and its coupling are removed; the vector unit keeps its floating-point forms over integer scalar operands. ([note](docs/implementation/completion-log.md#c4-vector-fork))
-
-* [x] **M0.6d · Close the CSR bank** · 2.5 h actual
-  * The CSR bank is closed: interrupt bits narrowed to the machine timer, identifiers hardwired, misa read-only, the trigger select deleted. ([note](docs/implementation/completion-log.md#m06d-close-the-csr-bank))
-
-* [x] **M0.6e · Transplant CHERI capability semantics**
-  * The CHERI capability semantics are transplanted at ISAv9's parameterization first, so the stock CHERI oracle stays a differential reference until the re-parameterization. ([note](docs/implementation/completion-log.md#m06e-transplant-cheri-capability-semantics))
-
-  * [x] **e1 · Fix XLEN at 64** · 1.2 h actual
-    * XLEN is fixed at 64, and the RV32 configuration, test lanes and prover lanes go with it. ([note](docs/implementation/completion-log.md#e1-fix-xlen-at-64))
-
-  * [x] **e2 · Port the capability format and algebra** · 0.5 h actual
-    * The capability format and the CHERI Concentrate algebra land in core, purecap-only and ungated. ([note](docs/implementation/completion-log.md#e2-port-the-capability-format-and-algebra))
-
-  * [x] **e3 · Merge the register file and stand up the tag plane** · 0.5 h actual
-    * The register file is merged to one capability type and the validity tag is carried per granule on every physical access. ([note](docs/implementation/completion-log.md#e3-merge-the-register-file-and-stand-up-the-tag-plane))
-
-  * [x] **e4 · Port the checks, PCC and sentries, and the trap capabilities** · 0.7 h actual
-    * PCC and the base register authorise every fetch and access, with the sentries and the machine trap capabilities ported. ([note](docs/implementation/completion-log.md#e4-port-the-checks-pcc-and-sentries-and-the-trap-capabilities))
-  * [x] **e5 · Port the instruction surface and stand up the differential harness** · 3 h actual
-    * The ISAv9 capability instruction surface is ported and the differential trace rig stands up against the stock CHERI oracle. ([note](docs/implementation/completion-log.md#e5-port-the-instruction-surface-and-stand-up-the-differential-harness))
-
-* [x] **M0.6f · Re-parameterize to 64+1 bits** · 5 h actual
-  * The format is re-parameterized to the frozen 64+1-bit layout, permissions becoming an enumerated lattice and hybrid mode removed. ([note](docs/implementation/completion-log.md#m06f-re-parameterize-to-641-bits))
-
-* [x] **M0.6g · Add profile rows absent upstream** · 4 h actual
-  * The profile rows absent upstream land as one batch, the custom-opcode rows spending one opcode between them. ([note](docs/implementation/completion-log.md#m06g-add-profile-rows-absent-upstream))
-
-* [x] **M0.6h · Add the three bespoke block instructions** · 5 h actual
-  * The three bespoke block instructions land, none inherited from either upstream. ([note](docs/implementation/completion-log.md#m06h-add-the-three-bespoke-block-instructions))
-
-#### Remaining M0 deliverables
-
-* [x] **M0.7 · Model Ztso and static-only prediction** · 3.5 h actual
-  * The model states RVTSO, fence collapses to a drain or a no-op, and the barrier kind and the fence mode collapse with it. ([note](docs/implementation/completion-log.md#m07-model-ztso-and-static-only-prediction))
 * [ ] **M0.8 · Parameterize by core class**
-  * Split at entry, and the split is the C-class freeze's: M0.8a is the class table and the roster, which is all the freeze needs from the parameterization and adds no decode surface, and M0.8b to M0.8d are the datapaths those classes name, deferred until before the fast emulator would have carried them, which the M2 strike has now removed. They are parallel with each other because they touch different extension directories, and each is one build configuration of the same model rather than a fork of it (R-15-005).
+  * The remaining datapath work is the M-class decision below. Its selected configuration uses the shared Sail model under R-15-005, and any instruction surface depends on the measured margin.
 
-  * [x] **M0.8a · The core roster and the class table** · 7 h actual
-    * The core classes and the roster land as composition-time declarations with counts derived from the roster, and K-60 holds the class table across its artifacts. ([note](docs/implementation/completion-log.md#m08a-the-core-roster-and-the-class-table))
-
-  * [x] **M0.8b · V-class long-vector datapath and per-element capability checks** · 6.5 h actual
-    * The V class runs as a second configuration file rather than a build, with per-element capability checks on every vector memory clause, and K-65 holds the shipped configurations against the primary. ([note](docs/implementation/completion-log.md#m08b-v-class-long-vector-datapath-and-per-element-capability-checks))
-  * [ ] **M0.8c · M-class matrix extension and its scratchpad** · 5 h, range 3–7 · X · Parallel with M0.8b · after the M8a gate
+  * [ ] **M0.8c · M-class matrix extension and its scratchpad** · 5 h, range 3–7 · X · after the M8a gate
     * **Execute:** reuse the implemented scratchpad. Prepare the measurement and denominator contract before selecting an encoding; instantiate instructions only after margin/profile admission. A failed margin takes the deletion arm.
     * **Dispatch. Start:** the scratchpad and [matrix measurement contract](docs/implementation/contracts/matrix-margin.md). **Owns:** campaign plan/report checker before either instruction branch. **Check:** ratio, binding, completeness and refusal controls, then the host gate. **Join:** accepted backend, composed inference workload, sustained target-time/energy evidence and attended strongest-RVV review; fixtures close no instruction obligation.
     * **Instrument:** `run.py matrix-margin PLAN REPORT --json` checks plan/report bindings, complete cases, output identities and exact throughput/per-watt ratios; `run.py test --only matrix_margin` exercises boundaries/refusals. Real campaign/producer receipts remain owed. The checker authenticates no measurement and admits no surface.
@@ -1203,29 +1125,6 @@ Curated Sail model ([§1](#1-the-processor-the-fusion-soc-sail)) → single-core
       * `memory.regions` is a list: new member properties leave configuration keys at 270. Schema conformance, including refusal of missing properties in either declaration, detects the change.
       * A second checkout sharing CMake's build tree fails at configure's source-cache check. [env.py](tools/vos/env.py)'s `VOS_BUILD_DIR`/`VOS_LOG_DIR` permit isolated lanes without a tool change; model lanes must not share that tree.
       * No checker rule is owed: class `scratchpad_bytes` and declared range share one configuration, checked by Sail validation on every consuming loop. A document checker would duplicate that reader.
-
-  * [x] **M0.8d · FEC and Keccak units** · 11 h actual
-    * The LDPC and polar decoders and the Keccak permutation land as fixed-geometry capability-operand instructions with frozen round counts. ([note](docs/implementation/completion-log.md#m08d-fec-and-keccak-units))
-* [x] **M0.9 · Add documented timing annotations** · 5 h actual
-  * The timing annotations land as one table of operation classes, and K-63 holds every requirement id the model cites against the register. ([note](docs/implementation/completion-log.md#m09-add-documented-timing-annotations))
-* [x] **M0.10 · Generate and freeze the C-class golden emulator** · 2 h actual
-  * The C-class emulator is generated and frozen with a revision identity every downstream artifact records. ([note](docs/implementation/completion-log.md#m010-generate-and-freeze-the-c-class-golden-emulator))
-* [x] **M0.11 · Define the profile-freeze measurement contract** · 2.5 h actual
-  * The profile-freeze measurement contract is authored, thresholds derived where the register fixes the quantity and declared where it does not. ([note](docs/implementation/completion-log.md#m011-define-the-profile-freeze-measurement-contract))
-* [x] **M0.12 · Version the differential corpus and capability trace schema** · 7.5 h actual
-  * The differential corpus and the capability-widened commit-trace schema are versioned, with an in-tree assembler because no toolchain has one. ([note](docs/implementation/completion-log.md#m012-version-the-differential-corpus-and-capability-trace-schema))
-* [x] **M0.13 · Two-geometry CBO block-size constraint** · 4.5 h actual
-  * The welded block-size constraint is a derived view, and K-57 recomputes the candidate set and the ceiling. ([note](docs/implementation/completion-log.md#m013-two-geometry-cbo-block-size-constraint))
-* [x] **M0.14 · Two latency classes in the Sail model** · 5 h actual
-  * Two memory latency classes land as composition-time declarations with a per-class record and a placement PMA. ([note](docs/implementation/completion-log.md#m014-two-latency-classes-in-the-sail-model))
-* [x] **M0.15 · Capacity, placement, and bank checks in register tooling** · 2.5 h actual
-  * Three checker rules land, for the tag-plane arithmetic, the per-class capacity figures and the region-class partition. ([note](docs/implementation/completion-log.md#m015-capacity-placement-and-bank-checks-in-register-tooling))
-* [x] **M0.16 · Refresh and discharge sequencer in the Sail platform model** · 5.5 h actual
-  * The refresh and discharge sequencer lands as a fixed-function register slave with a composition-fixed cadence and a fail-stop completion read. ([note](docs/implementation/completion-log.md#m016-refresh-and-discharge-sequencer-in-the-sail-platform-model))
-* [x] **M0.17 · Per-class bank-count DSE with droop as a hard constraint** · 8 h actual
-  * The bank-count exploration contract is a derived view with droop as a hard constraint, scored by a quarantined instrument where coefficients exist. ([note](docs/implementation/completion-log.md#m017-per-class-bank-count-dse-with-droop-as-a-hard-constraint))
-* [x] **M0.18 · Retire the first-party test harness** · 3.5 h actual
-  * The first-party test harness is deleted whole, being unrunnable on the frozen profile, and K-80 holds the licence texts the record locates. ([note](docs/implementation/completion-log.md#m018-retire-the-first-party-test-harness))
 
 **M0 subtotal:** 121.1 h · 3% · 116.1 h complete · open range 3–7 h.
 
@@ -1640,7 +1539,7 @@ The RTL track, in parallel from the M0 freeze:
 
 * [ ] **R1 · Curate scalar CVA6-CHERI RTL and required platform devices**
   * CVA6-CHERI re-parameterized to the 64+1-bit dialect and curated per the profile and absence contract ([§11](#11-building-an-fpga-from-it-all): MMU deleted, static-only prediction, TSO store buffer), plus the RoT core, tag-carrying interconnect, boot ROM, UART, and block device; absence-contract state enumeration and synthesis-configuration provenance recorded at first elaboration.
-  * **Split:** R1a authors the [delta](docs/hardware/rtl-reparameterization-delta.md)'s model-based format without imported files/gitlinks; R1b owns parameter-following and literal/shape replacements plus unconfigurable blocks; R1c owns platform devices outside the delta. Repricing exceeds the replaced cell: `CLEN = 2 * XLEN` affects 25 `core/` files, and the dominant cache work has no disabling parameter.
+  * **Split:** R1b applies the [curation delta](docs/hardware/rtl-reparameterization-delta.md) to the imported core over [R1a's accepted format package](docs/implementation/completion-log.md#r1a-the-capability-formats-algebra-and-the-cross-check-that-decides-it). R1c owns the platform devices. Repricing exceeds the replaced cell: `CLEN = 2 * XLEN` affects 25 `core/` files, and the dominant cache work has no disabling parameter.
   * **Current boundary:** pinned/licence-reviewed upstreams, per-site delta, initial absence evidence and the configuration/format/provenance artifacts in [rtl/](rtl/) are available. Datapath curation—caches, store buffer and devices—remains open.
   * **Reviewed pins:** `lowRISC/cva6-cheri` `0c7b3adf`, `Capabilities-Limited/axi_cheri_tagcontroller` `f408a7b9`, `lowRISC/mocha` `464c027e`, and RoT references `lowRISC/opentitan` `7d46c648`, `lowRISC/ibex` `626034d7`, `microsoft/cheriot-ibex` `8a4123b4`. Their two Solderpad/five Apache readings impose no reciprocity, field-of-use or source-disclosure condition; no selected route uses CERN Open Hardware terms. Unlike M1.1a/M4.1a/M6.0a, no provenance fork is required. [THIRD-PARTY.md](THIRD-PARTY.md) records the instruments, Solderpad election and two multi-file readings.
   * **The gitlinks record commits and the update branches are explicit.** Mocha follows `main`; CVA6-CHERI follows its `mocha` branch. Their nested vendor locks retain the editions selected by each upstream, including the flat tag controller used by the datapath, independently of the newer standalone survey pins.
@@ -1652,8 +1551,6 @@ The RTL track, in parallel from the M0 freeze:
   * **Fabric route:** elaborate/differentially test pinned `axi-cheri-tagcontroller` as the route-(b)/(c) functional reference. R-15-092's authored/proven route-(a) capability/tag fabric remains the deferred artifact of record; [§11](#11-building-an-fpga-from-it-all) requires no route-(a) delivery before co-simulation. Evidence-tier bring-up therefore does not discharge authored-block refinement.
   * R1's curation estimates include no Coq/Kami authoring. Closing route-(a) proof remains deferred under [provenance §4a](rtl/synthesis-provenance.md#4a-the-tag-fabrics-route-recorded-so-it-is-not-derived-twice).
 
-  * [x] **R1a · The capability format's algebra, and the cross-check that decides it** · 10 h actual
-    * The capability format package is whole and cross-checked against the model's own vectors, with K-79 holding the parameters at every restating site. ([note](docs/implementation/completion-log.md#r1a-the-capability-formats-algebra-and-the-cross-check-that-decides-it))
   * [ ] **R1b · Curate the scalar datapath: the width collapse, the caches, the store buffer and the prediction rule** · 52.5 h, range 35–70 · X · beside the M8a chain
     * **Full-curation source blocker:** R-15-036a, R-15-036b, R-15-036c and R-15-036g require the [dictionary fetch format](docs/hardware/isa-profile.md#11-the-instruction-encoding), including its Sail/RTL decoder correspondence. The current [Sail fetch](model/model/postlude/fetch.sail) reads a canonical 32-bit instruction at a four-byte-aligned PC; [the capability fetch width](model/model/core/cap_regs.sail) is four bytes, and [the step](model/model/postlude/step.sail) initializes the sequential successor to `PC + 4`. No checklist leaf owns the dictionary Sail/RTL decoder implementation. M1.8b owns the selection, encoding sweep and freeze report, not that source producer. Complete frozen-profile curation therefore needs a separately scoped and priced decoder/model owner with a landed acceptance predicate before broad implementation. The existing operand, structural and memory interfaces permit component preparation, but raw canonical fetch is not a complete R1b substitute.
     * **Width-seam checkpoint:** [Guarded scalar staging](docs/hardware/scalar-width-transform-contract.md) checks exact pinned source/output identities and replacement counts, removes the retired metadata arguments and collapses transport/store alignment. Frozen-width/rotation and format-vector checks pass. Complete core elaboration still fails on permission, root, sentry and exception interfaces; no absence, instruction-refinement or R2/R3 result is claimed.
@@ -1664,7 +1561,7 @@ The RTL track, in parallel from the M0 freeze:
       * **Found:** the register-width readings of the next layer (F-406); the decoder's standard-line encodings against the model's map (F-407); two delta rows that contradict the model (F-408, F-409); the modular bounds tests and the reset grants, both closed here on no delta row (F-410, F-411); the seam 3 residue search's missed file (F-412); the `mtvec` reset reload (F-413); the lane population `devicescheck` needs (F-414); the elaborator output discarded on success (F-415); the integer LR/SC rows still decodable (F-416); and three root-minting paths behind disabled parameters (F-417).
       * **What stays owed:** the register-width readings the contract's next layer enumerates as floors, 20 low selects, 25 truncations and 33 extensions of 68-bit values plus the address-sense calls among the 57 integer-view helper calls, until which the staged core computes no correct PC, jump target, data address or integer CSR value; the decoder's re-encoding onto the model's opcode map, which also decides the set-bounds encodings; the `mtvec` reset reload's address; the structural deletions behind the behavioural mode tie-off, the `int_mode` pipeline, the `use_ddc` assignments and the `DDC` register; the flat-SRAM replacement, the TSO store buffer and the revocation load filter; and absence and prediction evidence over a curated netlist.
     * **Execute:** Resume after the measured adapter seam. Fix a shared port/type contract, split independent datapath modules across lanes and return unresolved consumer sites to the delta owner. Use focused lint/component checks while parser failures remain; reserve full elaboration and absence evidence for coherent joins.
-    * **Dispatch. Start:** the authored format adapter below; next review the shared width, exception, core-port and memory-request interfaces before distributing consumer edits. **Owns:** assign functional-unit replacements, decode and CSR work, and flat-SRAM work by non-overlapping modules, with one owner for shared packages and substitution registration. The TSO buffer can be developed against the reviewed flat-SRAM interface while its implementation proceeds; its absence evidence still waits for cache removal. **Check:** land a predicate per work package, use Guest CI for `run.py rtl lint` and model-derived cross-checks, and retain failed elaborations as findings rather than passes. Local gate runs are for focused debugging or a CI outage. **Join:** the complete curated datapath under `run.py rtl elaborate`, then netlist-wide absence and positive prediction evidence. The ordered integration described below does not require serial authoring of every module, and the package contracts do not fix deferred DSE magnitudes.
+    * **Dispatch. Start:** the [authored capability format package](rtl/vos_cheri_pkg.sv) and the staged adapter; next review the shared width, exception, core-port and memory-request interfaces before distributing consumer edits. **Owns:** assign functional-unit replacements, decode and CSR work, and flat-SRAM work by non-overlapping modules, with one owner for shared packages and substitution registration. The TSO buffer can be developed against the reviewed flat-SRAM interface while its implementation proceeds; its absence evidence still waits for cache removal. **Check:** land a predicate per work package, use Guest CI for `run.py rtl lint` and model-derived cross-checks, and retain failed elaborations as findings rather than passes. Local gate runs are for focused debugging or a CI outage. **Join:** the complete curated datapath under `run.py rtl elaborate`, then netlist-wide absence and positive prediction evidence. The ordered integration described below does not require serial authoring of every module, and the package contracts do not fix deferred DSE magnitudes.
     * **S7's reconnaissance settles the start-from and leaves this cell's direction unmoved.** The register has already made the call: R-15-090's acceptance names the CHERI-CVA6 front end among the imported or modified cores that have an evidence path from first bring-up, and R-15-092's authored list does not name the scalar core. The pass also moves the grounding: the delta enumerates no site for the instruction cache and none for any front-end file.
     * **Counterexample-driven from the first elaboration under S11**, which is the precedent the RVFI-DII line sets: a tight counterexample cycle is what let one person add full CHERI functionality to an Ibex-class core in a month.
     * The delta's [§2.2](docs/hardware/rtl-reparameterization-delta.md#22-the-width-identity-outside-the-package) and [§2.3](docs/hardware/rtl-reparameterization-delta.md#23-permissions-object-type-and-mode-in-the-functional-units), plus [§2.1](docs/hardware/rtl-reparameterization-delta.md#21-the-format-package)'s cause enumeration and `mtval` reporting structure, which R1a's format-algebra scope left behind: `CLEN = 2 * XLEN` collapsing onto `XLEN`, one declaration the delta books across 25 files of `core/`, the sixteen-way store rotate the delta deletes whole with it, the hybrid decode and the capability-mode flag threaded through decode, issue, execute, commit, the CSR file and the top level, the flat-SRAM replacement for the two caches (A-09 and A-10, which no configuration parameter removes), and the TSO store buffer. **[§2.4](docs/hardware/rtl-reparameterization-delta.md#24-the-tag-plane-and-the-bus-user-bits) is not this item's**: its tag-plane sites are R1c-ii's (`mocha`) and the fabric's (`axi-cheri-tagcontroller`), and its one core site is in a file A-10 deletes, so what transfers here is the fact rather than the site, that at the collapsed granule one AXI beat carries exactly one tag.
@@ -1693,7 +1590,7 @@ The RTL track, in parallel from the M0 freeze:
     * **RoT moves to route (a).** [§2](#2-root-of-trust-sail-scalar-rv64cheri-core--coq-firmware)'s uniformity means shared Sail model, compiler and capability format plus 64-bit reach, avoiding format conversion and 4 GiB windowing. R1a and M3.1's hart-15 composition already provide these. R-15-108 permits per-class issue width/pipeline depth; it supplies no requirement to reuse C-class microarchitecture.
     * **Proof boundary:** sharing application RTL would inherit R-15-097's unavailable full-core refinement at R-15-194's trusted RoT. Store/forwarding buffers, bus shim, interlocks and debug drive proof complexity beyond ISA size. A minimal in-order cache-free core avoids those features and fits R-15-091's closing method: S7's Kami/Kôika examples are RV32, in-order and cache-free, as is [§11](#11-building-an-fpga-from-it-all)'s existence proof.
     * **A register gap is reported and not closed.** R-15-090's acceptance names three cores, the CHERI-CVA6 front end, Ara and Gemmini, and the RoT core is not one; R-15-092's authored list names three blocks, the DMA fabric, the TDM NoC and the fixed-function sequencers, and the RoT core is not one either. So the block's route is unassigned while R-15-194 puts it in the TCB, and the plan has been reading it onto the imported side by default. Which entry names it is a register act, and a register act reruns the review gate.
-    * **Estimate boundary:** the RoT moves outside the grand total with unpriced route-(a) [hardening](#11-building-an-fpga-from-it-all). M8b consumes the two children below (map and devices) alongside the C-class core to boot the composed image; authored RoT refinement stays deferred.
+    * **Estimate boundary:** the RoT moves outside the grand total with unpriced route-(a) [hardening](#11-building-an-fpga-from-it-all). M8b consumes the [accepted map](docs/implementation/completion-log.md#r1c-i-write-the-mmio-windows-into-the-composition) and the devices alongside the C-class core to boot the composed image; authored RoT refinement stays deferred.
 
     * [ ] **R1c-ii · The platform devices and the SoC top** · 9 h, range 6–12 · X · beside the M8a chain
       * **Persistent medium:** use the existing `blkdev::image` through the [thin host adapter](docs/hardware/platform-device-contracts.md#host-image-implementation). Keep Sail/RTL PIO transitions independent, persist before DONE, and compare reopened raw bytes independently. Existing host persistence machinery removes the need for another image backend; this selects a source within the existing scope and supplies no measured saving or completed target evidence.
@@ -1783,27 +1680,25 @@ The RTL track, in parallel from the M0 freeze:
 Everything past M10, the CHERI-CompCert **secure-compilation criterion** (robust preservation; the *functional* backend already landed in M1), the **R-05-023a validation instrument** (the decompilation-into-logic producer of the [§5](docs/spec.md#5-languages--verification) post-CompCert records, whose first non-fast-path artifact also opens the checker-binary question booked in [architectural-alternatives.md](docs/background/architectural-alternatives.md)), the binary-level constant-time verifier, the masking obligations (the *d*-probing and composition theorems on the crypto artifacts with the Coco-class netlist discharge, R-05-004a, R-15-053a, [§4](#4-verified-crypto-core-coq)), the R-16-008f detection theorem, the certifying-Rust *certificate* mode, the full VST refinement proofs, WCET, and RTL ⊑ Sail refinement, is the hardening program of [§5](docs/spec.md#5-languages--verification)/[§6](docs/spec.md#6-trusted-computing-base-exhaustive)/[§18](docs/spec.md#18-realization), each piece replacing a golden-model component *in place* and checked against the reference this plan produces.
 **Hardening entry acts:** instantiate R-17-039a's PMP-backstop, IOMMU, MTE, shadow-stack and initialization-plane fallback dispositions per block, naming each landed rung, FEV coverage and imported core still at evidence tier (R-17-039, R-17-037); state the already-selected R-17-058d combined-adversary reduction plan beside masking; and rehearse R-15-053a leakage and R-16-008f single-fault/dictionary-bundle bring-up characterizations on FPGA before first-silicon execution. FPGA leakage and bring-up fault rehearsals validate the harness, not the silicon axioms.
 
-**Hardening opens through reviewed semantic interfaces, not by assigning all proofs serially.** The cells below price the opening plan and the named Coq objects, not the whole hardening program. Prepare source and licence readings within each task; the probing model owns the circuit, leakage and adversary interfaces. Arithmetic and Boolean composition can be developed in parallel after those interfaces and their predicates land. The combined reduction may prepare its statement independently but closes only on the actual detection, countermeasure and composition premises. Unpriced prerequisites get owners and estimates before implementation, not an assumed proof status.
+**Hardening opens through reviewed semantic interfaces, not by assigning all proofs serially.** The cells below price qualification at the named proof and hardware boundaries. Prepare source and licence readings within each task; the probing model owns the circuit, leakage and adversary interfaces. Arithmetic and Boolean composition can be developed in parallel after those interfaces and their predicates land. The combined reduction may prepare its statement independently but closes only on the actual detection, countermeasure and composition premises. Unpriced prerequisites get owners and estimates before implementation, not an assumed proof status.
 
 Each task starts with a concrete witness and a refuted alternative, then extends to its full quantified statement. Reuse the admitted prover environment and upstream statements; do not reproduce a foreign toolchain unless that experiment decides a stated uncertainty. Integration audits the exact assumption sets and shared model revision.
 
-* [x] **Post-M10 · Publish opening hardening obligations** · 0.4 h actual · agent-parallel
-  * [The opening obligations](docs/assurance/hardening-opening-obligations.md) instantiate the fallback, masking, reduction and characterization plans while indexing the remaining entry acts; [completion evidence](docs/implementation/completion-log.md#post-m10-publish-opening-hardening-obligations).
-* [ ] **Post-M10 · Author the probing model in Coq**
+* [ ] **Post-M10a · Author the probing model in Coq**
   * `Post-M10a-i` completes the glitch-robust PINI/SNI composition theorems, adaptive `ProbeStrategy` equivalence, and difference-only vs. register-pair transition witness in `ProbingModel.v`; `Post-M10a-ii` retains `U-20`'s external probabilistic foundation, full semantic review, and physical silicon correspondence.
   * [ ] **Post-M10a-ii · Qualify external probabilistic foundation and semantic review for probing model** · 12 h, range 8–16 · X
     * **Join:** `U-20`'s qualified probability/game foundation, full `R-05-150` semantic review, and silicon/netlist correspondence (`R-15-053a`, `R-05-004a`, `R-17-058a`).
-* [ ] **Post-M10 · Qualify and author the arithmetic composition half**
+* [ ] **Post-M10b · Qualify and author the arithmetic composition half**
   * `Post-M10b-i` completes arbitrary-order `(n+1)`-share prime-field operations, `k`-stage refresh-pipeline security, exact cardinality-to-conditional-probability equality, and reused-mask/missing-barrier refutations in `ArithmeticComposition.v`; `Post-M10b-ii` retains source qualification against the Lean artifact, arbitrary-order glitch/transition netlist correspondence, and `U-20` foundation join.
   * [ ] **Post-M10b-ii · Qualify arithmetic source correspondence and glitch-extended netlist relation** · 16 h, range 10–22 · X
     * **Join:** Lean source qualification (`docs/assurance/proof-reuse/crypto.md#prime-field-masking-in-lean-4`), glitch/transition netlist correspondence (`R-05-004a`, `R-15-053a`), and `U-20`'s external probability foundation.
     * **Source qualification:** the [Lean prime-field inventory entry](docs/assurance/proof-reuse/crypto.md#prime-field-masking-in-lean-4) supplies a checked preimage-cardinality statement for single-wire observations and fresh masks between stages. Its translation to a conditional-probability bound is informal, independent replication is unestablished, and neither the required arbitrary-order leakage model nor R-17-058d follows from it; wherever that source is used, prove the cardinality-to-probability connection alongside the required *d*-order glitch/transition netlist relation.
-* [ ] **Post-M10 · Author the Boolean composition half**
+* [ ] **Post-M10c · Author the Boolean composition half**
   * **The nearest source is EasyCrypt's Boolean masking proofs, and it is a source in the weakest of the three senses** (R-18-001a). EasyCrypt is its own logic and its own checker rather than a Coq library, its masking line is NI and SNI over GF(2^n) and predates PINI, and the 2026 movement in the area is in checkers rather than in provers. One 2026 result is pinned for its technique and not its artifact, probing security routed through conditional independence in a separation logic for exactly that, and it is stated on paper with no mechanization.
   * `Post-M10c-i` completes `BooleanComposition.v` with `GF(2)` sharing, arbitrary-order glitch-robust DOM/HPC AND and linear gadgets, straight-line DAG composition, full FIPS 197 AES S-box and Keccak χ proofs, and barrierless/reused-randomness refutations; `Post-M10c-ii` retains R-05-004a masked-datapath netlist lowering, Coco-class/PROLEAD checker joins, and `R-05-150` review.
   * [ ] **Post-M10c-ii · Connect Boolean masking proofs to masked R-05-004a netlist gadgets** · 16 h, range 10–22 · X
     * **Join:** `R-05-004a` HPC/DOM AES and Keccak RTL/netlist correspondence, execution-aware netlist verification, and `R-05-150` review.
-* [ ] **Post-M10 · Author the R-17-058d reduction theorem**
+* [ ] **Post-M10d · Author the R-17-058d reduction theorem**
   * `Post-M10d-i` completes `CombinedReduction.v` with the single-fault-per-activation execution model, share-domain-separated `(d+1)`-share probing security, the R-17-058d effective-versus-share-confined reduction theorem at unreduced order `d`, parametric positive witness, and three refutations; `Post-M10d-ii` retains U-19 final-binary detection and R-05-004a masked netlist countermeasure joins.
   * [ ] **Post-M10d-ii · Bind R-17-058d reduction to U-19 binary detection and masked netlist countermeasure** · 16 h, range 8–24 · X
     * **Join:** `U-19`'s actual binary/ROM detection theorem (`R-16-008f`), the separately authored and priced `R-17-058d` masked netlist countermeasure construction, and shared silicon model revision without weakening the fault quantifier or probing order.

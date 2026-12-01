@@ -2125,6 +2125,10 @@ Landed: Tier A.
 
 ### M0.1 · Pin upstream models
 
+**Archived estimate** · M0 · 0.7 h actual
+
+**Original landing tier** · unrecorded
+
   * `sail-riscv` was pinned at `beaf4499` and `sail-cheri-riscv` at `bb07488d`, with vendoring baseline `8f91355e`. Applicable upstream fixes were carried into the curated model; excluded extensions and deleted targets were declined.
 
   * Finding: the CHERI tree embeds older `sail-riscv` commit `b748a82`; reconciliation therefore requires a semantic transplant, not configuration of one shared base.
@@ -2133,11 +2137,19 @@ Landed: Tier A.
 
 ### M0.2 · Stand up the Sail toolchain
 
+**Archived estimate** · M0 · 0.5 h actual
+
+**Original landing tier** · unrecorded
+
   * Established the Sail 0.20.2 environment on WSL Ubuntu 26.04 with OCaml 5.4.0, opam 2.5.0 and z3 5.1.0. Typechecking agreed across the three tested solver versions; the Sail emitter version was pinned for fidelity.
 
 <a id="m03-build-stock-sail-riscv-baseline"></a>
 
 ### M0.3 · Build stock `sail-riscv` baseline
+
+**Archived estimate** · M0 · 0.6 h actual
+
+**Original landing tier** · unrecorded
 
   * Built the stock `sail_riscv_sim` baseline out of tree; 664/664 tests passed.
 
@@ -2145,11 +2157,19 @@ Landed: Tier A.
 
 ### M0.4 · Build stock `sail-cheri-riscv` baseline
 
+**Archived estimate** · M0 · 0.5 h actual
+
+**Original landing tier** · unrecorded
+
   * Built `cheri_riscv_sim_RV64` against embedded `sail-riscv` commit `b748a82`; 229/229 bundled RV64 tests passed. This baseline supplied the capability-semantics oracle.
 
 <a id="m05-reconcile-the-baselines"></a>
 
 ### M0.5 · Reconcile the baselines
+
+**Archived estimate** · M0 · 0.2 h actual
+
+**Original landing tier** · unrecorded
 
   * Selected modern `sail-riscv` as the base and transplanted the CTSRD capability layer. Later reconciliations carried applicable fixes while retaining the frozen ISA and locked toolchain. The curated model passed strict typechecking and its documentation bundle was regenerated. [THIRD-PARTY.md](../../THIRD-PARTY.md) owns the reviewed upstream references.
 
@@ -2157,11 +2177,19 @@ Landed: Tier A.
 
 ### M0.6a · Stand up the curated tree
 
+**Archived estimate** · M0 · 0.5 h actual
+
+**Original landing tier** · unrecorded
+
   * Vendored the curated `model/` tree byte-identically from `8f91355e` with LF preserved. The out-of-tree build and all 664 tests passed.
 
 <a id="m06b-measure-configuration-level-curation"></a>
 
 ### M0.6b · Measure configuration-level curation
+
+**Archived estimate** · M0 · 0.4 h actual
+
+**Original landing tier** · unrecorded
 
   * Captured configuration-supported profile rows in `verifiedos.json`. The adopted-family run passed 132/134 tests; the other two were expected profile refusals. Configuration identified the remaining source-removal work and did not replace it.
 
@@ -2169,17 +2197,29 @@ Landed: Tier A.
 
 ### M0.6c · Remove excluded source surface
 
-  * Removed excluded source surface in the four batches below, updating configuration, registries and test membership together.
+**Archived completion**
+
+**Original landing tier** · unrecorded
+
+  * Removed excluded source surface in the four batches below, updating configuration, registries and test membership together. Typechecking, builds, schema validation and the profile-subset tests gated the batches.
 
 <a id="c1-leaf-extensions"></a>
 
 #### c1 · Leaf extensions
+
+**Archived estimate** · M0 · 1.9 h actual
+
+**Original landing tier** · unrecorded
 
   * Removed unentangled excluded modules and their obsolete hooks. The build and 352/352 tests passed; generated and profile configuration keys agreed.
 
 <a id="c2-entangled-extensions"></a>
 
 #### c2 · Entangled extensions
+
+**Archived estimate** · M0 · 1.9 h actual
+
+**Original landing tier** · unrecorded
 
   * Removed compressed instructions, excluded cache operations, pointer masking, Stateen, CFI and counters with their core hooks. The build, schema checks and 346/346 tests passed.
 
@@ -2191,6 +2231,10 @@ Landed: Tier A.
 <a id="c3-privilege-and-translation-batch"></a>
 
 #### c3 · Privilege and translation batch
+
+**Archived estimate** · M0 · 4 h actual
+
+**Original landing tier** · unrecorded
 
   * Removed supervisor/user modes, translation, PMP, reservations and performance counters. The model retains machine-mode physical addressing. The build, schema checks and 329/329 tests passed.
 
@@ -2204,6 +2248,10 @@ Landed: Tier A.
 
 #### c4 · Vector fork
 
+**Archived estimate** · M0 · 3.5 h actual
+
+**Original landing tier** · unrecorded
+
   * Removed scalar floating-point state and `vstart`, retaining vector floating point with integer scalar operands and static RNE rounding. The build, schema checks and 261/261 tests passed. Partial vector writes were subsequently settled by M0.6e.
 
   * Four findings.
@@ -2215,6 +2263,10 @@ Landed: Tier A.
 <a id="m06d-close-the-csr-bank"></a>
 
 ### M0.6d · Close the CSR bank
+
+**Archived estimate** · M0 · 2.5 h actual
+
+**Original landing tier** · unrecorded
 
   * Closed the CSR bank to the frozen profile: machine-timer interrupt state, read-only `misa`, zero implementation identifiers and no debug-trigger selector. The build, schema checks and 327/327 tests passed.
 
@@ -2228,11 +2280,19 @@ Landed: Tier A.
 
 ### M0.6e · Transplant CHERI capability semantics
 
-  * Transplanted the capability algebra, merged registers, tagged memory, PCC/sentries, trap capabilities and checked accesses in the five batches below.
+**Archived completion**
+
+**Original landing tier** · unrecorded
+
+  * Transplanted the capability algebra, merged registers, tagged memory, PCC/sentries, trap capabilities and checked accesses in the five batches below. Keeping the ISAv9 parameters let the stock CHERI simulator serve as a differential reference until M0.6f.
 
 <a id="e1-fix-xlen-at-64"></a>
 
 #### e1 · Fix XLEN at 64
+
+**Archived estimate** · M0 · 1.2 h actual
+
+**Original landing tier** · unrecorded
 
   * Fixed XLEN at 64 and removed RV32 configurations, targets and corpus members. The build, schema checks and all 150 remaining tests passed.
 
@@ -2246,6 +2306,10 @@ Landed: Tier A.
 
 #### e2 · Port the capability format and algebra
 
+**Archived estimate** · M0 · 0.5 h actual
+
+**Original landing tier** · unrecorded
+
   * Ported the capability encoding and CHERI Concentrate algebra into [cap_format.sail](../../model/model/core/cap_format.sail) and [cap_common.sail](../../model/model/core/cap_common.sail), retaining the upstream BSD licence. The build, 150 tests and eight capability properties passed.
 
   * Two findings.
@@ -2256,6 +2320,10 @@ Landed: Tier A.
 
 #### e3 · Merge the register file and stand up the tag plane
 
+**Archived estimate** · M0 · 0.5 h actual
+
+**Original landing tier** · unrecorded
+
   * Merged integer/capability register views and installed a granule-keyed tag plane; integer writes clear authority. The build, 150 tests and four additional register/tag properties passed.
 
   * Finding: **the granule keying is the model's to do.**
@@ -2263,6 +2331,10 @@ Landed: Tier A.
 <a id="e4-port-the-checks-pcc-and-sentries-and-the-trap-capabilities"></a>
 
 #### e4 · Port the checks, PCC and sentries, and the trap capabilities
+
+**Archived estimate** · M0 · 0.7 h actual
+
+**Original landing tier** · unrecorded
 
   * Added PCC and data-authority checks, capability trap state and sentry-aware `mret`. The build, 150 tests and new trap/access properties passed.
 
@@ -2273,6 +2345,10 @@ Landed: Tier A.
 <a id="e5-port-the-instruction-surface-and-stand-up-the-differential-harness"></a>
 
 #### e5 · Port the instruction surface and stand up the differential harness
+
+**Archived estimate** · M0 · 3 h actual
+
+**Original landing tier** · unrecorded
 
   * Ported the admitted ISAv9 instruction surface and established the differential harness. The build, 150 tests and ten new instruction properties passed; all 54 integer corpus members agreed for their first 97 records. That prefix did not establish full-program lockstep.
 
@@ -2285,6 +2361,10 @@ Landed: Tier A.
 <a id="m06f-re-parameterize-to-641-bits"></a>
 
 ### M0.6f · Re-parameterize to 64+1 bits
+
+**Archived estimate** · M0 · 5 h actual
+
+**Original landing tier** · unrecorded
 
   * Implemented the frozen 64+1-bit purecap format, permission lattice and split sentry roles; removed hybrid mode and DDC. The model properties and configuration checks passed. The legacy integer-addressed corpus was thereafter refused in full; purecap programs became the behavioral oracle.
 
@@ -2299,6 +2379,10 @@ Landed: Tier A.
 
 ### M0.6g · Add profile rows absent upstream
 
+**Archived estimate** · M0 · 4 h actual
+
+**Original landing tier** · unrecorded
+
   * Added conditional moves, revocation filtering/bitmap, `fence.t`, indexed capability accesses, `cclear` and machine-level AIA pending state. The build, 43 properties and 15-member differential corpus passed.
 
   * Five findings.
@@ -2311,6 +2395,10 @@ Landed: Tier A.
 <a id="m06h-add-the-three-bespoke-block-instructions"></a>
 
 ### M0.6h · Add the three bespoke block instructions
+
+**Archived estimate** · M0 · 5 h actual
+
+**Original landing tier** · unrecorded
 
   * Added `vmclear`, `creclaim` and `cbo.scrub` with their capability checks. The build, 46 properties and 17-member differential corpus passed.
 
@@ -2326,6 +2414,10 @@ Landed: Tier A.
 
 ### M0.7 · Model Ztso and static-only prediction
 
+**Archived estimate** · M0 · 3.5 h actual
+
+**Original landing tier** · unrecorded
+
   * Fixed the model to Ztso and static-only prediction, with Ztso named in the attested devicetree. The build, 56 properties and 20-member differential corpus passed.
 
   * Five findings.
@@ -2338,6 +2430,10 @@ Landed: Tier A.
 <a id="m08a-the-core-roster-and-the-class-table"></a>
 
 #### M0.8a · The core roster and the class table
+
+**Archived estimate** · M0 · 7 h actual
+
+**Original landing tier** · unrecorded
 
   * Added composition-fixed core classes, datapath records and hart roster to the attested devicetree. The build, model properties, corpus and fourteen seeded configuration refusals passed. **K-60** holds the restated class geometry.
 
@@ -2354,7 +2450,11 @@ Landed: Tier A.
 
 #### M0.8b · V-class long-vector datapath and per-element capability checks
 
-  * Exercised the V-class configuration at VLEN=4096 and added masked-off element checks. The build, 68 properties and 23-member differential corpus passed, with the existing datapath and encodings retained.
+**Archived estimate** · M0 · 6.5 h actual
+
+**Original landing tier** · unrecorded
+
+  * Exercised the V-class configuration at VLEN=4096 and added masked-off element checks. The build, 68 properties and 23-member differential corpus passed, with the existing datapath and encodings retained. The emulator selects the geometry through its configuration file, and K-65 holds the shipped configurations against the primary.
 
   * Seven findings.
     * **The type-level configuration is compile-time for the provers and load-time for the emulator, and only the second half was written down.** It does not hold of the C++ lane, which takes no `--config` at emission: the emitted model reads the configuration when it loads one, and `sizeof(vlen_exp)` answers 8 or 12 according to which file it was handed.
@@ -2368,6 +2468,10 @@ Landed: Tier A.
 <a id="m08d-fec-and-keccak-units"></a>
 
 #### M0.8d · FEC and Keccak units
+
+**Archived estimate** · M0 · 11 h actual
+
+**Original landing tier** · unrecorded
 
   * Added fixed-geometry LDPC/polar decoders and the frozen Keccak permutation instructions, with profile bindings and bounded execution. The build, 84 properties, differential corpus, geometry refusals and NIST-vector checks passed.
 
@@ -2385,6 +2489,10 @@ Landed: Tier A.
 
 ### M0.9 · Add documented timing annotations
 
+**Archived estimate** · M0 · 5 h actual
+
+**Original landing tier** · unrecorded
+
   * Authored the operation-class timing table in [timing.sail](../../model/model/core/timing.sail) and configuration checks; **K-63** validates model requirement citations. The build, model properties, corpus and seeded refusals passed. The model executes no cycles: this item supplies timing declarations, not measured latency qualification.
 
   * Six findings.
@@ -2399,6 +2507,10 @@ Landed: Tier A.
 
 ### M0.10 · Generate and freeze the C-class golden emulator
 
+**Archived estimate** · M0 · 2 h actual
+
+**Original landing tier** · unrecorded
+
   * Generated and froze the C-class executable ISA reference at `abcc685` under Sail 0.20.2. Its revision identity, 62 model properties and 21-member corpus passed validation.
 
   * Four findings.
@@ -2411,11 +2523,19 @@ Landed: Tier A.
 
 ### M0.11 · Define the profile-freeze measurement contract
 
+**Archived estimate** · M0 · 2.5 h actual
+
+**Original landing tier** · unrecorded
+
   * Authored the [profile-freeze measurement contract](contracts/freeze-measurement.md), including corpus, composition recipe, decisions, thresholds, provenance and report predicates. It requires measured encoded bytes, dictionary reselection per variant and a closing pass at the admitted configuration; measurement execution belongs to its consumers.
 
 <a id="m012-version-the-differential-corpus-and-capability-trace-schema"></a>
 
 ### M0.12 · Version the differential corpus and capability trace schema
+
+**Archived estimate** · M0 · 7.5 h actual
+
+**Original landing tier** · unrecorded
 
   * Versioned the [purecap differential corpus and capability trace schema](../assurance/differential-corpus.md), with an in-tree assembler and image composer. The landing build, model properties and eleven-member corpus passed; later members retain their own evidence. [Corpus limits](../assurance/differential-corpus.md#7-what-the-corpus-cannot-exercise-yet-and-why) remain explicit.
 
@@ -2426,6 +2546,10 @@ Landed: Tier A.
 <a id="m013-two-geometry-cbo-block-size-constraint"></a>
 
 ### M0.13 · Two-geometry CBO block-size constraint
+
+**Archived estimate** · M0 · 4.5 h actual
+
+**Original landing tier** · unrecorded
 
   * Authored the [welded block-size constraint](../hardware/block-geometry-constraint.md) against capability-granule and ECC-payload geometry. **K-57** holds restated sizes to their owners. Six constraints were derivable and six still owed physical or producer inputs; block-size selection remained a separate decision.
 
@@ -2440,6 +2564,10 @@ Landed: Tier A.
 
 ### M0.14 · Two latency classes in the Sail model
 
+**Archived estimate** · M0 · 5 h actual
+
+**Original landing tier** · unrecorded
+
   * Added both fixed-latency memory classes to the Sail platform and attested devicetree, with configuration refusals. The model build, properties and corpus passed; physical qualification remains separate.
 
   * Five findings.
@@ -2453,6 +2581,10 @@ Landed: Tier A.
 
 ### M0.15 · Capacity, placement, and bank checks in register tooling
 
+**Archived estimate** · M0 · 2.5 h actual
+
+**Original landing tier** · unrecorded
+
   * Added tag-plane arithmetic, capacity/bank declarations and complete two-class placement checks. **K-54**, **K-55** and **K-56** hold their respective owners; checker mutations and typechecking passed. The bandwidth comparison remained unavailable without its producer operands.
 
   * Five findings.
@@ -2465,6 +2597,10 @@ Landed: Tier A.
 <a id="m016-refresh-and-discharge-sequencer-in-the-sail-platform-model"></a>
 
 ### M0.16 · Refresh and discharge sequencer in the Sail platform model
+
+**Archived estimate** · M0 · 5.5 h actual
+
+**Original landing tier** · unrecorded
 
   * Modeled fixed-cadence refresh and bank-staggered exit discharge in [memory_sequencer.sail](../../model/model/sys/memory_sequencer.sail), with a requester-refusing MMIO window. The build, properties, corpus and seeded configuration refusals passed. Charge retention and physical discharge remain outside the model.
 
@@ -2480,6 +2616,10 @@ Landed: Tier A.
 
 ### M0.17 · Per-class bank-count DSE with droop as a hard constraint
 
+**Archived estimate** · M0 · 8 h actual
+
+**Original landing tier** · unrecorded
+
   * Authored the [bank-count exploration contract](../hardware/bank-count-dse-contract.md) and symbolic report. **K-58** holds its declared point and qualification bindings. Eight of eleven candidates passed shape constraints; none was admitted because required physical coefficients were missing.
 
   * Six findings.
@@ -2494,7 +2634,11 @@ Landed: Tier A.
 
 ### M0.18 · Retire the first-party test harness
 
-  * Retired the first-party test harness and its redistributable dependency surface, retaining the generated and differential validation routes.
+**Archived estimate** · M0 · 3.5 h actual
+
+**Original landing tier** · unrecorded
+
+  * Retired the first-party test harness and its redistributable dependency surface, retaining the generated and differential validation routes. Its stock tests were unrunnable on the frozen profile. K-80 held the retained licence texts to their recorded locations.
 
   * Three findings.
     * **The RV32 half was broken at build, not dormant, and no gate could see it because the option is off.** Half the harness depended on a file no rule produces, so `-DFIRST_PARTY_TESTS=ON` failed at `configure`, not at a test, and the XLEN loop was removed here, not upstream.
@@ -3743,6 +3887,10 @@ Retained evidence: [`/root/build/lane-bootcrypto-20260927/host-common-final/repo
 
 #### R1a · The capability format's algebra, and the cross-check that decides it
 
+**Archived estimate** · RTL · 10 h actual
+
+**Original landing tier** · unrecorded
+
 [The authored capability package](../../rtl/vos_cheri_pkg.sv) implements the model's bounds/representation algebra and transformations, excluding architecture-removed instructions/datapaths. [The cross-check](../../tools/vos/cli/rtl.py) compares model-produced text directly with Verilator output, without a shared type adapter.
 
 All 658,659 vectors agree, including exhaustive decode and permission-mask domains. Twelve separately compiling defects are killed. Lint, provenance, focused host/tool/type checks pass; imported-core elaboration is unchanged and not retaken. K-79 holds numeric parameter restatements and packing budgets, not the package's semantic algebra or count-word prose. Finite agreement supplies no functional-equivalence proof. Requested containment holds for `base ≤ top ≤ 2^36`; overflow can wrap below base, with `CSetBounds` clearing the tag. The representation proof must state that domain rather than claiming unconditional containment.
@@ -3813,6 +3961,8 @@ At `28e1897`, document references, type checks and focused tool evidence pass. K
 <a id="post-m10-publish-opening-hardening-obligations"></a>
 
 ### Post-M10 · Publish opening hardening obligations
+
+**Archived estimate** · M8–M10 · 0.4 h actual · agent-parallel
 
 [The opening plan](../assurance/hardening-opening-obligations.md) instantiates all five fallback positions per core/block, distinguishing scalar adaptation, imported cores, authored devices and unqualified blocks. It states proof/reduction interfaces and premises, and separates FPGA rehearsal from first-silicon fault/leakage characterization. No finite differential or capability-format check is promoted to functional equivalence, physical bound or hardening theorem.
 
