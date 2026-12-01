@@ -410,10 +410,19 @@ def _mutated_report_refusals() -> None:
     )
 
 
+def _trace_fingerprint() -> None:
+    raw = b"I 3 0000000080000000 00000013\r\nT 0 28\nignored\nT 1 17\n"
+    normalized = b"I 0000000080000000 00000013\nT 0 28\nT 1 17"
+    ensure(q25bb._trace_details(raw) == (3, _sha256(normalized), [28, 17]),
+           "normalized trace digest, record count and trap order agree")
+    _refuse(lambda: q25bb._trace_details(b"SUCCESS\n"), "trace contains zero commit records")
+
+
 def cases() -> list[Case]:
     return [
         Case("copy-q25bb-client-retained-bundle-passes", _retained_bundle_positive),
         Case("copy-q25bb-client-stages-exact-pinned-inputs", _pinned_snapshot),
         Case("copy-q25bb-client-wrapper-and-scoping", _wrapper_and_client_scoping),
+        Case("copy-q25bb-client-preserves-trace-fingerprint", _trace_fingerprint),
         Case("copy-q25bb-client-refuses-mutated-reports", _mutated_report_refusals),
     ]

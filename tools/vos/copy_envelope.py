@@ -234,8 +234,8 @@ def analyze_trace(
 ) -> dict[str, object]:
     """Verify commit records against `elf` and compute per-entry execution envelopes."""
     htif = _locate_htif(elf, raw_lines)
-    records = trace.normalize_commit(raw_lines)
-    _require(bool(records), "trace contains no commit records")
+    digest = trace.CommitDigest()
+    last_record = None
 
     origin_counts: collections.Counter[str] = collections.Counter()
     retired = 0
@@ -248,7 +248,9 @@ def analyze_trace(
     prev_pc: int | None = None
     prev_insn: int | None = None
 
-    for record in records:
+    for record in trace.iter_commit(raw_lines):
+        digest.add(record)
+        last_record = record
         kind = record[0]
         if kind == "I":
             _, pc_hex, word_hex = record.split()
@@ -334,6 +336,7 @@ def analyze_trace(
                 f"unexpected trap {where} at {pc_note} (interrupt={irq_s}, cause={cause_s})"
             )
 
+    _require(digest.records > 0, "trace contains no commit records")
     _require(retired > 0, "trace retired zero instructions")
     if call_stack:
         unclosed = ", ".join(
@@ -341,13 +344,12 @@ def analyze_trace(
         )
         raise ValueError(f"unbalanced call without return: {unclosed}")
 
-    non_empty = [line.strip() for line in raw_lines if line.strip()]
+    last_line = next((line for raw in reversed(raw_lines) if (line := raw.strip())), None)
     expected_htif_record = f"W {htif:016X} 8 0 0000000000000001"
     _require(
         htif_writes == [(8, 0, 1)]
-        and bool(non_empty)
-        and non_empty[-1] == "SUCCESS"
-        and records[-1] == expected_htif_record,
+        and last_line == "SUCCESS"
+        and last_record == expected_htif_record,
         "trace did not end at the passing HTIF write",
     )
 
@@ -384,13 +386,12 @@ def analyze_trace(
             },
         }
 
-    trace_blob = "\n".join(records).encode("utf-8")
     return {
         "harness_entry": hex(elf.entry),
         "htif_address": hex(htif),
         "trace_summary": {
-            "records": len(records),
-            "trace_sha256": _sha256(trace_blob),
+            "records": digest.records,
+            "trace_sha256": digest.hexdigest(),
             "retired_instructions": retired,
             "retired_by_origin": {label: origin_counts.get(label, 0) for label in (*MEMBER_GROUPS, "harness")},
             "memory_reads": memory_reads,
