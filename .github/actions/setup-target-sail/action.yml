@@ -7,19 +7,12 @@ runs:
       - name: Identify the runner image
         id: image
         shell: bash
-        run: echo "version=${ImageOS:-unknown}-${ImageVersion:-unknown}" >> "$GITHUB_OUTPUT"
+        run: bash "$GITHUB_ACTION_PATH/setup.sh" image
 
       - name: Identify the toolchain recipe
         id: recipe
         shell: bash
-        run: |
-          identity=$(python3 tools/ci/bootstrap_guest.py --print-recipe-identity \
-            --toolchain sail)
-          if [[ ! "$identity" =~ ^[0-9a-f]{64}$ ]]; then
-            echo "::error::bootstrap printed no toolchain recipe identity: $identity"
-            exit 1
-          fi
-          echo "identity=$identity" >> "$GITHUB_OUTPUT"
+        run: bash "$GITHUB_ACTION_PATH/setup.sh" recipe
 
       - name: Restore the Sail toolchain
         # Guest CI's Sail installation, restored read-only: the key and the path
@@ -39,26 +32,14 @@ runs:
         # Composite steps have no timeout-minutes field; retain the bootstrap bound
         # inside the caller's 125-minute setup backstop.
         shell: bash
-        run: |
-          /usr/bin/time -f "$GUEST_TIME" timeout --kill-after=60s 120m python3 tools/ci/bootstrap_guest.py \
-            --root "$HOME/verifiedos-guest" --install-system --toolchain sail \
-            --github-env "$GITHUB_ENV" --github-path "$GITHUB_PATH" \
-            2>&1 | tee "$RUNNER_TEMP/guest-bootstrap-console.log"
+        run: bash "$GITHUB_ACTION_PATH/setup.sh" bootstrap
 
       - name: Identify the Sail solver
         id: solver
         # The memo only accelerates the build; without an identity the build runs cold.
         continue-on-error: true
         shell: bash
-        run: |
-          python3 - >> "$GITHUB_OUTPUT" <<'PY'
-          import json
-          import os
-          from pathlib import Path
-
-          record = json.loads((Path(os.environ["VOS_LOG_DIR"]) / "bootstrap.json").read_text(encoding="utf-8"))
-          print(f"identity=sail-{record['sail']}-z3-{record['solver_sha256']}-{record['snapshots']['sail'][:16]}")
-          PY
+        run: bash "$GITHUB_ACTION_PATH/setup.sh" solver
 
       - name: Restore the Sail memo
         if: ${{ steps.solver.outcome == 'success' }}

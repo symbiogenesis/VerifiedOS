@@ -107,8 +107,35 @@ def _workflow_dependencies() -> None:
                and "key: actionlint-archive-${{ steps.actionlint.outputs.identity }}" in step,
                "only Ubuntu's unpartitioned job caches the identified archive, never its binary")
     ensure("github.ref == 'refs/heads/main'" in save and "github.event_name == 'push'" in save
-           and "zizmor --offline" in analysis and "sh tools/ci/actionlint.sh" in analysis
-           and "continue-on-error" not in analysis, "only main saves, both analyzers still decide")
+           and '"$UV_PROJECT_ENVIRONMENT/bin/zizmor" --offline' in analysis
+           and "sh tools/ci/actionlint.sh" in analysis and "continue-on-error" not in analysis,
+           "only main saves, and analyzer failures still decide the job")
+    ensure("uv sync --project tools --locked --only-group workflows" in analysis
+           and 'pyflakes="$UV_PROJECT_ENVIRONMENT/bin/pyflakes"' in analysis
+           and analysis.count('-pyflakes="$pyflakes" || status=1') == 2,
+           "both actionlint paths propagate findings from the locked Pyflakes")
+
+
+def _model_spelling_is_advisory() -> None:
+    hook = (TOOLS.parent / "model/.pre-commit-config.yaml").read_text(encoding="utf-8")
+    spelling = hook.split("      - id: typos\n", 1)[1]
+    ensure("entry: sh tools/ci/model-typos.sh" in spelling and "verbose: true" in spelling,
+           "normal model hooks print spelling findings through the advisory wrapper")
+    if sys.platform != "linux":
+        return
+    with tempfile.TemporaryDirectory() as temporary:
+        executable = Path(temporary) / "typos"
+        executable.write_text('#!/bin/sh\nprintf "%s\\n" "$@"\nexit "$SPELLING_STATUS"\n',
+                              encoding="utf-8")
+        executable.chmod(0o755)
+        environment = os.environ | {"PATH": temporary + os.pathsep + os.environ["PATH"]}
+        for status, expected in ((0, 0), (2, 0), (1, 1), (127, 127)):
+            result = subprocess.run(
+                ["sh", str(TOOLS / "ci/model-typos.sh"), "SPELLING DIAGNOSTIC"],
+                capture_output=True, text=True, check=False, timeout=30,
+                env=environment | {"SPELLING_STATUS": str(status)})
+            ensure(result.returncode == expected and result.stdout == "SPELLING DIAGNOSTIC\n",
+                   f"typos exit {status} must preserve output and return {expected}")
 
 
 def _plan_revision_guard() -> None:
@@ -272,6 +299,7 @@ def cases() -> list[Case]:
             Case("plan-checks-revision-before-checkout", _plan_revision_guard),
             Case("older-pinned-revision-needs-no-new-helper", _older_revision_without_new_helper),
             Case("workflow-readiness-and-cache-wiring", _workflow_dependencies),
+            Case("model-spelling-is-advisory", _model_spelling_is_advisory),
             Case("verified-archive-reuses-without-network", _archive_reuse, lane="guest"),
             Case("archive-corruption-and-interruption", _archive_corruption_and_interruption,
                  lane="guest")]

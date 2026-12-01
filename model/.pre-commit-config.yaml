@@ -42,4 +42,7 @@ repos:
     rev: 4c8b7f51ca60df14e3c5ca82770dfbbe6c3dae85 # frozen: v1.52.0
     hooks:
       - id: typos
+        name: Model spelling (advisory)
+        entry: sh tools/ci/model-typos.sh
         args: [--config, model/.typos.toml, --force-exclude]
+        verbose: true
