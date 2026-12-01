@@ -4968,9 +4968,7 @@ The joined delivery at `5dcfe2f5` shares a non-constructing YAML reader for work
 
 **Original landing tier** · unrecorded
 
-### Tool-library simplifications
-
-#### Markdown validator installation
+### Markdown validator installation
 
 **Archived completion**
 
@@ -4978,7 +4976,7 @@ Lychee and rumdl use one verified, lock-serialized installer at `938fae15`. Revi
 
 **Original landing tier** · unrecorded
 
-#### Composer projections in K-88
+### Composer projections in K-88
 
 **Archived completion**
 
@@ -4986,7 +4984,7 @@ One successful emitter run supplies all projections. Each file keeps its own ord
 
 **Original landing tier** · unrecorded
 
-#### Host evaluation of Sail guard arithmetic
+### Host evaluation of Sail guard arithmetic
 
 **Archived completion**
 
@@ -4994,7 +4992,7 @@ The host reader evaluates the selected operation and shares numeric conversion w
 
 **Original landing tier** · unrecorded
 
-#### Ring library extraction
+### Ring library extraction
 
 **Archived completion**
 
@@ -5002,7 +5000,7 @@ Ring declarations, parsing and emission moved to a direct library import at `aea
 
 **Original landing tier** · unrecorded
 
-#### Strict-integer JSON Schema validation
+### Strict-integer JSON Schema validation
 
 **Archived completion**
 
@@ -5010,7 +5008,7 @@ Composition and ring share a lazy Draft 2020-12 validator. Generated scalar cont
 
 **Original landing tier** · unrecorded
 
-#### Static-memory inventory decoupling
+### Static-memory inventory decoupling
 
 **Archived completion**
 
@@ -5018,7 +5016,7 @@ The static-memory command injects registration, digest and replay dependencies i
 
 **Original landing tier** · unrecorded
 
-#### Shared proof-source lexing exploration
+### Shared proof-source lexing exploration
 
 **Archived completion**
 
@@ -5078,7 +5076,7 @@ The batch at `a43865ec` modernized authored Python and made bootstrap and guest 
 
 **Archived completion**
 
-The handoff at `0283e55d` records deferred Python imports, same-line string concatenation checks, advisory Sail spelling, pinned workflow analysis and curated RTL width policy. Both RTL elaboration arms retain their diagnostics. Focused host preparation and width controls passed in the archival check. The seven diagnostics in the imported-core campaign remain with R1b. [Workflow analysis](../../tools/README.md#workflow-analysis) · [F-415](../assurance/findings-register.md#f-415)
+The handoff at `0283e55d` records deferred Python imports, same-line string concatenation checks, advisory Sail spelling, pinned workflow analysis and curated RTL width policy. Both RTL elaboration arms retain their diagnostics. Focused host preparation and width controls passed in the archival check. The seven diagnostics in the imported-core campaign remain with R1b. [Workflow analysis](../../tools/README.md#workflow-analysis) · [RTL findings including F-415](../assurance/findings-register.md#rtl-track)
 
 **Original landing tier** · unrecorded
 

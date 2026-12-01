@@ -2031,7 +2031,7 @@ and release acceptance checks.
 
 ## Tool-library simplifications
 
-The [completion log](docs/implementation/completion-log.md#tool-library-simplifications)
+The [completion log](docs/implementation/completion-log.md#markdown-validator-installation)
 records the accepted library changes. Host CI retains Linux validator installation
 permission and native lock controls.
 
