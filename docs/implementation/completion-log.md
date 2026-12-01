@@ -4903,3 +4903,13 @@ The rollout at `6c8f4ffc` records K-12 coverage of source-comment links, repaire
 **Original landing tier** · unrecorded
 
 The shared static reader derives local Python dependencies from declared entry points. Composition binds its parser inputs, and model receipts preserve build revision provenance while allowing reuse across unrelated commits. At `09609bd4`, three host dependency-reader controls and six model dependency controls passed. The guest reader case was skipped on Windows. `dependency-identities-20261103` records the original local handoff. Fresh model and proof acceptance remain user-managed, and Q31 owns native package reuse. [Dependency reader](../../tools/vos/python_dependencies.py)
+
+## Proof and specification proposals
+
+### U-17 · Read the radio lineages' terms and select the variants
+
+**Archived completion**
+
+The 30 November 2026 review matched five radio lineages to exact commits or archive digests and read the selected files and their applicable notices at `bad4baee`. U-18 can transcribe the pinned OSU Bluetooth pairing subset under its MIT terms. The two 5G lineages and both Wi-Fi sources are reference only under the recorded dispositions. U-18 owns source tracking at authoring and the formal correspondence. Rows 19–21 still need admissible transcription sources. The prospective 10 h range of 6–14 h was outside the priced implementation total. [Selected radio inputs](../assurance/proof-reuse/protocols.md#radio-source-selection) · [Terms and use](../../THIRD-PARTY.md#radio-symbolic-models)
+
+Landed: Tier A. The integrator read R-12-043e and its specification together and checked each selected variant, source identity and disposition against the intake record.
