@@ -2,7 +2,7 @@
   "version": 1,
   "author": "symbiogenesis",
   "created_since": "2026-10-19",
-  "observed_at": "2026-11-25 16:40:50 UTC",
+  "observed_at": "2026-12-01 02:42:16 UTC",
   "items": [
     {
       "id": "1",
@@ -32,6 +32,7 @@
       "evidence": [
         "[Reply to Alasdair](https://github.com/rems-project/sail/pull/1786#issuecomment-6420582589) records the narrowed scope and validation.",
         "Local validation of `c29feede338c303df5a3ae8cdfb9a2acfc110376` passed: Libsail and LSP release builds, 16 focused protocol tests, one source-snapshot unit test, and OCamlformat 0.29.0. The history split preserved the tested tree exactly. Full upstream CI remains subject to maintainer approval; these focused checks supply no VerifiedOS model or proof acceptance.",
+        "The matrix and formatting workflows for this head now report failure with zero jobs recorded, after waiting for approval. They provide no executed matrix or formatting verdict.",
         "[The optional LSP tool](../../tools/sail-lsp/README.md) already uses a release-bound local patch."
       ]
     },
@@ -518,21 +519,20 @@
     {
       "id": "31",
       "repository": "YosysHQ/riscv-formal",
-      "topic": "Test REMUW zero divisors at word width",
-      "issue": "https://github.com/YosysHQ/riscv-formal/blob/c992aa61fdfe0846c5ed90324c596202a1c69b76/insns/insn_remuw.v#L49-L50",
-      "pr": null,
+      "topic": "Check only the low 32 bits of rs2 for zero in REMUW",
+      "issue": "https://github.com/YosysHQ/riscv-formal/issues/66",
+      "pr": "https://github.com/YosysHQ/riscv-formal/pull/68",
       "benefit": "Repairs a separate RV64 reference-model defect in R2's intended remainder instruction scope.",
-      "reviewed_head": null,
-      "review": "New upstream issue/PR proposal based on static source reading, not an executed reproduction. The model tests all XLEN bits of rs2 for zero but computes remainder from rs2[31:0]. At XLEN 64 with rs1=7 and rs2=0x0000000100000000, architectural REMUW returns 7 while the model selects remainder by zero. PR 61 changes four signed models and leaves this expression unchanged. Public remuw search across issue/PR states returned no match and all seven open PRs were inspected; unmentioned work or refactor-branch fixes cannot be excluded.",
-      "next_action": "TBD: reproduce the high-half-only divisor case, coordinate with issue 30/PR 61, then report or extend their scope; fix the generator and regenerate REMUW with RV64 width and sign-extension controls.",
+      "reviewed_head": "8d473384f9aaaf90053886d8444c1d527c46fa9d",
+      "review": "Changes the REMUW zero test in `insns/generate.py` to `rvfi_rs2_rdata[31:0]`, matching `divw` and `divuw`, and regenerates `insn_remuw.v`; no other generated file changes. Simulation shows the old model returning `x` when the low word of rs2 is zero and the high word is not. Yosys' SMT encoding defines `x % 0 = x`, so the old line happened to give the architectural result in Yosys-based checks. REMW's identical zero test is left to PR 61. No maintainer review is recorded.",
+      "next_action": "Respond to maintainer review and upstream CI; once merged, take the corrected REMUW model into R2's reference-model pin.",
       "evidence": [
-        "[Inspected model](https://github.com/YosysHQ/riscv-formal/blob/c992aa61fdfe0846c5ed90324c596202a1c69b76/insns/insn_remuw.v#L49-L50) and [generator owner](https://github.com/YosysHQ/riscv-formal/blob/c992aa61fdfe0846c5ed90324c596202a1c69b76/insns/generate.py#L1535-L1536) share the zero-test mismatch.",
-        "[PR 61's files](https://github.com/YosysHQ/riscv-formal/pull/61/files) leave REMUW unchanged. Acceptance covers zero and nonzero low words with nonzero high halves and final word-result sign extension; no static inference supplies an executed verdict.",
+        "[Issue 66](https://github.com/YosysHQ/riscv-formal/issues/66) reports the defect with the rs1=7, rs2=0x0000000100000000 example.",
+        "The author's local evidence was not committed upstream: an Icarus Verilog run over about 20,000 directed and random vectors per case compared with a separate Python reference, an SBY/bitwuzla proof against a reference written from the ISA manual, and `make check` in `cores/nerv`, where all 96 checks pass. It supplies no VerifiedOS R2 qualification. The SBY property compares rd only when the low word of rs2 is zero; the nonzero division is covered by simulation.",
         "[The R2 plan](../../tools/vos/bmc.py) reports remuw as owing a corrected reference model while retaining it in scope."
       ],
       "proposed_on": "2026-10-22",
-      "priority": "high",
-      "kind": "proposal"
+      "priority": "high"
     },
     {
       "id": "32",
@@ -577,19 +577,18 @@
       "id": "34",
       "repository": "YosysHQ/riscv-formal",
       "topic": "Add generator-backed Zicond instruction models",
-      "issue": null,
-      "pr": null,
-      "kind": "proposal",
+      "issue": "https://github.com/YosysHQ/riscv-formal/issues/67",
+      "pr": "https://github.com/YosysHQ/riscv-formal/pull/69",
       "benefit": "Supplies the missing czero.eqz and czero.nez reference models explicitly owed by R2, without enlarging its scalar instruction scope.",
-      "reviewed_head": null,
+      "reviewed_head": "0b010c25476a592d9ad54276498e845dad4c9d2e",
       "priority": "high",
       "proposed_on": "2026-10-22",
-      "review": "R2 includes Zicond and currently requires wrapper models written from the curated execute clause because upstream has none. The recursive tree at upstream main c992aa61fdfe0846c5ed90324c596202a1c69b76 contains no Zicond/czero models; the recorded all-state issue/PR searches contain no zicond or czero match. This is an unfiled support proposal, separate from the signed division, xperm and REMUW repairs.",
-      "next_action": "Propose generator and regenerated RV32/RV64 models plus instruction-list support, and qualify them against the curated Sail clause before retiring any R2 wrapper obligation.",
+      "review": "Adds `czero.eqz` and `czero.nez` to `insns/generate.py` through the existing `insn_alu` helper, the generated models, `rv32iZicond` and `rv64iZicond` ISA files and a Zicond row in the documentation table; no other generated file changes. The conditions read all XLEN bits of rs2. No maintainer review is recorded.",
+      "next_action": "Respond to maintainer review and upstream CI; once merged, replace R2's Zicond wrapper models with the upstream models after comparing them with the curated Sail clause.",
       "evidence": [
-        "[The R2 smoke contract](../assurance/rtl-cosimulation-harness.md#7-the-bounded-model-checking-smoke) and [MODELS_OWED](../../tools/vos/bmc.py) explicitly name the missing conditional-zero forms.",
-        "[The curated Zicond execute clause](../../model/model/extensions/Zicond/zicond_insts.sail) supplies an independent comparison target. No upstream implementation or test was run for this proposal.",
-        "Acceptance covers both opcodes, zero/nonzero value and condition, RV64 conditions nonzero only in the upper half, rd=x0, operand/destination aliases and encoding refusal controls. Generator and generated outputs must agree. Bounded smoke evidence remains distinct from hardware refinement."
+        "[Issue 67](https://github.com/YosysHQ/riscv-formal/issues/67) requests the models.",
+        "The author's local evidence was not committed upstream: an Icarus Verilog run over about 20,000 directed and random vectors per case compared with a separate Python reference, an SBY/bitwuzla proof against a reference written from the ISA manual, and `make check` in `cores/nerv`, where all 96 checks pass. It supplies no VerifiedOS R2 qualification. The proof covers RV32 and RV64. A local NERV copy with Zicond added passes `insn_czero_eqz_ch0`, `insn_czero_nez_ch0` and `ill_ch0`; stock NERV and a swapped-instruction mutant fail both czero checks.",
+        "[The R2 smoke contract](../assurance/rtl-cosimulation-harness.md#7-the-bounded-model-checking-smoke) and [MODELS_OWED](../../tools/vos/bmc.py) name the missing conditional-zero forms; [the curated Zicond clause](../../model/model/extensions/Zicond/zicond_insts.sail) remains the local comparison target."
       ]
     },
     {
@@ -804,21 +803,20 @@
     {
       "id": "46",
       "repository": "logsem/machine_utils",
-      "topic": "Establish licensing and attribution for cerise and griotte sources",
-      "issue": "https://github.com/logsem/machine_utils",
-      "pr": null,
+      "topic": "Add a license to the cerise and griotte sources",
+      "issue": "https://github.com/logsem/machine_utils/issues/3",
+      "pr": "https://github.com/logsem/machine_utils/pull/4",
       "benefit": "Removes the first-party-terms blocker to qualifying the Cerise, Cerisier and Griotte proof donors without inferring a license from their parent repositories.",
-      "reviewed_head": null,
+      "reviewed_head": "0470369832d008015fac868d877f6245b1bd14a4",
       "priority": "high",
       "proposed_on": "2026-10-22",
-      "review": "Unfiled issue proposal. At review, the cerise revision 6808152216bcee011c6e6cdcf3500ff8547104f1, griotte revision 56d2f2b6d9373f1349f8689455715f168dd86ece and main revision 3040e1bc4158020a69e96a9a2dcf1b6b30503acd contain no license instrument in the inspected recursive inventories; the inspected cerise opam metadata names anonymous authors and no license. The all-state issue inventory contains only two unrelated closed PRs, and license/licence searches return no match. Absence from these sites does not establish that no grant exists elsewhere; ask the maintainers to establish the applicable terms and attribution.",
-      "next_action": "TBD: open a focused license-and-attribution clarification request for the cerise/griotte revisions, then prepare a license PR only from maintainer-provided terms; retain the local replay/incorporation refusal until first-party evidence is recorded.",
+      "review": "Proposes the BSD-3-Clause text used by Cerise, Cerisier and Griotte as `LICENSE` on `main` at 3040e1bc4158020a69e96a9a2dcf1b6b30503acd, with a `license` field in `opam`, and asks the authors to choose other terms if they prefer. The same commit cherry-picks cleanly onto `cerise` and `griotte`, where `opam lint` then no longer reports a missing license. The PR is a request: only the authors' merge or statement grants terms. No maintainer response is recorded.",
+      "next_action": "Await the authors' decision; after a grant covers the selected cerise and griotte revisions, record it in THIRD-PARTY.md before any replay or incorporation.",
       "evidence": [
-        "[The third-party owner](../../THIRD-PARTY.md#proof-and-lowering-references) explicitly requires first-party terms before replay or incorporation, including a maintainer statement that an identified parent grant covers the separately published dependency.",
-        "Cerise and Cerisier select [machine_utils 68081522](https://github.com/logsem/machine_utils/tree/6808152216bcee011c6e6cdcf3500ff8547104f1); Griotte uses the separate [griotte branch](https://github.com/logsem/machine_utils/tree/56d2f2b6d9373f1349f8689455715f168dd86ece). [The proof-donor inventory](../assurance/proof-reuse/hardware.md#hw-05-cerise-universal-contract-and-sentry-encapsulation) retains their separate semantic and assumption joins.",
-        "Acceptance records the responsible first party’s grant, covered revisions/files and attribution at the owning ledger, then performs the separately required compatibility, exact-assumption and consumer-theorem qualification. This tracker update files no issue, assigns no license and imports no proof source."
-      ],
-      "kind": "proposal"
+        "[Issue 3](https://github.com/logsem/machine_utils/issues/3) asks for a license covering all branches.",
+        "[The third-party owner](../../THIRD-PARTY.md#proof-and-lowering-references) requires first-party terms before replay or incorporation; an unmerged PR supplies none.",
+        "Cerise and Cerisier select [machine_utils 68081522](https://github.com/logsem/machine_utils/tree/6808152216bcee011c6e6cdcf3500ff8547104f1); Griotte uses the separate [griotte branch](https://github.com/logsem/machine_utils/tree/56d2f2b6d9373f1349f8689455715f168dd86ece). [The proof-donor inventory](../assurance/proof-reuse/hardware.md#hw-05-cerise-universal-contract-and-sentry-encapsulation) retains their separate semantic and assumption joins."
+      ]
     },
     {
       "id": "47",
@@ -882,13 +880,13 @@
         {
           "name": "Test matrix",
           "status": "completed",
-          "conclusion": "action_required",
+          "conclusion": "failure",
           "html_url": "https://github.com/rems-project/sail/actions/runs/40354312774"
         },
         {
           "name": "Check formatting",
           "status": "completed",
-          "conclusion": "action_required",
+          "conclusion": "failure",
           "html_url": "https://github.com/rems-project/sail/actions/runs/40354312797"
         }
       ]
@@ -2223,7 +2221,7 @@
         }
       ],
       "title": "Print Assumptions: add per-reference output",
-      "updatedAt": "2026-11-06T18:15:01Z",
+      "updatedAt": "2026-11-30T10:02:46Z",
       "url": "https://github.com/rocq-prover/rocq/pull/22628",
       "workflow_runs": [
         {
@@ -3256,6 +3254,56 @@
           "html_url": "https://github.com/WebAssembly/spec/actions/runs/40838583636"
         }
       ]
+    },
+    {
+      "headRefOid": "8d473384f9aaaf90053886d8444c1d527c46fa9d",
+      "isDraft": false,
+      "mergedAt": null,
+      "number": 68,
+      "state": "OPEN",
+      "statusCheckRollup": [],
+      "title": "REMUW: check only the low 32 bits of rs2 for zero",
+      "updatedAt": "2026-12-01T02:39:59Z",
+      "url": "https://github.com/YosysHQ/riscv-formal/pull/68",
+      "workflow_runs": [
+        {
+          "name": "ci",
+          "status": "completed",
+          "conclusion": "action_required",
+          "html_url": "https://github.com/YosysHQ/riscv-formal/actions/runs/46562797788"
+        }
+      ]
+    },
+    {
+      "headRefOid": "0b010c25476a592d9ad54276498e845dad4c9d2e",
+      "isDraft": false,
+      "mergedAt": null,
+      "number": 69,
+      "state": "OPEN",
+      "statusCheckRollup": [],
+      "title": "Add Zicond instruction models",
+      "updatedAt": "2026-12-01T02:40:01Z",
+      "url": "https://github.com/YosysHQ/riscv-formal/pull/69",
+      "workflow_runs": [
+        {
+          "name": "ci",
+          "status": "completed",
+          "conclusion": "action_required",
+          "html_url": "https://github.com/YosysHQ/riscv-formal/actions/runs/46562804449"
+        }
+      ]
+    },
+    {
+      "headRefOid": "0470369832d008015fac868d877f6245b1bd14a4",
+      "isDraft": false,
+      "mergedAt": null,
+      "number": 4,
+      "state": "OPEN",
+      "statusCheckRollup": [],
+      "title": "Add a BSD-3-Clause license",
+      "updatedAt": "2026-12-01T02:40:07Z",
+      "url": "https://github.com/logsem/machine_utils/pull/4",
+      "workflow_runs": []
     }
   ],
   "reviewed_on": "2026-11-25"
