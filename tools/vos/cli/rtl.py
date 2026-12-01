@@ -666,28 +666,59 @@ def _baseline_config(root: Path, work: Path) -> Path:
     return path
 
 
+_WIDTH_WARNING = re.compile(r"^%Warning-(?:WIDTH|WIDTHDIGITS|WIDTHTRUNC|WIDTHEXPAND|WIDTHXZEXPAND):")
+_WARNING_LOCATION = re.compile(r" (.+?):([1-9]\d*):[1-9]\d*: ")
+
+
+def _curated_width_findings(root: Path, log: Path,
+                            changed_lines: dict[Path, frozenset[int]]) -> list[str]:
+    """Find widths diagnosed on repository RTL and changed staged lines."""
+    authored = (root / "rtl").resolve()
+    findings: list[str] = []
+    for message in log.read_text(encoding="utf-8", errors="replace").splitlines():
+        prefix = _WIDTH_WARNING.match(message)
+        if prefix is None:
+            continue
+        location = _WARNING_LOCATION.match(message, prefix.end())
+        if location is None:
+            findings.append(f"unrecognized width diagnostic location: {message}")
+            continue
+        source = (log.parent / location[1]).resolve()
+        line = int(location[2])
+        if source.is_relative_to(authored) or line in changed_lines.get(source, ()):
+            findings.append(message)
+    return findings
+
+
 def _elaborate(binary: str, root: Path, files: FileList, ast: Path,
-               *, curated: bool = False) -> tuple[int, str]:
-    """Elaborate `cva6` from `files` into JSON netlist `ast` inside `ast.parent`."""
+               *, curated: bool = False) -> tuple[int, list[str]]:
+    """Write one arm's raw combined output beside its JSON netlist."""
     prim = root / PRIM
     listing = ast.with_suffix(".f")
-    lines = files.lines
-    try:
-        if curated:
-            lines = rtl_width.stage(root, lines, ast.parent)
-    except (OSError, ValueError) as error:
-        return 1, f"FAIL RTL source staging: {error}"
-    listing.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    argv = [binary, "--json-only", "--timescale", "1ns/1ps", "-Wno-fatal",
-            *(arg for rel in PRIM_LIBRARIES for arg in ("-y", str(prim / rel))),
-            f"+incdir+{(prim / PRIM_ASSERTIONS).parent}",
-            "+define+PRIM_DEFAULT_IMPL=prim_pkg::ImplGeneric",
-            "--top-module", "cva6", "--json-only-output", str(ast),
-            "--json-only-meta-output", str(ast.with_suffix(".meta.json")),
-            "-f", str(listing)]
-    done = subprocess.run(argv, capture_output=True, encoding="utf-8", errors="replace",
-                          check=False, cwd=ast.parent)
-    return done.returncode, done.stdout + done.stderr
+    log = ast.with_suffix(".log")
+    with log.open("wb") as output:
+        try:
+            staged = rtl_width.stage(root, files.lines, ast.parent) if curated else None
+            lines = staged.lines if staged is not None else files.lines
+            listing.write_text("\n".join(lines) + "\n", encoding="utf-8")
+            metadata = ast.with_suffix(".meta.json")
+            ast.unlink(missing_ok=True)
+            metadata.unlink(missing_ok=True)
+            argv = [binary, "--json-only", "--timescale", "1ns/1ps", "-Wno-fatal",
+                    *(arg for rel in PRIM_LIBRARIES for arg in ("-y", str(prim / rel))),
+                    f"+incdir+{(prim / PRIM_ASSERTIONS).parent}",
+                    "+define+PRIM_DEFAULT_IMPL=prim_pkg::ImplGeneric",
+                    "--top-module", "cva6", "--json-only-output", str(ast),
+                    "--json-only-meta-output", str(metadata),
+                    "-f", str(listing)]
+            done = subprocess.run(argv, stdout=output, stderr=subprocess.STDOUT,
+                                  check=False, cwd=ast.parent)
+        except (OSError, TypeError, ValueError, subprocess.CalledProcessError) as error:
+            output.write(f"FAIL preparing or running Verilator: {error}\n".encode())
+            return 1, []
+    if staged is not None and done.returncode == 0:
+        return 0, _curated_width_findings(root, log, staged.changed_lines)
+    return done.returncode, []
 
 
 def _json_nodes(value: object) -> Iterator[dict[str, object]]:
@@ -915,6 +946,11 @@ def cmd_elaborate(args: argparse.Namespace) -> int:
         return _detach(log)
 
     out: list[str] = []
+    work = e.lane_root / "rtl-elaborate"
+    work.mkdir(parents=True, exist_ok=True)
+    for name in ("curated", "baseline"):
+        (work / f"{name}.log").unlink(missing_ok=True)
+
     binary = _require_verilator(out)
     if binary is None:
         print("\n".join(out))
@@ -927,9 +963,6 @@ def cmd_elaborate(args: argparse.Namespace) -> int:
         out.extend(hints)
         print("\n".join(out))
         return 1
-
-    work = e.lane_root / "rtl-elaborate"
-    work.mkdir(parents=True, exist_ok=True)
 
     curated_config = root / provenance.CONFIG
     if not curated_config.is_file():
@@ -948,19 +981,28 @@ def cmd_elaborate(args: argparse.Namespace) -> int:
         return 1
 
     inventories: dict[str, Inventory] = {}
+    width_findings: list[str] = []
     for name, files in arms.items():
         ast = work / f"{name}.json"
-        code, text = _elaborate(binary, root, files, ast, curated=name == "curated")
-        if code != 0:
-            print(text)
-            out.append(f"FAIL the {name} configuration did not elaborate")
-            print("\n".join(out))
-            return 1
+        diagnostics = ast.with_suffix(".log")
         try:
+            code, findings = _elaborate(binary, root, files, ast, curated=name == "curated")
+            out.append(f"   {name} elaborator diagnostics: {diagnostics}")
+            if code != 0:
+                out.append(diagnostics.read_text(encoding="utf-8", errors="replace").rstrip())
+                out.append(f"FAIL the {name} configuration did not elaborate (exit {code})")
+                continue
+            width_findings.extend(findings)
             inventories[name] = _inventory(ast)
         except (OSError, TypeError, ValueError) as error:
-            print(f"FAIL the {name} elaboration inventory could not be read: {error}")
-            return 1
+            out.append(f"FAIL the {name} elaboration evidence could not be read: {error}")
+
+    if width_findings:
+        out.append(f"FAIL {len(width_findings)} curated width finding(s):")
+        out.extend(f"     {message}" for message in width_findings)
+    if len(inventories) != len(arms):
+        print("\n".join(out))
+        return 1
 
     curated, stock = inventories["curated"], inventories["baseline"]
     introduced_by, displaced_by = _substitution_modules(root, arms["curated"].taken)
@@ -1006,7 +1048,7 @@ def cmd_elaborate(args: argparse.Namespace) -> int:
                    "not the netlist:")
         out.extend(f"     {kind:<28} {introduced_by[kind]}" for kind in diff.inert)
     print("\n".join(out))
-    return 1 if diff.findings else 0
+    return 1 if width_findings or diff.findings else 0
 
 
 def _detach(log: Path) -> int:

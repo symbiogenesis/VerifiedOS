@@ -64,8 +64,11 @@ def _staging_requires_one_member_and_exact_pin() -> None:
                     raise AssertionError("missing or duplicated member accepted")
             ensure(not work.exists(), "refusal precedes every staged write")
             result = width.stage(root, ("unrelated.sv", str(source)), work)
-            ensure(result[0] == "unrelated.sv" and Path(result[1]).is_file(),
+            staged = Path(result.lines[1]).resolve()
+            ensure(result.lines[0] == "unrelated.sv" and staged.is_file(),
                    "only the declared member is replaced")
+            ensure(result.changed_lines == {staged: frozenset({1, 3})},
+                   "staged line numbers include the notice and edit, excluding moved upstream lines")
             ensure((work / "scalar-width/core/p.diff").is_file(), "exact source diff retained")
             ensure((work / "scalar-width/receipt.json").is_file(), "identities retained")
         with patch.object(width.subprocess, "run", return_value=CompletedProcess([], 0, "b" * 40, "")):

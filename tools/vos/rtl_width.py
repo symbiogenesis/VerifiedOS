@@ -32,6 +32,12 @@ class Source:
     edits: tuple[Edit, ...]
 
 
+@dataclass(frozen=True)
+class Staged:
+    lines: tuple[str, ...]
+    changed_lines: dict[Path, frozenset[int]]
+
+
 def transform(text: str, source: Source, notice: str) -> str:
     """Validate input, every exact edit and output before publishing any source."""
     if digest(text) != source.source_sha256:
@@ -99,7 +105,7 @@ def load(root: Path) -> tuple[str, str, tuple[Source, ...]]:
     return pin, notice, tuple(sources)
 
 
-def stage(root: Path, lines: tuple[str, ...], work: Path) -> tuple[str, ...]:
+def stage(root: Path, lines: tuple[str, ...], work: Path) -> Staged:
     pin, notice, sources = load(root)
     found = subprocess.run(["git", "-C", str(root / CORE), "rev-parse", "HEAD"],
                            capture_output=True, text=True, check=True).stdout.strip()
@@ -115,6 +121,7 @@ def stage(root: Path, lines: tuple[str, ...], work: Path) -> tuple[str, ...]:
         pending.append((original, text, transform(text, source, notice), source))
     # Every row is validated before writing; a stale row cannot leave a partial list.
     replacements: dict[Path, Path] = {}
+    changed_lines: dict[Path, frozenset[int]] = {}
     receipt = []
     for original, text, output, source in pending:
         destination = staged / source.path
@@ -125,10 +132,15 @@ def stage(root: Path, lines: tuple[str, ...], work: Path) -> tuple[str, ...]:
                                                 fromfile=str(original), tofile=str(destination)))
         destination.with_suffix(".diff").write_text(difference, encoding="utf-8", newline="")
         replacements[original] = destination
+        matcher = difflib.SequenceMatcher(None, text.splitlines(), output.splitlines(),
+                                          autojunk=False)
+        changed_lines[destination.resolve()] = frozenset(
+            line for tag, _, _, start, end in matcher.get_opcodes() if tag != "equal"
+            for line in range(start + 1, end + 1))
         receipt.append({"source": str(original), "staged": str(destination),
                         "source_sha256": source.source_sha256,
                         "output_sha256": source.output_sha256,
                         "edits": len(source.edits)})
     (staged / "receipt.json").write_text(json.dumps({"pin": pin, "sources": receipt}, indent=2)
                                        + "\n", encoding="utf-8", newline="")
-    return tuple(str(replacements.get(Path(line), line)) for line in lines)
+    return Staged(tuple(str(replacements.get(Path(line), line)) for line in lines), changed_lines)
