@@ -1,6 +1,6 @@
 # Protocol, attestation and transparency proof sources
 
-This research inventory maps external proof artifacts to the current [requirements register](../../requirements-register.md), [crown jewels](../crown-jewels.md) and [implementation plan](../../../PLAN.md). Entries identify the inspected editions. The latest source inspection, on 25 November 2026, covers AlphaProof Code's Signal session theorems. External proof replay and the bridge to each platform requirement remain separate obligations.
+This research inventory maps external proof artifacts to the current [requirements register](../../requirements-register.md), [crown jewels](../crown-jewels.md) and [implementation plan](../../../PLAN.md). Entries identify the inspected editions. External proof replay and the bridge to each platform requirement remain separate obligations.
 
 The strongest immediate starting points in the platform's language are Cerisier's local-attestation contract and Cryptis's resource-aware authentication proofs. The radio artifacts supply unusually concrete symbolic specifications, attack witnesses and patched variants. They still require the formal-to-formal transcription and Lustre refinement prescribed by R-12-043b through R-12-043f. Q22b and Q22c retain ownership of selecting the actual witness and attestation-session constructions. No source below is an exact drop-in for the project's current types and assumptions.
 
@@ -115,35 +115,49 @@ replayed, and no local obligation or estimate is reduced.
 - **Authorship and standing:** David Basin, Jannik Dreier, Lucca Hirschi, Saša Radomirović, Ralf Sasse and Vincent Stettler, [A Formal Analysis of 5G Authentication](https://people.inf.ethz.ch/rsasse/pub/5G-CCS18.pdf), CCS 2018.
 - **Artifact:** Tamarin repository revision `0f62d217ab84abc9c1d3c396034d3b67762c3411`, [`examples/ccs18-5G`](https://github.com/tamarin-prover/tamarin-prover/tree/0f62d217ab84abc9c1d3c396034d3b67762c3411/examples/ccs18-5G). `5G-AKA-bindingChannel/5G_AKA.spthy` includes `injectiveagreement_ue_seaf_kseaf_keyConf_noKeyRev_noChanRev`; separate nonbinding-channel and untraceability models retain attacks. README replay uses Tamarin 1.4.0 plus supplied oracles; current source includes later tactics, so historical-version replay requires the paper-era revision.
 - **License:** the repository's [`LICENSE`](https://github.com/tamarin-prover/tamarin-prover/blob/0f62d217ab84abc9c1d3c396034d3b67762c3411/LICENSE) is GPLv3. Do not infer a separate permissive license for example models.
-- **Fit and gap:** R-12-041 and R-12-043e, the NAS reference-model work. The models target TS 33.501 v15.0.0 and distinguish channel-binding, key-confirmation and compromise assumptions. A failed property is not a proven guarantee; passive privacy does not establish active unlinkability. This is neither all NAS nor a Lustre implementation proof. **Disposition: preferred symbolic lineage; select exact variant, pin and transcribe.**
+- **Fit and gap:** R-12-041 and R-12-043e, the NAS reference-model work. The models target TS 33.501 v15.0.0 and distinguish channel-binding, key-confirmation and compromise assumptions. A failed property is not a proven guarantee; passive privacy does not establish active unlinkability. This is neither all NAS nor a Lustre implementation proof. The [radio source selection](#radio-source-selection) fixes the channel-binding variant as reference only.
 
 ## 5G handover: the RRC security slice
 
 - **Authorship and standing:** Aleksi Peltonen, Ralf Sasse and David Basin, [A Comprehensive Formal Analysis of 5G Handover](https://people.inf.ethz.ch/basin/pubs/wisec21.pdf), WiSec 2021.
 - **Artifact:** same Tamarin revision as above, [`examples/wisec21-5G-handover/intra-5G/xn/5G_handover.spthy`](https://github.com/tamarin-prover/tamarin-prover/blob/0f62d217ab84abc9c1d3c396034d3b67762c3411/examples/wisec21-5G-handover/intra-5G/xn/5G_handover.spthy), including `injectiveagreement_ue_tran_k_gnb`, `secret_k_gnb` and multi-handover executability lemmas. The sibling N2 model covers another intra-5G handover path. README reports Tamarin 1.5.1, revision `57056945acf0d3aa91784a4cf93e37270cc97dc6`, plus oracles; replay must account for later source changes.
 - **License:** Tamarin repository GPLv3 license, as above.
-- **Fit and gap:** R-12-043b through R-12-043f and the RRC crown-jewel model. Prioritize intra-5G N2/Xn: the artifact also models 4G interworking that R-12-041 excludes. Agreement and secrecy depend on the encoded key hierarchy and compromise cases. This does not cover every RRC state, timer or procedure. **Disposition: strong analyzed-model starting point, with unmodeled RRC procedures explicitly outstanding.**
+- **Fit and gap:** R-12-043b through R-12-043f and the RRC crown-jewel model. The artifact also models 4G interworking that R-12-041 excludes. Agreement and secrecy depend on the encoded key hierarchy and compromise cases. This does not cover every RRC state, timer or procedure. The [radio source selection](#radio-source-selection) fixes the intra-5G N2 and Xn variants as reference only.
 
 ## WPA2: four-way handshake, counters and key reinstallation
 
 - **Authorship and standing:** Cas Cremers, Benjamin Kiesl and Niklas Medinger, [A Formal Analysis of IEEE 802.11's WPA2](https://www.usenix.org/conference/usenixsecurity20/presentation/cremers), USENIX Security 2020.
 - **Artifact:** [authors' model and proof archive](https://people.cispa.io/cas.cremers/tools/tamarin/WPA2/index.html). Exact entry points are `model/wpa2_four_way_handshake.m4`, `model/encryption_layer.m4i`, and `automatic_proofs/authenticator_ptk_is_secret.spthy`. The latter proves the named lemma for the patched model; separate files preserve unpatched KRACK traces. Upstream specifies Tamarin 1.4.1 and GNU M4, with manual and automatic proof directories.
-- **License:** the inspected release page does not state a source redistribution license. Public download and a freely readable paper do not establish permission to vendor. A license in the archive still requires inspection before incorporation.
-- **Fit and gap:** R-12-043e's MLME lineage, particularly counter monotonicity and key installation. The model covers interactions among four-way/group-key handshakes, WNM sleep and encryption. It is WPA2 evidence, not a WPA3 SAE proof or complete MLME implementation refinement. **Disposition: strong proof exemplar; source-license clearance and WPA3 composition required.**
+- **License:** the [archive reading](../../../THIRD-PARTY.md#radio-symbolic-models) found no grant for the selected model. The bundled UT Tamarin helper has its own MIT terms.
+- **Fit and gap:** R-12-043e's MLME lineage, particularly counter monotonicity and key installation. The model covers interactions among four-way/group-key handshakes, WNM sleep and encryption. It is WPA2 evidence, not a WPA3 SAE proof or complete MLME implementation refinement. The [radio source selection](#radio-source-selection) fixes the patched variant as reference only.
 
 ## WPA3 SAE: paired communication and device models
 
 - **Authorship and standing:** Roberto Metere, Mario Lilli, Luca Arnaboldi and Elvinia Riccobene, [What a Mesh: Formal Security Analysis of WPA3 SAE Wireless Authentication](https://arxiv.org/abs/2603.23352), 2026 preprint. Peer-review acceptance is not established here.
 - **Artifact:** [Zenodo record 14168708](https://doi.org/10.5281/zenodo.14168708), `WPA3-SAE_ProVerif_Asmeta.zip`; `WPA3-SAE/ProVerif/patch/SAE-authagree.pv` states injective event correspondence, and `SAE-secrecy-k.pv` addresses key secrecy. Device models include `Asmeta/IEEE-802.11-2020/Verification/SAE_20_PP_Verification.asm` and `SAE_20_PI_Verification.asm`. README specifies ProVerif 2.05, ASMETA and NuSMV; the latter versions are not pinned there.
 - **License:** archive metadata explicitly gives CC-BY-4.0, with an anonymous depositor; the public paper supplies named authorship. Attribution and change notices remain required; artifact-internal third-party documents need separate review.
-- **Fit and gap:** R-12-043b/c/e, the SAE part of MLME. Keep original-standard, patched and concurrent-session models separate; the archive includes queries marked false, and the paper distinguishes proofs from unresolved automatic analyses. No uniform all-properties pass is inferred. **Disposition: concrete, useful model candidate with publication/replay qualification still open.**
+- **Fit and gap:** R-12-043b/c/e, the SAE part of MLME. The archive includes queries marked false, and the paper distinguishes proofs from unresolved automatic analyses. The [radio source selection](#radio-source-selection) records the patched communication queries and the original-edition device models as separate reference inputs. Their joint replay and correspondence remain open.
 
 ## Bluetooth: passkey entry and numeric comparison
 
 - **Authorship and standing:** Mohit Kumar Jangid, Yue Zhang and Zhiqiang Lin, [Extrapolating Formal Analysis to Uncover Attacks in Bluetooth Passkey Entry Pairing](https://mohitwrangler.github.io/media/BTFormal.pdf), NDSS 2023.
 - **Artifact:** revision `af6cb0be306aad98a201705942f81cd80b6075f6`, [`patched/patched.spthy`](https://github.com/OSUSecLab/bluetooth-pairing-formal-verification/blob/af6cb0be306aad98a201705942f81cd80b6075f6/patched/patched.spthy), including `auth_key_A`, `auth_key_B`, `confidentiality_key_A` and `confidentiality_key_B`. `vulnerable/a1.spthy` through `a5.spthy` retain attack cases. README specifies Tamarin 1.6.1 and `patched/gen_proof.py` for replay.
 - **License:** [`LICENSE`](https://github.com/OSUSecLab/bluetooth-pairing-formal-verification/blob/af6cb0be306aad98a201705942f81cd80b6075f6/LICENSE), MIT, copyright 2022 Computer Security Laboratory at OSU; retain its notice.
-- **Fit and gap:** R-12-043e's Bluetooth pairing model; an unusually straightforward permissive source for comparison and transcription. Its human participation, passcode and patch assumptions must match the chosen pairing mode. PE/NC analysis does not establish all Bluetooth key agreements, L2CAP or GATT correctness. **Disposition: strong permissive symbolic source, not a Rocq drop-in.**
+- **Fit and gap:** R-12-043e's Bluetooth pairing model. The [radio source selection](#radio-source-selection) admits the patched PE/NC model for U-18's bounded transcription under its MIT terms. The human participation, passcode and patch assumptions must match the modeled pairing mode. The remaining pairing cases and L2CAP/GATT procedures and timers stay with the reference-model work.
+
+## Radio source selection
+
+The 30 November 2026 review selected the files below for the four [reference-model rows](../crown-jewels.md#the-inventory). The [artifact-specific licensing record](../../../THIRD-PARTY.md#radio-symbolic-models) owns permitted use and any redistribution conditions.
+
+| Row | Selected files and variant | Transcription disposition |
+| --- | --- | --- |
+| 19 · NR RRC | [`intra-5G/xn/5G_handover.spthy`](https://github.com/tamarin-prover/tamarin-prover/blob/0f62d217ab84abc9c1d3c396034d3b67762c3411/examples/wisec21-5G-handover/intra-5G/xn/5G_handover.spthy) and [`intra-5G/n2/5G_handover.spthy`](https://github.com/tamarin-prover/tamarin-prover/blob/0f62d217ab84abc9c1d3c396034d3b67762c3411/examples/wisec21-5G-handover/intra-5G/n2/5G_handover.spthy), at Tamarin `0f62d217ab84abc9c1d3c396034d3b67762c3411`. Intra-5G only. | Reference only under the GPLv3 reading. |
+| 20 · 5G NAS | [`5G-AKA-bindingChannel/5G_AKA.spthy`](https://github.com/tamarin-prover/tamarin-prover/blob/0f62d217ab84abc9c1d3c396034d3b67762c3411/examples/ccs18-5G/5G-AKA-bindingChannel/5G_AKA.spthy), at the same Tamarin revision. The selected case includes key confirmation under the model's stated channel and key compromise conditions. | Reference only under the GPLv3 reading. |
+| 21 · 802.11 MLME, WPA2 | The [authors' release archive](https://people.cispa.io/cas.cremers/tools/tamarin/WPA2/index.html) at the SHA-256 below, `model/wpa2_four_way_handshake_patched.spthy` with its M4 source, included encryption layer and corresponding patched proof files. | Reference only. Model source grant remains unestablished. |
+| 21 · 802.11 MLME, WPA3 SAE | [Zenodo version 14168708](https://doi.org/10.5281/zenodo.14168708) at the SHA-256 below. The communication inputs are `WPA3-SAE/ProVerif/patch/SAE-authagree.pv` and `SAE-secrecy-k.pv` in the same directory. The device inputs are `SAE_20_PP_Verification.asm` and `SAE_20_PI_Verification.asm` under `WPA3-SAE/Asmeta/IEEE-802.11-2020/Verification/`. Keep the published device edition and the patched communication edition explicit. | Reference only for this intake. Confirm source attribution and review any third-party material before selecting a transcription. |
+| 22 · Bluetooth pairing | [`patched/patched.spthy`](https://github.com/OSUSecLab/bluetooth-pairing-formal-verification/blob/af6cb0be306aad98a201705942f81cd80b6075f6/patched/patched.spthy) at `af6cb0be306aad98a201705942f81cd80b6075f6`. Patched Passkey Entry and Numeric Comparison. | Admissible for U-18's subset with the MIT notice retained. |
+
+U-18 still owes the tracked source, the pairing state machine, its rule-to-transition comparison, the authentication and key-secrecy targets, and the list of remaining procedures and timers. Rows 19–21 still require admissible transcription sources under [R-12-043e](../../spec.md#r-12-043e), followed by correspondence, independent review and sequencer refinement. Proof replay remains with the reference-model work.
 
 ## Transparency protocols: Merkle proofs and observable certificates
 
@@ -165,6 +179,7 @@ The archive identities below support reproducible source inspection. They are ha
 
 | Archive | SHA-256 |
 | --- | --- |
+| WPA2 authors' model and proof archive | `3cd2bb0902065c1b179148242c2345af86c58bdf3af2a77d6b6a75c103ee2c75` |
 | WPA3-SAE Zenodo archive | `3124bad46be37a4b7105efbb91ebe3f719b09f6d128b1daf0e8df5b1389651bb` |
 | Transparency paper's combined source archive | `db3093643e6a25efb0219be4958d891b71eb59b096e0388d7c3371b1aed97bd7` |
 | Logres proof archive | `6af79d620127f3fc5d6f702513fa8671f922762639a9ab179ba17d328b94b7eb` |
