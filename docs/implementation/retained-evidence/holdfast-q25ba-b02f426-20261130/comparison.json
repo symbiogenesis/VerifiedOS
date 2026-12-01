@@ -1,0 +1,398 @@
+{
+  "artifact_accepted": false,
+  "baseline_manifest_sha256": "c31c17648612555420900cc7f5166bec45d8d3a02fc94026e9f8506c92bae87b",
+  "baseline_producer_revision": "5c8482e37838672cb771b79be51d631b1fda8256",
+  "baseline_qualification_sha256": "e52e6d5df562c57aa6ac0c8b595a2a35ca0b2f4fd8bc7a87b1fc1e9c4a94a424",
+  "baseline_retained_bundle": "holdfast-q25ba-5c8482e-20261130",
+  "binding_control_receipts": [
+    "missing-packet-layout",
+    "changed-packet-layout-statements",
+    "layout-substituted-for-deployed-claim",
+    "missing-blocking-dependencies",
+    "missing-cold-branch",
+    "missing-entry-descriptor-validity",
+    "missing-unrun-or-pending-checks",
+    "stale-revision",
+    "host-only-entry-descriptor-validity"
+  ],
+  "changed_elf_sha256": {},
+  "comparison_excludes_relocated_fields": [
+    "entry_pc",
+    "resume_pc"
+  ],
+  "compcert_and_sail_measurements": {},
+  "compiled_program_changes": {},
+  "current_packet_observer_sha256": "08cdd452307e8a4325f40a2405666edea6fba8f133514ba4d116a9a855c1400d",
+  "current_packet_observer_tests_sha256": "669f8d34d05523b3700e459bd368f0ce0f9ebff57964b8764be22c15bd3f6da3",
+  "execution_input_sha256_matching_baseline": {
+    "ccomp": "3dae6ac7bd5a074053130fdcaaab84c42030bdc24be9fff6a4b244db272252f8",
+    "profile": "7ff6f9dec6fbe0c164d52eea4862cc2cd29fd5d73fe59f498ca6011a1b6f88c2",
+    "python": "590b740e77fd712c89d8910e702d0071709c72fb713084bda84b038e1040769a",
+    "simulator": "dae7008727781fe22368c8a1dbaa7c387e33af10a3e2613ef6c23fcbec11560f"
+  },
+  "focused_holdfast_test_case_counts": {
+    "test_holdfast_bindings": 6,
+    "test_holdfast_elaborate": 79,
+    "test_holdfast_first_slice": 35,
+    "test_holdfast_packet_entry": 10,
+    "test_holdfast_packet_erasure": 2,
+    "test_holdfast_packet_example": 3,
+    "test_holdfast_packet_outcome": 2
+  },
+  "focused_holdfast_test_cases_skipped": 0,
+  "foundation_inventory": {
+    "blocking_dependencies": {
+      "Q25am": "machine-logic owes the operational and resource interpretation and adequacy for the validator on the qualified canonical Sail term.",
+      "Q25an": "concrete-resources owes the CHERI byte, frame, initialization, loan restoration and returned-view laws for the validator's Span<byte> operations on that interpretation.",
+      "Q25ao": "retained-compiler owes the validator's Clight and purecap ABI refinement through the retained compiler to canonical Sail execution, including failure exits.",
+      "Q25ap": "context-preservation owes the validator's contextual security proof, including foreign entry descriptor validity before the first metadata read and returned-view authority.",
+      "Q25aq": "artifact-admission owes the validator's independently checked TAL and exact-image admission receipt, including the scalar-profile control on the release image.",
+      "Q25as": "core-soundness owes the concrete interpretation of the validator's synchronous core and its authority, effect, proof isolation and all-exit restoration laws.",
+      "Q25at": "core-frontend owes checked correspondence between the exact validator SourcePackage, its interpreted core and frontend erasure, including source-bound partial word guards.",
+      "Q2b": "tools/bedrock2-lowering/DescriptorCheck.v targets BasicC64Semantics (flat byte-array read-only check without destination initialization, byte copy or CHERI capability tags).",
+      "Q35b / Q35o / Q35p": "VerifiedOS reports a strict Rocq 9.3.0 whole-term build and kernel assumption audit of canonical rv64d.v with private tag-outcome support. The sequential emulator isolation check passed for its frozen inputs. Q35o immutable emitter qualification, Q35p semantic binding qualification and Q35b replay with qualified support remain open. The decision on the 31 floating-point axioms remains open (F-480, R-05-164).",
+      "Q35c / Q35m / Q35k / Q35l": "Machine-logic dependency chain (Islaris / Lithium / Katamaran) reached its bounded refusal endpoint at Rocq 9.3.0 (Q35m, F-785, F-786), leaving Q35k (unary safety over rv64d.v) and Q35l (byte-instance laws over rv64d.v) blocked and byte-instance / scoped-resources uncommissioned in docs/hardware/cheri-foundation-map.md.",
+      "Q35d / M1.2g / Q35j": "Mechanized Sail-to-Clight/CompCert refinement and the stock-to-contained Clight bridge remain open.",
+      "Q35n / Q35q": "The native Sail support census and cold production support carriage in the shared proof switch remain open (F-778)."
+    },
+    "carrier_laws": [
+      "LawInhabitedByteCase",
+      "LawAllocZeroedRead",
+      "LawReadOverWriteSame",
+      "LawReadOverWriteOther",
+      "LawLoopFramePreservesDisjointSuffix",
+      "LawFillAndFrame",
+      "LawSymbolicFillFrame",
+      "LawSliceMetadataAndRead",
+      "LawReadOnlyAndInvalidate",
+      "LawDisjointCopyAndFrame",
+      "LawCapacityInvarianceSmall",
+      "LawCapacityInvarianceLarge"
+    ],
+    "carrier_representation": "holdfast_Span (holdfast_ByteStore = nat -> holdfast_u8, Base, Length, Tag, PermRead, PermWrite)",
+    "global_assumptions": "Closed under the global context (0 axioms)",
+    "missing_deployed_evidence": {
+      "entry_descriptor_validity": "Checked machine-level validity of both borrowed descriptors before the first metadata read for the exact admitted image and entry point",
+      "packet_functional_result": "Checked packet outcome and destination byte effects for the exact admitted image and entry point",
+      "returned_view_authority": "Checked read-only destination view bounds, origin and permissions for the exact admitted image and entry point"
+    },
+    "scenario_theorems": [
+      "ValidateEmptyPacketOk",
+      "ValidateFullPacketOk",
+      "ValidatePartialPacketScrubsStaleAndTrailingBytes",
+      "RejectFramingShort",
+      "RejectBadMagic",
+      "RejectLengthOutOfBounds",
+      "RejectChecksumScrubsDestinationAndRestores"
+    ],
+    "solver_trusted_obligations": [],
+    "unrun_or_pending_checks": [
+      "Whole-term rv64d.v strict replay and assumption closure with qualified production support (Q35b / Q35n / Q35o / Q35p / Q35q)",
+      "Q35l byte-instance refinement proof over rv64d.v (blocked by Q35b / Q35k / Q35m)",
+      "Mechanized Sail-to-Clight/CompCert refinement theorem for first_slice.c (owned by Q35d / M1.2g)",
+      "User-managed Host CI and Guest CI runs (deferred to user handoff)"
+    ],
+    "validator_contract_obligations": [
+      "restores_0_Base",
+      "restores_0_Length",
+      "restores_0_Tag",
+      "restores_0_PermRead",
+      "restores_0_PermWrite",
+      "ensures_0",
+      "ensures_1",
+      "ensures_2",
+      "ensures_3",
+      "ensures_4",
+      "ensures_5",
+      "ensures_6",
+      "ensures_7",
+      "ensures_8",
+      "ensures_9"
+    ]
+  },
+  "full_machine_refinement_closed": false,
+  "generated_subject_changes": {},
+  "matched_base_target_calls": 9,
+  "matched_perturbed_controls": [
+    {
+      "check_id": 4,
+      "interp_code": 4,
+      "name": "perturbed-empty-view-origin",
+      "target_code": 4,
+      "verdict": "fail"
+    },
+    {
+      "check_id": 6,
+      "interp_code": 6,
+      "name": "perturbed-full-view-origin",
+      "target_code": 6,
+      "verdict": "fail"
+    },
+    {
+      "check_id": 7,
+      "interp_code": 7,
+      "name": "perturbed-wrong-payload-byte",
+      "target_code": 7,
+      "verdict": "fail"
+    },
+    {
+      "check_id": 10,
+      "interp_code": 10,
+      "name": "perturbed-writable-partial-view",
+      "target_code": 10,
+      "verdict": "fail"
+    },
+    {
+      "check_id": 12,
+      "interp_code": 12,
+      "name": "perturbed-stale-trailing-byte",
+      "target_code": 12,
+      "verdict": "fail"
+    },
+    {
+      "check_id": 16,
+      "interp_code": 16,
+      "name": "perturbed-checksum-error-code",
+      "target_code": 16,
+      "verdict": "fail"
+    },
+    {
+      "check_id": 17,
+      "interp_code": 17,
+      "name": "perturbed-unscrubbed-checksum-dst",
+      "target_code": 17,
+      "verdict": "fail"
+    }
+  ],
+  "matched_perturbed_target_calls": 25,
+  "matched_source_negative_controls": 19,
+  "matched_standalone_purecap_controls": {
+    "bounds-trap": {
+      "cap_roundtrip": false,
+      "code": 284,
+      "image_bytes": 17008,
+      "records": 167,
+      "trace_digest": "cfac630fdc2cd548",
+      "verdict": "trap"
+    },
+    "pass": {
+      "cap_roundtrip": true,
+      "code": 0,
+      "image_bytes": 17076,
+      "records": 192,
+      "trace_digest": "8091b6b10c41c6af",
+      "verdict": "pass"
+    },
+    "perm-trap": {
+      "cap_roundtrip": false,
+      "code": 284,
+      "image_bytes": 17008,
+      "records": 167,
+      "trace_digest": "81aee0ec7fb97c8e",
+      "verdict": "trap"
+    },
+    "tag-trap": {
+      "cap_roundtrip": false,
+      "code": 284,
+      "image_bytes": 17012,
+      "records": 169,
+      "trace_digest": "0ce96bfa1989fb9f",
+      "verdict": "trap"
+    },
+    "writable-view": {
+      "cap_roundtrip": true,
+      "code": 2,
+      "image_bytes": 17080,
+      "records": 200,
+      "trace_digest": "a5bbacbe6d43e410",
+      "verdict": "fail"
+    }
+  },
+  "matching_elf_sha256": {
+    "first_slice.elf": "8b7c7042738b803f99238f5c53ba29598141facecd0ed8c8e03b7b5816ab0414",
+    "perturbed-checksum-error-code.elf": "f679a95be28b42caa1dd888a52f2370ff18a12e28a69ee78159e2eb01443b5e0",
+    "perturbed-empty-view-origin.elf": "054cea9038316766a2a9d43447b50bf5434aa5a21a62c60e1b8995e270ae2c58",
+    "perturbed-full-view-origin.elf": "802b2f60ea9406f085df58c5863f7e3fb2b91544f24864e895d0d9691424a03d",
+    "perturbed-stale-trailing-byte.elf": "d5a922867bf4416ee4276787f575b144eeffcc47feff5fa06a6de92288a82f9f",
+    "perturbed-unscrubbed-checksum-dst.elf": "37b98b17d63b153d8901c67782c46a8fe5a452c06fba4a5e37ddc02469c29c0b",
+    "perturbed-writable-partial-view.elf": "04f95005d3f43c0442b4ca21c5a9c6329e24ee011007f0013b636ea51f5db9d5",
+    "perturbed-wrong-payload-byte.elf": "e8c7087c8751646aba380fcf0082a7095418b4a0fa02f17df5c50c1e5b1703a9",
+    "purecap_bounds-trap.elf": "c6a71cfa68a90ce97b8d32e9165594f75aca6e0563a8cec39d2220eba72f66a8",
+    "purecap_pass.elf": "fe92894b2b886097e5af35141a131bec0d477687a44ae23f762d43631d8b3bd4",
+    "purecap_perm-trap.elf": "230f3f80b3e4298b32d3c8431133803daa0db714e7075d67dbd288880080d6bd",
+    "purecap_tag-trap.elf": "53df28d219b46e4cc0615d35ad57ae2f70bc7f82fc42cac13b85eb7c0ef9201e",
+    "purecap_writable-view.elf": "e9c48fab13d35b0cb26457fb9cbad4b54a7151e2dd07d4247b732c2db09b6bd7",
+    "scalar-cold-branch/vector-error-branch.elf": "963eb9483ef91b8b713b4bef49a4e3bceedffee80f37dc8ba65fcfb3c5eaf375"
+  },
+  "packet_span_layout": {
+    "audit_files": {
+      "PacketSpanLayout.assumptions.log": "0a1b3367a9eef92e2aa963d004c60ff25d46f91e235f797686b58dbb12f116b4",
+      "PacketSpanLayout.compile.log": "73f7d708ddfeaa846af9ef6a9759e091a31ec9c2d32a6cf62dfb0f5bf1bf1d3a",
+      "PacketSpanLayout.kernel.log": "cd70645030b987ec6be45b107b19ddd47cf247b3ee5c639ccc4404b6ac791b7e"
+    },
+    "statements_sha256": "12b749929f6e723a3da6f56f50689fad93f5e85892441339015dbc8c7e70987f",
+    "theorems": [
+      "represented_backing_byte",
+      "logical_disjoint_matches_backing",
+      "framing_accepts_disjoint_backing",
+      "valid_short_reaches_framing_refusal",
+      "valid_overlap_reaches_framing_refusal",
+      "mismatched_cursor_breaks_the_representation",
+      "pre_metadata_descriptor_fields_readable",
+      "truncated_descriptor_bounds_refuse"
+    ]
+  },
+  "producer_revision": "b02f426039687fc8b8ecfd647a97db3b67dc619f",
+  "production_admission": false,
+  "proof_exports": 78,
+  "qualification_sha256": "d1be03135f2639e0ed36da4575a3e31a864d03c33d4ec1803c2a84b62a132662",
+  "replay_environment": {
+    "UV_OFFLINE": "1",
+    "VOS_BUILD_DIR": "/root/build/q25b-simulator-1125/build",
+    "VOS_BUILD_ROOT": "/root/build/lane-hf-packet-b02f426/build-pin",
+    "VOS_MODEL": "/mnt/c/Users/symbi/source/repos/VerifiedOS/.worktrees/hf-packet-b02f426/model"
+  },
+  "reuse_toml_sha256": "a477072c67eeaba90607923e39cf92fd61e2eddd1b969bf415a2bcd8e2448bf0",
+  "scalar_cold_branch": {
+    "elf_sha256": "963eb9483ef91b8b713b4bef49a4e3bceedffee80f37dc8ba65fcfb3c5eaf375",
+    "log_sha256": "fd843d7e9c484f1432f75ed1ce42cb003451523e500598ab711098b4e5aa2d3a",
+    "pc": 2147484068,
+    "target_returncode": 0,
+    "word": 35750103
+  },
+  "schema": 1,
+  "scope": "pinned HoldFast packet-validator development replay",
+  "solver_trusted_count": 0,
+  "source_correspondence": false,
+  "source_input_changes": {
+    "tools/rocq/graded_core.v": {
+      "baseline": "cf16937a2de474893cb99c6e16ca76ce977cf199caf657e4a332625f41d3e44d",
+      "current": "db4d121cbba741daf3bc0847fa726dde5104753760b771287676971ebb0f0c85"
+    },
+    "tools/rocq/graded_domains.v": {
+      "baseline": "879f9f65623e3d73d121da7ffb4dc6c0b1100afc5ab0bbe4ab34854c6215886e",
+      "current": "09d1dfb73bbdc70ee2032bb906d129bb4d971aa146b7083f3ae54a3afffc7c85"
+    },
+    "tools/rocq/packet_span_layout.v": {
+      "baseline": null,
+      "current": "3667a0e6fbe740e71b8c188319c0e0ad0d3556a9c9241c6e49c554c96af5dcd4"
+    },
+    "tools/toolchain/_isolated_worker.py": {
+      "baseline": "ad6202d9e9a2bbd4a73502a51fc969032f558271ee0d454d0116dd3fdf1b2a8c",
+      "current": "1fef93558a2dd33770533b812a065daa67796952a098c6fd6178707f4c2caaf3"
+    },
+    "tools/toolchain/contract_diff.py": {
+      "baseline": "4fbdaf2a885c999ed4322271b276457a9f9904b9dee74865d98e3cfe5999a5ef",
+      "current": "21f02d469bdde54b1bb3fe81a2772a12f73589ef8801c57a0fab50746fc70a47"
+    },
+    "tools/toolchain/elaborate.py": {
+      "baseline": "27ea98e929d1143c99303c36b1f470765f7368d9887641319bc560afc76400ec",
+      "current": "2ede79f7656b564d6e747289decaf317f16c3b42292ff06983dcae2893992da6"
+    },
+    "tools/toolchain/elaborate_declarations.py": {
+      "baseline": "ea4fa4379a4c7da08e97609ba28ac090b57ad9ebc6916173bc1e9897515e4cc8",
+      "current": "65f6a37fa1fe27d7576cabd5eac028a06198c92759402056596ba3fd7802c388"
+    },
+    "tools/toolchain/elaborate_flow_lints.py": {
+      "baseline": "8526a27d6b5b3e33f34812a50980dd8c6332589917d4f39e47e730051fe69f6f",
+      "current": "6a004dc5f1301ac61a6ec425488db50a15797061946b46198b677b071b88699f"
+    },
+    "tools/toolchain/elaborate_patterns.py": {
+      "baseline": "3c17ff9018b182e49d34d8f10f0546238c9a83fe474918a933c55ee818778d7b",
+      "current": "25984358460bba813bb49233805125d7106a9990be9bf1736a289796832c6226"
+    },
+    "tools/toolchain/elaboration_check.py": {
+      "baseline": "9d1be550c616a48644d1d1b610d283cc45ea350bbd143e641e36b7d72b09d1b4",
+      "current": "aed71153a7a69a7b3344716c0a7b076e8a9a9029e933284d42c495f36caf7386"
+    },
+    "tools/toolchain/first_slice.py": {
+      "baseline": "c094748d47fd6d2c9abd9ae11d3014a51b5475d32bb42bc868d4474616e36372",
+      "current": "5cff820512a6109f194350c19ba442a5b260cc27835ef6cca566850b764da328"
+    },
+    "tools/toolchain/graded_inference.py": {
+      "baseline": "0650e757addcbec3bd537945da71fec1c2ddbd1e1f9d8f67c5500503487b72bc",
+      "current": "cdced05e7f031fb58256b28b18a7f7383ead782b14415df5bb15d42c0f45ea53"
+    },
+    "tools/toolchain/graded_source.py": {
+      "baseline": "2782a722bc0278ded4df6e08b82bd6d8dbadc4240142ea575c433084e92318fe",
+      "current": "0ea7f74203c0aa5f92a81c9a71c66dce7ef001ac0931492716030bce32f095c5"
+    },
+    "tools/toolchain/highlight_qualification.py": {
+      "baseline": "e2e508e412f70b6cedb23ffff31b3af3bf2be50cb2f33978fa9c81c820ab75c2",
+      "current": "e1c8b78bf742028459dfb32c1b2080ad96a38910f317e0e02bfdc8d25680627e"
+    },
+    "tools/toolchain/loans.py": {
+      "baseline": "c084713ce5ca161d4f2f71a92a1f7dba947b6f90ee2add0217adf89d519b54c1",
+      "current": "b92bd5d168876844a36e32e699ca45eac5f8feae7109f336c55a2877b5602b96"
+    },
+    "tools/toolchain/lsp_worker.py": {
+      "baseline": "4f5bc7964972765f5b6a9918f88d0e3c971c2f02aacbdf5a83ce03aba69506c7",
+      "current": "33218601043cf593dcf096faea140af3760d04afe54a608722c771ede061d9b1"
+    },
+    "tools/toolchain/math_inspection.py": {
+      "baseline": "bfd6c52f9d0d47133eaa6da8496e86d177507a8120beac55e52bf452bc38a354",
+      "current": "fff17fd1f265188accd1ec199281507c2b317ac960cebf5445a525bc22ff0f36"
+    },
+    "tools/toolchain/mathematical.py": {
+      "baseline": "24f550551620d0d056574f942f45a1a43b24358e5f317fa269a0cac92977dc9d",
+      "current": "89f1ac811309fa204029500a3f0f476609ac915262de5f0e5b5ce6ec74900b69"
+    },
+    "tools/toolchain/mathematical_authoring.py": {
+      "baseline": "3ec60763a4d71230f52724295c1f291cc0adfbb971459ab4cf74ff1e850bb11f",
+      "current": "ee1d97aceffa0fe61735e86f898ec9247cb02cc10663d73580c3184b9fd9afcf"
+    },
+    "tools/toolchain/mathematical_preview.py": {
+      "baseline": "405f9802cb85a106dfb1b390ff0480d3e29e8ae1ce922ce6d9baec315e598138",
+      "current": "fdaecb9fb22f7c6cb2618164936f6a61eae9ff59e93c0d640dde9d296f176fbc"
+    },
+    "tools/toolchain/migration.py": {
+      "baseline": "3e35ef22f663d2be9901ced15253ae3ba3c72d51c42e211062ff315938d63215",
+      "current": "75ff5b22f2157dd076df56fc1f60b030ce5e1d7cdae907d28fcbe2e425e3a5a7"
+    },
+    "tools/toolchain/package_evidence.py": {
+      "baseline": "71d27c2465e76e1dc195b56ed1b74aa2e6c4187e06eb8f7730b814d6d84a46ca",
+      "current": "d07588ca8ad555f0c118c74ba2ca4f8883788bdc70edca07b66947a0dedb18da"
+    },
+    "tools/toolchain/packages.py": {
+      "baseline": "ea7af55a2cb5fa0e858911f33f578f36c89d49a207a21d8fb1115836297c11b5",
+      "current": "b24787d84031e8de2f6dd86758110127f320a534657db721740a49552347d996"
+    },
+    "tools/toolchain/packet_entry.py": {
+      "baseline": "6084af6c3939faa5826f000fd2445d3e5be9252ae21a354358f6a712364eb941",
+      "current": "08cdd452307e8a4325f40a2405666edea6fba8f133514ba4d116a9a855c1400d"
+    },
+    "tools/toolchain/parser.py": {
+      "baseline": "023e489b63c8e7029c15cd0df024a30f62a70c6aaf6ef0f104d03c85265bc89f",
+      "current": "744ec972b374e8872ca3fad9ef2c1e6dea7bc77ed2abaa7f6d0e460e90147615"
+    },
+    "tools/toolchain/parser_checked.py": {
+      "baseline": "f3afb30e605145ff4a1dd90ad145eb6f2c15e5c5d65e47bb81187421ceaa387c",
+      "current": "865d3ee9ae0d9db281629ff8ff00c11d863afd93d7cb84adb93830f66e678ad4"
+    },
+    "tools/toolchain/playground.py": {
+      "baseline": "079513ebda91a2832b3337291e3b8af78c67d2ed7f122de5fc332af0056a7d09",
+      "current": "b47411eb54d117012f88d948088b7f38281259ce9a08b57ec7406ce631fac87e"
+    },
+    "tools/toolchain/playground_worker.py": {
+      "baseline": "fc46328b4efc0d7bb31c9b91c39060500c17addbc197bfbeb51e1bacb219f902",
+      "current": "24f0183668da9a1b579dbba2aa864c7308fdfd0743a19d4e3ae96949e9fe389a"
+    },
+    "tools/toolchain/rocq_cache.py": {
+      "baseline": "e9c55711191ab56b94dc4aa3158a06cadcc2f0ca90a847acbd44cef5cc54d68d",
+      "current": "5c96020f667b4a8f376ecda3a6c7776f9ecf003ce0f52ee9a689656f06a2f62f"
+    },
+    "tools/toolchain/surface.py": {
+      "baseline": "2e34fd8baff541cfa4a5469f3dfd40f831bc91a85cb475a3bc0aeaa1ac8e7b59",
+      "current": "b07deb517ef7f16ada1b7b868c8635063d0148cd88467b7645834532e2f8ac9e"
+    },
+    "tools/toolchain/surface_syntax.py": {
+      "baseline": null,
+      "current": "d5ec9e5c4e9f26e4a7da2a74a663c4f4a9aba9b2a9846449481c8f719cf75828"
+    },
+    "tools/toolchain/syntax_campaigns.py": {
+      "baseline": "da7bd00e19f2d4d9e01dd69fc43e23bff87ce51ce0913ad68fc6de9caec8fc40",
+      "current": "abcdd6a8b75715a4e13d8da591abd64462dc975173f2f43e1b1edc69320e5164"
+    }
+  },
+  "verifiedos_validation_revision": "4fdaf7a61a5e08fe3d1776ac82ba79307e4c46bc"
+}

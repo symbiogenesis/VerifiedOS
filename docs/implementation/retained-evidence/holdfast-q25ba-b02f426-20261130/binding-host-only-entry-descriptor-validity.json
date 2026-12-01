@@ -1,0 +1,32 @@
+{
+  "command": [
+    "python3",
+    "tools/run.py",
+    "holdfast-parser",
+    "first-slice-bindings",
+    "/root/build/lane-hf-packet-b02f426/qualification-host-only-entry-descriptor-validity.json"
+  ],
+  "producer_revision": "b02f426039687fc8b8ecfd647a97db3b67dc619f",
+  "qualification_sha256": "d1be03135f2639e0ed36da4575a3e31a864d03c33d4ec1803c2a84b62a132662",
+  "refusal_control": "host-only-entry-descriptor-validity",
+  "refused_receipt_sha256": "bd222bf0227d996d0f38199a12f3e635eb0a243a17d6ab358f8c57da5a3d4c70",
+  "returncode": 1,
+  "stderr": "FAIL holdfast-parser: first-slice receipt lacks exact-image evidence for packet_functional_result, returned_view_authority, entry_descriptor_validity\n",
+  "stdout": "",
+  "substituted_host_observation": {
+    "binary_sha256": "d8bd767b3ac16817b73354cb43082a54886e439cedba98f76515fc0a8781d837",
+    "build_command": [
+      "cc",
+      "-std=c11",
+      "-O2",
+      "/root/build/lane-hf-packet-b02f426/build-pin/holdfast-first-slice/slice-j_36o4_d/first_slice.c",
+      "-o",
+      "/root/build/lane-hf-packet-b02f426/host-packet"
+    ],
+    "lowered_c_sha256": "154f8734efb41ce8f3489bb680bfd4e010e1dd68c163716cb24829f83e65542f",
+    "returncode": 0,
+    "scope": "native-host-packet-run",
+    "stderr": "",
+    "stdout": ""
+  }
+}

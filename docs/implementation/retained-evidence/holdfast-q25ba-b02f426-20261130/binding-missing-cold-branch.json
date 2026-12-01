@@ -1,0 +1,16 @@
+{
+  "command": [
+    "python3",
+    "tools/run.py",
+    "holdfast-parser",
+    "first-slice-bindings",
+    "/root/build/lane-hf-packet-b02f426/qualification-missing-cold-branch.json"
+  ],
+  "producer_revision": "b02f426039687fc8b8ecfd647a97db3b67dc619f",
+  "qualification_sha256": "d1be03135f2639e0ed36da4575a3e31a864d03c33d4ec1803c2a84b62a132662",
+  "refusal_control": "missing-cold-branch",
+  "refused_receipt_sha256": "bcaf86a8dad2e75cc07995ad6e05949f635d6317cc67c076ebd523b3faaf69fb",
+  "returncode": 1,
+  "stderr": "FAIL holdfast-parser: first-slice receipt scalar error-branch mutation changed or is missing\n",
+  "stdout": ""
+}
