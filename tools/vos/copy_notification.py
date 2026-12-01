@@ -13,20 +13,13 @@ from vos import (
     device_registers,
     image,
     jsonc,
-    kernel_restore,
     receipts,
     trace,
 )
 from vos import compiler_diff as cd
-from vos.boot_target import compiler_inputs
 
-INPUTS = ("copy-service", "interfaces/ring-reference.json", "interfaces/device-registers.json",
-          "interfaces/device-registers.schema.json",
-          "tools/vos/ring.py", "tools/vos/schema.py",
-          "tools/vos/copy_notification.py", "tools/vos/copy_service.py", "tools/vos/copy_target.py",
-          "tools/vos/cli/copy_service.py", "tools/vos/device_registers.py", "tools/generated",
-          "tools/vos/compiler_diff.py", "tools/vos/asm.py", "tools/vos/image.py",
-          "tools/vos/jsonutil.py", "tools/vos/trace.py")
+INPUTS = (*copy_target.INPUTS, "interfaces/device-registers.json", "interfaces/device-registers.schema.json",
+          "tools/vos/copy_notification.py", "tools/vos/device_registers.py", "tools/generated")
 
 
 def denied_store(lines: Iterable[str], store_pc: int) -> bool:
@@ -157,22 +150,11 @@ def run(root: Path, out: Path, ccomp: Path, arguments: list[str], simulator: Pat
     out.mkdir(parents=True, exist_ok=True)
     provenance, provenance_files = compiler_provenance.read(ccomp)
     (out / "report.json").write_text('{"verdict":"incomplete"}\n', encoding="utf-8")
-    sources = receipts.inputs(root, *INPUTS)
-    model_sources = receipts.inputs(root, "model")
-    simulator_sha, compiler_sha = receipts.digest(simulator), receipts.digest(ccomp)
-    private = compiler_inputs(arguments)
-    build_sha = receipts.digest(build_receipt)
-    kernel_restore.require_build(json.loads(build_receipt.read_text(encoding="utf-8")),
-                                 simulator_sha, model_sources)
-    (out / "copy_service_config.h").write_text(
-        copy_service.configuration_header(copy_service.configuration(root)), encoding="utf-8")
-    compiled = cd.compile_c([str(ccomp), *arguments, "-fverifiedos-typed", f"-I{out}",
-                             f"-I{root / 'copy-service/include'}"],
-                            root / "copy-service/test/target_unit.c", out / "compiler", timeout)
-    if compiled.exit_code or compiled.stream is None:
-        raise ValueError(f"copy target compilation failed: {compiled.said}")
+    bound = copy_target.TargetInputs(root, INPUTS, ccomp, arguments, simulator, build_receipt)
+    compiled, preprocessed_sha = copy_target.compile_unit(
+        root, out, ccomp, arguments, copy_service.configuration(root), timeout)
     notification = adapter(root)
-    stream = cd.normalize(compiled.stream) + copy_target.adapter(root) + notification + controls(root)
+    stream = cd.normalize(compiled) + copy_target.adapter(root) + notification + controls(root)
     (out / "notification.s").write_text(stream, encoding="utf-8")
     variants = {"notification": stream,
                 "lost-notify": stream.replace("    sd x11, 0(c10)\n", "    sd x0, 0(c10)\n", 1),
@@ -199,17 +181,12 @@ def run(root: Path, out: Path, ccomp: Path, arguments: list[str], simulator: Pat
                 if not denied_store(log, assembler.symbols["vos_copy_notify_store"]):
                     raise ValueError("notification capability fault did not belong to its actual store")
         results[name] = {"run": result, "image_sha256": receipts.digest(elf)}
-    if (sources != receipts.inputs(root, *INPUTS) or model_sources != receipts.inputs(root, "model")
-            or compiler_sha != receipts.digest(ccomp) or simulator_sha != receipts.digest(simulator)
-            or private != compiler_inputs(arguments) or build_sha != receipts.digest(build_receipt)):
-        raise ValueError("notification inputs changed during execution")
-    if not compiler_provenance.unchanged(provenance_files):
-        raise ValueError("contained compiler build receipt changed during execution")
+    bound.require_unchanged("notification", provenance_files)
     report: dict[str, object] = {"compiler_provenance": provenance, "compiler_receipts_sha256": provenance_files,
-            "schema": 1, "verdict": "pass", "sources": sources,
-        "model_sources": model_sources, "simulator_sha256": simulator_sha,
-        "model_build_sha256": build_sha, "compiler_sha256": compiler_sha, "compiler_inputs": private,
-        "preprocessed_sha256": compiled.preprocessed.sha256, "results": results,
+            "schema": 1, "verdict": "pass", "sources": bound.sources,
+        "model_sources": bound.model_sources, "simulator_sha256": bound.simulator_sha,
+        "model_build_sha256": bound.build_sha, "compiler_sha256": bound.compiler_sha,
+        "compiler_inputs": bound.compiler_inputs, "preprocessed_sha256": preprocessed_sha, "results": results,
         "limits": "Real MMIO notification/poll; no new syscall, wait, completion-ring or boot acceptance."}
     (out / "report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     return report

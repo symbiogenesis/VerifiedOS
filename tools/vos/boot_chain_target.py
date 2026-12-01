@@ -35,7 +35,7 @@ from vos import (
     boot_signing,
     boot_target,
     image,
-    kernel_restore,
+    model_build_receipt,
     receipts,
 )
 from vos import boot_handoff as bh
@@ -987,9 +987,9 @@ def run(root: Path, out: Path, simulator: Path, build_receipt: Path, selection: 
     out.mkdir(parents=True, exist_ok=True)
     sources = receipts.inputs(root, *bc.SOURCE_INPUTS)
     model = receipts.inputs(root, "model")
-    identities = {str(path): receipts.digest(path) for path in (simulator, build_receipt)}
-    kernel_restore.require_build(json.loads(build_receipt.read_text(encoding="utf-8")),
-                                  identities[str(simulator)], model)
+    simulator_digest = receipts.digest(simulator)
+    identities = {str(simulator): simulator_digest,
+                  str(build_receipt): model_build_receipt.bind(build_receipt, simulator_digest, model)}
     rows = {row.name: row for row in bc.require_cases(root)}
     if len(set(selection)) != len(selection) or not set(selection) <= set(rows):
         raise ValueError(f"the selection {list(selection)} is not distinct cases of section 9.12")

@@ -6,14 +6,13 @@ capabilities. This is signature target execution, not the RoT release driver.
 Compiler products remain in the native output lane and are never published.
 """
 
-import json
 import re
 import subprocess
 import time
 from itertools import batched
 from pathlib import Path
 
-from vos import asm, compiler_provenance, image, kernel_restore, receipts
+from vos import asm, compiler_provenance, image, model_build_receipt, receipts
 from vos import boot_handoff as bh
 from vos import compiler_diff as cd
 
@@ -33,6 +32,16 @@ def compiler_inputs(arguments: list[str]) -> dict[str, str]:
             raise ValueError(f"compiler input does not exist: {path}")
         paths.extend([path] if path.is_file() else sorted(p for p in path.rglob("*") if p.is_file()))
     return {str(path): receipts.digest(path) for path in paths}
+
+
+def target_identities(ccomp: Path, simulator: Path, build_receipt: Path, image_path: Path,
+                      public_key: Path) -> tuple[dict[str, str], model_build_receipt.CapturedReceipt]:
+    """Capture target inputs in order and retain the exact model receipt for validation."""
+    identities = {str(path): receipts.digest(path) for path in (ccomp, simulator)}
+    model_receipt = model_build_receipt.capture(build_receipt)
+    identities[str(build_receipt)] = model_receipt.sha256
+    identities.update({str(path): receipts.digest(path) for path in (image_path, public_key)})
+    return identities, model_receipt
 
 
 def stack_ceiling(stream: str) -> int:
@@ -92,10 +101,9 @@ def run(root: Path, out: Path, ccomp: Path, ccomp_args: list[str], simulator: Pa
     provenance, provenance_files = compiler_provenance.read(ccomp)
     sources = receipts.inputs(root, "firmware", "tools/vos")
     model_sources = receipts.inputs(root, "model")
-    identities = {str(p): receipts.digest(p) for p in (ccomp, simulator, build_receipt, boot_image, public_key)}
+    identities, model_receipt = target_identities(ccomp, simulator, build_receipt, boot_image, public_key)
     compiler_files = compiler_inputs(ccomp_args)
-    kernel_restore.require_build(json.loads(build_receipt.read_text(encoding="utf-8")),
-                                  identities[str(simulator)], model_sources)
+    model_receipt.require_model(identities[str(simulator)], model_sources)
     lay = bh.layout(root)
     boot, public = boot_image.read_bytes(), public_key.read_bytes()
     if len(boot) < lay["BOOT_HEADER_BYTES"] or len(public) != lay["BOOT_PUBLIC_KEY_BYTES"]:

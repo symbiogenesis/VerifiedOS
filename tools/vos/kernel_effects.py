@@ -23,6 +23,7 @@ from vos import (
     kernel_restore,
     kernel_target,
     kernelrun,
+    model_build_receipt,
     receipts,
     trace,
 )
@@ -239,11 +240,12 @@ def run(root: Path, simulator: Path, build_receipt: Path, out: Path,
         path.resolve() for path in (root, simulator, build_receipt, out))
     out.mkdir(parents=True, exist_ok=True)
     receipts.write(out / "report.json", {"ok": False, "status": "incomplete"})
-    inputs = receipts.inputs(root, "kernel", "tools/vos/kernel_effects.py", "tools/vos/kernel_restore.py")
+    source_paths = ("kernel", "tools/vos/kernel_effects.py", "tools/vos/kernel_restore.py",
+                    *model_build_receipt.INPUTS)
+    inputs = receipts.inputs(root, *source_paths)
     model = receipts.inputs(root, "model")
     simulator_sha = receipts.digest(simulator)
-    receipt_sha = receipts.digest(build_receipt)
-    kernel_restore.require_build(json.loads(build_receipt.read_text(encoding="utf-8")), simulator_sha, model)
+    receipt_sha = model_build_receipt.bind(build_receipt, simulator_sha, model)
     probe = asm.Assembler(source(), "layout")
     probe.assemble()
     bitmap = kernel_target.revocation_window(root, probe.symbols["retired_object"])
@@ -274,7 +276,8 @@ def run(root: Path, simulator: Path, build_receipt: Path, out: Path,
         cases.append({"name": defect, "htif": htif, "code": code, "observations": observed,
                       "decisive": decisive, "matched": matched, "elf_sha256": receipts.digest(elf),
                       "trace_sha256": trace.digest(normalized), "source_sha256": receipts.digest(source_path)})
-    unchanged = inputs == receipts.inputs(root, "kernel", "tools/vos/kernel_effects.py", "tools/vos/kernel_restore.py") and model == receipts.inputs(root, "model") and simulator_sha == receipts.digest(simulator) and receipt_sha == receipts.digest(build_receipt)
+    unchanged = (inputs == receipts.inputs(root, *source_paths) and model == receipts.inputs(root, "model")
+                 and simulator_sha == receipts.digest(simulator) and receipt_sha == receipts.digest(build_receipt))
     report = {"scope": "C-class architectural fault, complete save and bounded crash-only restart; reset roots",
               "milestone_acceptance": "open", "status": "complete", "sources": inputs, "model_sources": model,
               "simulator_sha256": simulator_sha, "build_receipt_sha256": receipt_sha,
@@ -355,12 +358,14 @@ def protected_run(root: Path, ccomp: Path, config: Path, runner: Path,
              "producer_source": ccomp.parent / "driver/TypedScalarBoundary.ml",
              "source": producer / "nested2.c", "header": ccomp.parent / "include/verifiedos/stdint.h",
              "model": simulator, "model_receipt": build_receipt}
-    external = {name: receipts.digest(path) for name, path in paths.items()}
-    sources = receipts.inputs(root, "tools/vos/kernel_effects.py", "tools/vos/asm.py",
-        "tools/vos/dialect.py", "tools/vos/image.py", "tools/vos/compiler_diff.py")
+    external = {name: receipts.digest(path) for name, path in paths.items() if name != "model_receipt"}
+    model_receipt = model_build_receipt.capture(build_receipt)
+    external["model_receipt"] = model_receipt.sha256
+    source_paths = ("tools/vos/kernel_effects.py", "tools/vos/asm.py", "tools/vos/dialect.py",
+                    "tools/vos/image.py", "tools/vos/compiler_diff.py", *model_build_receipt.INPUTS)
+    sources = receipts.inputs(root, *source_paths)
     model = receipts.inputs(root, "model")
-    kernel_restore.require_build(json.loads(build_receipt.read_text(encoding="utf-8")),
-                                 external["model"], model)
+    model_receipt.require_model(external["model"], model)
     common = ["--compiler", str(ccomp), "--compiler-config", str(config),
               "--vos-source", str(root), "--model", str(simulator)]
     commands = [
@@ -401,8 +406,7 @@ def protected_run(root: Path, ccomp: Path, config: Path, runner: Path,
         (case_dir / "trace.log").read_text(encoding="utf-8").splitlines()))
     observed = protected_observations(records, assembler.symbols)
     unchanged = (external == {name: receipts.digest(path) for name, path in paths.items()}
-        and sources == receipts.inputs(root, "tools/vos/kernel_effects.py", "tools/vos/asm.py",
-            "tools/vos/dialect.py", "tools/vos/image.py", "tools/vos/compiler_diff.py")
+        and sources == receipts.inputs(root, *source_paths)
         and model == receipts.inputs(root, "model"))
     artifacts = {str(path.relative_to(out)): receipts.digest(path)
                  for path in out.rglob("*") if path.is_file() and

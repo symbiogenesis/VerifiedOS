@@ -412,7 +412,7 @@ def generated_pipeline(generated: bool = True, drift: str = "") -> None:
             replacements = [
                 (scalar_join.compiler_provenance, "find_root", lambda: fixture),
                 (scalar_join.receipts, "inputs", lambda *args: {}),
-                (scalar_join.kernel_restore, "require_build", lambda *args: None),
+                (scalar_join.model_build_receipt, "require_build", lambda *args: None),
                 (scalar_join, "compiler_inputs", lambda *args: {}),
                 (scalar_join.cd, "compile_c", compile_c),
                 (scalar_join.lifecycle_target, "instruction_counts", lambda *args: {}),

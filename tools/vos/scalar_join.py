@@ -32,6 +32,7 @@ from vos import (
     kernel_target,
     kernelrun,
     lifecycle_target,
+    model_build_receipt,
     receipts,
     supervisor_context,
     trace,
@@ -733,10 +734,11 @@ def run(root: Path, out: Path, ccomp: Path, arguments: list[str], simulator: Pat
             "milestone_acceptance": "open", "target_execution": False})
         raise
     inputs, model = receipts.inputs(root, *INPUTS), receipts.inputs(root, "model")
-    external = {"compiler": receipts.digest(ccomp), "simulator": receipts.digest(simulator),
-                "build_receipt": receipts.digest(build_receipt)}
+    external = {"compiler": receipts.digest(ccomp), "simulator": receipts.digest(simulator)}
+    model_receipt = model_build_receipt.capture(build_receipt)
+    external["build_receipt"] = model_receipt.sha256
     private = compiler_inputs(arguments)
-    kernel_restore.require_build(json.loads(build_receipt.read_text(encoding="utf-8")), external["simulator"], model)
+    model_receipt.require_model(external["simulator"], model)
     args = [str(ccomp), *arguments, "-fverifiedos-typed", f"-I{root / 'supervisor/include'}", f"-I{root / 'kernel/include'}"]
     unit = root / "supervisor/test/context_join.c"
     snapshot: dict[str, bytes] = {}

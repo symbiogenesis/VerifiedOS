@@ -779,7 +779,7 @@ def _historical_staging_has_integrity_but_no_target_acceptance() -> None:
             raise AssertionError("chain verification enabled historical inspection")
         compiler, build = root / "build/ccomp", root / "build/build-result.json"
         with (patch.object(target.receipts, "inputs", return_value={"fixture": "digest"}),
-              patch.object(target.kernel_restore, "require_build"),
+              patch.object(target.model_build_receipt, "bind", return_value=receipts.digest(build)),
               patch.object(bc, "require_cases", return_value=[SimpleNamespace(name="cold-boot")]),
               patch.object(bh, "boot_control_declared", return_value=True),
               patch.object(target, "rot_composer"), patch.object(target, "mmode_composer")):
@@ -1196,7 +1196,7 @@ def _campaign_keeps_compiler_lock() -> None:
                 return {"passed": True}
 
             with (patch.object(target.receipts, "inputs", return_value={}),
-                  patch.object(target.kernel_restore, "require_build"),
+                  patch.object(target.model_build_receipt, "bind", return_value=receipts.digest(build)),
                   patch.object(bc, "require_cases", return_value=[SimpleNamespace(name=selected)]),
                   patch.object(bh, "boot_control_declared", return_value=True),
                   patch.object(target, "rot_composer"), patch.object(target, "mmode_composer"),
