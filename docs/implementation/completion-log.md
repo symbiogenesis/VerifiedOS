@@ -4760,3 +4760,19 @@ Landed: Tier A. Local strict Rocq proofs, `rocqchk`, assumption closure, C17 ASa
 ## Tooling maintenance
 
 **Change-aware CI selection.** Hosted checks and local fan-out use one classifier for prose, executable Markdown, model, RTL, proof and mixed changes. Focused selection, override and resumption controls and static analysis passed. Full-source Host CI passed at `6ddfd5dc8ab739f6271912f90d32fd7a40862c9d`, and every Guest lane was dispatched for that revision. `ci-scope-20261101-final` recorded the prose-only hosted control. [Host CI](https://github.com/symbiogenesis/VerifiedOS/actions/runs/41316405666) · [Guest dispatch](https://github.com/symbiogenesis/VerifiedOS/actions/runs/41317609248) · [Selection contract](../../tools/ci/README.md#change-selection) · [Local handoff contract](../../tools/fanout.md)
+
+### Checked source references
+
+**Archived completion**
+
+**Original landing tier** · unrecorded
+
+The rollout at `6c8f4ffc` records K-12 coverage of source-comment links, repaired references and the local handoff `checked-refs-20261103-final`. The host corpus check and eight focused source-reference cases passed at `09609bd4`. Prose-only CI retains the corpus check. Hosted verdicts remain user-managed. [Source reference rules](../../tools/README.md#checked-references-in-source-comments)
+
+### Producer dependency identities
+
+**Archived completion**
+
+**Original landing tier** · unrecorded
+
+The shared static reader derives local Python dependencies from declared entry points. Composition binds its parser inputs, and model receipts preserve build revision provenance while allowing reuse across unrelated commits. At `09609bd4`, three host dependency-reader controls and six model dependency controls passed. The guest reader case was skipped on Windows. `dependency-identities-20261103` records the original local handoff. Fresh model and proof acceptance remain user-managed, and Q31 owns native package reuse. [Dependency reader](../../tools/vos/python_dependencies.py)

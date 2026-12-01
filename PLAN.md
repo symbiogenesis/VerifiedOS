@@ -2328,40 +2328,6 @@ execution, pinned RTL device and persistence runs, and paired timing and peak
 memory checks as pending. Q2b records the selected comparison path and the
 missing source transport and machine-law inputs in its own cell.
 
-## Checked source references
-
-**Start:** Markdown links already written in source comments and Python docstrings,
-the ordinary link gate, Python's AST, the Gallina source-name reader and the
-compiler-emitted Sail bundle. **Owns:** checked local Markdown references in
-comments/docstrings across the repository's Python, Gallina, Sail, C and RTL
-sources; migrate existing links and concrete cross-file ownership references.
-Paths resolve relative to the source carrying the link. Directory links without
-fragments require a safe directory with indexed descendants. Markdown fragments name
-headings or explicit anchors; Python, Gallina and Sail fragments name declarations
-in the target file. Python uses qualified class/member names, Gallina uses the
-existing source-name reader's supported declarations, and Sail uses its emitted
-declarations with current source identity. Other file kinds support file links
-without claiming declaration resolution. Keep external provenance and generated
-or frozen source bytes under their existing owners.
-
-**Check:** renamed/deleted files, headings and supported declarations fail the
-host corpus check with the referring source and line. Comment/string decoys,
-nested Gallina comments, reference-style Markdown links, relative paths,
-untracked targets, unsafe paths and stale Sail identity have focused controls.
-Reuse maintained Markdown parsing and existing declaration readers without
-importing Python targets or introducing a Sail grammar. Extend rule metadata and
-mutation controls, document the convention and preserve the CI classifier's
-corpus-check coverage for prose-only changes. Implementation starts after this
-predicate is committed. **Join:** focused local behavioral checks, typecheck,
-corpus/mutation checks and the local fanout handoff; hosted Host/Guest acceptance
-remains user-managed. No proof or model behavior claim follows from comment edits.
-
-Implemented: the corpus gate checks source-comment references, existing stale
-paths are repaired and ownership comments use supported declaration fragments.
-Focused source-reference and CI-selection controls pass. The local handoff journal
-`checked-refs-20261103-final` records the settled revision, selected checks and
-deferred hosted acceptance; Host CI and Guest CI remain user-managed and pending.
-
 ## Proof structure maintenance
 
 The [proof structure contract](docs/implementation/contracts/proof-structure.md) commissions the shared foundation, semantic checker interfaces, named conditions, geometry projection, trace replay, sequence edits, scalar lifting, NTT shapes, independent updates and dependency-ordered crypto sources. Implemented refactors provide compatibility aliases and semantic interface lemmas. Source review preserves statements, behavior and non-vacuity; hosted compilation/assumption audits decide proof acceptance. Require published-revision Host CI and all Guest lanes dispatched cold; the proof verdict remains pending. No local Rocq installation or compile verdict is available.
@@ -2642,46 +2608,6 @@ Modernize active authored C declarations, initialization and compile-time checks
   acceptance checks outside those workflows explicitly.
 
 The [language profile](docs/implementation/c-language-profile.md) distinguishes C17 host from admitted CompCert-C target code. Kernel, supervisor, copy-service and storage locals use narrower scopes and initialized immutable snapshots; host records use named fields where helpful. Host builds enforce strict prototypes and mutation anchors follow declarations. Frozen firmware, the source-bound IPC oracle and retained snapshots keep their bytes. `c-modern-20261031` owns hosted handoff. Private target recompilation/re-execution is deferred because the contained compiler is unavailable; no fresh target verdict is claimed.
-
-## Producer dependency identities
-
-Model-build and composition identities bind their transitive local Python
-implementation from explicit entry points, with package initializers and imports
-inside functions included. Reuse the proof gate's static import reader through a
-shared library. Dynamic command targets and non-Python inputs remain explicit;
-dependency discovery never imports or executes the sources it inspects.
-
-**Start:** the model build receipt, composer/admission source views and proof
-gate implementation reader. **Owns:** the shared reader, consumer-specific roots,
-complete composition parser bindings and model identities that exclude unrelated
-tools. Recompute closures from the selected checkout rather than a process-global
-cache. Preserve declared schemas, Gallina/data inputs, model/corpus inputs,
-toolchain locks and pinned gitlinks. Keep the model's observed build revision as
-provenance outside its reuse identity; retained artifact hashes still bind the
-actual built bytes and their version stamp. Existing receipts missing the new
-input closure require fresh evidence.
-
-**Check:** independent fixture imports exercise transitive and relative imports,
-package initializers, function-local imports, cycles, changed import edges,
-unreadable or missing local modules and invalid Python without executing fixture
-code. A configuration-parser edit changes composition identity; an unrelated
-editor/checker edit or commit preserves model reuse, while relevant source, data,
-tool or option changes still refuse stale evidence. Preserve the proof reader's
-existing dependency decisions. Run focused dependency, source-binding and model
-receipt controls plus typecheck; regenerate owned source inventories and
-composition projections. **Join:** integrate on local `main` and record Windows
-and Ubuntu Host CI and all Guest lanes as user-managed acceptance under the
-[validation handoff](AGENTS.md#tool-execution-and-validation). No native package
-reuse or new model/proof acceptance follows from this change; Q31 retains that
-separate comparison.
-
-Implemented: model receipts and composer/admission views derive their local Python
-closures from the shared source reader, and explicit data and lock inputs retain
-their own bindings. Model reuse preserves observed build provenance across
-unrelated commits. Focused dependency, model receipt, proof-cache and
-composition/admission controls pass locally; the `dependency-identities-20261103`
-fanout journal records the settled local checks and user-managed hosted selection.
-Fresh model/proof acceptance and hosted verdicts remain pending.
 
 ## Compiler differential library boundary
 
