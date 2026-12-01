@@ -1,0 +1,16 @@
+{
+  "command": [
+    "python3",
+    "tools/run.py",
+    "holdfast-parser",
+    "first-slice-bindings",
+    "/root/build/lane-hf-packet-74753bf/qualification-changed-packet-layout-statements.json"
+  ],
+  "producer_revision": "74753bf5d1c0faf768459f15088efd2ac9c43bb1",
+  "qualification_sha256": "055af1bf02a2d71f3cd2c8fa64f97d27e12e46e76ced518086f58676343f62dd",
+  "refusal_control": "changed-packet-layout-statements",
+  "refused_receipt_sha256": "740b66a910ea6d47b7e4b4b2a6cc9941ad65a70168faab3e331d4d3c54f68cf0",
+  "returncode": 1,
+  "stderr": "FAIL holdfast-parser: first-slice receipt packet span layout evidence differs from its audit\n",
+  "stdout": ""
+}

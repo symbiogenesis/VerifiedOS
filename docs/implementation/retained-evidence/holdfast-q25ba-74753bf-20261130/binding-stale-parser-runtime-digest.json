@@ -1,0 +1,16 @@
+{
+  "command": [
+    "python3",
+    "tools/run.py",
+    "holdfast-parser",
+    "first-slice-bindings",
+    "/root/build/lane-hf-packet-74753bf/qualification-stale-parser-runtime-digest.json"
+  ],
+  "producer_revision": "74753bf5d1c0faf768459f15088efd2ac9c43bb1",
+  "qualification_sha256": "055af1bf02a2d71f3cd2c8fa64f97d27e12e46e76ced518086f58676343f62dd",
+  "refusal_control": "stale-parser-runtime-digest",
+  "refused_receipt_sha256": "5fa23290c39c93ab45f4d80444b7f08f3e21ca0177b12ec67adf1d277084fa6a",
+  "returncode": 1,
+  "stderr": "FAIL holdfast-parser: first-slice receipt parser identities changed\n",
+  "stdout": ""
+}

@@ -1,0 +1,17 @@
+{
+  "command": [
+    "python3",
+    "tools/run.py",
+    "holdfast-parser",
+    "first-slice-bindings",
+    "/root/build/lane-hf-packet-74753bf/qualification-stale-revision.json"
+  ],
+  "producer_revision": "74753bf5d1c0faf768459f15088efd2ac9c43bb1",
+  "qualification_sha256": "055af1bf02a2d71f3cd2c8fa64f97d27e12e46e76ced518086f58676343f62dd",
+  "refusal_control": "stale-revision",
+  "refused_receipt_sha256": "d1be03135f2639e0ed36da4575a3e31a864d03c33d4ec1803c2a84b62a132662",
+  "returncode": 1,
+  "stale_revision": "b02f426039687fc8b8ecfd647a97db3b67dc619f",
+  "stderr": "FAIL holdfast-parser: first-slice receipt source inputs or producer revision changed\n",
+  "stdout": ""
+}
