@@ -1,0 +1,6 @@
+Using CPython 3.15.2
+Creating virtual environment at: /root/build/lane-hf-q35-b02f426/venv-linux
+Installed 12 packages in 21ms
+=== tests ===
+ok test_sail_emitter_qualification: 9 case(s)
+the tools behave as their tests hold them to.
