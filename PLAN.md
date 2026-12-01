@@ -3000,6 +3000,25 @@ and observation paths pending under the [performance contract](tools/performance
   exercise clean, single-refusal and combined-refusal sources through the
   existing callers while retaining their subsequent audits.
 
+The instrument route and both campaign planners use the trusted dispatch
+revision guard. The boot campaigns share the timeout planner and timed model
+build step, with verification kept inline in jobs that only have the requested
+checkout. Full-model target receipts bind the same bytes the harness validates.
+The three copy harnesses share typed compilation and input revalidation.
+
+Copy observers share the incremental fingerprint. The retained extended trace
+reproduces its recorded count, digest and trap results against the predecessor.
+The checked MMIO layout generates the block contract table and supplies the RTL
+offsets. The block authority corpus changes only its contract hash comment.
+Both proof tools share the ordered precompile policy and preserve their
+diagnostic limits. Composition source bindings and projections are regenerated.
+
+Focused behavioral controls and workflow lint pass locally. The
+`simplify-wins-7dc7e7c` handoff records hosted validation, target campaign
+execution, pinned RTL device and persistence runs, and paired timing and peak
+memory checks as pending. Q2b records the selected comparison path and the
+missing source transport and machine-law inputs in its own cell.
+
 ## Checked source references
 
 **Start:** Markdown links already written in source comments and Python docstrings,
