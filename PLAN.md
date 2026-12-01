@@ -1945,12 +1945,9 @@ Research combines programming-language semantics, algorithms, real-time systems,
 
 ## Coverage-preserving tooling retirement
 
-Retire implementations only when replacements preserve complete input populations, observable decisions and refusals. Shared commands retain distinct acceptance obligations. Capability-vector consolidation adds no dependency, prover upgrade, performance claim or milestone credit.
+The [completion log](docs/implementation/completion-log.md#tooling-maintenance)
+records the completed migrations.
 
-- **Capability-vector generation. Status: implemented.** Typed probes use the shared oracle emitter for formatting, random generation and printing; domain helpers and ordered sweeps remain Sail input. The monolithic generator is retired. Focused controls/typecheck pass. The [retained hosted comparison](tools/cheri-equiv/README.md#migration-evidence) establishes identical complete ordered vectors against the immutable predecessor, including exhaustive domains and corners; it retains the retired qualification workflow/helper. `retire-tools-20261030-final` owns final Host CI and all Guest dispatches. The independent RTL consumer retains hosted acceptance; no speedup is claimed.
-- **Concurrent link-validator installation. Status: implemented.** Reviewed FileLock serializes per-environment installation/cache revalidation. Stable lock identity and its required native backend preserve producer-lock exclusion. Archive/executable pins, atomic publication and corrupt-cache refusals remain. Independent-process controls cover one cold install, failure/crash recovery, bounded refusal and corruption; focused Windows controls/typecheck pass. Ubuntu Host CI tests FileLock/flock contention both ways. The final journal owns both platform verdicts and all Guest dispatches.
-- **Rust-native Markdown table validation. Status: implemented.** `vos/markdownlint.py` installs pinned `rumdl` `0.3.2` in the managed environment under the `FileLock`-serialized verified archive/executable pattern, validates explicit `[global]`/`[MD055]` configuration in `.rumdl.toml`, lints the indexed Markdown population over NUL-framed `--stdin-batch` with per-document fallback, and neutralizes inline suppression directives (`pyml`, `rumdl-`, `markdownlint-`, `prettier-ignore`) so document comments cannot disable `MD055` or `MD056`. `.pymarkdown.json` and `pymarkdownlnt`'s 11-package Python closure in `tools/pyproject.toml` and `tools/uv.lock` are retired, `K-118` licence bindings in `tools/development-tools.json` and `THIRD-PARTY.md` are updated, and `K-39` retains separatorless pipe detection. Focused Windows controls, `markdown`, `check` and `typecheck` pass; `rumdl-20261107-final` records the local validation handoff, with Windows/Ubuntu Host CI and Guest CI dispatches deferred to the user.
-- **Rust-native model hook runner. Status: implemented.** `tools/pyproject.toml`'s `model` group, `tools/vos/cli/prepare.py` and Host CI's `model-hooks` job in `.github/workflows/host-gates.yml` replace `pre-commit` `4.7.0` and its 8-package Python runner closure (`cfgv`, `identify`, `nodeenv`, `virtualenv`, `distlib`, `platformdirs`, `python-discovery`, `packaging`) with pinned Rust-native `prek` `0.5.10`. `prek` executes all six `pre-commit/pre-commit-hooks` checks in-process in Rust, including `check-yaml`. It runs the remaining Python hooks through the locked `uv` under `PREK_UV_SOURCE=none`, `UV_PYTHON_DOWNLOADS=never` and `UV_EXCLUDE_NEWER="3 days"` and verifies the Linux `x86_64` and `aarch64` wheel digests declared in the runtime and build constraints. The checker uses [the shared YAML node reader](tools/vos/yamlutil.py) for workflow and hook pin policy. Focused Windows controls, guest `prek` `--all-files` validation, `markdown`, `check` and `typecheck` passed for the migration. `prek-20261109-final` records the local validation handoff. [Model hook dependencies](tools/README.md#model-hook-dependencies)
 - **Rocq context workaround. Status: conditional. Start:** a qualified prover-lock
   move carrying the merged checker fix described by the
   [opam adoption contract](tools/opam/README.md#merged-checker-and-printer-improvements).
@@ -1999,16 +1996,6 @@ independent comparison instruments at their existing assurance boundaries.
   its input; hosted boot cache restores still have a verified fallback. Shell
   lint covers workflow blocks and scripts with the reviewed binary. **Join:**
   Host CI, every cold Guest lane and boot target workflows.
-- **Schema engine selection. Start:** the existing shared validator, native
-  census acceleration and every current caller. **Owns:** a differential
-  comparison of both engines and consolidation wherever acceptance is equivalent.
-  **Check:** preserve actual Python integer typing, arbitrary-precision numbers,
-  schema checks, duplicate keys, offline references, complete diagnostic paths,
-  and the current caller and census controls. Prefer the compiled engine if the
-  contract can be met without an independent schema interpreter. Declare directly
-  imported remaining libraries and keep any compatibility fallback bounded by
-  the demonstrated difference. **Join:** Host CI and hosted timing on unchanged
-  corpus inputs, including the separately governed native census.
 - **Rust-only schema qualification. Start:** the shared validator, native census
   and [upstream conditional-reference fix](https://github.com/Stranger6667/jsonschema/pull/2057).
   **Owns:** disable implicit retrieval in the census path and qualify newer
@@ -2037,157 +2024,18 @@ remains user-managed under the [validation handoff](AGENTS.md#tool-execution-and
 
 Local implementation has landed. Matching verified Z3 memo inputs produced
 identical C++, headers and schema in both model profiles. The native Wasm
-runtime controls and offline Rocq emission passed. The schema comparison
-preserved Python for decisions that differ under the compiled engine and
-retained the compiled path for eligible checks. The handoff records the
-remaining hosted and release acceptance checks.
-
-## Standard-tool guardrail replacements
-
-The replacements are landed: typecheck passes indexed filenames to locked tools; uv checks locked resolution; authored registry/release identities generate views; `requires-python` selects the interpreter. Maintained Markdown parsing, table lint and offline link validation replace handwritten syntax/reference checks. The [generated rule reference](tools/check-rules.md) and [tool guide](tools/README.md#checking-the-tools-themselves) name owners and retained refusals. Retired IDs remain permanent.
-
-Independent obligations remain active: annotation coverage and type analysis,
-licence-review bindings, semantic document consistency and detection of pipe-led
-runs without a table separator. Generation does not authorize a new reviewed
-dependency version or bless a requirement/prose reading.
-
-The `guardrails-20261030-repair` journal owns its predecessor revision's hosted evidence. Later batches require fresh Windows/Ubuntu Host CI and all Guest dispatches, without waiting for Guest verdicts.
-
-### Declarative guardrail follow-through
-
-Structural policy uses standard JSON Schema and existing dependency bindings, with no upgrade. Runtime validation and editors share schemas; semantic cross-artifact checks retain their owners.
-
-- **Typechecker configuration policy. Start:** the settings validators in
-  `vos/cli/typecheck.py`. **Owns:** authored schemas for the admitted ty and Ruff
-  configuration shapes, validated after TOML decoding by the existing strict
-  JSON Schema implementation. **Check:** preserve every admitted and refused
-  reviewed setting, required exact-value table, unknown-key refusal, malformed-input
-  refusal and report-beside-checker behavior. Diagnostic wording may use standard
-  schema messages with configuration paths and group findings by violated schema
-  predicate. Close unreviewed top-level ty keys, including diagnostic baselines,
-  rather than allowing future tool-valid settings to suppress diagnostics. Keep
-  suppression scanning, explicit
-  indexed targets, both platform passes and platform-import checks active.
-- **Maintenance data shapes. Start:** work-order and calibration readers and the
-  embedded checker-registry schema. **Owns:** authored schemas and editor
-  associations; remove handwritten structural validators where the schemas
-  decide the same predicate. **Check:** preserve version and strict-integer
-  refusals, exact keys, nonempty text, list uniqueness and class membership;
-  retain duplicate-JSON-key rejection and every semantic leaf, join, containment,
-  live-requirement and field-owner check. The generated artifacts remain byte
-  identical. Focused negative controls cover malformed and missing schemas.
-- **Reviewed Verilator binding. Start:** K-97 and the existing development-tool
-  `assign` owner. **Owns:** a structured licence-review identity bound to
-  `rtl.py`'s `VERILATOR_PIN`, a generated version in its documentation, and
-  retirement of K-97 into the permanent inactive registry. **Check:** K-118
-  refuses changed source or review identities, absent or ambiguous source
-  assignments and stale generated documentation; moving a release still requires
-  its licence reading. Retain historical holder citations and the current pin.
-
-The integrator reads the settled change at Tier A, runs focused behavioral
-controls and typecheck, requires Host CI on Windows and Ubuntu, and dispatches
-every Guest CI lane for the published revision without waiting for Guest CI.
-
-Implemented: shared configuration/maintenance schemas and editor support, with the review binding replacing K-97. Focused controls preserve predecessor decisions and generated bytes, and cover duplicate keys, strict integer lengths and offline schema-reference refusals. `guardrails-declarative-20261030-final` owns exact-revision Host evidence and all Guest dispatches.
-
-## Parser and declaration guardrail consolidation
-
-Use locked `ruamel.yaml` and JSON Schema for YAML and declaration readers. Preserve model, proof and compiler bytes and the existing acceptance boundaries. Read settled changes at Tier A.
-
-- **YAML pin owners. Start:** the workflow-key census in `vos/checks/pins.py`
-  and the hook repository/revision reader in `vos/devtools.py`. **Owns:** one
-  non-constructing, source-marked YAML node reader shared by both consumers and
-  backed by the reviewed `ruamel.yaml` runtime dependency.
-  **Check:** malformed documents, duplicate or non-scalar mapping keys, aliases,
-  merge keys and nonstandard tags refuse. Actual mapping entries determine the
-  population, so comments and scalar bodies cannot masquerade as keys. Preserve
-  full-commit and release identities, reviewed licence links, hook repository
-  membership, exact source-line pin policy and frozen revision metadata. Existing
-  negative controls retain their refusals; add scalar-decoy and ambiguous-input
-  controls. No YAML constructors execute repository content.
-- **Generated action review rows. Start:** K-115's separate parsing of action
-  licence rows and links in the generated development-tools table. **Owns:**
-  structured action repository, reviewed commit and release, and nonempty licence
-  paths in the existing development-tools declaration schema. Generate the review
-  sentence and pinned licence URLs from those identities; K-118 compares every
-  parsed workflow reference with the declarations in both directions. Retire
-  K-115 permanently after moving its substantive refusals to K-118. **Check:**
-  unknown, unused, missing, ambiguous or unpinned actions and changed reviewed
-  identities remain findings. Generated-row tampering fails the existing view
-  comparison, and licence URL revisions cannot diverge from the reviewed commit
-  by construction. Retain exact source-line pin policy and nonempty workflow and
-  action populations. Source declarations cannot add independent action URLs in
-  free prose. Focused controls cover owner changes, stale views and malformed
-  action declarations without reparsing the generated Markdown.
-- **Register and format declarations. Start:** structural checks in
-  `vos/device_registers.py` and `vos/wire_formats.py`. **Owns:** authored JSON
-  Schemas shared by runtime validation and editor associations. **Check:** retain
-  exact keys, schema versions, integer-only ranges, names, text and list shapes,
-  enum membership and conditional shapes. Duplicate JSON keys refuse. Keep source
-  fingerprints, coverage joins, bit-layout relationships, live requirements,
-  owner and symbol references, path containment and descriptor-absence checks in
-  their semantic readers. Focused malformed-input controls and comparisons must
-  establish byte-identical generated Gallina, RTL and inventory documents.
-
-Focused behavioral controls and integrated typecheck provide local feedback.
-Require Host CI on Windows and Ubuntu and dispatch every Guest CI lane for the
-published revision, finishing without waiting for Guest CI. The batch's fanout
-journal records the tested revision and hosted evidence; no performance claim or
-milestone completion credit is taken.
-
-Implemented: shared YAML workflow/hook populations, structured action reviews generating pinned licence links, K-118's workflow join and permanently retired K-115. Device-register/wire-format schemas serve readers and editors; semantic joins remain authored. Generated Gallina, RTL and format-inventory bytes are unchanged. `simplify-guardrails-20261030-final` owns Host evidence and all Guest dispatches.
+runtime controls and offline Rocq emission passed. The
+[schema engine decision](docs/implementation/completion-log.md#schema-engine-selection)
+records the reviewed split. The dependency handoff records the remaining hosted
+and release acceptance checks.
 
 ## Tool-library simplifications
 
-Preserve artifact formats, diagnostics and acceptance boundaries. Implement against these contracts; join through typecheck, Windows/Ubuntu Host CI and all Guest dispatches for the settled revision, without waiting for Guest verdicts.
+The [completion log](docs/implementation/completion-log.md#tool-library-simplifications)
+records the accepted library changes. Host CI retains Linux validator installation
+permission and native lock controls.
 
-- **Markdown validator installation.** Lychee and rumdl share one installer.
-  Each adapter owns its reviewed assets, release URL, archive layout and validator
-  arguments. Each tool's controls exercise platform selection, cache paths,
-  archive and executable hashes, locking, atomic publication and refusal through
-  its adapter. Windows contention, corruption and recovery checks pass. Linux
-  permissions and native lock compatibility retain their hosted checks.
-- **Composer projections in K-88.** One successful emission supplies the
-  projection set for each checker run. Each file has its own ordered index and
-  byte comparisons, diagnostics and repair bytes. Focused controls cover missing
-  members, generator failures, mixed drift and edits between invocations.
-- **Host evaluation of Sail guard arithmetic.** The reader evaluates only the
-  selected operation and shares numeric conversion with the encoder generator.
-  Focused controls cover arithmetic at zero, zero-divisor
-  refusals, exponent bounds and unknown machine state. The encoder table
-  reproduces byte for byte. The `simplify-20261121` handoff records local
-  checks and pending hosted validation for these changes.
-- **Ring library extraction. Start:** the declaration reader and emitter in
-  `vos/cli/ring.py`. **Owns:** a library module for shared declarations, types,
-  register parsing and emission; the CLI retains command dispatch and publication.
-  **Check:** existing ring and consumer controls preserve emitted bytes and
-  refusals, and library imports do not load the ring command. Source identities
-  include the moved implementation and its dependencies.
-- **Strict-integer JSON Schema validation. Start:** composition and ring validator
-  construction. **Owns:** one Draft 2020-12 validator mechanism whose integer
-  policy accepts Python integers and refuses booleans and floats, with lazy
-  dependency loading retained for ring consumers. **Check:** focused generated
-  scalar cases cover nested integers, booleans, integral floats and fractional
-  floats; callers retain schema checking, error ordering and domain diagnostics.
-- **Static-memory inventory decoupling. Start:** manifest registration, digest and
-  replay imports from its command. **Owns:** explicit library inputs and callbacks
-  wired by the command, preserving discovery from actual command registration.
-  **Check:** inventory and replay controls retain action coverage, receipt hashes,
-  malformed-receipt refusals and replay budgets; importing the manifest does not
-  import its CLI.
-- **Shared proof-source lexing exploration. Start:** overlapping proof-source
-  comment and string scanners. **Owns:** qualify nested comments, doubled quotes,
-  positions and malformed-input policies before sharing compatible mechanics;
-  retain each caller's refusal or tolerant behavior explicitly. **Check:** focused
-  differential fixtures cover valid and malformed text and unchanged live-source
-  readings. Consolidate only the qualified overlap; record any incompatible
-  scanner policy and remaining boundary here.
-
-Implemented: `vos/ring.py` owns parsing/emission and direct library imports; composition/ring share the lazy `vos/schema.py` validator. Source inventories bind new dependencies. The static-memory CLI injects registration, digest and replay dependencies into its manifest library.
-
-`vos/prooflex.py` shares comment/string traversal. Adapters retain distinct policies: proof reading tolerates unfinished input and recognizes strings inside comments; navigation ignores comment quotes and refuses unmatched endings or unfinished regions. Frozen-lexer and proof-command comparisons, focused differential fixtures and live-source readings preserve both outputs. Require settled-revision Host CI and matching Guest dispatch; reuse an existing dispatch with identical inputs.
-
-### Boot observation and host test simplification
+### Boot observation and commit trace identity
 
 - **Boot observation. Start:** the two run paths in `vos/cli/boot.py` and
   `vos/fixed_boot.py` and the [boot roster contract](docs/implementation/contracts/boot-roster.md).
@@ -2207,18 +2055,9 @@ Implemented: `vos/ring.py` owns parsing/emission and direct library imports; com
   findings. Exercise trace, boot and copy controls. **Join:** the existing raw
   envelope checks and observation schemas. **Execute:** move hashing into the
   trace library and stream digest-only consumers without an intermediate list.
-- **Host C test setup. Start:** the repeated compiler probes and compile/link
-  setup in `tools/tests`. **Owns:** common test-only mechanics and migrated
-  callers. **Check:** keep each suite's compiler cases, flags, source and link
-  inputs, smoke-probe and refusal decisions, skip predicates and assertions.
-  **Join:** focused affected test modules and Host CI on both platforms.
-  **Execute:** consolidate equivalent code and leave distinct compiler policies
-  explicit at the caller.
-Both boot commands now share staged observation. The commit-trace library owns
-incremental fingerprints. The C suites share their compiler probes and control
-runs. Focused Windows controls cover boot, image and trace behavior. Focused
-Windows and WSL C checks and a differential compiler-invocation replay preserve
-the selected cases and refusal diagnostics.
+Both boot commands share staged observation. The commit-trace library owns
+incremental fingerprints. Focused Windows controls cover boot, image and trace
+behavior.
 
 Join the settled batch through focused checks, typecheck and the local validation
 handoff. Keep paired hosted timing and peak-memory comparisons for changed trace
@@ -2298,87 +2137,6 @@ The [proof structure contract](docs/implementation/contracts/proof-structure.md)
 The contract's [further proof interfaces](docs/implementation/contracts/proof-structure.md#further-proof-interfaces) commission B-tree cases, named service/seeding conditions, codec composition, finite-roster completeness, compositional equality, support-local probability, crypto permutation laws, ordered admission verdicts, remaining shared laws and named service updates. Implemented clients use these interfaces. Source review preserves types, assumptions, behavior and refusals; native compilation, elaborated-reading comparison and proof-cost measurements remain pending. Dispatch cold Guest CI with the named base and finish without waiting. Source comparison establishes neither proof acceptance nor performance.
 
 Candidate corrections for the [failed Guest CI proof lane](https://github.com/symbiogenesis/VerifiedOS/actions/runs/41165278678) address collection-alias unfolding, an explicit induction argument, geometry reduction, the last-event binder and standard-library list lifting. Butterfly proofs use scripts from the [passing revision](https://github.com/symbiogenesis/VerifiedOS/actions/runs/41012232758). Source comparison preserves everything outside opaque bodies. Host CI, cold Guest CI and elaborated-reading comparison remain outstanding.
-
-## Model test-corpus library boundary
-
-The RISC-V corpus integrity boundary belongs in `vos/model_corpus.py`: declared release/tarball digests, manifest rendering/verification, snapshot input selection and verified-only copying. `vos/cli/model.py` retains receipts, donor selection, orchestration and reporting; consumers import the library directly.
-
-**Start:** the existing corpus implementation and its fixture controls.
-**Owns:** the library boundary and direct consumer imports, preserving manifest
-bytes, pin parsing, diagnostics, bounded manifest reads, non-regular-file refusals,
-verified snapshot selection and donor-change detection. Source identities bind the
-extracted implementation wherever they bind its consumers. **Check:** existing
-focused corpus, model-host, build-guard and modular-consumer controls, plus a fresh
-process proving that importing the corpus library loads no `vos.cli` module;
-typecheck and unchanged command help/dispatch. **Join:** Host CI on Windows and
-Ubuntu and dispatch of every Guest CI lane for the settled revision, without
-waiting for Guest CI. This refactor changes no model bytes, corpus format or
-model-acceptance requirement.
-
-Implemented: direct library consumers, passing focused Windows integrity/import controls and Sail assistance drift refusal. Integrated typecheck/repository checks pass; hosted acceptance remains open.
-
-## Shared JSON duplicate-key rejection
-
-Readers share [`vos/jsonutil.py`](tools/vos/jsonutil.py)'s ordered duplicate-key hook, rejecting the first repeat at any depth with optional caller-specific errors. Numeric, encoding, shape, nesting, exception and diagnostic policies remain local. Source manifests bind the helper; owners regenerate affected composition/research artifacts.
-
-Focused controls and typecheck pass for ordered objects, nested/escaped duplicates, caller errors and affected readers. Pinned finite rational-identity replay passes and refuses both corruptions. Require settled-revision Windows/Ubuntu Host CI and all Guest dispatches without waiting. No new parser semantics or speedup is claimed.
-
-## Shared tool publication and source identities
-
-This maintenance batch has four independently checkable outputs. It changes no
-admission criterion, evidence authority or artifact format.
-
-- **Atomic publication. Start:** the existing ledger, contained-compiler and timing
-  writers. **Owns:** one sibling-temporary replacement mechanism with cleanup on
-  failure; callers keep containment checks, serialization, parent creation,
-  synchronization and exception policies explicit. **Check:** focused success,
-  failed-write and failed-replace controls preserve predecessor bytes and clean
-  temporary files; ledger no-op, compiler containment/fsync and timing diagnostic
-  refusal behavior remain covered. **Join:** integrated typecheck, Host CI on both
-  platforms and dispatch of every Guest CI lane.
-- **Source-binding inventories. Start:** the composer and admission source lists
-  in package inventories, composition inputs and receipt manifests. **Owns:** one
-  declared source-set owner and derived consumer views, including the declaration
-  and shared dependencies in bound identities. **Check:** focused consumer and
-  source-substitution controls demonstrate complete bindings and deterministic
-  views; regenerate affected tracked artifacts through their owners. **Join:**
-  integrated typecheck and the same hosted validation handoff.
-- **File digests. Start:** `vos.receipts.digest` and equivalent whole-file SHA-256
-  readers. **Owns:** reuse of that implementation while retaining domain wrappers,
-  errors and distinct byte/string/structured hashing policies. **Check:** focused
-  affected-module controls cover digest equality and unreadable-input behavior;
-  source manifests bind new runtime dependencies. **Join:** integrated typecheck
-  and the same hosted validation handoff.
-- **Memory-planner parsing policy. Start:** the duplicate-field hook shared by the
-  planner and certificate commands through a CLI import. **Owns:** a library-level
-  policy helper consumed by both commands, retaining duplicate diagnostics and each
-  reader's numeric policy; source identities include the helper. **Check:** focused
-  ordered-object, nested/escaped duplicate and reader controls, including the
-  certificate reader's non-finite-number refusals, plus a fresh import proving the
-  certificate command does not load the planner command. **Join:** integrated
-  typecheck and the same hosted validation handoff.
-
-Implemented: shared publication, declared source views, digest reuse and library parsing. Focused controls cover caller-specific behavior, digest errors, source propagation and pre-publication inventory refusal. Resolve/check all inventory destinations for escapes and aliases before writing. `tools-maintenance-20261029` owns exact-revision hosted evidence and Guest dispatch, without awaiting its verdict.
-
-## Python modernization
-
-The Python 3.14 modernization standardized authored Python and its bootstrap. The current interpreter is selected by [the Python project manifest](tools/pyproject.toml).
-
-- **Start:** the locked Python project, linter policy and current behavioral
-  contracts in [the tool guide](tools/README.md#checking-the-tools-themselves).
-- **Owns:** active authored Python modules and scripts, bootstrap version checks,
-  their focused controls and current setup documentation. Retained execution
-  snapshots, historical benchmark drivers and upstream repositories keep their
-  recorded source bytes. No model, proof or target behavior changes are claimed.
-- **Check:** review the complete active source population for applicable modern
-  constructs; typecheck under both platforms; run focused affected-module controls
-  for behavioral changes and bootstrap version refusal. Preserve emitted artifacts
-  through existing generator checks. Do not run native census workloads locally.
-- **Join:** merge the isolated lanes into `main`, require Host CI on Windows and
-  Ubuntu, and dispatch every Guest CI lane for the same revision through
-  [the validation handoff](AGENTS.md#tool-execution-and-validation).
-
-Completed: applicable explicit aliases, lazy annotations, standard-library batching, current exception syntax and CLI suggestions. Bootstrap/guest installer share manifest-derived interpreter refusal under [AGENTS.md](AGENTS.md#tool-execution-and-validation). Focused bootstrap, parser, emitter, supervisor and provisioning controls pass with unchanged emitted bytes. Owners regenerated source-bound views and the finite rank-48 receipt. `python-modern-20261031` owns exact-revision hosted evidence and Guest dispatch; the user monitors its verdict.
 
 ## Model build assurance
 
@@ -2486,68 +2244,6 @@ cold Guest evidence. The existing Q39 qualification dependency still blocks fres
 boot staging. The `ci-repair-20261103` fanout journal records the settled revision,
 local checks, recommended validation and deferred acceptance.
 
-## Tooling review reliability fixes
-
-**Scope:** the behavioral runner, owned host-gate process trees, native slow
-controls and reviewed requirement/prose agreement. The
-[failure-prevention contract](tools/ci/failure-prevention.md),
-[Guest CI contract](tools/ci/README.md) and
-[local completion contract](tools/fanout.md) own their detailed boundaries.
-The contracts and acceptance predicates were committed before implementation.
-
-**Acceptance:** pending entry/prose pairs are read through `coread --show`,
-discrepancies repaired at their owner and agreement recorded explicitly.
-Real bounded subprocess fixtures cover child/grandchild cleanup, nested authored
-commands, helper-created Linux sessions, unaffected siblings, retained output
-and cleanup failures on Windows and Linux. Behavioral tests checkpoint queued,
-running and completed modules
-while final reports remain deterministic; diagnostic failure cannot change a
-verdict. Native selection derives slow toolchain cases, excludes ordinary and
-host-only recursive cases, refuses unavailable tools or empty coverage, and runs
-serially after every successful Guest model evidence run. Existing traceback,
-skip-reporting, binary byte-preservation and explicit-path handoff controls remain
-required. Focused controls and static analysis precede the local fanout handoff;
-full suites, native model controls, benchmarks and hosted acceptance remain
-user-managed.
-
-**Local result:** the pending co-read worklist is clear after full pair review,
-with misplaced bookmarks and omitted or conflicting prose repaired against the
-existing requirements. Process ownership, live progress and native scheduling
-implementations are integrated on local `main`; focused Windows/Linux process,
-runner and Guest reporting controls pass, including detached Linux helpers and
-the session-only ownership negative control. Composition projections reproduce
-from the reviewed roster contract. The `tooling-followthrough-20261109` journal
-records the initial handoff; `tooling-detached-20261109` owns the final local
-handoff and full hosted recommendations. Hosted acceptance stays pending until
-the user supplies its evidence or requests inspection.
-
-**Producer joins:** Q43 already implements default validated reuse, including
-actual compilation-tier reuse; complete-tier reuse still requires Q39's genuine
-completed qualification. M7.1d already implements the typed input, source-bound
-projections and generated-manifest consumer adapters; real target products,
-handler choices, authenticated handoff and independent admission remain their
-existing owners' joins. Missing producers supply no successful reuse or
-production-composition verdict, and no extra cold compiler audit is commissioned
-merely to test the cache.
-
-## Lint policy and coverage
-
-Host CI accepts explicit deferred imports without `PLC0415` suppressions and
-refuses same-line implicit Python string concatenation through `ISC001`. Model
-hooks report spelling findings without failing on them and retain the verdicts
-of their other checks. The workflow analyzer refuses ShellCheck warning-level
-findings in the Sail setup action's Bash and Pyflakes findings in `shell: python`
-steps, using pinned tools.
-
-The imported-core `rtl elaborate` command retains both arms' diagnostics on
-success and failure. Curated width truncation and expansion diagnostics in
-authored RTL and transformed source lines fail unless a reviewed exception
-covers the specific diagnostic. Stock and unchanged upstream diagnostics remain
-available as evidence. [F-415](docs/assurance/findings-register.md) records the
-output-retention obligation. Focused positive and negative controls cover the
-changed verdicts, then the settled batch records local and hosted selections
-through the [validation handoff](AGENTS.md#tool-execution-and-validation).
-
 ## C modernization
 
 Modernize active authored C declarations, initialization and compile-time checks within selected compiler/proof interfaces and the admitted scalar profile. Host acceptance alone does not establish CompCert/Clight target support for VST.
@@ -2572,19 +2268,6 @@ Modernize active authored C declarations, initialization and compile-time checks
 
 The [language profile](docs/implementation/c-language-profile.md) distinguishes C17 host from admitted CompCert-C target code. Kernel, supervisor, copy-service and storage locals use narrower scopes and initialized immutable snapshots; host records use named fields where helpful. Host builds enforce strict prototypes and mutation anchors follow declarations. Frozen firmware, the source-bound IPC oracle and retained snapshots keep their bytes. `c-modern-20261031` owns hosted handoff. Private target recompilation/re-execution is deferred because the contained compiler is unavailable; no fresh target verdict is claimed.
 
-## Compiler differential library boundary
-
-Firmware, kernel and service target instruments share `vos/compiler_diff.py`; `vos/cli/compiler_diff.py` owns parsing, orchestration and output. Consumers import the library directly. Preserve compilation, assembly, generated programs, HTIF/trace decisions, encodings and diagnostics.
-
-**Start:** the existing differential driver and its behavioral controls.
-**Owns:** the library/CLI split, direct consumer imports and complete source bindings
-for the extracted implementation. **Check:** focused compiler-driver and affected
-consumer controls, including fresh-process library imports that load no `vos.cli`
-module, unchanged CLI help/dispatch and source-binding coverage, plus typecheck.
-**Join:** Host CI on Windows and Ubuntu and dispatch of every Guest CI lane for
-the settled revision, without waiting for Guest CI. No new compiler, model or proof
-acceptance claim follows from moving this implementation.
-
 ## Host CI scheduling
 
 Host CI's mutation-test partitions allocate more runners to the measured Ubuntu
@@ -2601,83 +2284,6 @@ under [the performance contract](tools/performance.md), and distinguish workload
 redistribution from reduced total validation work. Dispatch every Guest CI lane
 for the same revision and finish without waiting for its verdict. No checker,
 proof, model, cache-acceptance or test-selection change belongs to this task.
-
-## Guardrail performance optimization
-
-**Start:** the [tool performance contract](tools/performance.md), the existing
-checker, mutation, repair, Markdown and proof-evidence contracts, and the native
-census follow-up below. **Owns:** candidate-region pin scanning and shared retained
-archive facts; immutable Markdown, proof-source and generated-owner parsing;
-linear census joins and invocation-local compiled schema checks; bounded Markdown
-batching; independent repair scheduling and worker budgets; and deduplicated
-shared-library reads within each proof-context snapshot. No dependency upgrade,
-persistent acceptance cache, native producer change or proof repair belongs to
-this maintenance batch.
-
-**Check:** compare complete decisions and ordered diagnostics on identical valid
-and malformed inputs, including edits between calls, Unicode and newline
-boundaries, late archive corruption, duplicate/orphan census rows, every compatible
-schema branch, worker failures and independent sandbox state. Keep every mutation,
-all five repair assertions, the complete census positive and twelve corruption
-controls, exact assumptions, both freshness snapshots and recursive joint kernel
-checks. Focused helper tests may run locally; complete suites, native-sized census
-replay and all measurements run only on GitHub Actions. Paired hosted comparisons
-record input/source identities, repetitions, worker counts, component and whole-run
-time, peak memory and failures. Adopt only equivalent candidates with repeatable
-improvement and no material whole-run regression; retain rejected or inconclusive
-comparisons explicitly. **Join:** passing Host CI on both platforms and every Guest
-CI lane dispatched for the settled revision, without waiting for Guest CI.
-
-**Execute:** use dedicated checker, census and runner worktrees against this landed
-predicate. Prefer eliminating duplicate scans and quadratic joins before adding
-concurrency. Scheduling changes retain complete populations and stable reporting;
-skip an option whose resources or measured benefit do not justify adoption.
-Existing Q35q and Q43 qualification boundaries and candidate/campaign allowances
-remain unchanged. Record measured dispositions in the performance owner.
-
-**State:** the selected checker, census, Markdown, repair and proof-context
-implementations are integrated on `main`. The
-[recorded comparisons](docs/performance/tool-benchmarks-2026-10-30/README.md)
-accept the complete checker and proof-header runtime improvements, retain smaller
-Markdown gains and inconclusive proof-context timings, and reject slower scanner
-experiments. The [follow-through](#guardrail-performance-follow-through) owns the
-subsequent bounded Markdown workers; other scheduling changes are not selected.
-The [native census follow-up](#native-sail-census-validation) owns the missing
-comparison inputs and hosted replay. The stable-tree Host and Guest handoff
-retains the check and join requirements above.
-
-## Guardrail performance follow-through
-
-**Start:** the [performance acceptance contract](tools/performance.md), the landed
-guardrail algorithms above and their retained hosted profiles. **Owns:** an
-ASCII-only specialization of the bounded name matcher with the complete Unicode
-route retained; removal of repeated left-boundary work only where complete word
-runs establish the same boundary; and bounded, independent-document Markdown
-workers over immutable source and configuration snapshots. Existing checker,
-mutation, proof and census acceptance populations remain complete.
-
-**Check:** compare the matcher with its frozen oracle at every tested source
-offset, window edge, prefix alternative and Unicode transition. Markdown must
-validate exactly the selected documents, preserve ordered diagnostics and fresh
-configuration reads, cap its worker population, and terminate failed or timed-out
-workers before replaying the existing serial route. Exercise malformed inputs,
-worker failures, omitted or duplicate results and edits between invocations.
-Focused fixture checks may run locally; all measurements and complete suites run
-on GitHub Actions. Paired hosted measurements bind identical inputs and tool
-revisions, alternate repetitions, and record component and process elapsed time,
-worker counts and sampled process-tree memory for concurrent work. Accept only
-repeatable improvement without a material whole-run regression. Require Host CI
-on both platforms and dispatch every Guest CI lane for the settled revision,
-without waiting for Guest CI.
-
-**State:** the matcher and bounded Markdown workers are integrated on `main`.
-The [hosted follow-through records](docs/performance/tool-benchmarks-2026-10-30/README.md)
-accept both complete-command runtime improvements with identical reports. The
-Markdown comparison records its higher aggregate residency and slightly higher
-total CPU alongside the worker cap. Proof-context freshness reads, native kernel
-execution and native census qualification retain their existing contracts; no
-additional acceptance cache is commissioned. The final Host and Guest handoff
-retains the check requirements above.
 
 ## Native Sail census validation
 
