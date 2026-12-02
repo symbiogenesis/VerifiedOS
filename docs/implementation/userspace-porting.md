@@ -14,7 +14,7 @@ admission rules. [Platform scope](../spec.md#2-non-goals-deliberate) ·
 [Compute compatibility](compute-compatibility.md)
 
 GTK, Qt, Firefox and Chromium would also require source ports to the typed
-display interface. Q47 qualifies the linked runtime's callbacks,
+display interface. Q47 tracks qualification of the linked runtime's callbacks,
 no-unwind behavior and close/restart boundaries.
 [Library and runtime qualification](contracts/runtime-boundary-hardening.md)
 
@@ -22,14 +22,12 @@ no-unwind behavior and close/restart boundaries.
 
 The required services implement boot, unlock, updates, consent and rendering.
 Their dependencies determine the [sequence](#sequencing). Most require new
-implementations against the typed IDL. The powerbox, trusted consent path and
-signed translator graph draw on systemd, Plan 9, BeOS and bcachefs patterns.
+implementations against the typed IDL.
 Reused code faces the [same porting requirements](#the-porting-discipline-five-obstacles-every-target-meets).
-[System services](../spec.md#12-system-servers-contained-outside-the-tcb) ·
-[Design precedents](../background/inspirations.md)
+[System services](../spec.md#12-system-servers-contained-outside-the-tcb)
 
-- **Powerbox and trusted-path agent.** The consent TCB mints the dynamic grant
-  edge that the non-interference theorem trusts. The powerbox issues grants,
+- **Powerbox and trusted-path agent.** The non-interference theorem relies on
+  the consent TCB to confine dynamic grants to consent. The powerbox issues grants,
   the agent renders into its capability-held region under the RoT's
   secure-attention indicator, and a fixed threshold-and-centroid reducer reads
   raw touch frames while the RoT holds the front end away from its driver.
