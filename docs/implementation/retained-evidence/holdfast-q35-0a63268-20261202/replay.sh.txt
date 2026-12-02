@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: Apache-2.0
+set -euo pipefail
+
+lane=/root/build/lane-hf-q35-0a63268
+holdfast=$(realpath "${1:?absolute HoldFast checkout required}")
+bundle=docs/implementation/retained-evidence/holdfast-q35-0a63268-20261202
+
+mkdir -p "$lane"
+export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory GIT_CONFIG_VALUE_0="$holdfast"
+export UV_OFFLINE=1 PYTHONPYCACHEPREFIX="$lane/pycache"
+python3 -B tools/sail-tag-outcomes/canonical_closure.py --out "$lane/canonical-closure" \
+    > "$lane/canonical-closure.log" 2>&1
+python3 tools/run.py test --only test_sail_emitter_qualification > "$lane/emitter-tests.log" 2>&1
+python3 tools/run.py test --only test_sail_tag_outcomes > "$lane/tag-outcomes-tests.log" 2>&1
+"$lane/venv-linux/bin/python" -B "$bundle/rebind.py.txt" \
+    --holdfast "$holdfast" --replay "$lane/canonical-closure" > "$lane/report.json"
