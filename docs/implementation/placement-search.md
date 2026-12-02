@@ -16,9 +16,9 @@ The memory plan is M1.9's, one statement artifact carrying the `Plan` record eve
 
 | Section | Read from | Carries |
 | --- | --- | --- |
-| `header` | the file | its md5, the standing plan's name, every typed list read and every typed list left unread by name, the literal fields read, the count of plans built |
+| `header` | the file | its md5, the standing plan's name, every typed list read and every typed list left unread by name, the literal fields read, the count of plans read |
 | `plan` | `build_plan`'s literals and the lists the standing plan is built from | per region its kind, cycle-criticality judgment, class, base, length, live range, granule, declared granule counts, island, fetch count, charged slot and placement delta; the islands with base and span; both fetch constants; the placement list, the origin roster, the fixed first-class charge and the first-class budget; the whole roster's worst-case timing |
-| `variants` | every other `: Plan := build_plan` definition | the lists each is built from and its second-class constant, by name |
+| `variants` | other concrete `build_plan` applications and typed aliases to earlier plans | named list references, inline natural lists and the second-class constant, keyed by parameter |
 | `absent` | nothing | the four fields the item's export list names and the plan does not carry, each with what would own it |
 | `constraints` | nothing | each check the search admits by, and the register entry it decides for |
 
@@ -29,6 +29,8 @@ The memory plan is M1.9's, one statement artifact carrying the `Plan` record eve
 **Four fields are declared absent by name.** Owner, bank, reserved size and the slot's timing bound are on the item's export list and are no field of the plan: R-08-045's charge is read over a list of region indices with no line item named, R-15-228a makes the bank map an input the plan reads only as an island map, a region's reservation is exactly its length, and the slot bound is the frame's in [CyclicExecutive.v](../../proofs/CyclicExecutive.v). Each is carried as a stated absence with its ground, and inventing any of them would be an unowned derived fact. Whether the plan should gain an owner or a bank field is a register act this document reports and does not take.
 
 **What the reader refuses.** A list the standing plan is built from that is absent or is no `cons` chain, a kind no constructor spells, a literal field missing, a `placed_by_name` that decides fewer kinds than the inductive carries, a `build_plan` field of a shape the reader does not read, and a standing plan no longer built: each is a raise, which the generated group reports as its finding rather than as a crash. A list the file defines by `app` is left unread and named as such, and matters only where `build_plan` reads it, which is refused there.
+
+Inline list arguments must be parenthesized natural `cons` chains ending in `nil`. Aliases carry their earlier plan's resolved arguments under their own name. Malformed inline lists, missing alias targets and voided declarations produce named refusals.
 
 ## 2. The candidate set
 

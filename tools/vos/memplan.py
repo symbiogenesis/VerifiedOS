@@ -28,10 +28,8 @@ SOURCE = "proofs/MemoryPlan.v"
 ARTIFACT = "tools/generated/memory-plan.json"
 REPAIR = "python tools/run.py placement export"
 
-# The plan the `.v` names as the specification's own instance, and the one this export
-# carries whole. Every other `: Plan :=` definition applying `build_plan` to bare words
-# is a variant moving one declared quantity and is carried by name and by the lists it
-# is built from.
+# The specification's own instance. Other concrete plans carry the arguments
+# that build them, including when a definition aliases an earlier plan.
 STANDING = "demo_plan"
 
 # The two class constructors, spelled as the `.v` spells them. They are the register's
@@ -126,7 +124,12 @@ _CLASS_OF_RE = re.compile(
     r"\| None => criterion_class \((?P<critical>\w+) r\)\s*end\.", re.MULTILINE)
 _PLAN_RE = re.compile(
     r"^" + CONTROL_PREFIXES + r"Definition (?P<name>\w+) : Plan :=\s*"
-    r"build_plan (?P<args>[\w\s]+?)\.", re.MULTILINE)
+    r"(?P<body>build_plan\b[^.]*?|\w+)\s*\.(?=\s|$)", re.MULTILINE)
+# An inline argument is a right-nested chain. After the first closing
+# parenthesis, any remaining closers belong to its enclosing cons calls.
+_PLAN_ARG_RE = re.compile(r"\([^)]*\)(?:\s*\))*|\w+|\S")
+_INLINE_NAT_LIST_RE = re.compile(
+    r"(?:\s*cons\s+[0-9]+\s+\()*\s*(?:cons\s+[0-9]+\s+)?nil(?:\s*\))*\s*")
 
 # Match typed lists and `build_plan` applications anywhere in comment-stripped text
 # so declarations missed by the primary regexes fail closed with `PlanError`.
@@ -134,7 +137,8 @@ _LIST_SPELLED_RE = re.compile(
     r"(?:Definition|Example)\s+(\w+)\s*:\s*list\s+(?:nat|bool|RegionKind)\s*:=")
 _VALUE_SPELLED_RE = re.compile(r"(?:Definition|Example|Let)\s+(\w+)")
 _CONTINUES_RE = re.compile(r"[\w']")
-_APPLIED_RE = re.compile(r"\s*build_plan\s+[\w\s]+")
+_APPLIED_RE = re.compile(r"\s*build_plan\b")
+_PLAN_TYPE_RE = re.compile(r"\s*:\s*Plan\s*")
 
 # Detect `{| base with field := ... |}` record updates, which this reader refuses.
 _WITH_RE = re.compile(r"(?<![\w'])with(?![\w'])")
@@ -199,6 +203,20 @@ def _bool(word: str, where: str) -> bool:
     return word == "true"
 
 
+type PlanArgument = str | tuple[int, ...]
+
+
+def _plan_argument(arg: str, name: str, nat_lists: dict[str, tuple[int, ...]]) -> PlanArgument:
+    if arg in nat_lists:
+        return arg
+    if arg.startswith("(") and arg.endswith(")"):
+        body = arg[1:-1]
+        if _INLINE_NAT_LIST_RE.fullmatch(body) and body.count("(") == body.count(")"):
+            return tuple(_nat(word, name) for word in re.findall(r"[0-9]+", body))
+    raise PlanError(f"{SOURCE}'s {name} uses `{arg}` where build_plan needs a named "
+                    f"`list nat` or a literal `cons` chain")
+
+
 @dataclass(frozen=True)
 class Source:
     """What the `.v` states, as this reader found it: every typed list, the region
@@ -220,7 +238,7 @@ class Source:
     params: tuple[str, ...]
     second: str
     class_field: str
-    plans: dict[str, tuple[tuple[str, ...], int]]
+    plans: dict[str, tuple[tuple[PlanArgument, ...], int]]
 
 
 def read(root: Path) -> Source:
@@ -354,35 +372,47 @@ def parse(text: str, md5: str = "") -> Source:
             raise PlanError(f"{SOURCE}'s build_plan reads `{name}` from `{source}`, "
                             f"which is neither a parameter nor a list this reader found")
 
-    plans: dict[str, tuple[tuple[str, ...], int]] = {}
+    plans: dict[str, tuple[tuple[PlanArgument, ...], int]] = {}
     for m in _heads(_PLAN_RE, text, blank, ends):
-        args = m.group("args").split()
+        name, body = m.group("name"), m.group("body")
+        if not blank.startswith(name, m.start("name")):
+            continue
+        if not _APPLIED_RE.match(body):
+            if body not in plans:
+                raise PlanError(f"{SOURCE}'s {name} aliases `{body}`, which is no "
+                                f"earlier plan this reader found")
+            plans[name] = plans[body]
+            continue
+        args = _PLAN_ARG_RE.findall(body.removeprefix("build_plan"))
         if len(args) != len(params) + 1:
-            raise PlanError(f"{SOURCE}'s {m.group('name')} applies build_plan to "
+            raise PlanError(f"{SOURCE}'s {name} applies build_plan to "
                             f"{len(args)} arguments where it takes {len(params) + 1}")
-        for arg in args[:-1]:
-            if arg not in nat_lists:
-                raise PlanError(f"{SOURCE}'s {m.group('name')} names `{arg}`, which is "
-                                f"no `list nat` this reader found")
-        plans[m.group("name")] = (tuple(args[:-1]), _nat(args[-1], m.group("name")))
+        plans[name] = (tuple(_plan_argument(arg, name, nat_lists) for arg in args[:-1]),
+                       _nat(args[-1], name))
     # every value the file spells, its body read from its own `:=` to its sentence's
     # full stop with its comments blanked: a record completed from a base that assigns a
-    # field of `Plan` is refused, and an application of build_plan is a variant the
-    # reading above has to have carried
+    # field of `Plan` is refused. A build_plan application or typed alias must
+    # have been read above.
     record = {name for name, _ in _FIELD_RE.findall(build.group("body"))}
     unbuilt: set[str] = set()
     for m in _spelled(_VALUE_SPELLED_RE, blank):
         after = bisect_left(ends, m.end())
         sentence = blank[m.end():ends[after] if after < len(ends) else len(blank)]
-        _, defined, body = sentence.partition(":=")
+        annotation, defined, body = sentence.partition(":=")
         if not defined:
             continue
         if _completed(body) and record.intersection(_ASSIGNED_RE.findall(body)):
             raise PlanError(f"{SOURCE}'s {m.group(1)} completes a plan from a base with "
                             f"`with`, which copies fields it never names, so it is no "
                             f"variant this reader can carry")
-        if _APPLIED_RE.fullmatch(body) and m.group(1) not in plans:
-            unbuilt.add(m.group(1))
+        name = m.group(1)
+        if name in plans:
+            continue
+        if _APPLIED_RE.match(body):
+            unbuilt.add(name)
+        elif _PLAN_TYPE_RE.fullmatch(annotation):
+            raise PlanError(f"{SOURCE}'s {name} spells a typed Plan value this "
+                            f"reader cannot read")
     if unbuilt:
         raise PlanError(f"{SOURCE} builds {', '.join(sorted(unbuilt))} from build_plan "
                         f"where this reader does not read it, being under a prefix it "
@@ -515,8 +545,9 @@ def plan_of(src: Source, name: str) -> Plan:
     """The named plan, built as the `.v`'s `build_plan` builds it."""
     if name not in src.plans:
         raise PlanError(f"{SOURCE} builds no plan named `{name}`")
-    arg_names, second = src.plans[name]
-    args = {p: src.nat_lists[a] for p, a in zip(src.params, arg_names, strict=True)}
+    arguments, second = src.plans[name]
+    args = {parameter: src.nat_lists[arg] if isinstance(arg, str) else arg
+            for parameter, arg in zip(src.params, arguments, strict=True)}
     wanted = ("kind_of", "cycle_critical", "base_of", "length_of", "live_from",
               "live_to", "base_granules", "length_granules_of", "island_of",
               "island_base", "island_span", "fetch_count", "slot_of", "placed",
@@ -1049,7 +1080,8 @@ def export(src: Source) -> dict[str, Any]:
     islands = [{"id": i, "base": plan.island_base(i), "span": plan.island_span(i)}
                for i in plan.island_ids()]
     variants = {
-        name: {**dict(zip(src.params, args, strict=True)), src.second: second}
+        name: {**{param: arg if isinstance(arg, str) else list(arg)
+                  for param, arg in zip(src.params, args, strict=True)}, src.second: second}
         for name, (args, second) in src.plans.items() if name != STANDING
     }
     return {

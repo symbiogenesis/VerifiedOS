@@ -55,7 +55,7 @@
    "fixed_first_class": 1024,
    "first_budget": 2048
   },
-  "plans_read": 16
+  "plans_read": 18
  },
  "plan": {
   "name": "demo_plan",
@@ -349,6 +349,40 @@
    "bgran": "demo_base_granules",
    "lgran": "demo_length_granules",
    "slots": "escaped_charged_slots",
+   "second": 15
+  },
+  "interior_empty_region_plan": {
+   "lengths": [
+    64,
+    0,
+    32,
+    96,
+    128,
+    512,
+    192,
+    1024
+   ],
+   "bases": [
+    0,
+    2049,
+    64,
+    2304,
+    96,
+    2400,
+    224,
+    2928
+   ],
+   "bgran": "demo_base_granules",
+   "lgran": "demo_length_granules",
+   "slots": "demo_slots",
+   "second": 15
+  },
+  "witness_Plan": {
+   "lengths": "demo_lengths",
+   "bases": "demo_bases",
+   "bgran": "demo_base_granules",
+   "lgran": "demo_length_granules",
+   "slots": "demo_slots",
    "second": 15
   }
  },

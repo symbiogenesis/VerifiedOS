@@ -22,6 +22,7 @@ _REFUSALS = {
     "off_by_one_plan": ["slot_bases_quantized"],
     "odd_base_plan": ["slot_bases_quantized"],
     "unquantized_length_plan": ["slot_lengths_quantized"],
+    "interior_empty_region_plan": ["slot_bases_quantized", "slot_lengths_quantized"],
 }
 
 # Two-region toy fixture (one 64-byte island with overlapping 16-byte and 32-byte regions).
@@ -117,9 +118,6 @@ def _the_reader_reads_the_live_file() -> None:
            f"the demo plan's declared literals are not what the .v states: {plan}")
     ensure(memplan.plan_of(src, "over_margin_plan").second_fetch == 16,
            "over_margin_plan moves the second class's constant by one and nothing else")
-    ensure(len(src.plans) >= 16,
-           f"the .v builds sixteen plans from build_plan and the reader found "
-           f"{len(src.plans)}")
     ensure(set(memplan.LITERAL_FIELDS) == set(src.literals),
            f"every literal field of build_plan is read and no other: {src.literals}")
     ensure(len(plan.island_ids()) == 2, f"two islands: {plan.island_ids()}")
@@ -263,10 +261,46 @@ def _a_declaration_the_reader_does_not_take_is_refused() -> None:
                     "a variant under a flag after a full stop was carried")
     src = memplan.parse(_TOY + stopped + quoted + _VARIANT)
     ensure("dear_plan" in src.plans, f"and with no flag it is carried: {src.plans}")
-    # the positive control: a plan value that is no application of build_plan was never
-    # a variant this reader carries, and it stays outside the export as it was
-    src = memplan.parse(_TOY + "Definition alias_plan : Plan := demo_plan.\n")
-    ensure(set(src.plans) == {"demo_plan"}, f"an alias is no variant: {src.plans}")
+
+
+def _inline_lists_and_aliases_are_exported() -> None:
+    src = _live()
+    empty = memplan.plan_of(src, "interior_empty_region_plan")
+    witness = memplan.plan_of(src, "witness_Plan")
+    standing = memplan.plan_of(src, memplan.STANDING)
+    ensure(empty.length_of(1) == 0 and empty.base_of(1) == 2049,
+           "the interior empty region must preserve both inline arguments")
+    ensure(witness == replace(standing, name="witness_Plan"),
+           "the alias must resolve to the exact standing geometry and costs")
+    variants = memplan.export(src)["variants"]
+    ensure(variants["interior_empty_region_plan"][src.params[0]] == list(empty.lengths)
+           and variants["interior_empty_region_plan"][src.params[1]] == list(empty.bases),
+           "the export must include both inline lists")
+    ensure(variants["witness_Plan"] == {
+        **dict(zip(src.params, src.plans[memplan.STANDING][0], strict=True)),
+        src.second: standing.second_fetch,
+    }, "the exported alias must retain the standing plan's list references")
+
+    for inline in ("(nil)", "(cons 0 nil)", "(cons 0 (nil))", "(cons 0 (cons 1 nil))"):
+        text = _TOY + _VARIANT.replace("toy_lengths", inline)
+        parsed = memplan.parse(text + "Definition alias : Plan := dear_plan.\n")
+        ensure(parsed.plans["alias"] == parsed.plans["dear_plan"],
+               f"an alias must preserve the literal list {inline}")
+    for inline in ("(cons 0 (cons 1 nil)", "(cons 0 (cons 1 nil)))", "(cons 0 nil extra)",
+                   "(cons -1 nil)", "(cons 0 (app toy_lengths nil))"):
+        _refused(_TOY + _VARIANT.replace("toy_lengths", inline),
+                 f"malformed or unsupported list {inline} was accepted")
+    _refused_saying(_TOY + "Definition alias : Plan := missing_plan.\n",
+                    "which is no earlier plan", "an undefined alias target was accepted")
+    _refused_saying(_TOY + "Fail Definition alias : Plan := demo_plan.\n",
+                    "states alias under `Fail`", "a voided alias was accepted")
+    _refused_saying(_TOY + "Definition alias : Plan := other.demo_plan.\n",
+                    "typed Plan value", "a qualified alias was silently dropped")
+    commented = memplan.parse(_TOY + "(*\nDefinition alias : Plan := missing_plan.\n*)\n")
+    ensure("alias" not in commented.plans, "an alias in a comment was carried")
+    _refused_saying(_TOY + "Definition untyped := build_plan (cons 0 nil)\n"
+                           "  toy_bases toy_base_granules toy_length_granules toy_slots 13.\n",
+                    "builds untyped from build_plan", "an untyped inline plan was dropped")
 
 
 def _a_plan_completed_from_a_base_is_refused() -> None:
@@ -460,6 +494,7 @@ def cases() -> list[Case]:
         Case("a-flag-before-a-brace-is-the-braces", _a_flag_before_a_brace_is_the_braces),
         Case("a-declaration-the-reader-does-not-take-is-refused",
              _a_declaration_the_reader_does_not_take_is_refused),
+        Case("inline-lists-and-aliases-are-exported", _inline_lists_and_aliases_are_exported),
         Case("a-plan-completed-from-a-base-is-refused",
              _a_plan_completed_from_a_base_is_refused),
         Case("the-granule-port-is-the-entrys-own-figures",
