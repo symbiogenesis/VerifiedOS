@@ -11,7 +11,7 @@
 | [Reviewer onramp](assurance/reviewer-onramp.md) | How to review the requirements and their evidence |
 | [Project plan](../PLAN.md) | Unified backlog, build order, acceptance predicates, estimates and execution state |
 | [Completion log](implementation/completion-log.md) | Recorded landing evidence |
-| [Construction inventory](../README.md#bug-classes-removed-by-construction) | Overview by bug class |
+| [Bug-class inventory](../README.md#bug-classes-removed-by-construction) | Intended safeguards and residual risks by bug class |
 
 Design entry points: [release scope](spec.md#r-18-004a),
 [elastic domain](spec.md#r-07-037e), [elastic memory pool](spec.md#r-08-047a),
@@ -26,7 +26,7 @@ Design entry points: [release scope](spec.md#r-18-004a),
 | Typed assembly | [Language specification and VerifiedOS's CHERI-TAL instantiation](languages/typed-assembly-language.md) |
 | Authored C | [Language profile and modernization](implementation/c-language-profile.md) |
 
-## Derived views
+## Architecture views and measurement contracts
 
 | Document | Topic |
 | --- | --- |

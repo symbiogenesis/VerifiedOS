@@ -18,7 +18,7 @@ target execution joins only after correspondence, lowering and dispatch land.
 ## Selected direction
 
 Support the largest applicable open-standard surface that preserves the
-[README guarantees](../../README.md#bug-classes-removed-by-construction).
+platform's design guarantees. [Bug-class inventory](../../README.md#bug-classes-removed-by-construction)
 Begin with OpenCL C kernels and applicable SPIR-V build inputs, compiled ahead
 of time into ordinary certified V/M-class code. Preserve familiar OpenCL host
 operations through bounded adapters where their semantics fit. Add HIP
