@@ -2108,14 +2108,37 @@ Jitk's reusable idea is imported instead and is already the shape of the design:
 
 ## The emit-in-logic compiler lineage: the CakeML bootstrap, Pancake, and the Bedrock2 crypto-server; declined for the compiler slot, and three atoms are banked
 
-The proposal is to fill or flank the CHERI-CompCert slot with a compiler in the CakeML shape: the backend theorem is about the byte image the compiler lays out in memory, emission happens inside the prover, and the bootstrap evaluates the compiler on its own AST in-logic, so the theorem's subject term is the released binary's hex and the assembler, linker, and image composer stop existing as trusted or validated steps. The lineage is live at both ends. **Pancake** (PLOS 2023) is the C-like, GC-free systems-language instance over CakeML's verified backend, with a performant Ethernet driver verified in 2025 at a reported cost near three person-months (its functional-property route currently trusting an unverified Pancake-to-Viper transpiler; a mechanized proof of that transpiler is staffed upstream but unlanded as of August 2026). The **Bedrock2 crypto-server theorem** (PLDI 2024, the garage-door system) is the strongest whole-system statement in the literature: one Coq theorem from application specification to RISC-V machine code whose trusted base is the proof kernel and the ISA model, with the earlier lightbulb result (PLDI 2021) extending the same stack beneath the ISA into a Kami-verified processor.
+The proposal is to fill or flank the CHERI-CompCert slot with a compiler in
+the CakeML shape. The backend theorem refers to the byte image laid out in
+memory, emission happens in the prover, and the bootstrap evaluates the
+compiler on its own AST. **Pancake** is the C-like, GC-free systems language
+that uses CakeML's verified backend. The PLOS 2026 result verifies a LionsOS
+1 Gb/s Ethernet driver against device and OS interface specifications in
+Viper. Pancake's compiler preserves source semantics through to machine code.
+The functional-property route still trusts the Rust Pancake-to-Viper
+transpiler, and the paper describes its HOL4 rewrite and translation proof as
+work in progress. [Pancake, PLOS 2023](https://doi.org/10.1145/3623759.3624544) ·
+[Driver verification, PLOS 2026, §§1 and 7](https://trustworthy.systems/publications/papers/Tyler_LZSWTH_26.pdf)
+
+The **Bedrock2 crypto-server theorem** (PLDI 2024, the garage-door system)
+connects the application specification to RISC-V machine code in one Coq
+theorem whose trusted base is the proof kernel and the ISA model. The earlier
+lightbulb result (PLDI 2021) extends the same stack beneath the ISA into a
+Kami-verified processor.
 
 The steelman is exact: the seam this lineage deletes is the one R-05-023 pays for, and a survey of the field finds no stronger answer to that seam than not having it. It is declined for the compiler slot on four grounds. First, the prover: CakeML and Pancake live in HOL4, and the ground already on the books (the CakeML ground: theorems in a different prover are consumed as axioms or not at all) applies here with more force than anywhere, because a compiler theorem consumed as an axiom would sit beneath every Tier-0 artifact at once. Second, the backend: no target in the lineage emits a purecap capability dialect, so adoption means authoring a CHERI backend inside HOL4, the exact cost the SECOMP start-from was chosen to avoid, relocated into the wrong prover. Third, the criterion: R-05-024's robust preservation has no analogue in the lineage, whose theorems are whole-program, and the compartment hyperproperty is precisely what the slot is being strengthened toward, so the trade would re-open the seam R-05-024 closes in order to close one R-05-023a already covers. Fourth, for Bedrock2, which is at least in the right prover: its compiler is deliberately naive exactly where R-18-014a demands completeness (scheduling, vectorization, if-conversion, fusion adjacency), and the crypto-server statement's scale is an appliance, not a platform.
 
-Three atoms are banked. The **statement shape**, one theorem, application specification to ISA, trusted base equal to kernel plus machine model, is the external review benchmark the R-18-032 composition statement should be read against when the apex theorem's seams are audited. The **driver economics**, a verified performant NIC driver at single-digit person-months in a language whose theorem reaches the binary, is external calibration for the certifying-toolchain estimates, on the record even though the vehicle is declined. And **in-logic emission** is kept as vocabulary: it is the limiting shape of the R-05-023a instrument (a validation record over an emission the prover already owns is trivially discharged), worth restating if the base image's composer is ever re-homed into Coq.
+The theorem from application specification to ISA is a comparison for the
+R-18-032 composition statement. The separate device and OS contracts
+calibrate driver-verification effort under their stated premises. The
+Pancake preprint reports about three person-months for the pilot verification
+after manual transcription from C. In-logic emission illustrates the limit
+of R-05-023a's validation step when the prover already owns the emitted bytes.
+[Pancake pilot, 2025 preprint](https://arxiv.org/abs/2501.08249)
 
-**Disposition:** declined for the compiler slot; CHERI-CompCert and the R-05-023a instrument stand, and CakeML, Pancake, and the Bedrock2 compiler import in no part. The three atoms above are banked as benchmark, calibration, and vocabulary, none a workstream.
-R-05-023a governs post-compilation validation.
+**Disposition.** CHERI-CompCert remains the compiler for this slot, with
+R-05-023a supplying its artifact validation. The cited compiler and driver
+results are comparisons for the corresponding local proof boundaries.
 
 ---
 
