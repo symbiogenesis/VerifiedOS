@@ -316,17 +316,19 @@ plugin populations and between stock repeats. [Pinned Sail option](https://githu
 
 ## Bound and remaining acceptance
 
-The HoldFast `0a63268` handoff strictly compiles four private caller modules
-with locked Rocq 9.3.0. The input inventory matches `4784128`. The replay audits
+The HoldFast `db9179c` handoff strictly compiles four private caller modules
+with locked Rocq 9.3.0. The input inventory matches `0a63268`. The replay audits
 1,079 closed declarations and reproduces both recursive kernel contexts with
 the same 31 classified floating-point axioms. The emitter preflight matches
-133 frozen source files and verifies both live toolchain identities against
-the retained emulator isolation pair. All nine HoldFast producer acceptance
-clauses match, and six entries including Q25am, Q25an and Q25ao match in full.
-Q25ap, Q25ar and Q25at update their guard replay, handoff receipt and frontend
-word-equation evidence. All 29 focused cases pass. The stale-pin, altered-reader
-and changed-producer-clause controls refuse.
-[Pin-bound Q35 handoff at 0a63268](../implementation/retained-evidence/holdfast-q35-0a63268-20261202/manifest.json),
+133 frozen source files and verifies both toolchain identities against the
+retained emulator isolation pair. All nine producer acceptance clauses and
+seven complete entries match `0a63268`. Q25ar adds protected-entry receipt
+verification, and Q25at records five checked packet return paths and extends
+indexed transport in the mathematical prototype. All 29 focused cases pass.
+The stale-pin, altered-reader and changed-producer-clause controls refuse.
+[Pin-bound Q35 handoff at db9179c](../implementation/retained-evidence/holdfast-q35-db9179c-20261202/manifest.json),
+SHA256 `b21a457291162450c68d167ff49738b271ab6bb3e697d1a72d737a1729eaee21`.
+[Previous handoff at 0a63268](../implementation/retained-evidence/holdfast-q35-0a63268-20261202/manifest.json),
 SHA256 `b4d989c081e9c594f8d056f6a198154657dfb1c5aadf946c8fa1f05540b131f3`.
 [Previous handoff at 4784128](../implementation/retained-evidence/holdfast-q35-4784128-20261202/manifest.json),
 SHA256 `64508953322c743cc5bd5d0c4c7e803bc4612a0ac9c93cb2218531a8dc295ac1`.
