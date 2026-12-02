@@ -657,32 +657,14 @@ In the dedicated checkout in `VerifiedOS-Restored`, use
 `python3 tools/run.py compiler-build observe-parser --source <private-checkout> --revision <public-commit> --owner <worker> --lane-root <native-lane>`
 to check the committed inputs and planned invocation without launching a checker.
 
-The invocation at `ceba57c9` used the single `--capture` allowance and
-reached its 90-second launch cap. The command ledger records one inferior
-launch and zero interrupt and stack requests. The inferior exited on SIGTERM
-and was reaped within the cleanup window. GDB exited zero, and the independent
-input ledger still matched. [Retained Parser attempt](../retained-evidence/q39/parser-live-20261129/manifest.json), SHA256 `2066fa62e7f177a44d5cf81964a7173a8cee564b4873654a288a54f14c45a6f2`.
+### Parser notice recognition
 
-### Parser notice repair and retained replay
-
-The replay verifies the native console, MI, debugger stderr, command ledger,
-cleanup and post-input records against the retained report's lengths and
-SHA-256 digests. The console's complete checker notices match the older
-profiled run through the target. Its last complete notice is the unique
+The live controller and replay classifier recognize the checker's exact notice
 `checking cst:compcert.cparser.Parser.MenhirLibParser.Complete.Valid.is_validator_forall_items`.
-The report's scoped-notice summary ends at an earlier module. The raw console
-continues through cleanup and contains no notice timestamps, so the target's
-arrival time relative to the cap remains unknown. The command and MI records
-confirm that no stack was collected. The replay reads the native archive in
-`VerifiedOS-Restored` at
-`/root/build/fanout-retained/197afdb854c6b9425037/plan-q39-live-20261129/lane/parser-observation`.
-[Live report](../retained-evidence/q39/parser-live-20261129/report.json) · [Retained checker log](../retained-evidence/q39/bounded-parser-profile-20261013/parser.log.gz)
-
-The old live controller required a space after `checking cst:`. The live
-controller and replay classifier now share the checker's exact spelling.
-The focused control feeds the final line from the checked-in historical log
-across two chunks, rejects an added space and checks duplicate refusal and
-raw stream preservation.
+The focused control feeds the notice from the
+[retained checker log](../retained-evidence/q39/bounded-parser-profile-20261013/parser.log.gz)
+across two chunks. It checks rejection of an added space, duplicate notice
+refusal and raw stream preservation.
 [Live controller](../../../tools/vos/q39_parser_capture.py#observe) · [Focused control](../../../tools/tests/test_q39_parser_capture.py#cases)
 
 ### Matched stop and phase decision

@@ -471,10 +471,7 @@ for that product.
 [Numeric updater static stack audit](../../docs/implementation/retained-evidence/m53d-numeric-stack-20261129/manifest.json),
 SHA256 `1de76e5b9ae074773a13fbcd199b156369507753198f7c4ad0ccb799ee29f174`.
 
-[Typed tree development source preflight](../../docs/implementation/retained-evidence/m53d-typed-tree-source-boundary-20261129/manifest.json),
-SHA256 `e81238f7b7e0fb3c0d36374fba5526000f248253795e240bfb504c7081b0f4aa`,
-records the former libc header dependency, by-value key ranges and aggregate
-prefix-image return. The typed codec and tree now use bounded element copies,
+The typed codec and tree use bounded element copies,
 pointer-bound key ranges and caller-owned prefix images. Full and path lookup,
 single and batch update, delete and compaction use explicit bounded walks.
 The tree retains only live branch data across levels, decodes leaves in a
