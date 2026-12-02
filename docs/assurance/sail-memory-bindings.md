@@ -330,21 +330,16 @@ controls refuse.
 SHA256 `b00a4d41cdc55198fc854477e65b57131be378fd8cf9e526caa3cd604784abc8`.
 [Private caller compilation at db9179c](../implementation/retained-evidence/holdfast-q35-db9179c-20261202/manifest.json),
 SHA256 `b21a457291162450c68d167ff49738b271ab6bb3e697d1a72d737a1729eaee21`.
-[Previous handoff at 0a63268](../implementation/retained-evidence/holdfast-q35-0a63268-20261202/manifest.json),
-SHA256 `b4d989c081e9c594f8d056f6a198154657dfb1c5aadf946c8fa1f05540b131f3`.
-[Previous handoff at 4784128](../implementation/retained-evidence/holdfast-q35-4784128-20261202/manifest.json),
-SHA256 `64508953322c743cc5bd5d0c4c7e803bc4612a0ac9c93cb2218531a8dc295ac1`.
-[Previous handoff at b08f920](../implementation/retained-evidence/holdfast-q35-b08f920-20261201/manifest.json),
-SHA256 `2c51ff1d517a97296ab21423fc5e152d7cca29723a15a44df90cddd87d3acaf6`.
 
 HoldFast's packet layout proof derives framing and field readability from
 abstract entry premises. The deployed caller must establish those premises,
 including live capabilities and initialized fields before the first metadata
 read. [HoldFast foreign entry](https://github.com/symbiogenesis/HoldFast/blob/e44420e5c207204adacc25c79313f2e54a8ce35f/docs/language/first-release.md#foreign-entry)
 
-The handoff compares producer identities with the
-[`74753bf` handoff](../implementation/retained-evidence/holdfast-q35-74753bf-20261130/manifest.json),
-SHA256 `1231f0f819bab29b344638d7fe8fbad5ee5ed78ffdf99f7ea6efc8c604abfc3f`.
+The current replay uses the [`37f7925` emitter driver](../implementation/retained-evidence/holdfast-q35-37f7925-20261129/rebind.py.txt),
+SHA256 `6775ec7dbeb336579f221cf34fba4e5cc53b2e65c32a687cf20180350f212f24`.
+It checks the live emulator identities against the [frozen `9cdf5ce` record](../implementation/retained-evidence/holdfast-q35-9cdf5ce-20261129/manifest.json),
+SHA256 `1d22a1a2382f7ee6a0b9e697473ace5eefcd495a496e65d4de02c59baa39c1fa`.
 
 The [canonical candidate replay](sail-rocq-emission.md#canonical-candidate-replay)
 establishes strict whole-term compilation, recursive kernel context and compiled
