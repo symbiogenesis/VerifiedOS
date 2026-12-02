@@ -23,33 +23,32 @@
    b)` is every nat from a to b, `elems_ d l` every member of l, and
    `vectorOf n g` every list of length n over g's points; a generator that
    binds several of these is their product, in the order it binds them.
-   What that gives each set, which the run prints back as `points`:
+   The runner checks `points` against these declarations. Each line gives
+   the expected count and the complete printed name.
 
-     prop_badge_space_is_two_to_the_width                    9
+     walk-domain 9 prop_badge_space_is_two_to_the_width
        choose (0, 8)
-     prop_a_transposition_does_not_move_the_verdict,
-       permuted surface                                    392
+     walk-domain 392 prop_a_transposition_does_not_move_the_verdict, permuted surface
        choose (0, 7), then genPermutedSurface's two choose (0, 6)
-     prop_an_insertion_adds_exactly_one_occurrence       1,960
+     walk-domain 1960 prop_an_insertion_adds_exactly_one_occurrence
        choose (0, 7), the five invocations, genPermutedSurface's 49
-     prop_only_the_full_mask_is_the_surface                256
+     walk-domain 256 prop_only_the_full_mask_is_the_surface
        choose (0, 255)
-     prop_lifecycles_split_tables_from_objects              18
+     walk-domain 18 prop_lifecycles_split_tables_from_objects
        the six nameables, the three lifecycles
-     prop_no_non_object_survives_the_inventory           9,331
+     walk-domain 9331 prop_no_non_object_survives_the_inventory
        lists of length 0 to 5 over the six nameables
-     prop_dispatch_ignores_the_observation                 729
+     walk-domain 729 prop_dispatch_ignores_the_observation
        choose (0, 8) three times
-     prop_the_queue_dispatch_agrees_where_the_memory_does  729
+     walk-domain 729 prop_the_queue_dispatch_agrees_where_the_memory_does
        choose (0, 8) three times
-     prop_the_decider_never_yields_over_work             2,401
+     walk-domain 2401 prop_the_decider_never_yields_over_work
        two rings, each choose (0, 6) twice
-     prop_the_naive_decider_differs_exactly_at_the_lost_wakeup
-                                                         2,401
+     walk-domain 2401 prop_the_naive_decider_differs_exactly_at_the_lost_wakeup
        two rings, each choose (0, 6) twice
-     prop_the_numberings_split_on_one_clause_each           85
+     walk-domain 85 prop_the_numberings_split_on_one_clause_each
        the five invocations, the seventeen acts
-     prop_the_trap_surfaces_differ_only_where_the_gap_is    17
+     walk-domain 17 prop_the_trap_surfaces_differ_only_where_the_gap_is
        the seventeen acts
    ========================================================================= *)
 

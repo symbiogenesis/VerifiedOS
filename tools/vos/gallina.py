@@ -144,12 +144,11 @@ class CompileSignalled(subprocess.SubprocessError):
         self.signal = number
 
 
-def _exited(work: Path, source: Path,
-            done: subprocess.CompletedProcess[str]) -> subprocess.CompletedProcess[str]:
-    """Return `done` if the process exited normally, or raise `CompileSignalled` if killed by a signal."""
-    if done.returncode < 0:
-        raise CompileSignalled(source.relative_to(work).as_posix(), -done.returncode)
-    return done
+def stopped_failure(stopped: CompileTimeout | CompileSignalled) -> str:
+    """Format a stopped compile for an instrument command's terminal verdict."""
+    if isinstance(stopped, CompileTimeout):
+        return f"FAIL {stopped.source} compile timed out after {stopped.timeout:g} s"
+    return f"FAIL {stopped.source} compile ended by {signal_named(stopped.signal)}"
 
 
 @dataclass(frozen=True)
@@ -304,13 +303,21 @@ def compile_one(found: Prover, work: Path, source: Path,
     return done
 
 
+def compile_checked(found: Prover, work: Path, source: Path) -> subprocess.CompletedProcess[str]:
+    """Compile one file and raise `CompileSignalled` for a signal termination."""
+    done = compile_one(found, work, source)
+    if done.returncode < 0:
+        raise CompileSignalled(source.relative_to(work).as_posix(), -done.returncode)
+    return done
+
+
 def _compile_waves(found: Prover, work: Path,
                    ordered: list[list[Path]]) -> list[Failure]:
     """Compile dependency waves in order and return all `Failure` records."""
     out: list[Failure] = []
     for wave in ordered:
         for source in wave:
-            done = _exited(work, source, compile_one(found, work, source))
+            done = compile_checked(found, work, source)
             if done.returncode != 0:
                 out.append(Failure(source=source.name,
                                    said=(done.stderr or done.stdout).strip()))
@@ -380,13 +387,14 @@ def compile_support(found: Prover, work: Path, moved: list[list[Path]] | None = 
     return _compile_all(found, work, shared)
 
 
-def vectors(found: Prover, work: Path, harness: Path) -> tuple[list[str], str]:
+def vectors(found: Prover, work: Path, harness: Path, *,
+            allow_empty: bool = False) -> tuple[list[str], str]:
     """Compile `harness` and extract double-quoted vector strings from its `Compute` stdout."""
-    done = _exited(work, harness, compile_one(found, work, harness))
+    done = compile_checked(found, work, harness)
     if done.returncode != 0:
-        return [], (done.stderr or done.stdout).strip()
+        return [], (done.stderr or done.stdout).strip() or f"the harness exited with status {done.returncode}"
     lines = _quoted(done.stdout)
-    if not lines:
+    if not lines and not allow_empty:
         return [], ("the harness compiled and printed no quoted vector; it must end "
                     "in a `Compute` over a `list string`")
     return lines, ""
@@ -470,12 +478,38 @@ def seed(harness: Path) -> str | None:
     return str(found[0].group(1))
 
 
-def walks(found: Prover, work: Path, harness: Path) -> tuple[list[Walk], str]:
-    """Compile and parse the exhaustive domain-walk `harness` (`name points premise refuted first`)."""
-    lines, said = vectors(found, work, harness)
+def _walk_domains(harness: Path) -> dict[str, int]:
+    """Read the domain sizes from [the exhaustive harness header](../quickchick/Walks.v)."""
+    expected: dict[str, int] = {}
+    for line in harness.read_text(encoding="utf-8").splitlines():
+        fields = line.split(maxsplit=2)
+        if not fields or fields[0] != "walk-domain":
+            continue
+        if len(fields) != 3 or not re.fullmatch(r"[1-9][0-9]*", fields[1]):
+            raise ValueError(f"malformed walk-domain declaration: {line.strip()!r}")
+        _, points, name = fields
+        if name in expected:
+            raise ValueError(f"duplicate walk-domain declaration {name!r}")
+        expected[name] = int(points)
+    if not expected:
+        raise ValueError("no walk-domain declarations")
+    return expected
+
+
+def walks(found: Prover, work: Path, harness: Path, *,
+          check_population: bool = True) -> tuple[list[Walk], str]:
+    """Read the walk verdicts, with full name and size checks on unmutated domains."""
+    expected: dict[str, int] = {}
+    if check_population:
+        try:
+            expected = _walk_domains(harness)
+        except (OSError, ValueError) as error:
+            return [], f"{harness.name}: {error}"
+    lines, said = vectors(found, work, harness, allow_empty=check_population)
     if said:
         return [], said
     out: list[Walk] = []
+    seen: set[str] = set()
     for line in lines:
         parts = line.rsplit(" ", 4)
         numbers = parts[1:]
@@ -486,6 +520,14 @@ def walks(found: Prover, work: Path, harness: Path) -> tuple[list[Walk], str]:
         walk = Walk(name=parts[0], points=int(numbers[0]), premise=int(numbers[1]),
                     refuted=int(numbers[2]),
                     first=None if numbers[3] == "-" else int(numbers[3]))
+        if check_population:
+            if walk.name not in expected:
+                return [], f"unknown walk {walk.name!r}"
+            if walk.name in seen:
+                return [], f"duplicate walk {walk.name!r}"
+            if walk.points != expected[walk.name]:
+                return [], (f"{walk.name}: expected {expected[walk.name]} point(s), "
+                            f"walked {walk.points}")
         if not (walk.premise <= walk.points and walk.refuted <= walk.points
                 and (walk.first is None) == (walk.refuted == 0)
                 and (walk.first is None or walk.first < walk.points)):
@@ -494,6 +536,9 @@ def walks(found: Prover, work: Path, harness: Path) -> tuple[list[Walk], str]:
                         "position inside the domain is printed exactly where a point "
                         "refutes")
         out.append(walk)
+        seen.add(walk.name)
+    if missing := [name for name in expected if name not in seen]:
+        return [], "missing walk(s): " + ", ".join(repr(name) for name in missing)
     return out, ""
 
 

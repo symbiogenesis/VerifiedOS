@@ -20,7 +20,7 @@ import sys
 import tempfile
 import time
 from collections.abc import Callable
-from contextlib import redirect_stdout, suppress
+from contextlib import nullcontext, redirect_stdout, suppress
 from pathlib import Path
 from unittest.mock import Mock, patch
 
@@ -494,6 +494,7 @@ def _the_randomized_support_is_built_for_that_half_alone() -> None:
 
 _SEEDED = ('From QuickChick Require Import QuickChick.\n'
            'Extract Constant newRandomSeed => "(Random.State.make [|7|])".\n')
+_DECLARED_WALK = "(*\n  walk-domain 9 prop_w\n*)\n"
 
 
 def _the_randomized_harness_compiles_its_closure_alone() -> None:
@@ -506,7 +507,8 @@ def _the_randomized_harness_compiles_its_closure_alone() -> None:
              "tools/quickchick/Vectors.v": "Require Import Far.\n",
              f"tools/quickchick/{gallina.RANDOMIZED}":
                  _SEEDED + "Require Import B Probe IPCProperties.\n",
-             f"tools/quickchick/{gallina.EXHAUSTIVE}": "Require Import C IPCProperties.\n"}
+             f"tools/quickchick/{gallina.EXHAUSTIVE}":
+                 _DECLARED_WALK + "Require Import C IPCProperties.\n"}
     compiled: list[str] = []
 
     def compile_one(found: gallina.Prover, work: Path, source: Path,
@@ -542,7 +544,7 @@ def _the_randomized_half_refuses_what_does_not_replay_or_hold() -> None:
     files = {"proofs/A.v": _A,
              f"tools/quickchick/{gallina.RANDOMIZED}":
                  "From QuickChick Require Import QuickChick.\nRequire Import A.\n",
-             f"tools/quickchick/{gallina.EXHAUSTIVE}": "Require Import A.\n"}
+             f"tools/quickchick/{gallina.EXHAUSTIVE}": _DECLARED_WALK + "Require Import A.\n"}
 
     def compile_one(found: gallina.Prover, work: Path, source: Path,
                     timeout: int = 900) -> subprocess.CompletedProcess[str]:
@@ -576,6 +578,51 @@ def _the_randomized_half_refuses_what_does_not_replay_or_hold() -> None:
                "a harness that cannot replay must be refused before compiling")
 
 
+def _instrument_commands_report_stopped_compiles() -> None:
+    files = {"proofs/A.v": _A}
+    for harness in gallina.ENTRY_POINTS:
+        files[f"{gallina.HARNESS_DIR}/{harness}"] = "Require Import A.\n"
+    files[f"{gallina.HARNESS_DIR}/{gallina.RANDOMIZED}"] += _SEEDED
+    files[f"{gallina.HARNESS_DIR}/{gallina.EXHAUSTIVE}"] += _DECLARED_WALK
+    found = gallina.Prover("s", ("rocq", "c"))
+    commands = (
+        (quickchick, "properties", [gallina.RANDOMIZED, gallina.EXHAUSTIVE]),
+        (quickchick, "vectors", [gallina.ENUMERATIVE]),
+        (quickchick, "freeze", [gallina.FREEZE]),
+        (kernel, "vectors", [gallina.KERNEL]),
+    )
+
+    with _tree(files) as td, tempfile.TemporaryDirectory(prefix="vos-work-") as wd:
+        root, lane = Path(td), Path(wd)
+        for cli, command, harnesses in commands:
+            for target in ["proofs/A.v", *(f"harness/{name}" for name in harnesses)]:
+                for cause in ("timed out after 7 s", "ended by signal 9"):
+                    def compile_one(_found: gallina.Prover, work: Path, source: Path,
+                                    target: str = target, cause: str = cause
+                                    ) -> subprocess.CompletedProcess[str]:
+                        relative = source.relative_to(work).as_posix()
+                        if relative == target:
+                            if cause.startswith("timed"):
+                                raise gallina.CompileTimeout(relative, 7, ["rocq"])
+                            return subprocess.CompletedProcess([], -9, "", "")
+                        return subprocess.CompletedProcess([], 0, "+++ Passed 10000 tests\n", "")
+
+                    with (patch.object(cli, "find_root", return_value=root),
+                          patch.object(env, "load", return_value=Mock(lane="test", lane_root=lane)),
+                          patch.object(env, "hold_lock", side_effect=lambda *_: nullcontext()),
+                          patch.object(quickchick, "_held", return_value=("s", "fixture", found, [])),
+                          patch.object(gallina, "prover", return_value=found),
+                          patch.object(gallina, "compile_one", side_effect=compile_one),
+                          redirect_stdout(io.StringIO()) as output):
+                        code = cli.main([command])
+                    want = f"FAIL {target} compile {cause}"
+                    ensure(code == 1 and want in output.getvalue(),
+                           f"{cli.__name__} {command} {target}: expected {want!r}, "
+                           f"got {code} and {output.getvalue()!r}")
+                    ensure(not any(lane.rglob("*vectors.txt")),
+                           f"{cli.__name__} {command} published vectors after {cause}")
+
+
 def _the_seed_and_the_walks_are_read() -> None:
     # Requiring QuickChick replays its own `Extract Constant newRandomSeed`, so a seed
     # stated ahead of a sentence that Requires it, however that sentence spells the
@@ -596,23 +643,32 @@ def _the_seed_and_the_walks_are_read() -> None:
     ensure(got == {"P": "7", "Twice": None, "Hidden": None, "Unseeded": None,
                    "Absent": None, "Early": None, "Between": None, "Qualified": "7",
                    "QualifiedEarly": None}, f"the seed readings were {got}")
-    printed = {"held": '= ["prop_a 9 9 0 -"; "prop b, over c 392 81 0 -"] : list string\n',
-               "refuted": '= ["prop_a 9 4 1 0"] : list string\n',
-               "vacuous": '= ["prop_a 9 0 0 -"] : list string\n',
-               "malformed": '= ["prop_a nine 9 0 -"] : list string\n',
-               "short": '= ["prop_a 9 0 -"] : list string\n',
-               "superscript": '= ["prop_a ² 9 0 -"] : list string\n',
-               "premise past the domain": '= ["prop_a 9 12 0 -"] : list string\n',
-               "refuted past the domain": '= ["prop_a 9 9 12 3"] : list string\n',
-               "refuted with no first": '= ["prop_a 9 9 2 -"] : list string\n',
-               "first with none refuted": '= ["prop_a 9 9 0 3"] : list string\n',
-               "first past the domain": '= ["prop_a 9 9 1 9"] : list string\n',
-               "empty": "= [] : list string\n"}
+    second = '"prop b, over c 392 81 0 -"'
+    printed = {"held": '"prop_a 9 9 0 -"; ' + second,
+               "refuted": '"prop_a 9 4 1 0"; ' + second,
+               "vacuous": '"prop_a 9 0 0 -"; ' + second,
+               "malformed": '"prop_a nine 9 0 -"',
+               "short": '"prop_a 9 0 -"',
+               "superscript": '"prop_a ² 9 0 -"',
+               "premise past the domain": '"prop_a 9 12 0 -"',
+               "refuted past the domain": '"prop_a 9 9 12 3"',
+               "refuted with no first": '"prop_a 9 9 2 -"',
+               "first with none refuted": '"prop_a 9 9 0 3"',
+               "first past the domain": '"prop_a 9 9 1 9"',
+               "truncated": '"prop_a 8 8 0 -"; ' + second,
+               "duplicate": '"prop_a 9 9 0 -"; ' + second + "; " + second,
+               "missing": '"prop_a 9 9 0 -"',
+               "unknown": '"prop_a 9 9 0 -"; ' + second + '; "prop_c 1 1 0 -"',
+               "empty": ""}
     read: dict[str, tuple[list[gallina.Walk], str]] = {}
-    for label, text in printed.items():
-        done = subprocess.CompletedProcess([], 0, text, "")
-        with patch.object(gallina, "compile_one", return_value=done):
-            read[label] = gallina.walks(gallina.Prover("s", ("rocq", "c")), Path(), Path())
+    fixture = "(*\n  walk-domain 9 prop_a\n  walk-domain 392 prop b, over c\n*)\n"
+    with _tree({gallina.EXHAUSTIVE: fixture}) as td:
+        work = Path(td)
+        for label, text in printed.items():
+            done = subprocess.CompletedProcess([], 0, f"= [{text}] : list string\n", "")
+            with patch.object(gallina, "compile_one", return_value=done):
+                read[label] = gallina.walks(gallina.Prover("s", ("rocq", "c")), work,
+                                           work / gallina.EXHAUSTIVE)
     ensure(read["held"] == ([gallina.Walk("prop_a", 9, 9, 0, None),
                              gallina.Walk("prop b, over c", 392, 81, 0, None)], "")
            and not gallina.walk_failures(read["held"][0]),
@@ -632,8 +688,13 @@ def _the_seed_and_the_walks_are_read() -> None:
                   "first past the domain"):
         ensure(read[label][0] == [] and "whose counts disagree" in read[label][1],
                f"a walk whose counts disagree is an error, not a verdict: {read[label]}")
-    ensure(read["empty"][0] == [] and "printed no quoted vector" in read["empty"][1],
-           f"a walk harness printing nothing is an error: {read['empty']}")
+    for label, wanted in (
+            ("truncated", "prop_a: expected 9 point(s), walked 8"),
+            ("duplicate", "duplicate walk 'prop b, over c'"),
+            ("missing", "missing walk(s): 'prop b, over c'"),
+            ("unknown", "unknown walk 'prop_c'"),
+            ("empty", "missing walk(s): 'prop_a', 'prop b, over c'")):
+        ensure(read[label] == ([], wanted), f"a {label} walk was read as {read[label]}")
     ensure(gallina.walk_failures([gallina.Walk("none", 0, 0, 0, None)])
            == ["none: its domain holds no point, so it decides nothing"],
            "an empty domain decides nothing")
@@ -1136,6 +1197,8 @@ def cases() -> list[Case]:
              _the_randomized_harness_compiles_its_closure_alone),
         Case("the randomized half refuses what does not replay or hold",
              _the_randomized_half_refuses_what_does_not_replay_or_hold),
+        Case("instrument commands report a stopped compile and its source",
+             _instrument_commands_report_stopped_compiles),
         Case("the seed and the walks are read", _the_seed_and_the_walks_are_read),
         Case("a drawn harness that does not build decides nothing",
              _a_drawn_harness_that_does_not_build_decides_nothing),
