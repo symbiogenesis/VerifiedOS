@@ -163,6 +163,21 @@ def _capture_reads_one_complete_population() -> None:
         else:
             raise AssertionError("complete capture omitted the unrecorded built object")
 
+        # Both failures are present. The configured-path diagnostic still comes first.
+        at.unit.unlink()
+        for database_exists in (True, False):
+            if not database_exists:
+                (at.build / ".ninja_deps").unlink()
+            with patch.object(subject, "_run", wraps=subject._run) as commands:
+                try:
+                    subject.capture(at.build, at.source)
+                except FileNotFoundError as exc:
+                    ensure(exc.filename == str(at.unit), f"unexpected configured input failure {exc}")
+                else:
+                    raise AssertionError("complete capture omitted the missing configured source")
+            ninja = [call for call in commands.call_args_list if call.args[0][-2:] == ["-t", "deps"]]
+            ensure(len(ninja) == 1, "the failure diagnostic should use the single Ninja observation")
+
 
 def _population_and_configuration() -> None:
     with fixture() as at:
