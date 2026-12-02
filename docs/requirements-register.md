@@ -596,8 +596,8 @@ Each entry states one atomic obligation with an acceptance criterion a reviewer 
 · Accept: the frozen configuration names the construction and its specification rather than describing a concatenation of shared secrets; each analyzed protocol model records whether it depends on key-to-ciphertext or key-to-public-key binding and where that binding comes from, and no model assumes one of the bare KEM.
 · Trace: CJ-CRYPTO-SPEC, CJ-VELUS
 
-**R-05-058c** MUST: Signature schemes split by verifier rather than by stage: everything a metal-mask ROM verifies is SLH-DSA, and ML-DSA carries the high-volume replaceable paths above it. The grounds are the hash-only assumption, which measured boot already puts in the trust base, and the verifier's size, a hash and a Merkle path against an NTT, a matrix expansion, a rejection sampler, and a hint decoder, in the one verifier that cannot be re-issued.
-· Accept: R-09-005's boot payload and every other ROM-verified object name SLH-DSA, and no ROM-resident lattice verifier exists; the schemes above the ROM boundary stay uniform, so the split costs the platform one further verifier implementation rather than one per stage.
+**R-05-058c** MUST: The metal-mask boot ROM uses SLH-DSA for every signature it verifies. The RoT runtime also uses SLH-DSA for M-mode firmware under the same lifecycle-selected ROM root (R-09-036a). ML-DSA serves the later kernel and generation signature checks and the high-volume replaceable paths. The immutable verifier stays small and relies on hash assumptions already in measured boot.
+· Accept: verify that every signed object checked by the ROM uses SLH-DSA and that the ROM contains no lattice verifier. The two ROM-rooted firmware images in R-09-002 use SLH-DSA. The kernel and generation checks use ML-DSA.
 · Trace: CJ-CRYPTO-SPEC, CJ-DEVTREE
 
 **R-05-059** MUST: Every crypto primitive carries all three assurance layers: functional correctness, constant-time, and reduction-level security.
@@ -2085,8 +2085,8 @@ Each entry states one atomic obligation with an acceptance criterion a reviewer 
 · Accept: it is the platform's only management processor (R-15-194).
 · Trace: CJ-DEVTREE
 
-**R-09-002** MUST: The chain is RoT → verified M-mode firmware → per-core kernels of all classes → static image, with every stage measured and all signatures post-quantum, split by verifier under R-05-058c: SLH-DSA wherever immutable ROM is the verifier, ML-DSA above it.
-· Accept: no stage executes before its measurement is recorded, and no stage's scheme is chosen by what signs it rather than by what verifies it.
+**R-09-002** MUST: The measured chain runs from the RoT through verified M-mode firmware and the per-core kernels of all classes to the static image. The mask ROM verifies the RoT runtime and the runtime verifies M-mode firmware, both with SLH-DSA under the same lifecycle-selected ROM root (R-05-058c, R-09-036a). M-mode firmware verifies the kernel stage with ML-DSA. Generation admission uses ML-DSA under the holder's enrolled roots (R-09-036a).
+· Accept: record each stage's measurement before that stage executes. Verify at each handoff that the named verifier checks the signature using the required scheme and root policy.
 · Trace: CJ-DEVTREE, CJ-CRYPTO-SPEC
 
 **R-09-003** MUST: The first instruction executes from the RoT's on-die metal-mask boot ROM (immutable silicon in the attested mask set) with keys, lifecycle state, and anti-rollback counters in on-die OTP.
@@ -2094,7 +2094,7 @@ Each entry states one atomic obligation with an acceptance criterion a reviewer 
 · Trace: CJ-DEVTREE
 
 **R-09-004** MUST: The mutable boot payload lives in a fixed-physical-address boot region of raw NAND: reserved blocks at known addresses, A/B duplicated, written only by the A/B transactor at update commit.
-· Accept: no FTL, no wear levelling, and no filesystem stands under boot; the ROM reads it through the same firmware-free ONFI PHY and fixed-function LDPC ECC engine the storage path uses.
+· Accept: no FTL, no wear levelling, and no filesystem stands under boot. The RoT boot firmware reads the region through the same firmware-free ONFI PHY and fixed-function LDPC ECC engine the storage path uses.
 · Trace: CJ-DEVTREE
 
 **R-09-005** MUST: The pre-kernel reader is not a parser: the boot payload is a flat measured image behind a fixed-layout, length-bounded header (offset, length, hash), verified by SLH-DSA signature under R-05-058c, checked against the monotonic anti-rollback floor, and measured before any byte of it executes.
@@ -2102,10 +2102,10 @@ Each entry states one atomic obligation with an acceptance criterion a reviewer 
 · Trace: CJ-FORMAT, CJ-DEVTREE
 
 **R-09-005a** IS: The hash-only root's cost is a signature of tens of kilobytes, carried as one more declared field of the fixed-layout header and absorbed by a reserved NAND block, and a verification of thousands of Keccak permutations run as plain 64-bit integer code, the RoT being the vectorless S-class with no vector permutation instruction to reach (R-15-059).
-· Accept: the cost is tens of milliseconds once on the cold path, spent in the R-01-001 free currency to buy the one verifier that cannot be re-issued a smaller attack surface and a weaker assumption; signing stays off-device at build time, so the scheme's asymmetric cost is the build's rather than the boot's.
+· Accept: account for the signature in each ROM-rooted firmware header and for each verification required by R-09-002 in the corresponding R-09-006b boot or wake bound. Signing those firmware images occurs off-device at build time.
 · Trace: CJ-DEVTREE, CJ-CRYPTO-SPEC
 
-**R-09-006** MUST: The ROM's sequence is fixed and singular: verify and enter the RoT runtime firmware, walk the reset table, bring up the memory controller, pull both A/B headers, select per the boot-target latch and boot counting, place the verified M-mode image in main SRAM, and release the boot core into the measured chain.
+**R-09-006** MUST: The RoT follows one boot sequence. The mask ROM verifies and enters the RoT runtime firmware. The runtime walks the reset table, brings up the memory controller, reads both A/B headers, and selects the image using the boot-target latch and boot counter. It verifies and places the selected M-mode image in main SRAM and releases the boot core into the measured chain.
 · Accept: cold boot, deep-sleep wake, and the recovery generation all take this one path, so no second loader exists.
 · Trace: CJ-DEVTREE
 
