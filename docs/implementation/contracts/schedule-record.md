@@ -73,6 +73,23 @@ still requires all joint traffic alternatives, refresh and completion occupancy.
 A matching-round schedule can pass endpoint coloring while failing that boundary;
 this is a useful negative comparison for a proposed transfer reduction.
 
+### No-wait synthesis for line topologies
+
+Li et al. encode each path along a daisy chain as an interval of directed egress
+ports. A color is a start-time layer. Replicas of a periodic stream have
+restricted colors so each period receives its required visit. The efficient
+construction assumes uniform forwarding steps and equal or power-of-two
+periods. [No-wait TSN scheduling preprint](https://arxiv.org/html/2602.23700v1)
+
+Q23d can use this as an offline candidate producer for a declared line segment
+whose forwarding and periods meet those hypotheses. Decode each candidate to
+the signed link tables and check both ends, encode/decode and crypto service,
+shared grants, clock skew, guard bands and the leap ordering under R-11-017a.
+One useful refusal is a conflict-free coloring whose decoded receive loses a
+guard band or overlaps a crypto-core grant. A branched route, unequal forwarding
+cost or unsupported period returns the workload to the existing search. The
+coloring supplies no target timing or ensemble admission by itself.
+
 ### Existing finite statement evidence
 
 The closed witnesses inhabit every new record. Conversion proves an accepted three-output mode, a two-mode catalog, and a partition with two visits whose joint deadline constraints require the faster point. The refusal witnesses include a slot overrun, a fitting OPP that is not the slowest, an incomplete bound table, a wrong execution class, duplicate or uncovered visits, missing or early watchdogs, overlapping NoC grants, unserved NoC demand, occupied or overrun re-entry, and a catalog containing a rejected mode. `schedule_decidable` exposes the executable yes/no verdict over the supplied finite bounds.
