@@ -382,28 +382,25 @@ Radio rows 19–22 fall outside this milestone clock. The 802.11 MLME (21) belon
 
 ### Checklist conventions
 
-* **Name the accepted artifact.** Distinguish specifications, statements, surveys and calculations from implementations and measurements. Implementation and measurement need executable or measured evidence at the claimed boundary. A landed specification names the remaining implementation owner and predicate. Compilation and closed assumptions alone are insufficient.
-* **Keep landed entries short.** Archive accepted or struck items in the completion log with their exact labels and remove their checklist entries. Move completed estimate cells with priced items. A landed item still listed here keeps its header, estimate cell, one figure-free result line and a link to the log. Keep open notes here. Each landed or struck item has one log heading matching the label, with its result, decisive validation and provenance, material limits, findings and landing tier. K-82 checks correspondence and findings, K-84 checks tier declarations, K-113 checks the summary and own-entry link, and K-12 resolves the link. [Completion log](docs/implementation/completion-log.md)
-* **Report reproducible, item-specific evidence.** State what the gate measured, the counting predicate and the revision. Keep the M0.6f profile sweep (199 of 199 refusals) and legacy-rig prefix (67 records across all 54 `rv64ui-p-*` members) only where they change. For proofs, count constants in the item's own file. F-208 covers ambiguous counts. [Proofs](proofs/)
-* **Use one estimate cell per priced item.** Write `· 6 h, range 4–8 · X` for open work and `· 1.9 h actual` for completed work. Use attended session hours by default. The estimate is the midpoint of the range. Re-price splits, leave parents with priced children unpriced, and omit grand-total shares from cells.
-* **Keep the last estimate when actual timing is irrecoverable.** Write `· 6 h retained estimate, actual n/a`. The log keeps the original range, accepted evidence and missing intervals. Require Tier A and unchanged technical gates. Current review or build time cannot stand in for missing intervals. Both calibration columns read `n/a` for retained entries still in the checklist, and unmeasured archives can omit the row (K-96). Derive retained weights and item counts separately. Completed scope adds actuals and retained weights as planning quantities.
-* **Generate totals, ranges and progress from cells.** Run `tools/check.py --fix`. Full priced scope includes conditional work and unfunded options. Each open priced leaf needs one explicit disposition. [Work-order data](docs/implementation/work-order.json)
-* **Price remaining proof work.** Name reused sources and local acquisition, qualification, adaptation, representation, assumptions, implementation and integration. Keep completed actuals and existing reuse discounts. Ranges are engineering judgments. Give missing mandatory foundations owners and estimates before conditional implementation starts. [Dated source and license readings, theorem locations and transfer gaps](docs/assurance/proof-reuse.md)
-* **Classify open estimates by decision authority.** Use `I` for repository authority and `X` for external authority. X uses the attended `X-authored` pool and requires an upper endpoint at least twice its lower (K-86). I has no span floor. Preserve historical pools and earliest estimates. Cells own actuals and calibration leaves midpoints intact. [Schedule basis](#estimate-and-schedule-basis)
-* **Keep execution clocks separate.** Attended actuals sum attended intervals. `agent-parallel` actuals sum agent-session wall time for authoring, verification and repair. Fit the clocks separately, with no measured conversion. Unmeasured items keep the label and supply no actual. Gates and tier apply to both modes. [Parallel calibration](#the-agent-parallel-series)
-* **Keep local checks focused and hosted acceptance pending.** Workers return tested inputs, drift and deferred checks. A red checker baseline supplies no mutation verdict. The integrator repairs derived facts and validates the stable batch. The user owns publication and hosted execution, including the full suites and required mutation evidence. [Check scheduling](tools/README.md#check-scheduling-during-fan-out) · [Validation handoff](AGENTS.md#tool-execution-and-validation)
-* **Use the Wasm oracle when required.** `Wasm-parallel` is a legacy completion label. Gallina authoring needs its reviewed contract, proof environment and applicable proof or generated checks. Consumers own target compilation and image staging. M1.5 demonstrates the Wasm oracle and M4.3 its staged IPC comparison.
-* **Reuse validated proof verdicts for unchanged inputs.** `python tools/run.py proofs` covers the current corpus. Share identical-input evidence and keep item-specific semantic reviews and campaigns. Use `proofs status` to check source and output freshness without reprobes. Run proof acceptance through the hosted handoff. [Evidence reuse and full rechecks](tools/README.md#current-evidence-and-generated-documentation)
-* **Use Tier A for full attended review.** It covers register, profile, crown-jewel, absence and coverage edits, changed co-read pairs, new normative claims and decisions. Tier B spot-reads findings once the checker passes, every mutant is killed, the ledger is unchanged, every new fact has a holder and Tier A is unnecessary.
-* **Declare the landing tier in the log.** Use one `Landed: Tier A` or `Landed: Tier B under` line. Bold every Tier-B holder rule and use plain IDs for discussion. Extended rules may qualify. K-84 checks registered IDs and requires a Tier-B holder. Retired rules may appear in historical evidence. Preserve original tier declarations. For a historically accepted or struck item whose original record has no tier, record that absence in the archive. Review checks each holder's adequacy. [Rule registry](tools/check-rules.md)
-* **Land the acceptance predicate before implementation.** Put it in the task cell at entry or record the refusal and missing input there. This enables self-checking and Tier B. [S18's log](docs/implementation/completion-log.md#s18-author-the-acceptance-predicates-five-open-items-owe)
-* **Generate cases where an oracle exists.** M2.1 generated 21,546 vectors. R1a generated 658,659 and killed twelve seeded defects. Hand-written cases are findings where generation suffices.
-* **Give each fact one owner.** Generate cross-artifact restatements from the model, register or contract during checking. A check on hand-copied values is insufficient.
-* **Specify each dispatched leaf's handoff.** Name **Start** (exact artifact or contract), **Owns** (deliverable and write boundary), **Check** (predicate or focused command), **Join** (producer outputs) and **Execute** (reuse, split or early rejection). Cite existing cell detail. Each leaf needs its own note, including M1.2e's representation and slot-plan input. Later milestones stay at deliverable level until entry. Review checks note coverage. Missing inputs block affected implementation only. Use fixtures for local checks and actual producers at joins. [Shared procedure](#sequencing)
-* **Split by independently checkable output.** One owner lands shared types, schemas and calling conventions before consumers edit separate modules. A split preserves every parent acceptance clause. Independent credit requires repriced children and an unpriced parent.
-* **Apply post-M8a priority to its stated work.** Independent contracts, host logic and harnesses can start once their inputs hold. Gate-dependent work still waits. Preserve roster and scope-cut rules and scalar-first, measured-need datapaths. Final freezes and measurements need complete inputs and corpora.
-* **Isolate fan-out and reserve capacity.** Every subagent gets a verified, dedicated checkout with its own outputs. Dispatch by item conditions. Same-lane builds refuse overlap. Reserve CPU on the shared twelve-core WSL host, review time and mutable toolchain capacity. Document, provenance and checker work can proceed without a model build. [Ownership](AGENTS.md#worktree-isolation-and-ownership) · [Isolation procedure](tools/README.md#worktree-isolation-during-fan-out) · [I7](#build-loop-instruments)
-* **Give the integrator shared files, review and gate scheduling.** Workers return commits, input identities, focused evidence, findings, deferred checks and proposed completion notes. The integrator reconciles plan, log, arithmetic and registrations. **Check** names local and integration checks. Reserve Tier A, prioritize consumer-releasing contracts and M8a repairs, coordinate shared edits and installations, and reuse unchanged evidence. `run.py seed properties` needs exclusive checkout access throughout mutation. [Validation handoff](AGENTS.md#tool-execution-and-validation)
+* **Keep task IDs permanent.** Unchecked work is open, checked work is accepted at its stated boundary and struck work keeps its disposition.
+* **Land the acceptance predicate before implementation.** Name the artifact, test and write boundary in the task cell. If an input is missing, record the refusal and its owner. [Acceptance-predicate decision](docs/implementation/completion-log.md#s18-author-the-acceptance-predicates-five-open-items-owe)
+* **Name what the evidence accepts.** For implementation or measurement, require executable or measured evidence at the claimed boundary. For a specification, name the remaining implementation owner and predicate. Report the measured result, counting predicate and revision. Repeat standing counts only where they change. Count proof constants in the item's file (F-208). [Proofs](proofs/)
+* **Archive accepted and struck items.** Keep one completion-log entry with the exact label, estimate cell, result, decisive validation and provenance, material limits, findings and tier. If the item stays here, keep its header and cell, one figure-free result line and the log link. Open notes stay here. K-82 checks correspondence and findings, K-84 the tier, K-113 the summary and own-entry link, and K-12 link resolution. [Completion log](docs/implementation/completion-log.md)
+* **Use one estimate cell per priced item.** Open `· 6 h, range 4–8 · X` uses the range midpoint. Completed `· 1.9 h actual` records the measured time. Default to attended session hours. Reprice splits, leave parents with priced children unpriced and keep shares out of item cells. Generate totals, shares, ranges and progress with `tools/check.py --fix`. Every open priced leaf needs a disposition, including conditional and unfunded work. [Work-order data](docs/implementation/work-order.json)
+* **Retain the last estimate when actual timing is irrecoverable.** Write `· 6 h retained estimate, actual n/a`. Preserve the original range, accepted evidence and missing intervals in the log. Require Tier A and the original technical gates. Keep both calibration columns `n/a` for retained checklist entries and omit unmeasured archive rows where appropriate (K-96). Completed scope adds actuals and retained weights. Count the two separately.
+* **Price remaining proof work.** Name reused sources and the acquisition, qualification, adaptation, representation, assumptions, implementation and integration still owed. Preserve completed actuals and existing reuse discounts. Assign and price missing mandatory foundations before dependent implementation. [Proof-reuse inventory](docs/assurance/proof-reuse.md)
+* **Classify by decision authority.** `I` is repository authority. `X` is external authority, uses the attended `X-authored` pool and needs an upper endpoint at least twice its lower (K-86). I has no span floor. Preserve historical pools and earliest estimates. [Estimate and schedule basis](#estimate-and-schedule-basis)
+* **Keep execution clocks separate.** Attended actuals sum attended intervals. `agent-parallel` actuals sum agent-session wall time for authoring, checking and repair. Fit them separately. Unmeasured items keep the mode label and supply no actual. Both modes use the same gates and tiers. [Parallel calibration](#the-agent-parallel-series)
+* **Stage Wasm oracles at their consumers.** Gallina authoring requires the reviewed contract, proof environment and applicable checks. Consumers own compilation and image staging. M1.5 demonstrates the Wasm oracle and M4.3 stages IPC. `Wasm-parallel` is a legacy completion label.
+* **Reuse evidence for identical inputs.** Keep item-specific semantic reviews and campaigns. Use `proofs status` to check source and output freshness without reprobes. Proof acceptance follows the hosted handoff. [Proof evidence](tools/README.md#current-evidence-and-generated-documentation)
+* **Use Tier A for full attended review.** It covers register, profile, crown-jewel, absence and coverage edits, changed co-reads, new normative claims and decisions. Tier B spot-reads findings when the checker passes, every mutant is killed, the ledger is unchanged, every new fact has a holder and Tier A is unnecessary.
+* **Declare the landing tier in the log.** Use one `Landed: Tier A` or `Landed: Tier B under` line. Bold each Tier-B holder rule and use plain IDs in discussion (K-84). Review the holders' adequacy. Preserve historical declarations, including retired rules. If history has no tier, say so in the archive. [Rule registry](tools/check-rules.md)
+* **Generate cases where an oracle exists.** Review hand-written cases as findings when generation suffices. Give each fact one owner and generate cross-artifact restatements from it.
+* **Specify each dispatched leaf's handoff.** Name **Start** (exact artifact or contract), **Owns** (deliverable and write boundary), **Check** (predicate or focused command), **Join** (producer outputs) and **Execute** (reuse, split or early rejection). Cite existing task details. Include M1.2e's representation and slot-plan inputs. Later milestones stay at deliverable level until entry. Review note coverage. Use fixtures for local checks and actual producers at joins. [Sequencing](#sequencing)
+* **Split by independently checkable output.** Land shared types, schemas and calling conventions before consumers edit separate modules. Preserve every parent acceptance clause, reprice the children and leave their parent unpriced.
+* **Apply each gate to its named consumers.** Start independent contracts, host logic and harnesses when inputs hold. Preserve the roster, scope cut and scalar-first measured-need datapaths. Final freezes and measurements require complete inputs and corpora.
+* **Isolate fan-out and reserve capacity.** Assign each worker a verified checkout and its own outputs. Reserve review, CPU and mutable toolchain capacity. Document, provenance and checker work can proceed without a model build. [Worktree ownership](AGENTS.md#worktree-isolation-and-ownership) · [Isolation procedure](tools/README.md#worktree-isolation-during-fan-out)
+* **Give the integrator shared files and checks.** Workers return commits, tested inputs, drift, focused verdicts, findings and deferred checks. The integrator reconciles the plan, log, arithmetic and registrations. Reserve Tier A and prioritize work that releases consumers or repairs M8a. A red checker baseline supplies no mutation verdict. The user owns publication and hosted acceptance. [Check scheduling](tools/README.md#check-scheduling-during-fan-out) · [Validation handoff](AGENTS.md#tool-execution-and-validation)
 
 ### Current summary
 
@@ -523,41 +520,51 @@ The generated view reports M8a leaf joins from [work-order.json](docs/implementa
 | Long-lead physical and board work | R5 prepares specimen/provenance protocols, M9a prepares activation analysis, M3.6b prepares timing observation, and M9 prepares board constraints | Physical qualification consumes measured parts and composition inputs; FPGA boot consumes R3. Modeled constants suffice only for the co-simulation claims |
 | Bounded assessment and deferred host work | Use spare capacity for the open task's smallest decision or experiment, including independent document acts and contract/harness preparation | A decision or prototype releases only its named consumers; scope-cut proofs and new datapaths keep their own entry gates |
 
-**Within each task:** resume from its recorded artifact/revision and unmet acceptance clause; review the narrow interface and decisive positive/refusal case; run the cheapest rejection check; complete one case before expanding the generated population. Stop optional experiments at their predeclared rejection criterion. Price missing mandatory work at its owner. Reuse evidence only for identical source, configuration, assumptions and output identity. Finish the required join and integrator's landing wave.
+Resume at the recorded revision and unmet predicate. Run the cheapest
+rejection check first. Exercise one positive and refusal case before expanding
+the generated population. Stop optional experiments at their rejection criteria.
+Assign and price missing mandatory work at its owner. Reuse evidence only
+for identical sources, configuration, assumptions and output identity.
 
-**Shared work is paid and performed once.** Q34g owns core Wasm fixtures and the comparison runner; Q34f adds lifecycle/target analyses and Q34h producer-specific evidence. Q30b owns the compute pilot corpus; Q30c/Q30e add route and lowering cases. M1.2f owns the compiler differential driver; component tasks add cases. M5.3 owns the modeled block-device contract, which R1c-ii also consumes. M7.1 owns the software image and boot recipe, R3 the RTL comparison, and Q10 the additional product judgment. Q2c owns missing-foundation assignments and Q21b the retained alternative-route comparison. Consumers return a defect to its producer instead of creating a parallel repair or replacement.
+Reuse producers across consumers. Q34g owns Wasm core fixtures and the
+comparison runner. Q34f adds lifecycle and target tests, and Q34h producer
+evidence. Q30b owns the compute pilot corpus. Q30c/Q30e add route and
+lowering cases. M1.2f owns the compiler differential driver and M5.3 the
+modeled block-device contract. M7.1 owns the image and recipe, R3 the RTL
+comparison, and Q10 the product verdict. Q2c assigns missing foundations and
+Q21b compares the retained alternative route. Return defects to their producers.
 
-**Settle the composition input before expanding its adapters.** M7.1d owns the
-[typed input and projections](docs/implementation/contracts/boot-roster.md#production-composition-input-and-projections)
-used by M7.1a/b/c. Author package identities and composition choices once, while
-keeping startup dependencies, handler edges and placement distinct. Generate the
-manifest, graph input, recipe membership and admission request skeleton; each
-consumer retains its independent checks and actual target join. M6.10 uses the
-same production operations for resident composition. This orders existing work
-and earns no estimate reduction or implementation credit.
+M7.1d owns the typed composition input for M7.1a/b/c and M6.10. Record
+package identities and choices once, with distinct startup dependencies,
+handler edges and placement. Generate manifest, package graph input, recipe
+membership and admission request skeleton. Each consumer checks its own
+projection and joins the real target.
+[Composition inputs and projections](docs/implementation/contracts/boot-roster.md#production-composition-input-and-projections)
 
-**Qualify shared implementation boundaries before expanding their consumers.**
-M5.3d's [publication checkpoint](docs/implementation/storage-recovery-policy.md#early-executable-publication-checkpoint)
-supplies the concrete stage/publish/reopen path and crash-cut runner to M5.4,
-Q32b and Q42a; their freshness, consent and recovery judgments remain separate.
-Q44 starts from the accepted scalar completion interface and owns its resident
-adapter. Q32b and Q34f qualify their actual lifecycle correspondences before
-sharing additional retirement machinery; group/elastic extensions remain
-M4.4b-ii's work, without making that later item a new Q44 or M8a prerequisite.
+M5.4, Q32b and Q42a reuse M5.3d's stage/publish/reopen path and crash-cut runner
+with independent freshness, consent and recovery verdicts. Q44 consumes
+the scalar completion interface and owns its resident adapter. Q32b and Q34f
+qualify lifecycle correspondence before sharing retirement machinery.
+M4.4b-ii owns later group/elastic extensions, outside Q44 and M8a.
+[Publication checkpoint](docs/implementation/storage-recovery-policy.md#early-executable-publication-checkpoint)
 
-M6.2b-0a may take its bounded feasibility checkpoint before M8a when its source,
-profile and real-export inputs and a review slot exist. Establish its shared
-canonical byte/environment and cumulative-cost interface first, then use it for
-the actual serialized proof. M6.2b-0b's complete foundation and M6.2b-ii's native
-refinement remain after M8a and gated on accepted predecessors. This checkpoint
-does not displace the compiler-to-boot path's priority or commission the larger
-proof effort on a preliminary success.
+M6.2b-0a may run its bounded feasibility checkpoint before M8a when source,
+profile, real exports and review capacity exist. Establish the canonical
+byte/environment and cumulative-cost interface, then check an actual
+serialized proof. M6.2b-0b and M6.2b-ii stay after M8a and accepted predecessors.
+The compiler-to-boot path keeps priority.
 
-Optional instantiations do not occupy a first-release lane unless they answer a current blocking predicate. Keep the handset, ensemble, immutable-module, browser and next compute-slice work priced at their owners; deferral saves current attention, not total effort. For Q24, compare a qualified cold-swap candidate before opening host-live replacement, and do not hold its cold-only verdict for Q24g. For storage, use Q22f's composition-bound comparison to select one index before completing alternative engines; the accepted B+ partial implementation is a starting point, not an automatic selection.
+Keep handset, ensemble, immutable-module, browser and later compute work
+at their owners. A first-release blocking predicate can pull in the work it
+needs. Q24 compares a qualified cold-swap candidate before opening host-live
+replacement, with a cold-only verdict independent of Q24g. Q22f selects one
+storage index through a composition-bound comparison before further engine
+implementation. Include the partial B+ implementation as a candidate.
 
-Estimate reductions price named deleted/reused work, retaining acquisition, qualification, integration and fallback risk. Agent count, unchanged donor proofs and parked options imply no savings. Failed reuse predicates require owner repricing.
-
-Disposition totals and producer joins confer no concurrency discount or completion credit. Calendar forecasts additionally need measured durations, review capacity and resource contention.
+Reduce estimates only for named work that a decision removes or qualified
+reuse supplies. Retain acquisition, qualification, integration and fallback costs,
+and reprice failed reuse at its owner. Estimate elapsed delivery only from
+measured durations, producer dependencies, review capacity and contention.
 
 ### Risks to the sequencing
 
@@ -1654,24 +1661,31 @@ These items count toward the grand total, outside milestone subtotals, with one 
 
 ## Estimate and schedule basis
 
-* The [proof tooling decisions](docs/assurance/proof-assistance.md#tooling-decisions-from-the-2026-10-10-reading) select local tactic retrieval and bounded reuse/decomposition; R2 selects [SystemVerilog front-end qualification](docs/assurance/rtl-cosimulation-harness.md#7-the-bounded-model-checking-smoke). Both fit existing work. Reduce estimates only when representative accepted proofs or curated-core qualification remove named work. Retrieval, incremental checks and generated-corpus savings are already priced; upstream success rates or faster tactics earn no whole-task discount.
+Reprice from representative accepted local proofs or curated-core qualification
+that remove named work. Existing cells already include tactic retrieval,
+incremental checks and generated corpus savings. Research-scale formalizations
+show feasibility and collaboration patterns. Local audited proofs, measured
+cost and remaining dependencies determine local estimates.
+[Proof tooling decisions](docs/assurance/proof-assistance.md#tooling-decisions-from-the-2026-10-10-reading) · [SystemVerilog qualification](docs/assurance/rtl-cosimulation-harness.md#7-the-bounded-model-checking-smoke) · [Research-scale formalizations](docs/assurance/proof-reuse/foundations.md#research-scale-formalization-as-planning-evidence)
 
-* [Research-scale formalizations](docs/assurance/proof-reuse/foundations.md#research-scale-formalization-as-planning-evidence) demonstrate feasibility and dependency-managed collaboration. Their team/calendar costs do not calibrate these cells. Reprice research-heavy work from a representative local audited proof, measured authoring/checking costs and remaining dependencies.
+Open work classes run from A (pinning, configuration and mechanical curation),
+through B (semantic porting and tool re-homing with differentials) and C (new
+systems code with functional checks), to D (RTL and FPGA). Each range records
+that task's uncertainty. [Estimate conventions](#checklist-conventions)
 
-* Measured completed cells record actual elapsed session intervals with overlapping build waits apportioned approximately. Cells explicitly marked `retained estimate, actual n/a` preserve a planning weight only; completed-scope totals are not cumulative actual time.
-* Open work classes:
-  * A · pinning, configuration, and mechanical curation
-  * B · semantic porting and tool re-homing with differential tests
-  * C · fresh systems authoring with functional tests
-  * D · RTL and FPGA work
-* Each open range reflects the uncertainty of that task. For external-authority work (`X`), the upper estimate must be at least twice the lower estimate. Repository-authority work (`I`) has no minimum span. [Estimate conventions](#checklist-conventions)
-* The [current summary](#current-summary) gives the total and range derived from the item cells.
-* **Calibration is measured separately for each authority pool.** [The attended record](#calibration-record) and [the agent-parallel record](#the-agent-parallel-series) pair each measured item with its earliest estimate. The generated table below reports their results. Unmeasured retained estimates do not enter either fit.
-* **The ratio informs range width; it does not re-price item midpoints.** The attended external-authoring pool is limited, so the calibrated total remains a separate planning view. Individual items can meet, exceed or fall below their estimates.
-* **Attended and agent-parallel fits are kept separate.** Attended actuals measure elapsed attended intervals, while agent-parallel actuals measure summed agent-session wall-clock. There is no measured conversion between those clocks. The agent-parallel fit prices no item because its execution mode is not known when it is priced.
-* **Strategy:** move work across the authority line and generate currently authored artifacts. The gate figures above give the remaining class-X share; accepted compiler evidence supplies M1.7's backend prerequisite.
-* Horizon: the planning assumption is 10–20 attended hours per week. Apply available attended capacity to the committed-work totals and producer joins in the [current summary](#current-summary); neither gives a calendar promise or a conversion to agent-parallel time.
-* M8a delivery waits for the concrete producer joins and acceptance predicates. Admit parallel work when its inputs and exclusive write boundary are settled and review/build capacity is reserved; no sum of milestone estimates predicts elapsed delivery time or fixes a lane count.
+Attended actuals measure elapsed session intervals with overlapping build waits
+apportioned approximately. Agent-parallel actuals sum session wall time.
+Fit measured items against their earliest estimates by mode and authority pool.
+Retained weights contribute to completed scope only. The ratios inform range
+width, leaving item midpoints intact. The limited attended external-authoring
+pool informs a separate calibrated total. An item's execution mode is unknown
+at pricing, so the agent-parallel fit stays descriptive.
+[Attended calibration](#calibration-record) · [Agent-parallel calibration](#the-agent-parallel-series)
+
+Plan for 10–20 attended hours per week. Apply that capacity to committed work and
+producer dependencies, reserving review and build capacity before dispatch.
+Calendar delivery depends on the accepted joins, especially M8a's.
+[Current summary](#current-summary) · [Sequencing](#sequencing)
 
 <!-- calibration-results:start -->
 | Mode | Pool | Measured items | Estimate h | Actual h | Actual/estimate |
