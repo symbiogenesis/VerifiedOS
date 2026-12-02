@@ -50,6 +50,7 @@ from typing import IO, cast
 from vos import (
     asm,
     block_persistence,
+    capability_traffic,
     cli,
     commands,
     compose,
@@ -1724,7 +1725,13 @@ def _corpus_persistence(e: env.Environment, out: Path, timeout: int) -> int:
 
 def cmd_corpus(e: env.Environment, args: argparse.Namespace) -> int:
     """Assemble and run the differential corpus (`[docs/assurance/differential-corpus.md](../../../docs/assurance/differential-corpus.md)`)."""
-    if getattr(args, "persistence_only", False):
+    observe_traffic = getattr(args, "capability_traffic", False)
+    persistence_only = getattr(args, "persistence_only", False)
+    if observe_traffic and (args.assemble_only or args.refresh or persistence_only):
+        print("--capability-traffic requires execution against the standing trace manifest",
+              file=sys.stderr)
+        return 1
+    if persistence_only:
         if args.member or args.assemble_only or args.refresh:
             print("--persistence-only cannot combine with members, --assemble-only or --refresh",
                   file=sys.stderr)
@@ -1737,6 +1744,11 @@ def cmd_corpus(e: env.Environment, args: argparse.Namespace) -> int:
         return 1
     out_dir = Path(args.out) if args.out else e.lane_root / "corpus"
     wanted = set(args.member)
+    if observe_traffic:
+        wanted = wanted or set(capability_traffic.COMPARISONS)
+        if wanted - capability_traffic.COMPARISONS.keys():
+            print("--capability-traffic supports cap-memory and cap-revoke", file=sys.stderr)
+            return 1
     members = [m for m in corpus.members if not wanted or m.name in wanted]
     if wanted - {m.name for m in members}:
         print(f"no such member: {', '.join(sorted(wanted - {m.name for m in members}))}",
@@ -1747,8 +1759,9 @@ def cmd_corpus(e: env.Environment, args: argparse.Namespace) -> int:
     tally = {"PASS": 0, "FAIL": 0}
     measured: dict[str, tuple[int, int, str]] = {}
     for member in members:
+        sites: list[asm.Site] | None = [] if observe_traffic else None
         try:
-            elf = differential.assemble(corpus, member, out_dir)
+            elf = differential.assemble(corpus, member, out_dir, sites)
         except Exception as exc:
             print(f"FAIL    {member.name} ({exc})")
             tally["FAIL"] += 1
@@ -1763,6 +1776,15 @@ def cmd_corpus(e: env.Environment, args: argparse.Namespace) -> int:
             measured[member.name] = (checks, len(records), trace.digest(records))
             if not args.refresh and verdict == "PASS":
                 verdict, detail = _check_trace(member, measured[member.name])
+                if sites is not None and verdict == "PASS":
+                    try:
+                        if len(records) != member.records:
+                            raise ValueError("trace record count differs from the manifest")
+                        observation = capability_traffic.observe(member.name, records, sites)
+                    except ValueError as exc:
+                        verdict, detail = "FAIL", f" ({exc})"
+                    else:
+                        detail += f" ({observation.line()})"
         print(f"{verdict:<7} {member.name}{detail}")
         tally[verdict] = tally.get(verdict, 0) + 1
 
@@ -2118,6 +2140,8 @@ def main(argv: list[str] | None = None) -> int:
                     help="write the images and do not run them")
     cp.add_argument("--persistence-only", action="store_true",
                     help="run only the architectural persistent-device reopen campaign")
+    cp.add_argument("--capability-traffic", action="store_true",
+                    help="observe completed tagged stores and loads in cap-memory and cap-revoke")
     cp.add_argument("--out", help="where to write the images")
     cp.add_argument("--refresh", action="store_true",
                     help="rewrite the manifest's record counts and trace digests")

@@ -570,22 +570,9 @@ REASONS: Final = {
 }
 
 
-def _instruction_groups(golden: list[str]) -> list[list[str]]:
-    groups: list[list[str]] = []
-    for record in golden:
-        if record[0] == "I":
-            groups.append([record])
-        elif groups:
-            groups[-1].append(record)
-        else:
-            raise ValueError(f"a golden view opens with an effect and no instruction: "
-                             f"{record!r}")
-    return groups
-
-
 def carry_v2(reference: list[str]) -> bytes:
     """Reframe a golden trace for a transport check with synthesized hart and next PCs."""
-    groups = _instruction_groups(trace.normalize_commit(reference))
+    groups = list(trace.instruction_groups(trace.iter_commit(reference)))
     if not groups:
         raise ValueError("the golden trace has no instructions")
     instructions = [group[0].split() for group in groups]
@@ -606,7 +593,7 @@ def carry_v2(reference: list[str]) -> bytes:
 
 def carry(golden: list[str]) -> tuple[list[Retire], list[Refusal]]:
     """Re-encode a filtered `golden` commit view into `Retire` records and list any `Refusal`s."""
-    groups = _instruction_groups(golden)
+    groups = list(trace.instruction_groups(golden))
 
     pcs = [int(group[0].split()[1], 16) for group in groups]
     retires: list[Retire] = []

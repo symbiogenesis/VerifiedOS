@@ -16,7 +16,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from tests.harness import Case, ensure
-from vos import differential
+from vos import asm, capability_traffic, differential
 from vos.corpus import find_root
 
 # A sentinel mtime far from now: a skipped write leaves it standing, and a real
@@ -149,6 +149,61 @@ def _count_checks() -> None:
     ensure(differential.count_checks("") == 0, "no checks is zero")
 
 
+def _traffic_fixture() -> tuple[list[str], list[asm.Site]]:
+    source = (".text\n_start:\nli gp, 1\nsc c8, 0(c10)\nlc c11, 0(c10)\n"
+              "li gp, 8\nlc c17, 0(c16)\ncbo.zero (c10)\n")
+    assembled = asm.Assembler(source, "traffic.s")
+    assembled.assemble()
+    bits = "C800000080008040"
+    effects = [
+        ["X 3 0 0000000000000001"],
+        [f"W 0000000080008040 8 1 {bits}"],
+        [f"R 0000000080008040 8 1 {bits}", f"X 11 1 {bits}"],
+        ["X 3 0 0000000000000008"],
+        [f"R 0000000080008040 8 1 {bits}", f"X 17 0 {bits}"],
+        [f"W 0000000080008040 64 0 {'0' * 128}"],
+    ]
+    records = [record for site, group in zip(assembled.sites, effects, strict=True)
+               for record in [f"I {site.address:016X} {site.word:08X}", *group]]
+    return records, assembled.sites
+
+
+def _capability_traffic() -> None:
+    records, sites = _traffic_fixture()
+    observed = capability_traffic.observe("cap-memory", records, sites)
+    ensure(observed == capability_traffic.Traffic(1, 1, 0, 1, 0, "load-permission", 0x80008040),
+           f"one tagged load and one filtered load should share a stored value, got {observed}")
+
+
+def _capability_traffic_controls() -> None:
+    records, sites = _traffic_fixture()
+    access = next(record for record in records if record.startswith("R "))
+    live = next(record for record in records if record.startswith("X 11 "))
+    filtered = next(record for record in records if record.startswith("X 17 "))
+    filtered_at = records.index(filtered)
+    controls = {
+        "missing destination": [record for record in records if record != live],
+        "wrong destination": [record.replace("X 11 1", "X 12 1") for record in records],
+        "wrong width": [record.replace(access, access.replace(" 8 1 ", " 4 1 "))
+                        for record in records],
+        "wrong slot": [record.replace(access, access.replace("8040", "8048", 1))
+                       for record in records],
+        "wrong read tag": [record.replace(access, access.replace(" 8 1 ", " 8 0 "))
+                           for record in records],
+        "wrong result tag": [record.replace("X 17 0", "X 17 1") for record in records],
+        "wrong result encoding": [record.replace(filtered, f"{filtered[:-1]}1") for record in records],
+        "trap-only": [records[0], "T 0 2"],
+        "truncated": records[:filtered_at],
+        "missing prefix": records[2:],
+    }
+    for label, changed in controls.items():
+        try:
+            capability_traffic.observe("cap-memory", changed, sites)
+        except ValueError:
+            continue
+        raise AssertionError(f"capability traffic accepted {label}")
+
+
 def cases() -> list[Case]:
     return [
         Case("load-round-trip", _load_round_trip),
@@ -157,4 +212,6 @@ def cases() -> list[Case]:
         Case("rewrite-updates-then-settles", _rewrite_updates_then_settles),
         Case("rewrite-drops-unknown-name", _rewrite_drops_unknown_name),
         Case("count-checks", _count_checks),
+        Case("capability-traffic", _capability_traffic),
+        Case("capability-traffic-controls", _capability_traffic_controls),
     ]

@@ -48,6 +48,22 @@ def normalize_commit(lines: Iterable[str]) -> list[str]:
     return list(iter_commit(lines))
 
 
+def instruction_groups(records: Iterable[str]) -> Iterator[list[str]]:
+    """Yield each normalized instruction and the effects it produced."""
+    group: list[str] = []
+    for record in records:
+        if record.startswith("I "):
+            if group:
+                yield group
+            group = [record]
+        elif group:
+            group.append(record)
+        else:
+            raise ValueError(f"a golden view opens with an effect and no instruction: {record!r}")
+    if group:
+        yield group
+
+
 class CommitDigest:
     """Count and hash normalized records, with newlines only between records."""
 

@@ -622,6 +622,12 @@ toolchain and a nonempty selection. Guest CI runs it serially after model eviden
 `model corpus --refresh` rewrites manifest record counts and trace digests.
 Use it only for intentional manifest edits. Investigate failures before refreshing.
 
+`model corpus --capability-traffic` runs the existing `cap-memory` and
+`cap-revoke` members and reports completed capability accesses after the normal
+exit and manifest checks. Name either member to narrow the run. The report joins
+the assembled instruction sites to the commit trace and distinguishes read tags
+from result tags. [Capability workloads](../docs/assurance/differential-corpus.md#97-generated-workloads-that-complete-capability-memory-accesses)
+
 Full `model corpus` adds write/reopen and flush/reopen across emulator processes,
 retaining programs, traces, images and event receipts in a fresh lane directory.
 Either campaign can fail the command. The manifest tally covers its own programs.

@@ -73,8 +73,9 @@ def rewrite(corpus: Corpus, measured: dict[str, tuple[int, int, str]]) -> None:
         path.write_text(text, encoding="utf-8", newline="\n")
 
 
-def assemble(corpus: Corpus, member: Member, out_dir: Path) -> Path:
+def assemble(corpus: Corpus, member: Member, out_dir: Path,
+             sites: list[asm.Site] | None = None) -> Path:
     out_dir.mkdir(parents=True, exist_ok=True)
     elf = out_dir / f"{member.name}.elf"
-    asm.assemble_file(corpus.source(member), elf)
+    asm.assemble_file(corpus.source(member), elf, sites)
     return elf
