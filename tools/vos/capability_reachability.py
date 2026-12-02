@@ -16,6 +16,7 @@ import json
 from collections import deque
 from dataclasses import dataclass, replace
 from hashlib import sha256
+from itertools import pairwise
 from typing import TYPE_CHECKING, cast
 
 from vos import revocation
@@ -206,7 +207,7 @@ def _memory(plan: dict[str, Json], snap: dict[str, Json], limit: int) -> Memory:
     device = tuple(_span(item, limit) for item in _array(plan["device"], MAX_GRANULES, "device ranges"))
     extents = sorted((*ram, *device))
     if (any(start % GRANULE or stop % GRANULE for start, stop in extents)
-            or any(left[1] > right[0] for left, right in zip(extents, extents[1:]))):
+            or any(left[1] > right[0] for left, right in pairwise(extents))):
         raise ValueError("RAM and device ranges must be aligned and disjoint")
     if sum(_granule_count(span) for span in ram) > MAX_GRANULES:
         raise ValueError(f"readable RAM exceeds {MAX_GRANULES} granules")
@@ -262,7 +263,7 @@ def _authority(reachable: tuple[Reachable, ...],
                        | {point for row in direct for point in row.capability.bounds})
     observed = []
     excess = []
-    for bounds in zip(endpoints, endpoints[1:]):
+    for bounds in pairwise(endpoints):
         low, high = bounds
         permitted = {perm for row in allowed if row.bounds[0] <= low < high <= row.bounds[1]
                      for perm in row.permissions}
@@ -308,15 +309,16 @@ def _handoff(expected: Json, actual: Json, limit: int, memory: Memory) -> tuple[
                     or (transfer is not None and _overlaps(retired, transfer))):
                 device.append(name)
         elif kind == "live" or kind == "saved":
-            fields = {"authority", "filtered_restore"} if kind == "saved" else {"authority"}
+            place: revocation.Place = "saved" if kind == "saved" else "live"
+            fields = {"authority", "filtered_restore"} if place == "saved" else {"authority"}
             row = _object(observed[name], fields)
             authority = _capability(row["authority"], limit)
             affected = _overlaps(retired, authority.bounds)
-            filtered = kind == "saved" and _bool(row["filtered_restore"], "filtered restore")
+            filtered = place == "saved" and _bool(row["filtered_restore"], "filtered restore")
             if authority.tag and filtered and affected:
                 memory.revoked(authority)
             cap = revocation.Capability(*authority.bounds, tag=authority.tag, retired=affected)
-            holders.append(revocation.Holder(name, kind, 0, cap, filtered_restore=filtered))
+            holders.append(revocation.Holder(name, place, 0, cap, filtered_restore=filtered))
         else:
             raise ValueError("unknown handoff holder kind")
     return tuple(sorted((*revocation.exposed(revocation.State(tuple(holders), bits=marked)), *device)))

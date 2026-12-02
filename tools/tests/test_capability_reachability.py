@@ -19,7 +19,7 @@ if TYPE_CHECKING:
 
 COMPOSITION = Path(__file__).parent / "fixtures" / "capability-reachability" / "composition.json"
 SNAPSHOT = COMPOSITION.with_name("snapshot.json")
-LOAD = ["read", "load-capability"]
+LOAD: list[Json] = ["read", "load-capability"]
 
 
 def _document(path: Path) -> dict[str, Json]:
