@@ -1,121 +1,88 @@
 # Guest CI contract
 
-The [CI failure-prevention contract](failure-prevention.md) owns generated-test
-adapters, complete retained bundles and lightweight command/workflow preparation.
-
-The guest pipeline validates the curated model, proof sources and authored RTL on
-Linux. This document owns its execution and acceptance contract. Follow the
-[validation handoff](../../AGENTS.md#tool-execution-and-validation) to finish on local
-`main` and record recommended checks. The user owns all pushes and both CI workflows;
-agents inspect or monitor CI only when explicitly directed.
+Guest CI validates the curated Sail model, authored RTL and proof sources on
+Linux. The user owns hosted validation. Record the recommended checks for the
+settled local revision through the [validation handoff](../../AGENTS.md#tool-execution-and-validation).
 
 ## Workflow boundaries
 
-Host CI supplies cross-platform validation. Guest CI owns the expensive native
-model, RTL and proof lanes and their scheduled cold validation. Keep their run
-identities separate and bind evidence to its tested revision. Neither workflow
-blocks local session completion or worktree retirement.
+Host CI supplies cross-platform validation. Guest CI runs the native model, RTL
+and proof lanes, including scheduled cold checks. Bind each workflow's evidence
+to its own run and tested revision.
 
-The boot target campaigns retain independent staged-input triggers, cancellation
-groups and acceptance joins. Their repeated Sail setup belongs to the
-[target setup action](../../.github/actions/setup-target-sail/action.yml);
-their readiness checks and campaign verdicts belong to each workflow.
+Boot target campaigns own their staged-input triggers, cancellation groups,
+readiness checks and acceptance joins. They share Sail setup through the
+[target setup action](../../.github/actions/setup-target-sail/action.yml).
 
-After the Guest CI model evidence step passes, the same lane runs
-`python3 tools/run.py test --native-controls --jobs 1`.
-The runner derives this population from slow cases marked `toolchain`, excluding
-ordinary cases and host-only full-gate recursion. It refuses a missing guest
-toolchain or an empty selected population. The workflow bounds the step and
-requires its successful outcome in the model result; skipped, canceled or failed
-controls supply no passing model evidence. Running the controls on warm manual
-runs as well as scheduled/cold runs keeps weekly unchanged-revision reuse valid.
-These finite native controls consume the provisioned tools and current model
-build, without requiring production compiler qualification or target boot staging.
+After model evidence passes, Guest CI runs
+`python3 tools/run.py test --native-controls --jobs 1` on every model run,
+including warm and cold runs. It selects slow cases marked `toolchain` and
+excludes ordinary cases and host-only full-gate recursion. Missing guest tools
+or an empty selection fails the command. The model verdict requires passing
+controls, including on the run a weekly job reuses at an unchanged revision.
+These controls use the installed tools and build without production compiler
+qualification or staged boot inputs.
 
-Manual qualification and measurement routes run only when their consumers need
-them. Model snapshots supply architecture-specific emulators beside the contained
-compiler. OpenSSL qualifies independent cryptographic oracles; the instrument
-route qualifies QuickChick; Sail support qualifies portable proof support; Sail
-runtime and guardrail comparisons retain their distinct measurement inputs.
-These routes supply evidence outside the publication gate and keep their own
-receipts. A successful specialist run supplies no Host or Guest aggregate verdict.
+Manual model snapshots, OpenSSL oracles, QuickChick qualification, portable
+Sail support and Sail runtime and guardrail measurements have their own inputs
+and receipts. Their verdicts apply only to those routes.
 
-Reruns preserve each route's artifact identity rules. Stable artifact names are
-replaced on upload. Sail support artifacts carry their attempt, and its join reads
-only that attempt; use **Re-run all jobs** for a new independent cold campaign.
-The [failure-prevention contract](failure-prevention.md#command-and-workflow-preparation)
-owns the focused controls for setup, concurrency, readiness and artifact handling.
+Reruns replace artifacts with stable names. Sail support names artifacts by
+attempt and joins only the current attempt. Use **Re-run all jobs** for an
+independent cold campaign.
+[Preparation and artifact controls](failure-prevention.md#command-and-workflow-preparation)
 
 ## Change selection
 
-[The shared classifier](../vos/ci_scope.py) owns changed-path decisions for
-[Host CI](../../.github/workflows/host-gates.yml) and the
-[local handoff](../fanout.md). Host CI still starts on every main push and
-pull request. A lightweight planning job compares the complete Git diff, then
-allocates the required jobs. This avoids workflow path filters that can leave
-required checks pending or inspect only a truncated changed-file list.
-[GitHub's path-filter contract](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#git-diff-comparisons)
-describes those limitations.
+Host CI starts on every push and pull request to `main`. A planning job reads
+the full Git diff and allocates the jobs. GitHub path filters can truncate the
+changed-file list or leave required checks pending.
+[Shared classifier](../vos/ci_scope.py) · [Host workflow](../../.github/workflows/host-gates.yml) · [GitHub path filters](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#git-diff-comparisons)
 
-For prose-only changes, Windows and Ubuntu run the corpus checker and
-Markdown validation. The corpus checker validates links from source comments to
-document headings, including when headings are renamed. This selection omits
-Python typechecking, behavioral and mutation shards, and guest builds. Model
-documentation can also require model formatting hooks. Machine-readable
-Markdown, including ISA tables and boot campaign rosters, retains the checks
-that read it. The classifier also treats normative specifications, hardware
-documents, implementation contracts and language documents as requiring full
-validation.
+| Input or comparison | Host checks | Guest lanes |
+| --- | --- | --- |
+| Prose only | Corpus and Markdown on Windows and Ubuntu. The corpus checker covers source-comment links, and model documents can require model hooks | None |
+| Model sources | Full suites and model hooks | Model and RTL |
+| RTL sources | Full suites | RTL |
+| Proof sources | Full suites | Proofs |
+| Machine-readable Markdown, shared tooling, CI configuration, unrecognized paths, invalid, missing or empty comparisons | Full validation | All |
 
-Executable changes retain the full host suites. Model sources select the model
-and RTL guest lanes, RTL sources select RTL, and proof sources select proofs.
-Mixed changes take the union. Shared tooling, CI configuration, unknown paths,
-invalid or unavailable history and empty comparisons select full validation.
-Deletion and rename comparisons include the old paths as well as the new ones.
-For a pull request, the planner compares the head with its merge base and the
-gate jobs test the checked-out merge commit. For a push, the planner compares
-the event's before and after revisions. It reads the complete local Git diff.
-Both host platform aggregates require a successful plan and every selected job.
+The classifier also requires full validation for normative specifications,
+hardware documents, implementation contracts and language documents.
+Mixed changes select the union. Deletes and renames contribute their old paths.
+Pull requests compare the head with its merge base and test the merge commit.
+Pushes compare the event's before and after revisions. Both host aggregates
+require a passing plan and every selected job.
 
-`fanout` freezes an advisory comparison against the local
-`refs/remotes/<remote>/main`, including work committed before `fanout init`. It
-never contacts the remote or refreshes that ref, so the base may be stale. Its
-journal records the base, local revision, changed paths and recommended selection.
-Unchanged resumes reuse that decision. No guest inputs means no guest run is
-recommended; omitted checks provide no passing evidence. Unavailable history and
-old journals without a full-validation policy retain full validation. The focused
-local preparation typecheck and lane/retention tests run only when the selection
-calls for full host validation.
+The local handoff freezes an advisory comparison with the local
+`refs/remotes/<remote>/main`. It records the settled revision, base, changed
+paths and recommended scope. The tracking ref can be stale.
+[Fan-out selection and preparation](../fanout.md#usage)
 
-Manual Host CI dispatch selects full validation. It also selects full validation
-on a rerun if the planning job runs again. Manual Guest CI defaults to
-`lanes: all`. To narrow an ordinary dispatch, pass a nonempty comma-separated
-subset of `model,rtl,proofs`. Invalid names or duplicates fail planning.
-Scheduled runs, a rerun of the planning job, `cold: true` and a proof-reading
-base select every guest lane. **Re-run all jobs** reruns planning. **Re-run
-failed jobs** can reuse an earlier successful plan and its selection. Use
-`lanes: all` on a new dispatch to request full coverage on the first attempt.
-`fanout init --full-ci` expands the recommended host and guest validation when an item's
-acceptance predicate requires it. Scope selection does not waive separately
-required acceptance checks or requirement/prose co-reads. Changes to CI selection
-itself require full Host CI and every guest lane; the user owns their execution.
+Manual Host CI dispatches and replans select full validation. Manual Guest CI
+defaults to `lanes: all`. To narrow an ordinary dispatch, pass a nonempty,
+comma-separated subset of `model,rtl,proofs` with no duplicates. Scheduled
+runs, planning-job reruns, `cold: true` and a proof-reading base select all
+guest lanes. **Re-run all jobs** reruns planning. **Re-run failed jobs** can
+reuse the prior plan.
+
+Use `fanout init --full-ci` when acceptance requires full host and guest
+validation, including changes to CI selection itself. Complete every separately
+required acceptance check and requirement/prose co-read.
 
 ## Running it
 
-The user publishes the settled revision and controls hosted validation. For
-a manual run, use the local handoff's recorded lanes, cold policy and reading base.
-The `revision` input pins the commit even if `main` advances, and the optional
-`title` labels the run. See the [fan-out completion contract](../fanout.md).
+Guest CI runs on Ubuntu 26.04 every Monday and on the first day of the
+month at 04:23 UTC. For a manual run, use **Run workflow** on `main` and
+the handoff's lanes, cold policy and reading base. Set `revision` to the
+settled commit's full lowercase SHA. The run title uses the optional `title`
+or the tested revision. Queued handoffs remain separate.
 
-Guest CI runs on Ubuntu 26.04 every Monday and on the first day of each month
-at 04:23 UTC. Use GitHub's **Run workflow** control on `main` for a manual run.
-A manual run accepts a full lowercase commit SHA already on `main` as its
-`revision`. A nonempty `reading_base` must be a full lowercase SHA of a proper
-ancestor. The workflow checks both before installing tools or running repository
-code, including the reporter. A refusal leaves no gate report or logs. Steps
-receive these inputs through environment variables. Run titles include the supplied
-title or the tested revision, and queued handoffs keep separate runs.
-[Guest CI workflow](../../.github/workflows/guest-gates.yml)
+The workflow verifies that the revision is on `main` and that a supplied
+`reading_base` is the full lowercase SHA of a proper ancestor. These checks
+precede tool installation and all repository code, including reporting.
+A refusal produces no gate report or logs. Steps receive the inputs through
+environment variables. [Guest workflow](../../.github/workflows/guest-gates.yml)
 
 Ordinary runs can reuse installed toolchains and validated native proof results.
 Monthly runs and manual runs with `cold: true` install tools from scratch and
@@ -135,66 +102,51 @@ records) and schedules up to four ordinary kernel workers under its 2 GiB ordina
 budget within `MemAvailable - PROOF_RESERVE_MIB`, so a smaller runner needs a separate
 resource measurement.
 
-The gate job is a matrix with one runner per selected lane. The `model` lane
-installs Z3, Sail and Rocq. Before the model evidence sweep, it checks the
-generated vector oracle adapter with `vector-bitcount smoke` and runs small CMake
-generation and native-input fixtures.
-The fixtures check content changes with preserved timestamps, unchanged-input
-reuse and failed-generation recovery. A small GMP-linked program tests that
-the build binds its actual compiler, headers and libraries.
-Both preparation checks must pass before the sweep. The adapter checks
-the shared Sail expectation selector and reproduces the old descending-index
-mismatch as a negative control, without a complete model build. A failed adapter
-skips the sweep and fails the lane. The `rtl` lane installs Z3, Sail and Verilator,
-then runs the bundle comparison, RTL lint, width check, crosscheck and synthetic
-frame-writer controls. The frame simulator compiles assertions and locks their
-runtime controls. Passing and intentionally failing assertion probes exercise
-that policy alongside the writer mutants.
+The matrix allocates one runner per selected lane.
 
-The `proofs` lane installs Rocq, runs the proof gate and reads the proofs against
-`reading_base` when one is supplied. Each lane runs independently. A run
-establishes evidence for each selected lane that passes. Complete guest evidence
-for a revision requires passing model, RTL and proof results at that revision.
-The workflow retains results and proof receipts when available.
+- **Model** installs Z3, Sail and Rocq. Before the sweep, `vector-bitcount smoke`
+  exercises the shared expectation selector and reproduces the old
+  descending-index mismatch as a negative control. Small native fixtures test
+  changed inputs with preserved timestamps, unchanged-input reuse and recovery
+  after generation failure. A GMP-linked probe checks the selected compiler,
+  headers and libraries. Both preparation steps must pass before the sweep.
+- **RTL** installs Z3, Sail and Verilator. It compares the bundle, lints and
+  tests RTL widths, crosschecks model vectors and runs synthetic frame-writer
+  controls. Passing and failing assertion probes verify that the simulator
+  compiles assertions and locks their runtime controls.
+- **Proofs** installs Rocq, runs the proof gate and reads the proofs against
+  `reading_base` when supplied.
 
-[bootstrap_guest.py](bootstrap_guest.py) installs only the missing Ubuntu packages
-when passed `--install-system`, using root or passwordless sudo. Its `BASE_PACKAGES`
-and per-toolchain `PACKAGES` own that list: every selection installs the base, which
-takes the packages `opam init` needs from
-[the opam client's owner](../vos/opam_client.py), and each selected toolchain adds its
-installation's and gates' own, so the Rocq-only proofs lane installs none of the model
-build's or Verilator's. One package-database query checks all of a selection's
-prerequisites; a fatal query error stops installation. Python must satisfy
-[the manifest](../pyproject.toml), and uv must match its exact pin before bootstrap starts. The script checks the downloaded
-opam executable, imports the [package snapshots](../opam/README.md), and calls the
-existing pinned Verilator installer. It installs Z3 first, only from the wheels whose SHA-256
-values [the solver's requirements](../z3-requirements.txt) record and never from source,
-and probes it, prepending its private binary directory to `PATH` before Sail starts: Sail initializes its solver
-even for `--version`. Each tool is probed immediately after installation, so a failed
-Sail probe stops before building Rocq or Verilator. A repeatable `--toolchain` option
-selects `sail` (with its solver), `rocq` or `rtl`. The default installs all three in
-that order. Sail and Rocq use separate private opam roots. Bootstrap prepares
-their pinned repository metadata first, and creates or resumes each root using
-those local repositories. A reusable root must have the reviewed format, the
-expected repositories and complete verified package definitions.
-`bootstrap.json` records the status and repository stamps of each root.
-Bootstrap failures print the last 40 log lines in the Actions console and
-retain the complete log.
-Bootstrap and the Verilator installer share verified-download and atomic-publication
-helpers in [vos/receipts.py](../vos/receipts.py); the reporter and JSON writers use
-the same publication helper. Cached bytes are checked again before use, and corrupt
-or interrupted downloads never become the cached archive. These helpers need only
-the standard library, including when reporting a failed bootstrap.
-The frozen package definitions provide source archive integrity hashes.
-Distribution package versions follow the runner image. The receipt records
-the exact metadata selection and observed tooling.
+Each lane supplies its own verdict, logs and available receipts. Complete
+guest evidence requires passing model, RTL and proof results for one revision.
 
-Complete guest suites, proof gates and all benchmarks run only on GitHub Actions,
-including during a hosted-service outage. For focused local debugging, use the
-affected build or targeted check through `run.py` under the
-[check schedule](../README.md#check-scheduling-during-fan-out), recording its
-reason, scope and verdict. The user runs the guest lanes selected for the settled
-revision. See [change selection](#change-selection).
+With `--install-system`, bootstrap installs missing Ubuntu packages as root
+or through passwordless sudo. `BASE_PACKAGES` and `PACKAGES` select the base and
+toolchain-specific dependencies, including opam prerequisites for switch
+installation. One package-database query checks the full selection. Query
+errors stop installation. Bootstrap checks the supported Python minor and
+exact uv pin before installing tools.
+[Bootstrap](bootstrap_guest.py) · [Python and uv pins](../pyproject.toml) · [Opam prerequisites](../vos/opam_client.py)
+
+Repeat `--toolchain` to select `sail`, `rocq` or `rtl`. The default installs
+all three in that order. For Sail, bootstrap verifies and probes Z3 from pinned
+wheels and adds its private binary directory to `PATH` before Sail starts.
+Even `sail --version` initializes the solver. Bootstrap verifies the opam
+client, imports Sail and Rocq in separate private roots and uses the pinned
+Verilator installer. It probes each tool before continuing.
+[Solver requirements](../z3-requirements.txt) · [Switch snapshots](../opam/README.md)
+
+Bootstrap prepares pinned repository metadata before creating or resuming each
+opam root. A reusable root requires the reviewed format, expected repositories
+and complete verified package definitions. `bootstrap.json` records the
+repository stamps, metadata selection and observed tools. Distribution packages
+follow the runner image. Bootstrap verifies cached and downloaded bytes before
+use or atomic publication. The same standard-library helpers serve the Verilator
+installer and report writers. On failure, bootstrap prints the last 40 log lines
+and retains the full log. [Verification and publication helpers](../vos/receipts.py)
+
+Use focused local checks for debugging. Record their reason, scope and verdict
+through the [check schedule](../README.md#check-scheduling-during-fan-out).
 
 Bootstrap and standalone `rtl install` select workers through [vos/env.py](../vos/env.py).
 `os.process_cpu_count()` supplies usable logical CPUs, including Linux affinity limits;
@@ -298,28 +250,22 @@ bytes and their original timings, not a new kernel execution. Cold runs retain
 periodic installation and full recheck evidence. The model lane starts with a fresh
 build tree, and the RTL lane regenerates its vectors for each crosscheck.
 
-The model and rtl lanes each restore a file into their fresh build tree before
-running Sail, the model lane before its evidence sweep and the rtl lane before its
-bundle comparison: Sail's SMT memo, `model/sail_smt_cache`, which maps each
-typechecking obligation's digest to the solver's verdict. A cold memo re-discharges
-every obligation and turns the model's C++ emission from seconds into minutes. The
-model lane also restores the memo its Sail property test keeps apart from the
-build's, `model/sail_smt_cache_properties`, under a key prefix of its own and
-otherwise as stated below; where none is restored, the build seeds it from the
-build's memo. Each Sail run seeds itself from its copy exactly as a
-[new local lane](../vos/cli/model.py) seeds itself from the primary tree's, with
-one writer per memo. The memo keys obligations. The `v2` caches carry both the
-memo and its identity file, which hashes the memo and the solver executable.
-The restore keys bind runner image, architecture, Sail, Z3 and the Sail
-snapshot. A fallback within that identity can supply an older model's memo,
-and the consumer rechecks the sidecar before using it. Only main's model lane saves
-each memo, after a passing evidence sweep, under a key that also hashes the model's Sail sources; the rtl lane,
-whose bundle rewrites its own copy in a tree it does not build, never saves one. The
-monthly and manual cold modes look the keys up without restoring them, so their Sail
-runs discharge every obligation with the installed solver. In the model and rtl lanes
-the reporter records the memo as `restored` where either memo was restored and as
-`cold` otherwise, in `results.json` and the job summary; a restored memo's cached
-verdicts were not discharged again in that run.
+The model and RTL lanes each restore a private `model/sail_smt_cache` into
+their fresh build tree before the sweep or bundle comparison. The memo maps
+obligation digests to solver verdicts. The model lane separately restores
+`model/sail_smt_cache_properties` for property tests or seeds it from the build
+memo on a miss. Each memo has one writer, as in a new local lane.
+[Local seeding](../vos/cli/model.py)
+
+The v2 caches include a sidecar hashing each memo and the solver executable.
+Restore keys bind the runner image, architecture, Sail, Z3 and the Sail
+snapshot. A fallback can supply an older model's memo within that identity.
+The consumer verifies the sidecar before use. Only main's model lane saves
+memos, after a passing sweep and a cache miss, under keys also binding the
+model's Sail sources. Cold runs look up keys without fetching memos, so Sail
+re-discharges every obligation. The reporter records `restored` if it restored
+either memo, or `cold` otherwise, in `results.json` and the summary. Sail
+reuses valid cached verdicts.
 
 The [boot signature target campaign](../../firmware/crypto/README.md#hosted-target-campaign)
 restores the Sail installation and paired Sail memo under these same keys and
@@ -328,32 +274,25 @@ the same verified installation and emission route with fresh inputs.
 [The guest report tests](../tests/test_guest_report.py) keep the workflows'
 keys, fallbacks, paths and identity computations in agreement.
 
-The model lane also restores ccache's directory, the `CCACHE_DIR` bootstrap exports,
-less its scratch `tmp`, before its evidence sweep, so a compile an earlier main run
-already made, the generated model unit's included, returns that run's object instead
-of compiling again. Under the default configuration [vos/env.py](../vos/env.py) keeps,
-with no sloppiness and no base directory, ccache keys each object on the preprocessed
-source, the full command line and the compiler's size and modification time, and every
-runner builds from the same checkout path into the same `~/verifiedos-guest/build`
-tree. The build compiles with the image's preinstalled clang, which bootstrap's
-`--no-upgrade` installation leaves in place, so the key's image version binds the
-compiler itself, and a hit is the object that compile produces, debug information
-included. The key binds the runner OS, architecture, image version and the model lane's
-toolchain recipe identity, so an entry never crosses an image or toolchain recipe, and
-hashes `model/**`; a fallback within that lineage supplies an older model's objects,
-which hit only where a unit's inputs are unchanged. A configure option changed outside
-`model/` costs misses, never a wrong object, until the model next changes. Before the
-sweep the lane zeroes ccache's statistics and notes the time; after it, the lane prints
-them, this run's hits and misses, to the log and evicts every entry older than that
-time, which a hit renews, so only the objects this build used remain. Only main's model
-lane saves the cache, when the key missed, after a passing sweep and a successful trim.
-The statistics and the trim decide no verdict: printing the statistics never fails
-the step, and a failure to zero them, note the time or trim skips the save alone. The
-monthly and manual cold modes look the key up without restoring it, so their builds
-compile every unit. The rtl lane restores none of it, because every compile it runs
-builds other sources, Verilator's generated C++ and the vector generator's C, under
-paths the model build never uses. The guest report tests hold these steps' order,
-conditions, key and paths.
+The model lane restores `CCACHE_DIR` without its scratch `tmp`. Build trees
+stay fresh. ccache keys objects on preprocessed source, full command line
+and compiler size and modification time. The configuration uses fixed
+checkout and build paths, with no sloppiness or base directory. Bootstrap
+leaves the runner's Clang in place.
+[Compiler configuration](../vos/env.py)
+
+The cache key binds OS, architecture, image version, toolchain recipe and
+`model/**`. A fallback within the same image and recipe can reuse objects
+whose compile inputs match. Cold runs look up keys without restoring objects
+and compile every unit. RTL compiles different sources and uses no model
+ccache entries.
+
+The model lane zeroes statistics and records the start time before the sweep.
+Afterward it logs hits and misses and evicts entries older than the start time.
+A hit renews an entry, so the save contains only objects used by this build.
+Only main saves, after a key miss, passing sweep and successful trim. Failures
+in cache bookkeeping skip the save without changing the sweep verdict.
+[Guest report controls](../tests/test_guest_report.py)
 
 Each command runs under GNU time, whose figures in its retained log end with
 `maxrss_kb`: the peak resident memory of the command's largest single process. The
@@ -419,24 +358,16 @@ In the proofs lane:
   `proof-reading-candidate.json`, their console logs and the comparison's log,
   `proof-reading-compare.log`, stay in the lane's artifact. A reading accepts no proof.
 
-Each required command has a bounded execution time and retains its exit status.
-Each lane's step limits stay a stated margin under the job's, which the steps without
-a limit of their own share, so a lane that reaches every limit still reports and
-uploads its diagnostics.
-Independent checks may still run after another fails when their bootstrap succeeded.
-The evidence command owns its existing internal concurrency and freshness checks.
-Proof receipt publication changes an output rather than the model's input identity;
-working model bytes remain bound by the build manifest. Bundle comparison relocates
-only the selected switch's absolute library hash keys to the canonical locations
-used by the tracked artifact. A private opam root therefore does not change the
-comparison, while changed library digests and model contents still fail it.
-Download and installed-toolchain caches accelerate installation, and the Sail memos
-accelerate emission and the property test; native proof reuse requires the proof
-gate's validation, never a cache-action verdict. Cold runs install toolchains,
-recompile model units, regenerate Sail memos and recheck proofs without restoring
-those caches. Download caches can still supply verified source archives. Cache
-misses must work too. Model build trees are rebuilt, and ordinary runs can reuse
-object files from ccache for identical compilations.
+Retain each required command's exit status. Set step limits that leave room
+within the job deadline for diagnostics, uploads and the other steps.
+After bootstrap succeeds, independent checks can run despite another failure.
+The evidence command owns its internal concurrency and freshness checks.
+
+The build manifest binds the working model bytes independently of proof receipt
+publication. Bundle comparison maps only absolute library hash keys from the
+selected private switch to the tracked locations. Changed library digests or
+model contents fail the comparison. Cold and warm runs must also work on cache
+misses.
 
 ## Acceptance and handoff
 

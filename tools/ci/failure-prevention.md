@@ -1,38 +1,27 @@
 # Preventing recurring CI failures
 
-This contract owns CI preparation, generated-check diagnostics and failure prevention.
-The [validation handoff](../../AGENTS.md#tool-execution-and-validation) and
-[Guest CI contract](README.md) retain their acceptance requirements. These tools
-prepare complete inputs and improve diagnostics; they grant no model, proof,
-compiler or target acceptance of their own.
+The gates decide model, proof, compiler and target acceptance. Preparation
+and diagnostic tools supply their inputs and evidence.
+[Validation handoff](../../AGENTS.md#tool-execution-and-validation) · [Guest CI acceptance](README.md#acceptance-and-handoff)
 
-Gate deadlines retain captured member output and the last readable progress
-snapshot. Selftest snapshots distinguish completed work from spans still running
-when last recorded; a timeout remains a nonpassing absence of a verdict. Atomic,
-best-effort diagnostic writes must not change gate decisions, and malformed or
-missing snapshots cannot manufacture a pass. Focused acceptance includes a real
-small child timeout, concurrent snapshot writers and failed replacement preserving
-the prior snapshot. Native-sized workload acceptance remains hosted.
+On a gate timeout, retain captured output and the last readable snapshot.
+Selftest distinguishes completed work from spans still running at the snapshot.
+Behavioral tests track active and completed modules independently of their
+deterministic final report order. Publish snapshots atomically and preserve the
+previous one when replacement fails. A timeout supplies no verdict. Missing or
+malformed diagnostics cannot change the result. Exercise a real small timeout,
+concurrent writers and failed replacement. Native-sized workloads remain hosted.
 
-Gate deadlines own their subprocess trees rather than only their immediate
-children. Bounded termination must release descendant output handles and retain
-partial output while reporting no verdict. Focused controls include a real child
-and grandchild, normal completion and timeout cleanup on Windows and Linux.
-Linux ownership also follows declared command lineage through helper-created
-sessions; nested cancellation excludes sibling commands. Bounded controls cover
-ordinary session-creating helpers as well as nested uses of the ownership helper.
-Behavioral-test progress checkpoints running and completed modules as work
-finishes, independently of deterministic final reporting order. Diagnostic
-publication failure must preserve the preceding snapshot and never change the
-test verdict.
+A deadline bounds the whole subprocess tree. Termination must release
+descendant output handles and retain partial output. On Linux, follow declared
+lineage through sessions opened by helpers. Nested cancellation must spare
+sibling commands. Test normal exit and timeout cleanup with a real child and
+grandchild on Windows and Linux, including ordinary session-creating helpers
+and nested ownership on Linux.
 
-Every successful Guest model run executes the slow toolchain controls after
-model evidence, including scheduled and cold runs. This keeps unchanged-revision
-schedule reuse bound to a run that included those controls. Their dedicated selection runs neither ordinary
-host cases nor the recursive full-gate slow cases. Missing toolchains and an
-empty native-control population refuse rather than supplying a passing result.
-Focused controls hold selection, dependency ordering and native-result
-propagation; actual native controls run only in hosted Guest CI.
+Run focused controls for the [Guest model native-control step](README.md#workflow-boundaries).
+Exercise selection, dependency ordering and result propagation. Run the native
+population itself only in hosted Guest CI.
 
 ## Generated behavioral checks
 
@@ -81,12 +70,9 @@ interrupted publication. Producing a bundle does not stage it or edit an owning 
 
 ## Command and workflow preparation
 
-When the frozen selection calls for full Host CI, `fanout finish` runs static
-analysis, command-lane fixtures and retained-evidence citation tests. Each command
-has a five-minute limit. A nonzero exit, timeout or changed checkout or revision
-blocks retirement. An unchanged retirement resume reuses the preparation result.
-See [change selection](README.md#change-selection) and
-[fan-out completion](../fanout.md).
+Test that local preparation failures, timeout and changed inputs block
+retirement and that an unchanged retirement resume reuses completed preparation.
+[Fan-out preparation](../fanout.md#usage) · [CI selection](README.md#change-selection)
 
 Help-only lane declarations generate their documentation and test enumeration from
 command metadata. Operational commands retain independent handler fixtures; lane
