@@ -1,0 +1,238 @@
+{
+  "bound_missing_deployed_evidence": {
+    "entry_descriptor_validity": "Checked machine-level validity of both borrowed descriptors before the first metadata read for the exact admitted image and entry point",
+    "packet_functional_result": "Checked packet outcome and destination byte effects for the exact admitted image and entry point",
+    "returned_view_authority": "Checked read-only destination view bounds, origin and permissions for the exact admitted image and entry point"
+  },
+  "first_slice_proof_exports": 84,
+  "focused_test_cases": {
+    "test_holdfast_bindings": 6,
+    "test_holdfast_core_soundness": 11,
+    "test_holdfast_elaborate": 79,
+    "test_holdfast_first_slice": 36,
+    "test_holdfast_frontend_correspondence": 5,
+    "test_holdfast_packet": 27,
+    "test_holdfast_parser_cache": 6,
+    "test_holdfast_verifiedos": 13,
+    "verifiedos-holdfast": 12
+  },
+  "layout_and_guard_theorems": [
+    "represented_backing_byte",
+    "logical_disjoint_matches_backing",
+    "framing_accepts_disjoint_backing",
+    "valid_short_reaches_framing_refusal",
+    "valid_overlap_reaches_framing_refusal",
+    "mismatched_cursor_breaks_the_representation",
+    "pre_metadata_descriptor_fields_readable",
+    "truncated_descriptor_bounds_refuse",
+    "development_guard_establishes_entry",
+    "wrapped_guard_order_allows_overlap_without_address_limit",
+    "protected_entry_metadata_and_backing",
+    "protected_entry_short_and_overlap_reach_framing",
+    "protected_entry_objects_refuse",
+    "result_fields_writable_and_disjoint",
+    "truncated_result_bounds_refuse",
+    "returned_view_narrowing_sound",
+    "returned_view_refuses_write_or_packet_origin",
+    "guard_refuses_writable_packet_and_misaligned_or_shifted_cursor",
+    "packet_usize_add_no_overflow"
+  ],
+  "live_producers": {
+    "Q25as": {
+      "accepted": true,
+      "check": "packet-core-model",
+      "negative_controls": {
+        "dropped_error_loan_restore": "leaked local loan",
+        "proof_only_result_init": "Uninit",
+        "write_shared_pkt": "undeclared write effect"
+      },
+      "packet_outcomes": {
+        "bad_magic_or_flags": "BadMagicOrFlags",
+        "framing_short": "FramingShort",
+        "length_out_of_bounds": "LengthOutOfBounds",
+        "protocol_error": "ChecksumRejected",
+        "success_returned_view": "ValidatedPacket",
+        "success_with_inline_proof": "ValidatedPacket"
+      },
+      "positive_cases": [
+        "framing_short",
+        "bad_magic_or_flags",
+        "length_out_of_bounds",
+        "protocol_error",
+        "success_returned_view",
+        "success_with_inline_proof"
+      ],
+      "proof_erasure_verified": true,
+      "ran": true,
+      "report_sha256": "8071051526ab78556c4679625595c037632084fc2774fb13a685f28f3c2d4791",
+      "rocq_units": [
+        "sync_core",
+        "sync_core_prog_1",
+        "sync_core_prog_2",
+        "sync_core_prog_3",
+        "sync_core_prog_4",
+        "sync_core_prog_5",
+        "sync_core_prog_6"
+      ],
+      "rocq_verified": true
+    },
+    "Q25at": {
+      "accepted": true,
+      "axioms": [],
+      "check": "frontend-qualification",
+      "pending_external_producers": {
+        "Q25am": "machine-logic operational/resource interpretation and adequacy on qualified canonical Sail",
+        "Q25an": "concrete CHERI-RISC-V byte, frame, initialization, and scoped-resource laws over canonical Sail",
+        "Q25ao": "retained source-to-target Clight/CompCert refinement through CHERI-CompCert to canonical Sail",
+        "Q25aq": "independently checked TAL and exact-image admission receipt (VerifiedOS Q35/Q39)"
+      },
+      "ran": true,
+      "report_sha256": "9f49ff32e95834cc3e9771bd77c825186da4e5481084c49b444d9bc48f241e2d",
+      "rocq_verified": true,
+      "theorems": [
+        "source_package_accepts_exact_binding",
+        "stale_source_digest_refused",
+        "guarded_partial_op_binds_primitive_and_in_range",
+        "unguarded_partial_op_refused",
+        "explicit_inferred_literal_equiv",
+        "explicit_inferred_range_and_let_equiv",
+        "conflicting_width_suffix_and_oob_refused",
+        "proof_erasure_commutes_with_eval",
+        "proof_insertion_preserves_erased_projection",
+        "exhausted_budget_never_discharges",
+        "discharged_goal_implies_valid"
+      ]
+    }
+  },
+  "local_producer_count": 27,
+  "matched_base_target_calls": 9,
+  "matched_codegen_sha256": {
+    "gallina_sha256": "5f247790c1599c64ec3997b70f8520071b462c3c5b1daa27420d5b37268eb524",
+    "lowered_c_sha256": "154f8734efb41ce8f3489bb680bfd4e010e1dd68c163716cb24829f83e65542f",
+    "source_sha256": "f8e20690842d98237d97faea8d0e1cce1a24e4019c17489f28eb3848dcf12d3f",
+    "statements_sha256": "453c14b34b2569798cc729db2c4fe5f92f84dbc6f9304d122338527ec1cf3535"
+  },
+  "matched_perturbed_target_calls": 25,
+  "matching_compcert_assembly_sha256": "842bbe6ec8b960f3f7aebee6327f9d62deff3e82ca4cce2fc54841459deec191",
+  "matching_compcert_clight_sha256": "4cae69e9611d9168c14dc55c35a52d7ff31c7ca70e8101403e84fdf82bd370a3",
+  "matching_elf_sha256": {
+    "first_slice.elf": "8b7c7042738b803f99238f5c53ba29598141facecd0ed8c8e03b7b5816ab0414",
+    "perturbed-checksum-error-code.elf": "f679a95be28b42caa1dd888a52f2370ff18a12e28a69ee78159e2eb01443b5e0",
+    "perturbed-empty-view-origin.elf": "054cea9038316766a2a9d43447b50bf5434aa5a21a62c60e1b8995e270ae2c58",
+    "perturbed-full-view-origin.elf": "802b2f60ea9406f085df58c5863f7e3fb2b91544f24864e895d0d9691424a03d",
+    "perturbed-stale-trailing-byte.elf": "d5a922867bf4416ee4276787f575b144eeffcc47feff5fa06a6de92288a82f9f",
+    "perturbed-unscrubbed-checksum-dst.elf": "37b98b17d63b153d8901c67782c46a8fe5a452c06fba4a5e37ddc02469c29c0b",
+    "perturbed-writable-partial-view.elf": "04f95005d3f43c0442b4ca21c5a9c6329e24ee011007f0013b636ea51f5db9d5",
+    "perturbed-wrong-payload-byte.elf": "e8c7087c8751646aba380fcf0082a7095418b4a0fa02f17df5c50c1e5b1703a9",
+    "purecap_bounds-trap.elf": "c6a71cfa68a90ce97b8d32e9165594f75aca6e0563a8cec39d2220eba72f66a8",
+    "purecap_pass.elf": "fe92894b2b886097e5af35141a131bec0d477687a44ae23f762d43631d8b3bd4",
+    "purecap_perm-trap.elf": "230f3f80b3e4298b32d3c8431133803daa0db714e7075d67dbd288880080d6bd",
+    "purecap_tag-trap.elf": "53df28d219b46e4cc0615d35ad57ae2f70bc7f82fc42cac13b85eb7c0ef9201e",
+    "purecap_writable-view.elf": "e9c48fab13d35b0cb26457fb9cbad4b54a7151e2dd07d4247b732c2db09b6bd7",
+    "scalar-cold-branch/vector-error-branch.elf": "963eb9483ef91b8b713b4bef49a4e3bceedffee80f37dc8ba65fcfb3c5eaf375"
+  },
+  "matching_execution_input_sha256": {
+    "ccomp": "3dae6ac7bd5a074053130fdcaaab84c42030bdc24be9fff6a4b244db272252f8",
+    "profile": "7ff6f9dec6fbe0c164d52eea4862cc2cd29fd5d73fe59f498ca6011a1b6f88c2",
+    "python": "590b740e77fd712c89d8910e702d0071709c72fb713084bda84b038e1040769a",
+    "simulator": "dae7008727781fe22368c8a1dbaa7c387e33af10a3e2613ef6c23fcbec11560f"
+  },
+  "matching_protected_entry_fields": {
+    "overlap": {
+      "assembly_sha256": "813253e9b91ccabc99f9ada6df6766387d667a055d97764595130f175b275469",
+      "elf_sha256": "d51b5a27a269e4780af2c643c92f21d0d5af69b9dde391d345dd3225ab6d5fa9",
+      "normalized_trace_digest": "73f0e3b4c711e4c7"
+    },
+    "short": {
+      "assembly_sha256": "45a6fb6bd50241c6eb14b672d24fe67daa8acd9c88f444b5d78f72ce1f607d24",
+      "elf_sha256": "72b849e847e5b0fb186e6d10fb1c9d5917cba39f90f2f938c3270241006672e0",
+      "normalized_trace_digest": "d7ab3a94d451c798"
+    },
+    "truncated": {
+      "assembly_sha256": "0297ea6d47269859ada116f4c68fa67f94d6a3847ba3f56cb6a3a824023fe380",
+      "elf_sha256": "7f34df7055c8b604e1b27713c2dc56118952b97eb55d1c21eb26ff4bd363f5a5",
+      "normalized_trace_digest": "a46cd0115397c4ef"
+    }
+  },
+  "matching_sail_trace_digest": "a70f8b7d0d258060",
+  "packet_return_paths": [
+    {
+      "observed_inputs": [],
+      "outcome": "Err",
+      "span": [
+        11915,
+        11940
+      ]
+    },
+    {
+      "observed_inputs": [],
+      "outcome": "Err",
+      "span": [
+        12176,
+        12204
+      ]
+    },
+    {
+      "observed_inputs": [],
+      "outcome": "Err",
+      "span": [
+        12311,
+        12341
+      ]
+    },
+    {
+      "observed_inputs": [],
+      "outcome": "Err",
+      "span": [
+        12482,
+        12511
+      ]
+    },
+    {
+      "observed_inputs": [
+        "dst"
+      ],
+      "outcome": "Ok",
+      "span": [
+        12664,
+        12743
+      ]
+    }
+  ],
+  "previous_manifest_sha256": "7ee3282dcd5bc26cf31905b88c6ade44a5ca1f39c728ef977df59880db8292a5",
+  "previous_revision": "e44420e5c207204adacc25c79313f2e54a8ce35f",
+  "producer_revision": "c078c2c6997ff17366e5cd113e51e7e141122314",
+  "proof_toolchain": {
+    "lock_sha256": "03e95f617020effaaef60b7a37ec3832a5e0b8a4fb8a0d2d5be309eea9f6f415",
+    "tool_identities": {
+      "rocq": {
+        "command": [
+          "/root/.opam/holdfast-rocq-9.3.0-ocaml-5.4.1/bin/rocq",
+          "c"
+        ],
+        "sha256": "572c36585707224519b92aca2dff66762306d1b4b0376de702cb0be7a96cebbc"
+      },
+      "rocqchk": {
+        "command": [
+          "/root/.opam/holdfast-rocq-9.3.0-ocaml-5.4.1/bin/rocqchk"
+        ],
+        "sha256": "bf302bb55d0041bdb5537ab87093b82d1e6220cf87fa659326e93c2ab467830a"
+      }
+    }
+  },
+  "qualification_sha256": "c626e8f8ec2510f3e345adaf591e8a0e796b95a8e381aa7140c9c0ea716bbf70",
+  "scope": "pinned HoldFast packet-validator and protected-entry development replay",
+  "solver_trusted_axioms": [],
+  "source_classifier": {
+    "statements_sha256": "9e244c986c479fe584c48d5efb7b6f0c7657685608e2be0679fc52a25c44c276",
+    "theorems": [
+      "validator_exit_matches_classifier",
+      "framing_refusal_preserves_destination",
+      "accepted_view_has_read_only_extent"
+    ]
+  },
+  "source_classifier_allowed_axioms": [],
+  "source_closure_count": 708,
+  "verifiedos_base_revision": "3fdebe89671dae9146b55df9aa9f4ee4735cbf1a",
+  "verifiedos_reader_sha256": "5fd1817a600f17daa58ede1eb38ae485770c2c85ad911c929f6f3ba70b0051b0"
+}
