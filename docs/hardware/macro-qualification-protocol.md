@@ -6,6 +6,8 @@ This is the protocol-authoring part of R5 in the [project plan](../../PLAN.md). 
 
 The campaign record identifies the die, fabrication process and lot, deck and macro revision, mask and layout hashes, extracted netlist, controller and sequencer revisions, package, board and power-delivery network. The specimen is a repaired megabit-class macro with payload, tags, both ECC fields, refresh and discharge paths, spares and routing present. A cell coupon, unrepaired array or simulation cannot substitute for it. A repair map names each faulty and replacement row or column, the screening procedure, coverage and remaining usable addresses. Freeze that map before measuring; repeat the affected measurements if it changes.
 
+Record the realized oxide channel, gate stack, contact and cell geometry, including any shield and its electrical connection. Record the deposition and patterning sequence, cumulative thermal budget and the logic and SRAM underlayers on the specimen's die. Identify which stacked layers are complete addressable memory decks. Bind the supply and layout claims to this process identity. [Process and supply screen](memory-supply-screen.md#z2ram-process-and-supply)
+
 Declare the operational voltage and junction-temperature range, the thermal-trip corner, cold attack corner, service life and composed bias/refresh stress profile. State the ageing model and its validation; accelerated stress without a justified relation to service life supplies only evidence at the applied stress. Bind calibration certificates, fixture transfer functions, clock reference, trigger definition and raw captures to the specimen record.
 
 Before observing the data, fix the tested population and patterns, address and repair classes, repetitions, stopping rules, uncertainty method and one-sided coverage/confidence claim. State what is exhaustively exercised and what is sampled. Sampling never warrants an all-cell claim by itself: the unsampled population needs a stated physical bound and a validation method, or the claim remains unqualified. Record negative results and censored observations. No tolerance, dwell or corner may be selected after observing a failure to turn that failure into a pass.
@@ -17,6 +19,8 @@ Every result carries its symbol, unit, specimen and protocol revision, raw-data 
 ### `rho_usable`
 
 Use layout-area metrology reconciled with fabricated macro boundaries and an electrical address census. Count usable payload bits after repair and divide by the complete macro footprint, including tag and check columns, spares, sense amplifiers, drivers, maintenance and routing overhead. Keep stacked footprint area and summed deck area distinct. Reject a cell-density substitution, inaccessible payload counted as usable, or an unexplained layout/electrical discrepancy. The uncertainty budget includes boundary resolution and unusable-address classification. R5 owns the result; R-18-004b's composition supplies the capacity threshold it must meet.
+
+Include any shield pitch and routing cost, its effect on sense and driver layout, the realized vertical connections, and level shifters and bias generation if the cell needs voltages outside the logic rails. Include the latter circuits in timing and power captures at the declared macro interface. Use the fabricated deck count and post-repair address census for the density result. [Z2RAM and related experiments](second-class-macro-architecture.md#nagare-labs-z2ram)
 
 ### `w_row`
 
@@ -48,7 +52,7 @@ Measure from address presentation to a valid whole codeword, including tag and c
 
 ### `t_write`
 
-Measure from whole-codeword presentation to committed data, tags and check bits. Verify readback using independently prepared sacrificial samples so measurement reads do not change the event being timed. Refuse torn planes or a declared completion preceding any required commit.
+Measure from whole-codeword presentation to committed data, tags and check bits, including any settling time after the write wordline is released. Verify readback using independently prepared sacrificial samples so measurement reads do not change the event being timed. Refuse torn planes or a declared completion preceding any required commit.
 
 ### `t_refresh`
 
@@ -72,6 +76,8 @@ Apply the composed write and refresh stress at the hot corner, with periodic ind
 
 Use calibrated transistor characterization tied to the same process and macro specimens before and after the composed bias stress. Report read- and write-device threshold drift in volts, spatial and lifetime variation, and uncertainty. Correlate drift to retention and timing margin at the required corner. A device-only result cannot replace the macro's retention/timing campaign.
 
+Derive the applied bias waveforms and recovery intervals from the admitted read, write, refresh, discharge and retained-rail schedules and their supported stress envelope. Validate any acceleration or recovery model on the actual read and write devices. Lee et al. illustrate translating access traces into bias-temperature stress waveforms for BEOL oxide access transistors. The qualification uses this macro's voltages, duty cycles and temperatures. [2026 VLSI Symposium, T13.1](https://archive.vlsisymposium.org/26web/wp-content/uploads/2026/05/VLSI26_Program_Finalv2.pdf#page=72)
+
 ### `V_rail_retained`
 
 Sweep the independently controlled retained rail at the hot and lifetime corners while performing complete refresh writes. Establish the lowest supported rail with uncertainty and declared margin; test entry, residence and exit. Refuse a rail qualified only for holding a readable bit when refresh cannot commit there. Runtime rail choice stays composition-fixed under R-15-247r.
@@ -81,6 +87,8 @@ Sweep the independently controlled retained rail at the hot and lifetime corners
 ### `t_discharge`
 
 Preload payload, tags and check bits with the pattern and prior-state population. Assert each allowed phase's complete bank set, including the largest simultaneous set, through the production discharge path. Characterize every required corner, repair class, ageing state, supply path and short power interruption. Choose the dwell before the qualification run from the characterization bound plus declared uncertainty and margin. At that one fixed instant, perform one phase indication read; no polling or retry enters a successful run. Publish time and composition cycles together.
+
+Verify that the landing state survives release of the bank-wide write wordlines before requester admission or rail collapse, as applicable to the transition. Include release-induced feedthrough in the independent landing-state checks used to validate the indication. The instrumentation applies to qualification captures. The production transition still takes one fixed-time completion read per phase.
 
 ### `Q_witness`
 
@@ -108,7 +116,9 @@ Capture calibrated junction temperatures in activated banks and neighbours, incl
 
 ### `sigma_disturb`
 
-Prepare known victim patterns and exercise neighbouring reads, writes and whole-bank assertions, across decks and repaired paths, over the declared stress population. Report stored-level changes with the probe's unit and resolution, plus functional error observations and coverage. Refuse any disturb-immunity inference from an ECC-corrected endpoint alone. Compare against the declared data/tag correction and scrub obligations, with failures retained.
+Measure the immediate storage-node or calibrated sensing-margin change when the cell's own write wordline turns off. Exercise both stored levels, every data/tag/check column class and the discharge landing state after release of a whole-bank assertion. Use matched quiet hold intervals to distinguish write-edge feedthrough from subsequent retention loss and time-resolved capture to separate it from coupling during readout.
+
+For accumulated disturbance, prepare known victim patterns and separately exercise repeated neighbouring reads and writes at the full admitted slot rate, prolonged row assertion, and permitted discharge and refresh phases. Cover the R-15-184 retention window, deck and repair classes, and the declared electrical, temperature and aged corners. Record which bit positions changed in the same event so the assessment can check interleaving and both ECC codes. Report stored-level or input-referred margin changes with units, resolution and uncertainty, together with raw functional errors and coverage. An ECC-corrected read alone supplies no disturb envelope. Compare against the declared sensing margin, data/tag correction and scrub obligations and retain failures. [Gain-cell evidence](second-class-macro-architecture.md#nagare-labs-z2ram)
 
 ### `P_refresh`
 
