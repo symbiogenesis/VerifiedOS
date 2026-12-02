@@ -554,7 +554,7 @@ It decomposes, in this document's manner, into five separable claims: (1) **obje
 (a) **Safety is a consequence of *naming*, not a check bolted onto an address.**
 You address *within* an object, running past the end is not expressible because the object is the unit of naming, and the OID is unforgeable, so spatial safety falls out of the reference scheme rather than out of a bounds comparison.
 (b) **Temporal safety by *identity*, with no sweep: the strongest card.**
-Freeing an object retires its OID, and any surviving reference simply fails its next validity check, so use-after-free is caught without CHERI's revocation *sweep*, the genuinely awkward part of capability temporal safety (Cornucopia-class; that the successor literature keeps attacking exactly this point, PoisonCap's dangling-capability poisoning of 2026 replacing the shadow-bitmap sweep outright, confirms the sweep is the card OMA is playing against).
+Freeing an object retires its OID, and surviving references fail their next validity check, provided newly allocated identities never alias stale references. PoisonCap represents retirement with in-band poison values in place of the Cornucopia shadow bitmap. The freed storage stays in quarantine until a sweep invalidates dangling capabilities. [PoisonCap, §§2.2 and 3](https://arxiv.org/abs/2605.13210)
 (c) **One uniform model spanning register, memory, storage, and the authority graph.**
 The single-level store deletes the serialize/load boundary and the memory/file distinction, and authority rides the object graph: the "everything is an object" dual of this platform's "everything is a byte plus a capability," a genuine conceptual economy.
 (d) **It is spec-sympathetic in spirit.**
@@ -820,7 +820,28 @@ The switch-side saving is `n_switch` · (`fence_t` − `d_pipe`). It is compared
 ## Dedicated fixed-function GPU and uniform graphics on every core: both declined
 
 A fixed-function GPU would provide higher raster and texture throughput per watt, but a modern GPU is a separately booted computer: command processor, firmware, shader compiler, self-mastering DMA, driver, command validator, and data-dependent SIMT scheduler.
-That is the foreign-computer and variable-timing class §[§4](../spec.md#4-organizing-principle), 11, and 15 exclude, and CHERI-per-lane remains unexplored.
+The [organizing principle](../spec.md#4-organizing-principle) and
+[hardware profile](../spec.md#r-15-115) exclude that execution path.
+
+CHERI-SIMT demonstrates native capability protection on the RV32 SIMTight
+prototype. It compresses common capability metadata across lanes and moves
+infrequent bounds operations into a shared unit. The prototype reports 14%
+register-file storage overhead after compression, with an estimated 7% if
+the compiler limits the registers carrying capabilities. It reduces the added
+capability logic area by 44% through sharing and reports 1.6% average execution
+overhead on its benchmark suite. The shared register file can stall on
+uncompressed operands and spill on occupancy. The paper evaluates spatial
+protection and leaves heap lifetime and interactions with untrusted components
+outside its analysis. [Naylor et al., ASPLOS 2026, §§3–4](https://www.cl.cam.ac.uk/~tmj32/papers/docs/naylor26-asplos.pdf)
+
+For Q8, the result motivates distinguishing address traffic, metadata cost
+and active-lane utilization when profiling graphics on the local RVV path.
+A measured bottleneck can justify evaluating a compiler-established lane
+regularity fact for an existing lowering. The result still owes per-element
+checks for gather/scatter, a fixed service bound and a model connection under
+[R-15-115](../spec.md#r-15-115). The SIMT prototype's run-time compression,
+spills and warp scheduling fall outside that contract.
+[Compute compatibility comparison](../implementation/compute-compatibility.md#prior-art-and-what-it-establishes)
 
 The opposite proposal, widening every core so graphics can run wherever cycles are free, is also declined.
 It over-provisions scalar and control classes with large vector register files and zeroization costs, and assumes dynamic cross-class migration that the statically pinned multikernel does not offer.
@@ -2087,14 +2108,37 @@ Jitk's reusable idea is imported instead and is already the shape of the design:
 
 ## The emit-in-logic compiler lineage: the CakeML bootstrap, Pancake, and the Bedrock2 crypto-server; declined for the compiler slot, and three atoms are banked
 
-The proposal is to fill or flank the CHERI-CompCert slot with a compiler in the CakeML shape: the backend theorem is about the byte image the compiler lays out in memory, emission happens inside the prover, and the bootstrap evaluates the compiler on its own AST in-logic, so the theorem's subject term is the released binary's hex and the assembler, linker, and image composer stop existing as trusted or validated steps. The lineage is live at both ends. **Pancake** (PLOS 2023) is the C-like, GC-free systems-language instance over CakeML's verified backend, with a performant Ethernet driver verified in 2025 at a reported cost near three person-months (its functional-property route currently trusting an unverified Pancake-to-Viper transpiler; a mechanized proof of that transpiler is staffed upstream but unlanded as of August 2026). The **Bedrock2 crypto-server theorem** (PLDI 2024, the garage-door system) is the strongest whole-system statement in the literature: one Coq theorem from application specification to RISC-V machine code whose trusted base is the proof kernel and the ISA model, with the earlier lightbulb result (PLDI 2021) extending the same stack beneath the ISA into a Kami-verified processor.
+The proposal is to fill or flank the CHERI-CompCert slot with a compiler in
+the CakeML shape. The backend theorem refers to the byte image laid out in
+memory, emission happens in the prover, and the bootstrap evaluates the
+compiler on its own AST. **Pancake** is the C-like, GC-free systems language
+that uses CakeML's verified backend. The PLOS 2026 result verifies a LionsOS
+1 Gb/s Ethernet driver against device and OS interface specifications in
+Viper. Pancake's compiler preserves source semantics through to machine code.
+The functional-property route still trusts the Rust Pancake-to-Viper
+transpiler, and the paper describes its HOL4 rewrite and translation proof as
+work in progress. [Pancake, PLOS 2023](https://doi.org/10.1145/3623759.3624544) ·
+[Driver verification, PLOS 2026, §§1 and 7](https://trustworthy.systems/publications/papers/Tyler_LZSWTH_26.pdf)
+
+The **Bedrock2 crypto-server theorem** (PLDI 2024, the garage-door system)
+connects the application specification to RISC-V machine code in one Coq
+theorem whose trusted base is the proof kernel and the ISA model. The earlier
+lightbulb result (PLDI 2021) extends the same stack beneath the ISA into a
+Kami-verified processor.
 
 The steelman is exact: the seam this lineage deletes is the one R-05-023 pays for, and a survey of the field finds no stronger answer to that seam than not having it. It is declined for the compiler slot on four grounds. First, the prover: CakeML and Pancake live in HOL4, and the ground already on the books (the CakeML ground: theorems in a different prover are consumed as axioms or not at all) applies here with more force than anywhere, because a compiler theorem consumed as an axiom would sit beneath every Tier-0 artifact at once. Second, the backend: no target in the lineage emits a purecap capability dialect, so adoption means authoring a CHERI backend inside HOL4, the exact cost the SECOMP start-from was chosen to avoid, relocated into the wrong prover. Third, the criterion: R-05-024's robust preservation has no analogue in the lineage, whose theorems are whole-program, and the compartment hyperproperty is precisely what the slot is being strengthened toward, so the trade would re-open the seam R-05-024 closes in order to close one R-05-023a already covers. Fourth, for Bedrock2, which is at least in the right prover: its compiler is deliberately naive exactly where R-18-014a demands completeness (scheduling, vectorization, if-conversion, fusion adjacency), and the crypto-server statement's scale is an appliance, not a platform.
 
-Three atoms are banked. The **statement shape**, one theorem, application specification to ISA, trusted base equal to kernel plus machine model, is the external review benchmark the R-18-032 composition statement should be read against when the apex theorem's seams are audited. The **driver economics**, a verified performant NIC driver at single-digit person-months in a language whose theorem reaches the binary, is external calibration for the certifying-toolchain estimates, on the record even though the vehicle is declined. And **in-logic emission** is kept as vocabulary: it is the limiting shape of the R-05-023a instrument (a validation record over an emission the prover already owns is trivially discharged), worth restating if the base image's composer is ever re-homed into Coq.
+The theorem from application specification to ISA is a comparison for the
+R-18-032 composition statement. The separate device and OS contracts
+calibrate driver-verification effort under their stated premises. The
+Pancake preprint reports about three person-months for the pilot verification
+after manual transcription from C. In-logic emission illustrates the limit
+of R-05-023a's validation step when the prover already owns the emitted bytes.
+[Pancake pilot, 2025 preprint](https://arxiv.org/abs/2501.08249)
 
-**Disposition:** declined for the compiler slot; CHERI-CompCert and the R-05-023a instrument stand, and CakeML, Pancake, and the Bedrock2 compiler import in no part. The three atoms above are banked as benchmark, calibration, and vocabulary, none a workstream.
-R-05-023a governs post-compilation validation.
+**Disposition.** CHERI-CompCert remains the compiler for this slot, with
+R-05-023a supplying its artifact validation. The cited compiler and driver
+results are comparisons for the corresponding local proof boundaries.
 
 ---
 
@@ -2515,7 +2559,55 @@ The scoping fact that makes the admitted form consistent with the [§7](../spec.
 
 The [source-backed workflow review](../implementation/workflow-profiles.md#literature-findings-and-transfer-limits) distinguishes IMA integration-time schedules, mode-transition analysis, browser freeze/discard and CHERI heap reclamation. Its disposition adopts semantic app hibernation and finite slate-slot rebinding under R-14-011a/R-14-011b, with workflow presets under R-11-018a and proofs of transitions under R-11-018. Raw machine-image restore, demand paging and arbitrary runtime borrowing remain excluded. Suspending execution alone reclaims no backing; an authenticated checkpoint alone retires no authority.
 
-Bounded revocation is retained. CHERIoT and Cornucopia supply relevant mechanisms, while PoisonCap, CHERI-D and the September 2026 Reincarnate draft change capability or metadata semantics and supply no drop-in fixed-latency proof for this machine. Q32 qualifies the lifecycle and measures its retirement demand; the expectation of low teardown traffic in R-08-008a is not a measured premise. A general online heap allocator is deferred: reopen only for a required workload that fails bounded region, pool and segmented representations, with worst-case fragmentation, quarantine, latency and proof costs charged. The laptop's general-purpose desktop is that workload, and the allocator returns only inside an elastic domain's pool with those costs booked (R-08-047b, R-08-047e); [its entry](#a-general-purpose-desktop-on-a-static-machine-an-elastic-domain-inside-a-fixed-envelope-adopted-for-the-laptop) records the reopening, and the fixed tier keeps this deferral. A local no-alias theorem does not waive the existing full reuse gate. Q22a, M4.4 and R2 retain their barrier and machine-connection work; Q32 does not mark it complete.
+Bounded revocation uses the existing load filter, containment barrier and
+quarantine. The literature distinguishes invalidating authority at free,
+making storage safe to reissue, and enforcing initialization after reissue.
+PoisonCap supports bounds-delegated poisoning in nested allocators and either
+zero-on-reallocation or trapping on read before write. It still sweeps before
+reuse. PICASSO retires a heap allocation's color in a validity table and
+sweeps before recycling exhausted colors. CHERI-D uses inline object IDs,
+with a check on access. The Reincarnate draft quarantines exhausted IDs and
+adds coherent ID caching. Each candidate changes the encoding or metadata
+path. A replacement comparison owes a full cost for metadata access, namespace
+exhaustion, stale holders, quarantine and zeroization under the same
+composition and fixed schedule. Prototype throughput supplies no service
+bound. [PoisonCap](https://arxiv.org/abs/2605.13210) ·
+[PICASSO, USENIX Security 2026](https://www.usenix.org/conference/usenixsecurity26/presentation/guelmez) ·
+[CHERI-D](https://arxiv.org/abs/2606.19055) ·
+[Reincarnate](https://arxiv.org/abs/2609.11590)
+
+CHERIoT distinguishes no-capture of a lent capability from keeping its
+allocation live. A persistent claim charges the full allocation to the
+claimant's quota. An ephemeral claim uses a switcher-mediated hazard
+reference and expires at the next cross-compartment call or ephemeral claim.
+Use the distinction to review the admitted loan and retirement controls. A
+callee retaining authority after a return and an allocator reusing a buffer
+while an admitted loan is live are separate refusal cases. An active loan
+already blocks containment until it returns or is cancelled. The bound must
+hold under the signed schedule without requiring the borrower to cooperate.
+[CHERIoT RTOS, SOSP 2025, §3.2.5](https://www.cl.cam.ac.uk/research/security/ctsrd/pdfs/202510-sosp-cheriot-rtos.pdf) ·
+[Local grants](../spec.md#r-08-004c) · [Containment](../spec.md#r-08-006)
+
+FRESCO applies capability-aware escape analysis to select stack frames for
+dynamic per-invocation colors. Its Rocq result covers the core analysis
+algorithm. The existing admission path can use its escapes as comparison cases
+for the [local lifetime discipline](../spec.md#r-05-159). Check capabilities
+derived from a frame across heap or aggregate storage, callbacks, and a
+suspended or cancelled continuation. An accepted certificate must establish
+liveness at use on the admitted machine. The analysis can inform untrusted
+derivation search. Per-invocation colors and their hardware namespace are
+outside the selected profile. [FRESCO, August 2026 preprint](https://arxiv.org/abs/2608.26353)
+
+Q32 qualifies the lifecycle and measures retirement demand. R-08-008a records
+low teardown traffic as an unmeasured fixed-tier expectation. The fixed tier
+keeps bounded region, pool and segmented representations. The laptop's
+general-purpose desktop admits an allocator inside each elastic domain's pool,
+with worst-case fragmentation, quarantine, latency and proof costs charged
+under R-08-047b and R-08-047e. Every reuse still meets the holder inventory,
+barrier and post-barrier sweep. Q22a, M4.4 and R2 own those machine joins.
+[Workflow qualification](../implementation/workflow-profiles.md#qualification-sequence) ·
+[Desktop allocator disposition](#a-general-purpose-desktop-on-a-static-machine-an-elastic-domain-inside-a-fixed-envelope-adopted-for-the-laptop) ·
+[Reuse predicate](../assurance/revocation-qualification.md#completion-and-reuse-predicates)
 
 ## The Oberon quiescent point: retain the register barrier, keep the sweep in background slots
 

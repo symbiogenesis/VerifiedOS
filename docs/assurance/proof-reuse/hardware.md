@@ -576,12 +576,38 @@ No local work item is removed or estimate reduced by the paper alone.
 
 ### HW-20: Griotte call/return and relational compartment reasoning
 
-**Standing: existing selected prior art, newly indexed here at an immutable
-edition.** June Rousseau, Aïna Linn Georges, Jean Pichon-Pharabod and Lars
-Birkedal, [*Griotte: Verified Compartmentalisation via Capabilities*](https://arxiv.org/abs/2609.01110v1),
-September 2026 preprint. The [existing inspiration disposition](../../background/inspirations.md#griotte-qualified-switcher-proof-prior-art)
-and R-15-069 already require bounded qualification before analogous switcher
-proof authoring. Source edition `eb41dda1046315f85f05e027f69684800b7f5acb`
+The November 2026 Griotte report says the authors completed proofs of thread
+and compartment isolation and no-capture for the upstream CHERIoT RTOS
+switcher, using Rocq, Iris and `sail-to-rocq` extraction of the authoritative
+CHERIoT Sail ISA. The report links `entry.S` at
+`e2dad05078bd25ed6f1ab993e14f332aa8c20557` and assumes correct loader
+initialization. It does not pin the Sail and extraction inputs or publish a
+matching proof revision with a replay closure, theorem inventory and assumption
+audit. The linked assembly identifies the implementation the authors discuss.
+[Author report](https://cheriot.org/verification/2026/11/24/griotte-verification-effort.html) ·
+[Upstream switcher](https://github.com/CHERIoT-Platform/cheriot-rtos/blob/e2dad05078bd25ed6f1ab993e14f332aa8c20557/sdk/core/switcher/entry.S)
+
+The verification found failures in saved-context retirement and stack
+isolation on a fault path. Its scheduler model treats scheduling choices as
+untrusted for integrity and confidentiality. Carry the corresponding local
+invariants into [R-15-069](../../spec.md#r-15-069) and CJ-CERISE qualification.
+An exited or cancelled activation has no resumable authority. A fault or slot
+cut during a partially initialized call leaves its protected stack and
+continuation inaccessible until cleanup has completed. The local loader,
+canonical machine, [switcher cancellation](../../spec.md#r-07-020) and
+[kernel fault path](../../spec.md#r-15-073b) own the premises and observations.
+Include bounded controls for stale saved authority and incomplete cleanup on
+those paths.
+
+**Public replay candidate.** June Rousseau, Aïna Linn Georges, Jean
+Pichon-Pharabod and Lars Birkedal's September preprint presents a
+continuation-based logical relation for isolated compartments with unknown
+code and a switcher on an idealized capability machine. The public repository
+describes this model and its proof. Its licence and proof metadata apply to
+this candidate only. [Preprint](https://arxiv.org/abs/2609.01110v1) ·
+[Public artifact](https://github.com/logsem/griotte)
+
+Source edition `eb41dda1046315f85f05e027f69684800b7f5acb`
 (2026-10-11) supplies unary `fundamental` in
 [logrel/fundamental.v](https://github.com/logsem/griotte/blob/eb41dda1046315f85f05e027f69684800b7f5acb/theories/logrel/fundamental.v),
 `switcher_cc_specification_gen` and `switcher_ret_specification` in
@@ -617,7 +643,8 @@ that report supplies no elaborated local assumption audit.
 
 **Adaptation boundary:** retain its continuation-based relation, call/return
 contracts and adversarial examples as the starting comparison for R-15-069 and
-CJ-CERISE. The actual call specification requires `PC` to hold `WCap XSRW_`,
+CJ-CERISE. The public candidate's call specification requires `PC` to hold
+`WCap XSRW_`,
 combining execute, system-register access and store. The
 [local permission lattice](../../hardware/isa-profile.md#41-the-capability-format)
 forbids Store together with Execute, so this precondition has no direct local
@@ -634,11 +661,11 @@ interrupts, composition scheduling and timing remain separate joins.
 
 Once first-party terms permit qualification, compare one known-to-unknown call
 with a permitted forward/return sentry and the actual stack/register-clearing
-path. Include a failed attempt to instantiate the donor's writable executable
-PCC and a stale stack capability as discriminating examples. A semantic mismatch
-is a useful qualification result; changing the local lattice or admitting a
-second machine semantics to make the donor theorem fit is not a source import.
-No donor replay, transported theorem or local switcher completion is recorded.
+path. Check refusal of a writable executable PCC and of an expired stack
+authority. The admissible comparison uses the local permission lattice and
+canonical machine. Replay of the public candidate still requires a qualified
+dependency closure, and transfer still requires a local proof of the mapped
+call contract.
 
 ## Capability reachability from a development snapshot
 
@@ -649,9 +676,10 @@ opaque. Use this method to check the authority visible in one concrete execution
 state against the composition that authorized it.
 [Gao et al., CCS 2026, §7.1](https://arxiv.org/html/2609.36731v1#S7.SS1)
 
-The first pilot is a host check over explicit, small fixtures. A fixture names
-one principal, its root capabilities, the tagged and untagged granules in its
-declared readable RAM, the applicable revocation bits and a manifest-derived
+The [bounded host reader](../../../tools/vos/capability_reachability.py) uses
+small fixtures. A fixture names one principal, its root capabilities, the
+tagged and untagged granules in its declared readable RAM, the applicable
+revocation bits and a manifest-derived
 expectation expressed as allowed physical intervals and permissions. Cap the
 first fixture at 64 granules and eight roots. Supply effective capability
 readings and expected load outcomes from the [Sail capability
@@ -697,9 +725,34 @@ values, including relevant saved contexts and grant-table state under the
 [commit trace](../differential-corpus.md#4-the-commit-trace-schema-version-1)
 reports access tags and lacks the complete initial state and PCC authority.
 Using that trace alone would lose capabilities that were present before the
-trace or never read by the program. Run the comparison on a stopped development
-snapshot outside the production debug lifecycle. Sentry effects, device
-authority, resume paths and arbitrary executions remain proof subjects.
+trace or never read by the program. Run
+[Q49b](../../../PLAN.md#q49) on a stopped development snapshot outside the
+production debug lifecycle.
+
+A capability reachable through tagged memory gives a witness for its effective
+data permissions. A sealed call can also affect private state through the
+callee's declared behavior. Keep the call as an endpoint in the reachability
+graph and check a separate observation against its installed call contract.
+Bind the observation to the caller, selected sentry, arguments, declared
+effect and return or cancellation. For mediated grants, bind the grant and
+its live state to the duration of the loan. Track a saved continuation's ability
+to resume and a device transfer's effective in-flight extent independently
+of a root's tag or grant-window state. An absent observation leaves that
+boundary unqualified. A handoff needs the holder inventory and completion
+predicate in the [revocation qualification](../revocation-qualification.md#completion-and-reuse-predicates)
+and the [R2 join](../rtl-cosimulation-harness.md#8-the-revocation-join).
+[Griotte on indirect authority](#hw-20-griotte-callreturn-and-relational-compartment-reasoning) ·
+[Mediated grants](../../spec.md#r-08-004c) ·
+[Switcher cancellation](../../spec.md#r-07-020)
+
+Use paired observations that hold the tagged-memory graph fixed while a
+service effect stays within or exceeds its contract, a live loan is retired or
+survives cancellation, a saved continuation is cleared or remains resumable,
+and an in-flight transfer completes or survives after its device window starts
+closing.
+An unobserved sentry's behavior remains a proof subject. These comparisons
+qualify the captured transitions and feed the local call, containment and
+noninterference proofs.
 
 ## Hardware-enforced handoff as a negative control
 
@@ -724,7 +777,7 @@ the existing inventory rather than commission unpriced implementations:
 | --- | --- | --- |
 | M0.6f / R-15-007a representation | **Adapt HW-02's statements.** At its recorded edition, `prop_decEnc` preserves raw bits and the input tag. `prop_decEnc2` has no property marker and documents a maximum-exponent/base-bit counterexample; `prop_setbounds_monotonic` starts from root-derived bounds rather than arbitrary malformed words. Compare those distinct questions with the local 19-bit bounds decoder. | Neither root-derived monotonicity nor a raw-bit round trip characterizes every malformed local encoding. The total 32-codepoint permission lattice needs its own order law. No upstream solver result is relabeled as local evidence. |
 | U-23 / U-24 / Q22d | **Qualify Kami first, retain Kôika as the comparison.** Re-read HW-07's MIT grant, but its selected example currently uses `cheat : forall t, t`; qualify the restored proof before accepting it. HW-08's exact `compiler_correct` relates a scheduled rule cycle to interpreted circuit register outputs under an external-function interpretation and a correctness-typed optimizer. U-23's bounded build and exact assumption receipt at the current locked prover decides availability; the shipped Kami example cannot supply an empty-assumption result. | Kami's documented Coq 8.12.x and Kôika's lower-bound package constraint establish no Rocq 9.3 compatibility. Kôika's LGPL election remains unresolved. Neither theorem covers the local memory sequencer, Sail relation, textual emission or synthesis; U-24 and Q22d retain those joins. |
-| R-15-069 / CJ-CERISE switcher | **Adapt HW-20's contract and adversarial-case structure after the existing terms refusal is resolved.** Its immutable source now makes the writable executable PCC mismatch and the halting-only binary observation concrete qualification questions. | No direct theorem instance over the local permission lattice; no timing, interrupt, physical reclamation or canonical-machine result. |
+| R-15-069 / CJ-CERISE switcher | **Adapt [HW-20](#hw-20-griotte-callreturn-and-relational-compartment-reasoning) to local switcher qualification.** The upstream report motivates saved-context and fault-cleanup controls. The public idealized proof identifies a writable executable PCC mismatch and a halting observation to bound replay after its dependency terms resolve. | The local permission lattice, canonical machine, interrupt/cut semantics, physical reclamation and timing still govern the local theorem. |
 | R-15-175 / R-15-179 / R-15-181a ECC | **Reuse [HW-14](#hw-14-opentitan-secded-formal-assertions-and-generator) through the existing OpenTitan gitlink** at its recorded current edition. The inspected Apache-2.0 assertion file assumes at most two injected errors and checks correction/detection for its 39/32 instance. Carry the assumption explicitly into any generated target. | No selected 266/256 matrix/decoder theorem, separate DECTED validity-tag theorem, higher-weight-error guarantee, atomic data/tag commit, fixed-latency or fail-stop connection follows. Instantiate and verify the actual code rather than resize an assertion and call it proved. |
 
 None of these source readings supplies the fixed, non-work-conserving NoC
