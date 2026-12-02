@@ -554,7 +554,7 @@ It decomposes, in this document's manner, into five separable claims: (1) **obje
 (a) **Safety is a consequence of *naming*, not a check bolted onto an address.**
 You address *within* an object, running past the end is not expressible because the object is the unit of naming, and the OID is unforgeable, so spatial safety falls out of the reference scheme rather than out of a bounds comparison.
 (b) **Temporal safety by *identity*, with no sweep: the strongest card.**
-Freeing an object retires its OID, and any surviving reference simply fails its next validity check, so use-after-free is caught without CHERI's revocation *sweep*, the genuinely awkward part of capability temporal safety (Cornucopia-class; that the successor literature keeps attacking exactly this point, PoisonCap's dangling-capability poisoning of 2026 replacing the shadow-bitmap sweep outright, confirms the sweep is the card OMA is playing against).
+Freeing an object retires its OID, and surviving references fail their next validity check, provided newly allocated identities never alias stale references. PoisonCap represents retirement with in-band poison values in place of the Cornucopia shadow bitmap. The freed storage stays in quarantine until a sweep invalidates dangling capabilities. [PoisonCap, §§2.2 and 3](https://arxiv.org/abs/2605.13210)
 (c) **One uniform model spanning register, memory, storage, and the authority graph.**
 The single-level store deletes the serialize/load boundary and the memory/file distinction, and authority rides the object graph: the "everything is an object" dual of this platform's "everything is a byte plus a capability," a genuine conceptual economy.
 (d) **It is spec-sympathetic in spirit.**
@@ -2515,7 +2515,55 @@ The scoping fact that makes the admitted form consistent with the [§7](../spec.
 
 The [source-backed workflow review](../implementation/workflow-profiles.md#literature-findings-and-transfer-limits) distinguishes IMA integration-time schedules, mode-transition analysis, browser freeze/discard and CHERI heap reclamation. Its disposition adopts semantic app hibernation and finite slate-slot rebinding under R-14-011a/R-14-011b, with workflow presets under R-11-018a and proofs of transitions under R-11-018. Raw machine-image restore, demand paging and arbitrary runtime borrowing remain excluded. Suspending execution alone reclaims no backing; an authenticated checkpoint alone retires no authority.
 
-Bounded revocation is retained. CHERIoT and Cornucopia supply relevant mechanisms, while PoisonCap, CHERI-D and the September 2026 Reincarnate draft change capability or metadata semantics and supply no drop-in fixed-latency proof for this machine. Q32 qualifies the lifecycle and measures its retirement demand; the expectation of low teardown traffic in R-08-008a is not a measured premise. A general online heap allocator is deferred: reopen only for a required workload that fails bounded region, pool and segmented representations, with worst-case fragmentation, quarantine, latency and proof costs charged. The laptop's general-purpose desktop is that workload, and the allocator returns only inside an elastic domain's pool with those costs booked (R-08-047b, R-08-047e); [its entry](#a-general-purpose-desktop-on-a-static-machine-an-elastic-domain-inside-a-fixed-envelope-adopted-for-the-laptop) records the reopening, and the fixed tier keeps this deferral. A local no-alias theorem does not waive the existing full reuse gate. Q22a, M4.4 and R2 retain their barrier and machine-connection work; Q32 does not mark it complete.
+Bounded revocation uses the existing load filter, containment barrier and
+quarantine. The literature distinguishes invalidating authority at free,
+making storage safe to reissue, and enforcing initialization after reissue.
+PoisonCap supports bounds-delegated poisoning in nested allocators and either
+zero-on-reallocation or trapping on read before write. It still sweeps before
+reuse. PICASSO retires a heap allocation's color in a validity table and
+sweeps before recycling exhausted colors. CHERI-D uses inline object IDs,
+with a check on access. The Reincarnate draft quarantines exhausted IDs and
+adds coherent ID caching. Each candidate changes the encoding or metadata
+path. A replacement comparison owes a full cost for metadata access, namespace
+exhaustion, stale holders, quarantine and zeroization under the same
+composition and fixed schedule. Prototype throughput supplies no service
+bound. [PoisonCap](https://arxiv.org/abs/2605.13210) ·
+[PICASSO, USENIX Security 2026](https://www.usenix.org/conference/usenixsecurity26/presentation/guelmez) ·
+[CHERI-D](https://arxiv.org/abs/2606.19055) ·
+[Reincarnate](https://arxiv.org/abs/2609.11590)
+
+CHERIoT distinguishes no-capture of a lent capability from keeping its
+allocation live. A persistent claim charges the full allocation to the
+claimant's quota. An ephemeral claim uses a switcher-mediated hazard
+reference and expires at the next cross-compartment call or ephemeral claim.
+Use the distinction to review the admitted loan and retirement controls. A
+callee retaining authority after a return and an allocator reusing a buffer
+while an admitted loan is live are separate refusal cases. An active loan
+already blocks containment until it returns or is cancelled. The bound must
+hold under the signed schedule without requiring the borrower to cooperate.
+[CHERIoT RTOS, SOSP 2025, §3.2.5](https://www.cl.cam.ac.uk/research/security/ctsrd/pdfs/202510-sosp-cheriot-rtos.pdf) ·
+[Local grants](../spec.md#r-08-004c) · [Containment](../spec.md#r-08-006)
+
+FRESCO applies capability-aware escape analysis to select stack frames for
+dynamic per-invocation colors. Its Rocq result covers the core analysis
+algorithm. The existing admission path can use its escapes as comparison cases
+for the [local lifetime discipline](../spec.md#r-05-159). Check capabilities
+derived from a frame across heap or aggregate storage, callbacks, and a
+suspended or cancelled continuation. An accepted certificate must establish
+liveness at use on the admitted machine. The analysis can inform untrusted
+derivation search. Per-invocation colors and their hardware namespace are
+outside the selected profile. [FRESCO, August 2026 preprint](https://arxiv.org/abs/2608.26353)
+
+Q32 qualifies the lifecycle and measures retirement demand. R-08-008a records
+low teardown traffic as an unmeasured fixed-tier expectation. The fixed tier
+keeps bounded region, pool and segmented representations. The laptop's
+general-purpose desktop admits an allocator inside each elastic domain's pool,
+with worst-case fragmentation, quarantine, latency and proof costs charged
+under R-08-047b and R-08-047e. Every reuse still meets the holder inventory,
+barrier and post-barrier sweep. Q22a, M4.4 and R2 own those machine joins.
+[Workflow qualification](../implementation/workflow-profiles.md#qualification-sequence) ·
+[Desktop allocator disposition](#a-general-purpose-desktop-on-a-static-machine-an-elastic-domain-inside-a-fixed-envelope-adopted-for-the-laptop) ·
+[Reuse predicate](../assurance/revocation-qualification.md#completion-and-reuse-predicates)
 
 ## The Oberon quiescent point: retain the register barrier, keep the sweep in background slots
 
