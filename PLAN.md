@@ -36,8 +36,9 @@ Keep S, Q, M, R, I and U task IDs permanent and preserve their estimates,
 dependencies and evidence. Unchecked work is open, checked work is accepted
 at the stated boundary, and struck work retains its disposition. Work-order
 data separates committed, conditional and unfunded work. Archived leaves keep
-their accepted results and estimate cells in the completion log. Proposals and research
-notes carry no commission, priced weight or completion credit. [Checklist conventions](#checklist-conventions)
+their accepted results and estimate cells in the completion log. A research
+proposal contributes to the estimate only when it has a priced task cell.
+Its work-order disposition determines whether it is committed. [Checklist conventions](#checklist-conventions)
 
 Update tasks here and keep rationale, requirements and evidence with their
 owners. Supporting docs link here for next actions. Run `python tools/run.py check --fix`
@@ -1622,7 +1623,7 @@ These items count toward the grand total, outside milestone subtotals, with one 
   * B · semantic porting and tool re-homing with differential tests
   * C · fresh systems authoring with functional tests
   * D · RTL and FPGA work
-* Confidence: every open item's range spans roughly a factor of two about its midpoint, and a class believed softer is priced by widening its own items' ranges rather than by a second figure stated over the total.
+* Each open range reflects the uncertainty of that task. For external-authority work (`X`), the upper estimate must be at least twice the lower estimate. Repository-authority work (`I`) has no minimum span. [Estimate conventions](#checklist-conventions)
 * The [current summary](#current-summary) gives the total and range derived from the item cells.
 * **Calibration is measured separately for each authority pool.** [The attended record](#calibration-record) and [the agent-parallel record](#the-agent-parallel-series) pair each measured item with its earliest estimate. The generated table below reports their results. Unmeasured retained estimates do not enter either fit.
 * **The ratio informs range width; it does not re-price item midpoints.** The attended external-authoring pool is limited, so the calibrated total remains a separate planning view. Individual items can meet, exceed or fall below their estimates.
@@ -2364,19 +2365,17 @@ Each slice carries its class and range on the plan's conventions, its kind, and 
 
 ## Mandatory work outside the priced total
 
-Each item below is owed by the register and reached by no slice above. Where the plan names an owner the owner is stated; where it names none, the act that would name one is stated instead. None of it is zero.
+The register requires the work below. Add an estimate at its owner when the scope and acceptance predicate are settled. Field population and physical measurements already assigned to R5, M9, M9a and M3.6b belong to those items. Q34g prices the Wasm interpreter, its parser, lowering and proofs, and Q34f prices the host integration.
 
 - **The Iris-over-Sail logic's establishment**, R-13-017's four theories with the Katamaran and μSail agreement theorem: the hardening owner Q2c's `machine-logic` key names. U-22's reviewed breakdown has landed; Q35m/Q35k/Q35l price the bounded dependency trial and conditional unary/byte increments. Required selected-subset agreement must be scoped, priced and landed before Q35k; full agreement and the remaining theories stay unpriced and require their own implementation scope and estimate before construction.
-- **The remaining route (a) refinements**: the DMA fabric and the TDM NoC block after U-24, the remaining fixed-function sequencers, Q23g's endpoint theorem beyond its predicate, the hyperproperty half of every block, and the FEV evidence R2 and R3 owe the imported cores. **The RoT core and the crypto core's masked datapath have no authoring-route entry**; R1c records the first as a register gap and this map records the second, and neither block's refinement or countermeasure can be assigned before that act.
+- **The remaining route (a) refinements**: the DMA fabric and the TDM NoC block after U-24, the remaining fixed-function sequencers, Q23g's endpoint theorem beyond its predicate, the hyperproperty half of every block, and the FEV evidence R2 and R3 owe the imported cores. R1c selects route (a) for the RoT core and records the register amendment it still needs. The crypto core's masked datapath still needs a route decision. Assign the refinements and countermeasure work after their routes are recorded in the register.
 - **The robust-preservation proof** over the backend, per pass, and its preservation through M1.3 and M1.3a's optimizations: M1.2's children own the backend and exclude the proof; priced at entry after M1.2f and U-22.
 - **The R-05-023a producer, the per-image records, R-07-050's fast-path proof and R-05-026's correspondence theorem**: M1.4 and U-26 decide the instrument; construction is priced at entry.
 - **The constant-time metatheorem's proof and every per-binary proof**, and with them **CHERI-TAL soundness** (`CJ-TAL-SOUND`, R-18-018's second sub-deliverable), which carries no cell, and the Binsec/Rel bring-up gate.
 - **The WCET toolchain pass** (R-18-024's second sub-deliverable), which carries no cell, the on-device integration on M6.2b-ii's route, and the soundness proof.
 - **Row 2's flow theorem** over the kernel and the robust-declassification proof: the kernel's refinement (R-07-001, R-08-022), for which M4.4 prices bring-up alone.
 - **R-15-108's design-space exploration**, which fixes row 9's values, row 15's pipeline depths and the TDM schedule, and sits outside the grand total by the plan's own statement.
-- **Row 13's field population** at R5, **row 15's silicon magnitudes** at R5, M9 and M9a, and **M3.6b's** invariance measurement.
 - **Row 10's remaining descriptors**, the ASN.1 to Narcissus front end (R-18-029), the NAS grammar with its differential corpus (R-05-050), each descriptor's copy-once Clight lowering (R-05-043, Q2b's route for one), and each canonicity theorem: priced per descriptor at entry after U-14.
-- **Row 25's interpreter**, its GC-free lowering, its refinement proof, the robust-confinement proof and the verified binary parser.
 - **Rows 19 through 21's models and row 22's remaining L2CAP/GATT procedures and timers**, priced at entry after U-18's pairing subset, and **all four sequencer refinements** with their Lustre nodes on M6.1b's route.
 - **The R-16-008f theorem on the final binary**, the compiler-emitted signature instrumentation, which no toolchain cell owns, the countermeasure construction, and the R-17-058d reduction the post-M10 cell prices over accepted premises.
 - **The TLS implementation** for M6.9a and **the HAL implementation** for row 18, each in certifying Rust (R-05-084), and with them **R-18-014's certifying Rust compiler**, whose remaining functional adaptation and certificate obligations carry no cell. Under [the shared-lowering adoption](docs/background/architectural-alternatives.md#sharing-verified-lowering-before-a-second-native-compiler-adopted-for-backend-frontend-retained) (R-18-014, R-18-015), the certifying safe-Rust MIR front end shares the CHERI-CompCert native purecap backend while preserving safe-Rust source, temporal safety, typed control flow and automatic CHERI-TAL certificate emission, and Gallina-authored base components reach that same backend through checked GC-free C synthesis or refinement. Every frontend, certificate and consumer obligation remains required; no numerical saving or proof status is inferred ahead of Q2b's target comparison.
