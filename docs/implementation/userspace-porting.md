@@ -377,6 +377,16 @@ Servo's constellation and per-origin script/layout structure supply a starting p
 3. **Confine browser content parsers.** html5ever, CSS and the JS front end remain memory-safe Rust inside the origin compartment. The browser's containment policy does not require Narcissus proofs for the DOM; the [Narcissus mandate](../spec.md#5-languages--verification) still covers network wire formats such as TLS/HTTP. Acquiring file authority or another compartment's clipboard snapshot requires the [powerbox](../requirements-register.md#86-the-powerbox). Copying the browser's own data or reading its own snapshot grants no authority.
 4. **Replace virtual reservations with declared backing.** Wasm linear memory and JavaScript heaps use bounded regions, but upstream engines reserve virtual capacity and commit pages lazily. VerifiedOS has Bare addressing, no swap, overcommit or demand paging ([§15](../spec.md#15-hardware-platform), R-10-020, R-15-171). Declare each R-14-015 arena's object-class counts against the second-class memory budget. Native backing does not remove the [guest-memory bounds and growth checks](contracts/wasm-execution.md#semantic-and-scheduling-obligations).
 
+**JavaScript engine boundary.** Mohabi separated SpiderMonkey from Firefox using
+generated typed interfaces and enforced the separation with x86-64 software fault
+isolation. Its roughly 24% overhead on two browser benchmarks measures that
+implementation. For Q29b, use the interface decomposition to identify values,
+callbacks, lifetime assumptions and copied buffers at the admitted interpreter
+boundary. Run the existing lifecycle cases through the generated bindings,
+including a late callback after origin replacement. Charge the actual local
+copies and dispatches to the frozen pilot. R-14-004 and R-14-008i govern code
+admission and the native bridge. [Mohabi, OSDI 2026](https://www.usenix.org/conference/osdi26/presentation/sharma)
+
 The Wasm embedding uses the single R-14-013a platform interpreter. `wasmi-labs/wasmi` **v2.0.0** is only the unverified bring-up interim; [its assessment](#the-bring-up-wasm-interim-the-pin-and-what-its-ranking-reads-as-here) records the pin, curation work and ranking limits. R-14-008a through R-14-008d permit threaded dispatch, composition-selected superinstructions whose bodies are AOT image code under a size budget, and data-plane inline caches with producer-side differential testing. These techniques generate no runtime native code and establish no JIT-equivalent performance. Browser chrome and built-in libraries remain native image code; the certifying toolchain has no JavaScript compiler (R-14-008e).
 
 At the arena ceiling, Wasm returns the guest-language failure for `memory.grow`; JavaScript allocation failure instead restarts the origin under its declared eviction contract (R-14-010, R-14-014). Retained origin state can be re-read from the [store](../spec.md#10-storage--state) using existing capabilities. This is explicit state restoration, not demand paging or allocation outside the memory plan.
