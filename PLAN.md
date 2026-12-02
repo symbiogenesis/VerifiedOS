@@ -174,22 +174,26 @@ The exploration retains four explicit questions:
 
 ## 2. Root of Trust (Sail scalar RV64+CHERI core + Coq firmware)
 
-The on-die OpenTitan-class RoT is the sole management processor: scalar RV64+CHERI core, TRNG, OTP/key store, monotonic counters and watchdog ([§9](docs/spec.md#9-boot--root-of-trust), [§15](docs/spec.md#15-hardware-platform)). It shares the [main-die purecap format](#1-the-processor-the-fusion-soc-sail), Sail model and CHERI-CompCert backend, in a minimal profile without C or V/M. This lets the capability-forest root mint/measure the main die's RV64 capabilities and address multi-GiB memory directly, avoiding a 32-bit CHERIoT format seam and 4 GiB boot windowing. The golden model uses a second, smaller Sail core with Gallina firmware.
+The only management processor is an on-die OpenTitan-class RoT. It uses a
+scalar RV64IM+CHERI core with the main die's purecap format to mint and
+measure capabilities and address multi-GiB memory directly.
+[Boot design](docs/spec.md#9-boot--root-of-trust) · [Hardware design](docs/spec.md#15-hardware-platform)
 
-- **Language** Sail for the modeled core and peripherals, Gallina for firmware.
-- **Toolchain:** heap-free, mostly static CompCert-C through CHERI-CompCert, targeting scalar RV64+CHERI without V/M.
-- **Start from:** `lowRISC/opentitan` and Ibex functional/RTL references; CHERIoT-Ibex (Sonata) demonstrates CHERI on an Ibex-class core. Configure `sail-cheri-riscv` from scalar RV64IMC+CHERI to RV64IM+CHERI, without C or V/M, using the main-die format. Model OTP, seeded-PRNG TRNG, counters and windowed watchdog as Sail MMIO devices.
-- **Plan:** implement measured boot, seal/unseal, attestation quotes and anti-rollback counters in Gallina, with PQ signatures from the [crypto core](#4-verified-crypto-core-coq). The RoT boots first, measures M-mode firmware and releases the main die, composing the [boot chain](docs/spec.md#9-boot--root-of-trust) as one emulator driving another.
+- **Model.** Derive the scalar core from `sail-cheri-riscv`. Use OpenTitan and Ibex as functional and RTL references and CHERIoT-Ibex (Sonata) as the capability-core precedent. Model OTP/key storage, a seeded-PRNG TRNG, monotonic counters and the windowed watchdog as Sail MMIO devices.
+- **Firmware.** Specify measured boot, sealing/unsealing, quotes and anti-rollback in Gallina. Lower through heap-free CompCert-C and the shared CHERI-CompCert backend. Use the crypto core's PQ signatures. The ROM measures and verifies the RoT runtime, which verifies and measures M-mode firmware before releasing the main die. [Crypto](#4-verified-crypto-core-coq) · [Boot roster](docs/implementation/contracts/boot-roster.md#1-order-and-scope)
 
 ---
 
 ## 3. M-mode firmware (Coq)
 
-Minimal firmware is quiescent after boot ([§6](docs/spec.md#6-trusted-computing-base-exhaustive), [§7](docs/spec.md#7-kernel)). In single Machine mode, the kernel takes traps; there is no delegation or SMM-style resident handler.
+M-mode firmware is the main die's first image. Derive partition-bounded root
+capabilities and read-execute-only kernel and firmware text capabilities. Launch
+one kernel per core under CHERI enforcement. The kernel handles traps from
+then on. [Kernel design](docs/spec.md#7-kernel) · [Hardware design](docs/spec.md#15-hardware-platform) · [W^X](docs/spec.md#14-userland)
 
-- **Toolchain:** heap-free **CompCert-C → CHERI-CompCert** under the [shared contract](#0-the-discipline-two-languages-two-golden-models).
-- **Start from:** fresh Gallina, with OpenSBI only as a functional checklist for initial capabilities and boot handoff; omit PMP setup ([§15](docs/spec.md#15-hardware-platform)).
-- **Plan:** derive each core's partition-bounded root and read-execute-only kernel/firmware text capabilities (W^X, [§14](docs/spec.md#14-userland)). Use CHERI alone, without PMP/`Smepmp` ([§15](docs/spec.md#15-hardware-platform)); launch one M-mode kernel per core. Lower GC-free to purecap RV64+CHERI: this is the main die's first image after RoT release.
+Author the Gallina specification. Use OpenSBI as a functional checklist for
+initial capabilities and handoff. Lower through heap-free CompCert-C and
+CHERI-CompCert. [Shared lowering routes](#0-the-discipline-two-languages-two-golden-models)
 
 ---
 
@@ -209,27 +213,31 @@ Provides boot verification, attestation, sealing and storage AEAD ([§6](docs/sp
 
 ## 5. Kernel (Coq)
 
-One bespoke seL4-inspired capability kernel per core ([§7](docs/spec.md#7-kernel)): endpoints/notifications, partition contexts, static cyclic executive (no MCS), CHERI epoch/load-filter revocation over a kernel-owned grant table ([§8](docs/spec.md#8-authority-model)), and CHERIoT-lineage switching/sealing/interrupt sentries ([§15](docs/spec.md#15-hardware-platform)). It has one address space, no MMU/VSpace/page-table objects, untyped memory, capability space or derivation tree ([§7](docs/spec.md#7-kernel), [§8](docs/spec.md#8-authority-model)).
+Each core runs a seL4-inspired kernel with endpoint and notification IPC,
+partition contexts, a static cyclic executive, and CHERIoT-lineage switch,
+seal and interrupt sentries. Revocation uses CHERI epochs, load filters and
+a kernel-owned grant table. The single address space omits MMU/VSpace/page
+tables, untyped memory, capability spaces, derivation trees and MCS scheduling
+contexts. [Kernel design](docs/spec.md#7-kernel) · [Authority model](docs/spec.md#8-authority-model) · [Sentries](docs/spec.md#15-hardware-platform)
 
-Removing VM, MCS, SMP, S/U modes and PMP/IOMMU avoids `l4v`'s hardest, least-maintained layers; removing retype, capability lookup and CDT revocation leaves the novel CHERI obligations. [The seL4/CertiKOS and object-model rationale](docs/background/inspirations.md) records the design basis.
-
-- **Toolchain:** GC-free CompCert-C refined against Gallina with VST/Iris and compiled through CHERI-CompCert, following the specified seL4/CertiKOS CompCert/SECOMP method ([§5](docs/spec.md#5-languages--verification)). No post-boot allocation means no heap or collector ([§7](docs/spec.md#7-kernel)).
-- **Start from:** seL4 endpoint/non-interference design, ABI and object model for surviving types. Under M4.1a, author Gallina from this repository's design, translating no seL4 Haskell artifact; the local specification and review supply assurance under the repository's licence. Omit VSpace/paging and MCS from initial authorship. Cross-check CHERI single-address-space/lifetime behavior against CheriOS reservation/claim and CHERIoT revocation ([§15](docs/spec.md#15-hardware-platform)). Bring-up needs the executable model before its proofs.
-- **Plan:**
-  1. Author the surviving objects, endpoint/notification IPC, partition context and cyclic schedule in Gallina. Exclude VSpace/page-table/frame mappings ([§7](docs/spec.md#7-kernel)), MCS scheduling contexts ([§11](docs/spec.md#11-updates)), untyped/retype, capability-space and derivation-tree classes ([§8](docs/spec.md#8-authority-model)). State revocation against CHERI epochs, grants and load filters; M4.1 selects R-08-007's incremental preemptible form, dropping quiescent points.
-  2. Exercise create/derive/revoke, IPC round-trips and slot-overrun faults through the host Wasm oracle.
-  3. Author GC-free CompCert-C against Gallina under M4.1b. CHERI-Alliance CHERI-seL4/CHERI-Microkit's kernel is GPL-2.0-only, including its CHERI work, so that maintained-code start is unavailable for this Apache-2.0 composition. Compile through CHERI-CompCert and boot one sequential kernel instance per emulated core with disjoint state and partition-bounded CHERI roots, without PMP ([§7](docs/spec.md#7-kernel)).
-  4. Defer functional refinement (C ⊑ Gallina) and non-interference proofs ([§8](docs/spec.md#8-authority-model)). They layer onto the same spec/C; purecap CHERI-C refinement is the early kill-switch, followed by multikernel non-interference composition. There is no CDT proof ([rationale](docs/background/inspirations.md)). Purecap, GC-free compilation is required from first boot by the [backend prerequisite](#0-the-discipline-two-languages-two-golden-models).
+1. Under M4.1a, author the Gallina specification from this repository's design. Use surviving seL4 object and non-interference concepts and compare CHERI lifetime semantics with CheriOS reservations and CHERIoT revocation. Select R-08-007's incremental preemptible revocation. The local specification and review supply assurance under this repository's licence. [Design lineage](docs/background/inspirations.md)
+2. In the host Wasm oracle, exercise creation, derivation, revocation, IPC round trips and slot overruns.
+3. Under M4.1b, author heap-free CompCert-C. CHERI-seL4/CHERI-Microkit's GPL-2.0-only kernel precludes incorporation into the Apache-2.0 composition. Compile through CHERI-CompCert from first boot. Run one sequential instance per emulated core with disjoint state and partition-bounded roots under CHERI enforcement. [Backend prerequisite](#the-target-execution-prerequisite-a-functional-cheri-compcert-backend)
+4. During hardening, check purecap CHERI-C functional refinement against Gallina with VST/Iris before composing multikernel non-interference. [Verification route](docs/spec.md#5-languages--verification) · [Authority model](docs/spec.md#8-authority-model)
 
 ---
 
 ## 6. OSTree-style object system + update transactor (Coq)
 
-A content-addressed Merkle-DAG store ([§10](docs/spec.md#10-storage--state)) and atomic update transactor ([§6](docs/spec.md#6-trusted-computing-base-exhaustive), item 3) provide read-verification against the boot-attested signed root, A/B generations and monotonic anti-rollback.
+Specify an OSTree-style content-addressed Merkle DAG and atomic A/B update
+transactor in Gallina. Verify each read against the boot-attested signed root.
+Stage, verify and switch generations, falling back on health failure. Seal the
+anti-rollback floor to the RoT counter. [Storage](docs/spec.md#10-storage--state) · [Boot](docs/spec.md#9-boot--root-of-trust) · [Updates](docs/spec.md#11-updates)
 
-- **Toolchain:** GC-free CompCert-C (VST/Iris) through CHERI-CompCert, sharing the [filesystem](#7-filesystem-coq) codebase under [§10](docs/spec.md#10-storage--state)'s no-runtime rule.
-- **Start from:** `libostree` concepts (content addressing, A/B deploy, rollback), with fresh Gallina store/transactor. Use the [crypto module](#4-verified-crypto-core-coq) for hashes/signatures and share storage L0/L1 and their journal with the [filesystem](#7-filesystem-coq).
-- **Plan:** implement object hashes/Merkle links, signed-root verification on every read, A/B commit (stage → verify → flip → fall back on health failure), and a RoT-counter-sealed anti-rollback floor ([§9](docs/spec.md#9-boot--root-of-trust), [§11](docs/spec.md#11-updates)). Bring-up stubs proof-checked admission to signature/hash checks pending the [device proof checker](#9-admission-checkers-cheri-tal-type-checker--coqmetacoq-proof-kernel).
+Use the crypto core for hashing and signatures and share L0/L1 with the
+filesystem. Use VST/Iris and lower GC-free CompCert-C through CHERI-CompCert.
+Bring-up validates hashes and signatures pending device proof-checked admission.
+[Crypto](#4-verified-crypto-core-coq) · [Filesystem](#7-filesystem-coq) · [Admission checkers](#9-admission-checkers-cheri-tal-type-checker--coqmetacoq-proof-kernel)
 
 ---
 
@@ -249,12 +257,17 @@ The [four-layer stack](docs/spec.md#10-storage--state) composes Gallina modules 
 
 ## 8. Init system: the static supervision tree (Lustre via Vélus)
 
-A static supervision tree provides declarative units, no ambient authority and capability re-grants after restart ([§12](docs/spec.md#12-system-servers-contained-outside-the-tcb), [§16](docs/spec.md#16-reliability)). Its synchronous control plane has structural WCET, determinism and causality, with a Gallina differential oracle ([§5](docs/spec.md#5-languages--verification), [§12](docs/spec.md#12-system-servers-contained-outside-the-tcb)).
+Init is the first kernel process. It reads the compiled, typed, signed
+generation graph, starts its units in grant order and handles crash detection,
+backoff, restart and capability re-grant. It has no ambient authority.
+[System servers](docs/spec.md#12-system-servers-contained-outside-the-tcb) · [Reliability](docs/spec.md#16-reliability)
 
-- **Language:** Lustre control plane, the [shared Gallina contract](#0-the-discipline-two-languages-two-golden-models)'s exception; Gallina model for the Wasm oracle.
-- **Toolchain:** Coq-verified **Vélus (Lustre → Clight) → CHERI-CompCert**, with statically allocated nodes and no arena or GC.
-- **Start from:** fresh Lustre using systemd unit/supervision shape without ambient authority ([§12](docs/spec.md#12-system-servers-contained-outside-the-tcb)) and Erlang/OTP static-tree restart/backoff semantics. Consume compiled, typed, signed configuration objects, without runtime text parsing ([§10](docs/spec.md#10-storage--state)).
-- **Plan:** model the signed-generation component graph, ordered capability-granting startup, crash detection, restart/backoff and re-grant. Consume [object-system](#6-ostree-style-object-system--update-transactor-coq) configuration and [kernel](#5-kernel-coq) capability operations. Init is the first kernel process and starts the remaining reference components.
+Author the synchronous control plane in Lustre for structural WCET,
+determinism and causality. Use systemd's declarative units and Erlang/OTP's
+static restart tree as references. Compile via verified Vélus to Clight and
+through CHERI-CompCert, with static nodes. Use a Gallina Wasm oracle. Init
+consumes object-store configuration and kernel capability operations.
+[Verification route](docs/spec.md#5-languages--verification) · [Object system](#6-ostree-style-object-system--update-transactor-coq) · [Kernel](#5-kernel-coq)
 
 ---
 
@@ -282,7 +295,7 @@ Their golden models are essentially their production forms.
 
 ## 10. Emulating the hardware: reference execution and RTL comparison
 
-The Sail-generated emulator is the host-side reference for bring-up. S4 measures throughput, and M7.1 measures composed boot against that budget. [Retired QEMU path and reopening criterion](docs/implementation/completion-log.md#m2--fast-emulator-struck)
+Sail is the bring-up reference. M7.1 measures composed boot against S4's throughput budget. [Retired QEMU path and reopening criterion](docs/implementation/completion-log.md#m2--fast-emulator-struck)
 
 - **Logic:** prove/check Gallina with generated campaigns. Reuse executable component oracles, staging new ones only at their consuming tasks; host logic needs no target compiler.
 - **Target** Compile GC-free through the accepted purecap backend and M1.4′ assembler/composer. During bring-up, execution campaigns use the Sail emulator. Reuse a [validated model snapshot](tools/ci/README.md#hosted-model-snapshots) with matching inputs where the consumer accepts its receipt. M3.5 owns measured boot, M4.4 one kernel, M5.3 storage/block device, and M7.1 their userland-spine composition. Implement the roster's devices against reviewed contracts.
@@ -292,9 +305,17 @@ The Sail-generated emulator is the host-side reference for bring-up. S4 measures
 
 ### Routine boot handoff to RTL
 
-Keep the Sail reference run for M7.1. When R3 accepts the same composed image on the versioned RTL and matches the [console and event digests under the selected trap convention](docs/implementation/contracts/boot-roster.md#6-the-run-the-event-log-and-the-digests), use that RTL path for routine boot tests within the accepted configuration and observation scope. Record the exact RTL, configuration and image in the replay evidence. Refresh affected evidence when those inputs change.
+Use the versioned RTL for routine boot tests after R3 boots M7.1's image with
+matching console and event digests under the selected trap convention. Stay
+within the accepted observation scope. Bind each replay to the RTL,
+configuration and image, and refresh affected evidence after changes.
+[Boot observation contract](docs/implementation/contracts/boot-roster.md#6-the-run-the-event-log-and-the-digests)
 
-Retain Sail for R2's trace comparisons and for regenerating the independently reviewed boot expectations used by R3 and M9. At R3 acceptance, review the remaining emulator uses and whether a runner derived from the canonical Rocq term could supply the same corpus and boot observations at lower cost. Qualify any replacement against those observations and the applicable refusal controls. Derive expectations from a reference executor separate from the RTL under test.
+Retain Sail for R2 trace comparisons and the independently reviewed R3/M9
+boot expectations. At R3 acceptance, assess whether a canonical-Rocq-term
+runner could supply the same corpus and boot observations at lower cost.
+Qualify any replacement against those observations and refusal controls.
+Generate expectations independently of the RTL under test.
 
 ---
 
