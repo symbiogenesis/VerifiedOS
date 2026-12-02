@@ -281,14 +281,15 @@ When R2 attaches the RTL `rvfi` port, the same generator, projection, adjudicato
 
 Das et al. turn TestRIG sequences into executable performance workloads by
 adding the setup for valid capability operations and arranging executable
-control flow. Apply that method to a small ordinary-fetch workload for the
+control flow. The scalar ordinary-fetch workload applies that method to the
 frozen profile. [Security-Aware Benchmarks for Performance Exploration of
-CHERI-Enabled Architectures, DDECS 2026](https://dimeb.tzi.de/doc/konf/DDECS2026_SD.pdf)
+CHERI-Enabled Architectures, DDECS 2026](https://doi.org/10.1109/DDECS69233.2026.11520983) ·
+[Upstream benchmark generator](https://github.com/agra-uni-bremen/cheri-early-benchmarks)
 
-First qualify the measurement against [cap-memory](../../corpus/cap-memory.s)
-and [cap-revoke](../../corpus/cap-revoke.s). In the first member, identify the
-successful aligned capability store/load round trip and the untagged control
-under reduced load permissions. In the second, pair the load of one bounded
+The runner first qualifies the measurement against [cap-memory](../../corpus/cap-memory.s)
+and [cap-revoke](../../corpus/cap-revoke.s). In the first member, it identifies
+the successful aligned capability store/load round trip and the untagged control
+under reduced load permissions. In the second, it pairs the load of one bounded
 capability before and after bitmap publication. A successful tagged transfer
 requires the expected instruction form, complete 8-byte memory effect at the
 expected address, and matching value and tag. A load also requires the expected
@@ -299,12 +300,12 @@ untagged have separate counts. The memory access tag and the delivered register
 tag are observed independently under the [trace
 schema](#4-the-commit-trace-schema-version-1).
 
-Limit the first generated program to one aligned tagged store/load pair
-alternating between two disjoint RAM granules for a declared repeat count,
-using an exact-bounded scratch capability derived from the data root. Generate a
-second program with identical addresses and operation counts that loads through
-the same read window with capability-load permission removed. Keep setup,
-measured body and exit ranges distinct in the image. The result identifies the
+The generated program alternates between two disjoint RAM granules for the
+declared number of tagged store/load pairs. It uses an exact-bounded scratch
+capability derived from the data root. The control program uses the same
+addresses and operation counts and loads through the same read window with
+capability-load permission removed. Each image has distinct setup, body and
+exit ranges. The result identifies the
 composition, generator parameters, exact image and complete commit trace, and
 reports tagged transfers, untagged deliveries, attempts and traps within the
 body. The corpus exit verdict and digest remain the prerequisites for each
@@ -318,3 +319,8 @@ invalidate the comparison. The positive program ensures the tag datapath did
 work before a cycle measurement is interpreted. Timing requires the
 ordinary-fetch RTL or hardware path and its own recorded observation scope.
 RVFI-DII remains the functional instruction stream instrument.
+
+`model corpus --capability-traffic --workload-pairs N` runs both standing
+members, generates the two ELFs and checks the body and successful exit of both
+arms. The receipt binds the configured pair count, source, ELF, profile,
+executor and normalized traces. [Functional completion](../implementation/completion-log.md#q49g-generate-and-check-paired-ordinary-fetch-capability-workloads)

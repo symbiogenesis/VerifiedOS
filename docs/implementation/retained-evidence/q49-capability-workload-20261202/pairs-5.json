@@ -1,0 +1,46 @@
+{
+  "arms": {
+    "filtered": {
+      "body": [
+        2147483704,
+        2147483744
+      ],
+      "filtered_loads": 5,
+      "input": {
+        "filtered.elf": "62768376ae177101b4f3ed3e1afb74421f58616b02abe8b5e7551a9d860fb2f5",
+        "filtered.s": "3d07a2311b380a4cc2d257ce08588254656b499b66d314b91d84dccb88742a54"
+      },
+      "scratch": 2147516432,
+      "stored_encoding": "C87C420080008010",
+      "tagged_loads": 0,
+      "tagged_stores": 5,
+      "trace_records": 64,
+      "trace_sha256": "140b3dc6df3e0a5ef26e6ffb124d605c73b81bbb7c1b330aa03dfff6c25dc59c",
+      "traps": 0
+    },
+    "tagged": {
+      "body": [
+        2147483704,
+        2147483744
+      ],
+      "filtered_loads": 0,
+      "input": {
+        "tagged.elf": "e4c64fea87b8832a8df5ca530cde6a069f7582e8381d41ce230e754c8cdc7212",
+        "tagged.s": "6cc9841f6b34eb4b6e179e89777b982adeac001b6b40785e1f0f5df01bf9d9c7"
+      },
+      "scratch": 2147516432,
+      "stored_encoding": "C87C420080008010",
+      "tagged_loads": 5,
+      "tagged_stores": 5,
+      "trace_records": 64,
+      "trace_sha256": "b010fc8f75a67398950460efa808d018fc355bfaaae59c833bdb2c915c0aead6",
+      "traps": 0
+    }
+  },
+  "input": {
+    "sail_riscv_sim": "c29388da23bb6b2522672e3d7b2667ef0bf34182c953a910a6160f8f190fdd75",
+    "verifiedos.json": "7ff6f9dec6fbe0c164d52eea4862cc2cd29fd5d73fe59f498ca6011a1b6f88c2"
+  },
+  "pairs": 5,
+  "version": 1
+}

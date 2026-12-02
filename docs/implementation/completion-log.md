@@ -2171,6 +2171,14 @@ Landed: Tier A.
 
 Landed: Tier A.
 
+### Q49g · Generate and check paired ordinary-fetch capability workloads
+
+**Archived completion**
+
+`c1f1034a` adds `model corpus --capability-traffic --workload-pairs N`. The two workloads exercise the same alternating addresses and retire the identical store/load body. In local ordinary-fetch Sail runs at five and 64 pairs, both standing corpus members passed first. Every tagged store and every load completed, with all destination tags retained in the positive arm and cleared in the permission-filtered arm. The trace check refused premature exit, missing setup, missing access and exit effects, wrong slot, wrong destination tag, and trap controls. The command refused 65 pairs before execution. The receipts bind the existing scalar emulator, configuration, emitted sources and executable and trace digests. They qualify functional traffic. The R2 or hardware timing reading remains open. [Matched ordinary-fetch workload receipts](retained-evidence/q49-capability-workload-20261202/manifest.json), SHA256 `f0f88615c2405a501a3d41602227471c557f5c1fcb49878ac102f7171a37fac1`.
+
+Landed: Tier A.
+
 ## M0 · Hardware reference
 
 <a id="m01-pin-upstream-models"></a>
