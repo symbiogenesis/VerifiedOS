@@ -75,16 +75,20 @@ def emit(root: Path, work: Path, out: list[str]) -> list[str] | None:
     if not harness.is_file():
         out.append(f"FAIL there is no harness at {gallina.HARNESS_DIR}/{HARNESS}")
         return None
-    for wave in gallina.closure(work, harness):
-        for source in wave:
-            if source == harness:
-                continue
-            done = gallina.compile_one(found, work, source)
-            if done.returncode != 0:
-                out.append(f"FAIL {source.name} did not compile:\n"
-                           f"{(done.stderr or done.stdout).strip()}")
-                return None
-    lines, said = gallina.vectors(found, work, harness)
+    try:
+        for wave in gallina.closure(work, harness):
+            for source in wave:
+                if source == harness:
+                    continue
+                done = gallina.compile_checked(found, work, source)
+                if done.returncode != 0:
+                    out.append(f"FAIL {source.name} did not compile:\n"
+                               f"{(done.stderr or done.stdout).strip()}")
+                    return None
+        lines, said = gallina.vectors(found, work, harness)
+    except (gallina.CompileTimeout, gallina.CompileSignalled) as stopped:
+        out.append(gallina.stopped_failure(stopped))
+        return None
     if said:
         out.append(f"FAIL {HARNESS} did not run:\n{said}")
         return None

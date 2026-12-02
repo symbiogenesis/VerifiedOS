@@ -144,12 +144,11 @@ class CompileSignalled(subprocess.SubprocessError):
         self.signal = number
 
 
-def _exited(work: Path, source: Path,
-            done: subprocess.CompletedProcess[str]) -> subprocess.CompletedProcess[str]:
-    """Return `done` if the process exited normally, or raise `CompileSignalled` if killed by a signal."""
-    if done.returncode < 0:
-        raise CompileSignalled(source.relative_to(work).as_posix(), -done.returncode)
-    return done
+def stopped_failure(stopped: CompileTimeout | CompileSignalled) -> str:
+    """Format a stopped compile for an instrument command's terminal verdict."""
+    if isinstance(stopped, CompileTimeout):
+        return f"FAIL {stopped.source} compile timed out after {stopped.timeout:g} s"
+    return f"FAIL {stopped.source} compile ended by {signal_named(stopped.signal)}"
 
 
 @dataclass(frozen=True)
@@ -304,13 +303,21 @@ def compile_one(found: Prover, work: Path, source: Path,
     return done
 
 
+def compile_checked(found: Prover, work: Path, source: Path) -> subprocess.CompletedProcess[str]:
+    """Compile one file and raise `CompileSignalled` for a signal termination."""
+    done = compile_one(found, work, source)
+    if done.returncode < 0:
+        raise CompileSignalled(source.relative_to(work).as_posix(), -done.returncode)
+    return done
+
+
 def _compile_waves(found: Prover, work: Path,
                    ordered: list[list[Path]]) -> list[Failure]:
     """Compile dependency waves in order and return all `Failure` records."""
     out: list[Failure] = []
     for wave in ordered:
         for source in wave:
-            done = _exited(work, source, compile_one(found, work, source))
+            done = compile_checked(found, work, source)
             if done.returncode != 0:
                 out.append(Failure(source=source.name,
                                    said=(done.stderr or done.stdout).strip()))
@@ -382,7 +389,7 @@ def compile_support(found: Prover, work: Path, moved: list[list[Path]] | None = 
 
 def vectors(found: Prover, work: Path, harness: Path) -> tuple[list[str], str]:
     """Compile `harness` and extract double-quoted vector strings from its `Compute` stdout."""
-    done = _exited(work, harness, compile_one(found, work, harness))
+    done = compile_checked(found, work, harness)
     if done.returncode != 0:
         return [], (done.stderr or done.stdout).strip()
     lines = _quoted(done.stdout)

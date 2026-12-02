@@ -20,7 +20,7 @@ import sys
 import tempfile
 import time
 from collections.abc import Callable
-from contextlib import redirect_stdout, suppress
+from contextlib import nullcontext, redirect_stdout, suppress
 from pathlib import Path
 from unittest.mock import Mock, patch
 
@@ -574,6 +574,50 @@ def _the_randomized_half_refuses_what_does_not_replay_or_hold() -> None:
                f"seeded={seeded}, broken={broken}: the run said {output.getvalue()}")
         ensure(seeded or compiled.call_count == 0,
                "a harness that cannot replay must be refused before compiling")
+
+
+def _instrument_commands_report_stopped_compiles() -> None:
+    files = {"proofs/A.v": _A}
+    for harness in gallina.ENTRY_POINTS:
+        files[f"{gallina.HARNESS_DIR}/{harness}"] = "Require Import A.\n"
+    files[f"{gallina.HARNESS_DIR}/{gallina.RANDOMIZED}"] += _SEEDED
+    found = gallina.Prover("s", ("rocq", "c"))
+    commands = (
+        (quickchick, "properties", [gallina.RANDOMIZED, gallina.EXHAUSTIVE]),
+        (quickchick, "vectors", [gallina.ENUMERATIVE]),
+        (quickchick, "freeze", [gallina.FREEZE]),
+        (kernel, "vectors", [gallina.KERNEL]),
+    )
+
+    with _tree(files) as td, tempfile.TemporaryDirectory(prefix="vos-work-") as wd:
+        root, lane = Path(td), Path(wd)
+        for cli, command, harnesses in commands:
+            for target in ["proofs/A.v", *(f"harness/{name}" for name in harnesses)]:
+                for cause in ("timed out after 7 s", "ended by signal 9"):
+                    def compile_one(_found: gallina.Prover, work: Path, source: Path,
+                                    target: str = target, cause: str = cause
+                                    ) -> subprocess.CompletedProcess[str]:
+                        relative = source.relative_to(work).as_posix()
+                        if relative == target:
+                            if cause.startswith("timed"):
+                                raise gallina.CompileTimeout(relative, 7, ["rocq"])
+                            return subprocess.CompletedProcess([], -9, "", "")
+                        return subprocess.CompletedProcess([], 0, "+++ Passed 10000 tests\n", "")
+
+                    with (patch.object(cli, "find_root", return_value=root),
+                          patch.object(env, "load", return_value=Mock(lane="test", lane_root=lane)),
+                          patch.object(env, "hold_lock", side_effect=lambda *_: nullcontext()),
+                          patch.object(quickchick, "_held", return_value=("s", "fixture", found, [])),
+                          patch.object(gallina, "prover", return_value=found),
+                          patch.object(gallina, "compile_one", side_effect=compile_one),
+                          redirect_stdout(io.StringIO()) as output):
+                        code = cli.main([command])
+                    want = f"FAIL {target} compile {cause}"
+                    ensure(code == 1 and want in output.getvalue(),
+                           f"{cli.__name__} {command} {target}: expected {want!r}, "
+                           f"got {code} and {output.getvalue()!r}")
+                    ensure(not any(lane.rglob("*vectors.txt")),
+                           f"{cli.__name__} {command} published vectors after {cause}")
 
 
 def _the_seed_and_the_walks_are_read() -> None:
@@ -1136,6 +1180,8 @@ def cases() -> list[Case]:
              _the_randomized_harness_compiles_its_closure_alone),
         Case("the randomized half refuses what does not replay or hold",
              _the_randomized_half_refuses_what_does_not_replay_or_hold),
+        Case("instrument commands report a stopped compile and its source",
+             _instrument_commands_report_stopped_compiles),
         Case("the seed and the walks are read", _the_seed_and_the_walks_are_read),
         Case("a drawn harness that does not build decides nothing",
              _a_drawn_harness_that_does_not_build_decides_nothing),

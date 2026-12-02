@@ -139,7 +139,11 @@ def _with_workspace(args: argparse.Namespace,
     root = find_root()
     work = gallina.work_dir(e.lane_root)
     with env.hold_lock(work, "a Gallina oracle run"):
-        return run(args, e, root, work)
+        try:
+            return run(args, e, root, work)
+        except (gallina.CompileTimeout, gallina.CompileSignalled) as stopped:
+            print(gallina.stopped_failure(stopped))
+            return 1
 
 
 def _vectors(args: argparse.Namespace, e: env.Environment, root: Path, work: Path) -> int:
@@ -194,7 +198,7 @@ def _properties(args: argparse.Namespace, e: env.Environment, root: Path, work: 
         print("\n".join(f"FAIL {f.source} did not compile:\n{f.said}"
                         for f in failures))
         return 1
-    done = gallina.compile_one(found, work, drawn)
+    done = gallina.compile_checked(found, work, drawn)
     print(done.stdout + done.stderr)
     sets = gallina.drawn_sets(done)
     passed, failed, why = sets.passed, sets.failed, sets.why
