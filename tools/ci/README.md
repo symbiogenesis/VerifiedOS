@@ -21,8 +21,8 @@ groups and acceptance joins. Their repeated Sail setup belongs to the
 [target setup action](../../.github/actions/setup-target-sail/action.yml);
 their readiness checks and campaign verdicts belong to each workflow.
 
-Every successful model-evidence run is followed by
-`python3 tools/run.py test --native-controls --jobs 1` in the same model lane.
+After the Guest CI model evidence step passes, the same lane runs
+`python3 tools/run.py test --native-controls --jobs 1`.
 The runner derives this population from slow cases marked `toolchain`, excluding
 ordinary cases and host-only full-gate recursion. It refuses a missing guest
 toolchain or an empty selected population. The workflow bounds the step and
@@ -72,10 +72,10 @@ and RTL guest lanes, RTL sources select RTL, and proof sources select proofs.
 Mixed changes take the union. Shared tooling, CI configuration, unknown paths,
 invalid or unavailable history and empty comparisons select full validation.
 Deletion and rename comparisons include the old paths as well as the new ones.
-Pull requests use their merge base; pushes compare the event's before and after
-revisions. The hosted planner reads the complete local diff, without an API file
-limit. Both host platform aggregates require a successful plan and every selected
-job; they permit only the omissions that plan declares.
+For a pull request, the planner compares the head with its merge base and the
+gate jobs test the checked-out merge commit. For a push, the planner compares
+the event's before and after revisions. It reads the complete local Git diff.
+Both host platform aggregates require a successful plan and every selected job.
 
 `fanout` freezes an advisory comparison against the local
 `refs/remotes/<remote>/main`, including work committed before `fanout init`. It
@@ -87,12 +87,14 @@ old journals without a full-validation policy retain full validation. The focuse
 local preparation typecheck and lane/retention tests run only when the selection
 calls for full host validation.
 
-Manual Host CI dispatch defaults to full validation. Manual Guest CI defaults to
-`lanes: all`; its optional `lanes` input accepts a nonempty, comma-separated subset
-of `model,rtl,proofs`. Invalid names or duplicates refuse the plan. Scheduled runs,
-**Re-run all jobs**, `cold: true` and a proof-reading base select every guest lane.
-**Re-run failed jobs** may reuse the earlier successful plan and its selection;
-start a new dispatch with `lanes: all` to request full coverage explicitly.
+Manual Host CI dispatch selects full validation. It also selects full validation
+on a rerun if the planning job runs again. Manual Guest CI defaults to
+`lanes: all`. To narrow an ordinary dispatch, pass a nonempty comma-separated
+subset of `model,rtl,proofs`. Invalid names or duplicates fail planning.
+Scheduled runs, a rerun of the planning job, `cold: true` and a proof-reading
+base select every guest lane. **Re-run all jobs** reruns planning. **Re-run
+failed jobs** can reuse an earlier successful plan and its selection. Use
+`lanes: all` on a new dispatch to request full coverage on the first attempt.
 `fanout init --full-ci` expands the recommended host and guest validation when an item's
 acceptance predicate requires it. Scope selection does not waive separately
 required acceptance checks or requirement/prose co-reads. Changes to CI selection
@@ -133,28 +135,27 @@ records) and schedules up to four ordinary kernel workers under its 2 GiB ordina
 budget within `MemAvailable - PROOF_RESERVE_MIB`, so a smaller runner needs a separate
 resource measurement.
 
-The gate job is a matrix of lanes, and each lane has its own runner. The `model` lane
-installs Z3, Sail, Verilator and Rocq, checks the generated vector oracle adapter with
-`vector-bitcount smoke` and executes small CMake generation and native-input fixtures,
-then runs the model evidence sweep.
-The fixtures check content changes with
-preserved timestamps, unchanged-input reuse, failed-generation recovery and actual
-compiler/header/library closure binding through a small GMP-linked program.
+The gate job is a matrix with one runner per selected lane. The `model` lane
+installs Z3, Sail and Rocq. Before the model evidence sweep, it checks the
+generated vector oracle adapter with `vector-bitcount smoke` and runs small CMake
+generation and native-input fixtures.
+The fixtures check content changes with preserved timestamps, unchanged-input
+reuse and failed-generation recovery. A small GMP-linked program tests that
+the build binds its actual compiler, headers and libraries.
 Both preparation checks must pass before the sweep. The adapter checks
 the shared Sail expectation selector and reproduces the old descending-index
 mismatch as a negative control, without a complete model build. A failed adapter
-skips the sweep and fails the lane; it grants no ISA or model acceptance. The `rtl` lane
-installs the same toolchains, restoring the model lane's download, toolchain and Sail
-memo caches and saving none, then runs the bundle comparison, RTL lint, width check,
-crosscheck and synthetic frame-writer controls. The frame simulator compiles assertions
-and locks their runtime controls; passing and intentionally failing assertion probes
-exercise that policy alongside the writer mutants, without a model-build dependency.
-The `proofs` lane
-installs Rocq alone, runs the proof gate and, in a run given a `reading_base`, reads
-the proofs against that base. No lane consumes another's outputs, so a run lasts as
-long as its longest lane. One lane's failure does not cancel another. Every lane must
-pass to establish complete guest evidence; Host CI supplies no model, RTL or proof
-verdict. The workflow retains results and proof receipts when available.
+skips the sweep and fails the lane. The `rtl` lane installs Z3, Sail and Verilator,
+then runs the bundle comparison, RTL lint, width check, crosscheck and synthetic
+frame-writer controls. The frame simulator compiles assertions and locks their
+runtime controls. Passing and intentionally failing assertion probes exercise
+that policy alongside the writer mutants.
+
+The `proofs` lane installs Rocq, runs the proof gate and reads the proofs against
+`reading_base` when one is supplied. Each lane runs independently. A run
+establishes evidence for each selected lane that passes. Complete guest evidence
+for a revision requires passing model, RTL and proof results at that revision.
+The workflow retains results and proof receipts when available.
 
 [bootstrap_guest.py](bootstrap_guest.py) installs only the missing Ubuntu packages
 when passed `--install-system`, using root or passwordless sudo. Its `BASE_PACKAGES`
@@ -294,8 +295,8 @@ toolchain part, context entries or gate modules differ; the summary states the
 selected proof policy.
 On an unchanged cache hit the retained receipt identifies the earlier checked
 bytes and their original timings, not a new kernel execution. Cold runs retain
-periodic installation and full recheck evidence. Model build trees are not restored,
-and every run regenerates its RTL vectors.
+periodic installation and full recheck evidence. The model lane starts with a fresh
+build tree, and the RTL lane regenerates its vectors for each crosscheck.
 
 The model and rtl lanes each restore a file into their fresh build tree before
 running Sail, the model lane before its evidence sweep and the rtl lane before its
