@@ -85,9 +85,10 @@ def _normalize_commit_stream() -> None:
            f"order counter stripped")
     # Trailing whitespace on a record line is the emitter's newline handling,
     # not a different record.
-    ensure(trace.normalize_commit(["I 7 0000000080000000 00000113  \n"])
-           == ["I 0000000080000000 00000113"],
-           "a record with trailing whitespace must still be recognized")
+    for order in ("7", "12345678901234567890", "\u0661\u0662"):
+        line = f"I {order} 0000000080000000 00000113  \n"
+        ensure(trace.normalize_record(line) == "I 0000000080000000 00000113",
+               "decimal order and trailing whitespace must be removed from a valid record")
 
 
 def _normalize_unifies_dialects() -> None:

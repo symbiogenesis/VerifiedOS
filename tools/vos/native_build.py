@@ -40,6 +40,7 @@ _SUPPORT = ("crt1.o", "Scrt1.o", "crti.o", "crtn.o", "crtbegin.o", "crtbeginS.o"
             "crtend.o", "crtendS.o", "libgcc.a", "libgcc_eh.a", "libgcc_s.so",
             "libc.so", "libm.so", "libstdc++.so")
 _SHA = re.compile(r"[0-9a-f]{64}")
+_DISCOVERY_ERRORS = (OSError, ValueError, TypeError, RuntimeError, subprocess.SubprocessError)
 
 
 class Manifest(TypedDict):
@@ -176,7 +177,8 @@ def _sources(build: Path) -> tuple[set[Path], set[str]]:
     return paths, outputs
 
 
-def _headers(output: str, build: Path, outputs: set[str], *, complete: bool = False) -> set[Path]:
+def _headers(ninja: str, build: Path, outputs: set[str]) -> tuple[set[Path], set[str]]:
+    output = _run([ninja, "-C", str(build), "-t", "deps"], build)
     paths: set[Path] = set()
     expected = -1
     observed = 0
@@ -187,7 +189,8 @@ def _headers(output: str, build: Path, outputs: set[str], *, complete: bool = Fa
                 name = line[4:]
                 if not name:
                     raise ValueError("empty native compiler dependency")
-                paths.add(Path(name))
+                path = Path(name)
+                paths.add(path if path.is_absolute() else build / path)
                 observed += 1
         elif line:
             if expected >= 0 and observed != expected:
@@ -205,9 +208,7 @@ def _headers(output: str, build: Path, outputs: set[str], *, complete: bool = Fa
                 raise ValueError("empty native compiler dependency record")
         elif expected >= 0 and observed != expected:
             raise ValueError("incomplete native compiler dependency record")
-    if complete and not {name for name in outputs if Path(name).is_file()}.issubset(seen):
-        raise ValueError("native compiler dependency population omits a built object")
-    return paths
+    return paths, seen
 
 
 def _snapshot(paths: set[Path], build: Path) -> tuple[dict[str, str], dict[str, str]]:
@@ -230,8 +231,14 @@ def _snapshot(paths: set[Path], build: Path) -> tuple[dict[str, str], dict[str, 
     return files, targets
 
 
-def configured(build_dir: Path, source_root: Path, *, known: bool = True) -> Manifest:
-    """Snapshot configured tools and known sources before native compilation."""
+def _snapshot_known(paths: set[Path], headers: set[Path],
+                    build: Path) -> tuple[dict[str, str], dict[str, str]]:
+    # Ninja can retain absent historical paths after prepare forces a clean.
+    return _snapshot(paths | {path for path in headers if path.exists()}, build)
+
+
+def _collect(build_dir: Path, source_root: Path, *, known: bool, complete: bool) -> Manifest:
+    """Discover the selected native input population and hash it once."""
     build, source = build_dir.resolve(), source_root.resolve()
     cache = _cache(build)
     if cache.get("CMAKE_HOME_DIRECTORY") != str(source):
@@ -273,37 +280,41 @@ def configured(build_dir: Path, source_root: Path, *, known: bool = True) -> Man
         for name in _SUPPORT:
             selected = _run([compiler, f"-print-file-name={name}"], build).strip()
             paths.add(_path(selected, f"compiler support file {name}"))
-    if known and (build / ".ninja_deps").exists():
-        headers = _headers(_run([tools["CMAKE_MAKE_PROGRAM"], "-C", str(build),
-                                 "-t", "deps"], build), build, outputs)
-        # Missing previous dependencies force a clean through prepare; an old
-        # Ninja database may retain them after clean, so don't snapshot absent
-        # historical paths into the replacement run's pre-build identity.
-        paths.update(selected for path in headers
-                     if (selected := path if path.is_absolute() else build / path).exists())
-    files, targets = _snapshot(paths, build)
+    ninja = tools["CMAKE_MAKE_PROGRAM"]
+    known_database = known and (build / ".ninja_deps").exists()
+    headers, seen = _headers(ninja, build, outputs) if known_database else (set(), set())
+    if complete:
+        try:
+            dependencies, covered = (headers, seen) if known_database else _headers(ninja, build, outputs)
+            if not {name for name in outputs if Path(name).is_file()}.issubset(covered):
+                raise ValueError("native compiler dependency population omits a built object")
+            if not dependencies:
+                raise ValueError("native build has no compiler dependency population")
+            simulator = _path(str(build / SIMULATOR), "built simulator")
+            files, targets = _snapshot(paths | dependencies | _runtime(simulator, ldd, build), build)
+        except _DISCOVERY_ERRORS:
+            # Report configured-input faults before faults unique to completion.
+            try:
+                _snapshot_known(paths, headers, build)
+            except _DISCOVERY_ERRORS as err:
+                raise err from None
+            raise
+    else:
+        files, targets = _snapshot_known(paths, headers, build)
     return {"schema": SCHEMA, "build_root": str(build), "source_root": str(source),
             "tools": tools, "compiler_ids": identities,
             "environment": {key: os.environ[key] for key in _ENVIRONMENT if key in os.environ},
-            "files": files, "targets": targets, "population": sorted(files), "complete": False}
+            "files": files, "targets": targets, "population": sorted(files), "complete": complete}
+
+
+def configured(build_dir: Path, source_root: Path, *, known: bool = True) -> Manifest:
+    """Snapshot configured tools and known sources before native compilation."""
+    return _collect(build_dir, source_root, known=known, complete=False)
 
 
 def capture(build_dir: Path, source_root: Path) -> Manifest:
     """Capture completed native inputs, including actual compiler dependencies."""
-    record = configured(build_dir, source_root)
-    build = Path(record["build_root"])
-    _sources_read, outputs = _sources(build)
-    dependencies = _headers(_run([record["tools"]["CMAKE_MAKE_PROGRAM"], "-C", str(build),
-                                  "-t", "deps"], build), build, outputs, complete=True)
-    if not dependencies:
-        raise ValueError("native build has no compiler dependency population")
-    simulator = _path(str(build / SIMULATOR), "built simulator")
-    runtime = _runtime(simulator, Path(record["tools"]["ldd"]), build)
-    paths = {*(Path(name) for name in record["files"]), *runtime}
-    paths.update(path if path.is_absolute() else build / path for path in dependencies)
-    files, targets = _snapshot(paths, build)
-    record.update(files=files, targets=targets, population=sorted(files), complete=True)
-    return record
+    return _collect(build_dir, source_root, known=True, complete=True)
 
 
 def _strings(raw: object, label: str) -> dict[str, str]:

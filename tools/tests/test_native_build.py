@@ -135,6 +135,50 @@ def _content_and_reuse() -> None:
         subject.verify(original, at.build, at.source)
 
 
+def _capture_reads_one_complete_population() -> None:
+    with fixture() as at:
+        with (patch.object(subject, "_sources", wraps=subject._sources) as sources,
+              patch.object(subject, "_run", wraps=subject._run) as commands,
+              patch.object(subject.receipts, "digest", wraps=subject.receipts.digest) as hashes):
+            record = subject.capture(at.build, at.source)
+        ninja = [call for call in commands.call_args_list if call.args[0][-2:] == ["-t", "deps"]]
+        ensure(record["complete"] and len(ninja) == sources.call_count == 1,
+               "complete capture should discover the compile and dependency populations once")
+        ensure(sorted(str(call.args[0]) for call in hashes.call_args_list) == record["population"],
+               "complete capture should read each bound input once")
+
+        # A partial database can guide pre-build observation, but cannot bind a built object.
+        obj = at.build / "unrecorded.o"
+        obj.touch()
+        commands_file = at.build / "compile_commands.json"
+        entries = json.loads(commands_file.read_text(encoding="utf-8"))
+        entries.append({**entries[0], "arguments": ["compiler", "-o", str(obj)]})
+        commands_file.write_text(json.dumps(entries), encoding="utf-8")
+        subject.configured(at.build, at.source)
+        try:
+            subject.capture(at.build, at.source)
+        except ValueError as exc:
+            ensure(str(exc) == "native compiler dependency population omits a built object",
+                   f"unexpected dependency failure {exc}")
+        else:
+            raise AssertionError("complete capture omitted the unrecorded built object")
+
+        # Both failures are present. The configured-path diagnostic still comes first.
+        at.unit.unlink()
+        for database_exists in (True, False):
+            if not database_exists:
+                (at.build / ".ninja_deps").unlink()
+            with patch.object(subject, "_run", wraps=subject._run) as commands:
+                try:
+                    subject.capture(at.build, at.source)
+                except FileNotFoundError as exc:
+                    ensure(exc.filename == str(at.unit), f"unexpected configured input failure {exc}")
+                else:
+                    raise AssertionError("complete capture omitted the missing configured source")
+            ninja = [call for call in commands.call_args_list if call.args[0][-2:] == ["-t", "deps"]]
+            ensure(len(ninja) == 1, "the failure diagnostic should use the single Ninja observation")
+
+
 def _population_and_configuration() -> None:
     with fixture() as at:
         original = subject.capture(at.build, at.source)
@@ -331,6 +375,8 @@ def _preferred_native_fixture() -> None:
 
 def cases() -> list[Case]:
     return [Case("native tools, sources, headers and libraries bind bytes despite old mtimes", _content_and_reuse),
+            Case("capture reads one complete native dependency and content population",
+                 _capture_reads_one_complete_population),
             Case("native dependency population and configured compiler identity", _population_and_configuration),
             Case("optional CMake tool absence and actual selections remain distinct", _optional_tool_selection),
             Case("nested solver preparation preserves native input identity", _nested_solver_environment),

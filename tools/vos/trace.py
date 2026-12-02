@@ -33,7 +33,11 @@ _SEPARATOR = "\n"
 def normalize_record(raw: str) -> str | None:
     """Normalize one commit record, or return None for other output."""
     line = raw.rstrip()
-    return ORDER_RE.sub("I ", line) if COMMIT_RE.match(line) else None
+    if COMMIT_RE.match(line) is None:
+        return None
+    if line.startswith("I "):
+        return "I " + line[line.index(" ", 2) + 1:]
+    return line
 
 
 def iter_commit(lines: Iterable[str]) -> Iterator[str]:
