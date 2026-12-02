@@ -4,12 +4,26 @@ This record names the design precedents and what carries into VerifiedOS. Reusin
 
 ## seL4: a precedent for the minimal capability kernel
 
-seL4 supplies endpoint, notification and non-interference designs. RFC-0170 (2024) adds a share-nothing precedent: one verified sequential kernel per core, IPIs between cores, and userspace concurrency. VerifiedOS combines these with CheriOS's single address space, CHERIoT switching and sealing, Barrelfish multikernel composition and a table-driven cyclic executive, closer to seL4's verified non-MCS partition design. [Kernel](../spec.md#7-kernel) · [Authority](../spec.md#8-authority-model) · [Schedule](../spec.md#11-updates)
+seL4 supplies endpoint, notification and information-flow designs. Its static
+multikernel runs independent instances over disjoint kernel memory, with
+userspace sharing and interprocessor signals. The signal API has shipped and
+the multicore proof is in progress. VerifiedOS combines per-core kernels and
+bounded shared rings with CheriOS's single address space, CHERIoT switching
+and sealing, and a table-driven cyclic executive. [Multikernel IPI API](https://sel4.github.io/rfcs/implemented/0170-multikernel-ipi-api.html) · [Verified configurations and roadmap](https://docs.sel4.systems/projects/sel4/verified-configurations.html) · [Multicore proof scope](https://github.com/seL4/seL4/blob/master/CAVEATS.md) · [Kernel](../spec.md#7-kernel) · [Authority](../spec.md#8-authority-model) · [Schedule](../spec.md#11-updates)
+
+seL4 16.0.0 includes C-level functional correctness for RISC-V MCS. The
+AArch64 security proof covers a non-MCS configuration and includes VCPU and
+floating-point state that can persist across context switches. RISC-V
+non-MCS configurations also have binary verification. The separate verified
+dynamic domain scheduler permits a domain schedule to be configured outside
+the kernel build. VerifiedOS fixes the schedule in the signed composition.
+[seL4 16.0.0](https://docs.sel4.systems/releases/sel4/16.0.0.html) · [Verified configurations](https://docs.sel4.systems/projects/sel4/verified-configurations.html) · [Proofcraft 2026 milestones](https://proofcraft.systems/news-2026/) · [Scheduler contract](../spec.md#11-updates)
 
 CHERI and static composition replace untyped memory/retype, CSpace, the capability derivation tree and its revocation. The CHERIoT-shaped object model below retains zero post-boot allocation and uses local revocation. Removing the MMU, VSpace, paging objects, MCS, SMP shared-kernel concurrency, S/U modes, PMP and IOMMU removes their proof obligations. [Hardware](../spec.md#15-hardware-platform)
 
 - **Proof method.** seL4's Isabelle/HOL `l4v` and binary proof through decompilation and SMT translation validation differ from the Coq CompCert/SECOMP/Islaris/Cerise chain. CertiKOS contributes abstraction layers, deep specifications, CompCertX-style compilation and generic lower-layer proofs. Its Certified Concurrent Abstraction Layers handle mC2's shared mutable state. VerifiedOS can use sequential VST over CompCert and omit paging. [Verification](../spec.md#5-languages--verification) · [TCB](../spec.md#6-trusted-computing-base-exhaustive)
-- **Purecap evidence.** CHERI-seL4 builds on Morello and CHERI-RISC-V and passes sel4test/sel4bench. Its functional-correctness proof does not cover capability hardware, and M4.1b excludes incorporation of that release's kernel code. The local proof obligations are purecap kernel refinement over Coq CHERI-C semantics (Zaliva et al., ASPLOS 2024), multikernel non-interference and verification of switchers and sentries against Sail. Feasibility starts with refinement and non-interference. [Residuals](../spec.md#17-residual-risks-the-honest-ceiling)
+- **Proof boundaries.** Proofcraft's architecture split factors shared refinement through an interface whose obligations are discharged per architecture. The seL4 kernel–userland work re-expresses one abstract kernel transition in smaller phases so concurrent components can reason about a call's effects. Time protection has a distinct hardware–software interface. The local refinement similarly needs explicit machine interfaces and call effects, plus the schedule premises that bound when effects are observable. [Proofcraft architecture split](https://proofcraft.systems/news-2026/#2026-09-21) · [Dividing Timelines, seL4 Summit 2025](https://www.youtube.com/watch?v=4n0H_ODM16s) · [Two interfaces for seL4 verification](https://trustworthy.systems/publications/papers/Sison_26.abstract) · [Time protection update](https://trustworthy.systems/publications/papers/Sison_26%3Asel4s.abstract.html)
+- **Purecap evidence.** The CHERI Alliance release supplies CHERI-seL4 and CHERI-Microkit for Morello and CHERI-RISC-V. The tested ports and mixed purecap, legacy and Rust protection domains are engineering evidence with a separate proof scope from upstream seL4. M4.1b records the kernel licence disposition. VerifiedOS owes its own purecap kernel refinement, multikernel non-interference and switcher correspondence against Sail. [CHERI Alliance release](https://cheri-alliance.org/cheri-sel4-and-cheri-microkit-released/) · [CHERI-Microkit](https://github.com/CHERI-Alliance/CHERI-Microkit) · [Kernel plan](../../PLAN.md#5-kernel-coq) · [Residuals](../spec.md#17-residual-risks-the-honest-ceiling)
 - **Specification faithfulness.** The local abstract specification, executable Gallina model, C and refinement need separate acceptance. This route omits seL4's C, Haskell model and `hs-to-coq` transcription. Agreement among local layers can still preserve a shared mistranscription. One prover reduces checker diversity and adds local specification and proof review. [Kernel reference](../../kernel/README.md) · [Plan](../../PLAN.md)
 - **KataOS.** Google's seL4-based system combines CantripOS's mostly Rust userspace, a CAmkES graph, and Sparrow's RISC-V/OpenTitan platform. SDKRuntime uses capabilities to confine dynamically loaded apps. Isabelle, borrow checking and a static graph supply engineering evidence. VerifiedOS separately needs artifact certificates, checked composition and proof-checked generation admission. CAmkES → capDL and Rust `capdl-loader` are initialization precedents. The public AmbiML release was archived and moved to OpenSecura in 2026. Microkit continues the initialization approach. [Supply chain](../spec.md#13-packaging--supply-chain)
 
@@ -27,14 +41,27 @@ Trustworthy Systems' Microkit, sDDF and LionsOS demonstrate R-12-005's static co
 
 Use the composition and capability-distribution path, sDDF interfaces and driver templates as precedents for locally authored tooling and rings. M4.1b found that the CHERI Alliance purecap port's kernel and CHERI contributions are GPL-2.0-only and excluded that implementation. Unverified C from any eligible starting point, including openwifi and smoltcp, needs its own assurance. [Realization](../spec.md#18-realization)
 
-Microkit verifies system description → capDL with SMT. LionsOS targets SMT for components and model checking for protocols. Pancake uses a verified HOL4/CakeML compiler and Viper/SMT for drivers, with an Ethernet demonstration. Together with Isabelle this spans multiple checking bases. VerifiedOS uses Coq for a canonical Ztso ring proof against Byzantine peers, Narcissus wire parsers and Vélus/Lustre reactive control. [Verification](../spec.md#5-languages--verification) · [TCB](../spec.md#6-trusted-computing-base-exhaustive) · [Hardware](../spec.md#15-hardware-platform)
+Microkit 2.4.0 uses the capDL initializer. Its verification work covers
+`libmicrokit` and translation of the system description to capDL. LionsOS's
+static architecture separates drivers, policy and bulk queues to make
+component proofs tractable. The 2026 Pancake-to-Viper paper verifies an
+Ethernet driver at source level against device and OS models. The
+Pancake-to-Viper translation is a separate trust premise from Pancake's
+verified HOL4/CakeML compiler. VerifiedOS uses Rocq for its Ztso ring proof
+against Byzantine peers, Narcissus wire parsers and Vélus/Lustre control.
+[Microkit 2.4.0](https://docs.sel4.systems/releases/microkit/2.4.0) · [Microkit verification](https://trustworthy.systems/publications/papers/Weibel_KPSSH_24.abstract) · [LionsOS design](https://arxiv.org/abs/2501.06234) · [Pancake-to-Viper, PLOS 2026](https://doi.org/10.1145/3831586.3838153) · [Device protocol evidence](../implementation/contracts/device-registers.md#device-protocol-and-route-comparison) · [Verification](../spec.md#5-languages--verification)
 
-- **Scheduling.** Microkit's MCS uses budgets, scheduling contexts, priorities and protected calls to a higher-priority callee. Its proof targets were RISC-V in 2026 and AArch64 in 2027. VerifiedOS uses a fixed cyclic executive and meters service against its slot (R-12-009).
+- **Scheduling.** Microkit's MCS uses budgets, scheduling contexts, priorities and protected calls. Its AArch64 MCS verification remains in progress. VerifiedOS uses a fixed cyclic executive and meters service against its slot (R-12-009). [Verified configurations](https://docs.sel4.systems/projects/sel4/verified-configurations.html)
 - **Queue authority.** sDDF relies on descriptors without usable references in shared pages. VerifiedOS removes capability-store permission (R-12-007) and checks slot ownership with CHERI-TAL (R-12-008a).
 - **Peer agreement.** R-12-091 puts capacity, index width, four-word header, full refusal, notification arming, cancellation races and restart generation in the generated interface. Header convention alone can leave independent peers disagreeing on progress, WCET or proof assumptions.
 - **Legacy drivers.** LionsOS can re-export Linux driver VM I/O over sDDF. VerifiedOS lacks MMU and virtualization and excludes unverified device authority, including at the radio. Drivers need local implementations against the verified HAL. [Organizing principle](../spec.md#4-organizing-principle)
 
-sDDF's MMU-and-cache measurements demonstrate a working structure. The cacheless schedule needs its own bounds. The upstream CHERI port and verification remain active and can change independently of the local proofs. [Timing](../spec.md#11-updates) · [Residuals](../spec.md#17-residual-risks-the-honest-ceiling)
+sDDF's measurements demonstrate the structure on MMU-and-cache platforms.
+The cacheless schedule still needs target bounds for notification, transport
+and service. The Carrels prototype extends LionsOS with an isolated workload
+lifecycle over its static components. Its preliminary results are a comparison
+for activating a precomposed desktop context, whose authority, slots and
+storage are fixed before launch. [Carrels](https://trustworthy.systems/projects/Carrels.html) · [Desktop domains](../spec.md#r-07-037e) · [Timing](../spec.md#11-updates)
 
 ---
 
@@ -138,10 +165,21 @@ What transfers is the source-safety discipline, TAL carrier, typed error model, 
 
 ## Barrelfish: the multikernel: share-nothing cores, capabilities as the lineage
 
-Barrelfish (ETH Zürich / Microsoft Research) originated the **multikernel**: treat a multicore machine not as a shared-memory multiprocessor but as a *network of independent cores*, each running its own kernel instance, sharing **no** kernel state and communicating only by explicit message passing, with per-core replicas kept consistent by agreement rather than by locks over shared structures.
-[§7](../spec.md#7-kernel)'s **heterogeneous multikernel** is exactly that model (one verified kernel artifact instantiated once per core, strictly disjoint state, no shared mutable kernel data, no kernel locks), so each instance's proof is the *sequential* proof, sidestepping verified fine-grained SMP (the field's hardest artifact).
-Barrelfish also carried a capability system in the seL4 lineage, so the **capability + multikernel** pairing this platform rests on is the *Barrelfish → seL4* line made verifiable.
-What the spec does **not** take is Barrelfish's dynamic, discovery-driven System-Knowledge-Base personality: composition here is **static and machine-checked at build time** ([§7](../spec.md#7-kernel)), cores are statically assigned to classes with no dynamic migration ([§7](../spec.md#7-kernel)), and the message-passing plane becomes the bounded-SPSC **verified ring** ([§12](../spec.md#12-system-servers-contained-outside-the-tcb)) proven under Ztso ([§15](../spec.md#15-hardware-platform)).
+Barrelfish treats a multicore machine as independent kernel instances that
+coordinate changes to replicated state by explicit messages. It is inactive
+and its last listed release is March 2020. VerifiedOS adopts per-core
+ownership and explicit messages, and fixes core assignments, authority and
+bounded SPSC channels at composition. Per-core proofs compose only once the
+shared rings, hardware and signed schedule satisfy their local contracts.
+[Barrelfish, SOSP 2009](https://barrelfish.org/publications/barrelfish_sosp09.pdf) · [Release history](https://barrelfish.org/download.html) · [Kernel](../spec.md#7-kernel) · [Servers](../spec.md#12-system-servers-contained-outside-the-tcb)
+
+The live ETH successor for platform configuration is Sockeye. It checks
+properties of an explicit decoding and routing model against configuration
+assumptions. NrOS is a separate multikernel comparison that replicates
+sequential data structures per NUMA node and orders updates through shared
+logs. VerifiedOS can reuse the explicit routing and event specification
+patterns within its independently checked static map and scheduled rings.
+[Device route comparison](../implementation/contracts/device-registers.md#device-protocol-and-route-comparison) · [Sockeye, SOSP 2026](https://people.inf.ethz.ch/bfiedler/papers/sosp26_sockeye.pdf) · [NrOS, OSDI 2021](https://www.usenix.org/conference/osdi21/presentation/bhardwaj)
 
 ---
 
@@ -448,9 +486,13 @@ Honest residual: Heiser's own published retrospective on why the line stopped co
 
 ## CheriOS: the single-address-space CHERI microkernel, the existence proof for the deleted MMU
 
-CheriOS (Lawrence Esswood's Cambridge microkernel, CTSRD-CHERI, a clean-slate design outlined by Robert Watson) is the working demonstration that **CHERI capabilities alone can carry a microkernel's entire spatial isolation in a single address space**: compartments share one address space and are separated by capability bounds, not page tables, and it runs a real workload there: multicore, a filesystem, an LWIP network stack, an NGINX webserver.
-It is the app-class precedent for the normative deletion of the MMU (with CHERIoT the fully MMU-less microcontroller-scale sibling): the evidence that *"CHERI is the sole in-core spatial mechanism"* ([§15](../spec.md#15-hardware-platform)) is buildable.
-What the platform imports is the **thesis** (a single-address-space purecap system works and CHERI subsumes the MMU's isolation role), then takes one step further: `satp` is fixed to Bare, Sv39/Sv48/Sv57 and `Svadu`/`Svade` are absent, and the kernel has no VSpace, page-table, frame-mapping, map/unmap, TLB-shootdown, or demand-paging subsystem ([§7](../spec.md#7-kernel), [§8](../spec.md#8-authority-model), [§14](../spec.md#14-userland), [§15](../spec.md#15-hardware-platform)).
+Lawrence Esswood's CheriOS uses CHERI bounds to isolate compartments in one
+address space and demonstrated a file system, networking and NGINX on a
+CHERI-MIPS FPGA. Its nanokernel supports private allocation through
+reservations and local attestation through foundations. CheriOS retains the
+MMU for paging. Its repository describes the CHERI-RISC-V port as basic.
+VerifiedOS adopts a single address space and fixes `satp` to Bare.
+[CheriOS dissertation](https://www.cl.cam.ac.uk/techreports/UCAM-CL-TR-961.html) · [CheriOS source](https://github.com/CTSRD-CHERI/cherios) · [Kernel](../spec.md#7-kernel) · [Hardware](../spec.md#15-hardware-platform)
 
 The deletion is a proof and timing simplification, not merely a memory-layout choice.
 CHERI supplies byte-granular in-core spatial isolation and the physical-reach bound; capability-checked DMA and islands supply device confinement and cross-domain timing isolation.
@@ -474,21 +516,33 @@ This is distinct from the rejected PMP-only descent: that design deletes CHERI a
   This platform removes the MMU **outright** ([§15](../spec.md#15-hardware-platform)), which its **stateless, no-swap design** ([§10](../spec.md#10-storage--state): running system = immutable image + tmpfs + enumerated volumes, no demand paging) is what makes possible: with nothing to page, the paging role CheriOS's MMU still serves is gone too.
   So CheriOS proves CHERI-as-sole-*isolation*; statelessness is what lets this design drop the MMU as a *mechanism*, with CHERIoT the fully MMU-less proof at the small end; and, past the MMU, **CHERIoT is equally the existence proof for the platform's single privilege mode** (Machine-mode only, privilege carried by a CHERI permission on the PCC rather than an S/U ring), the privilege-architecture analog of the single-address-space thesis this entry imports, with first silicon and the completed CHERIoT-Ibex conformance proof behind it.
 
-Convergent where it counts: CheriOS is **unverified purecap C** whose memory model pairs **CHERI-revocation temporal safety** (freed memory is revoked in a shared address space) with a novel temporally-safe **stack** and **Reservations**: private memory a component allocates *without trusting the allocator* (an integrity/confidentiality primitive, not a placement mechanism); its microcontroller sibling CHERIoT adds heap **claims** (a hold that keeps a shared allocation alive against the holder's quota) and the deterministic load filter: the same *temporal-safety-in-a-shared-address-space* discipline this platform reaches through the composition-time memory plan ([§7](../spec.md#7-kernel), [§8](../spec.md#8-authority-model)) ⋈ budgeted CHERI revocation ([§8](../spec.md#8-authority-model)) ⋈ the `#![forbid(unsafe_code)]` source rule and the binary-level temporal-safety certificate ([§5](../spec.md#5-languages--verification), [§13](../spec.md#13-packaging--supply-chain)).
-CheriOS has the mechanism; this has the mechanism **and** the proof: the bcachefs/FSCQ relationship one layer down, in the kernel.
-The honest residual is the other side of that deletion: in-core spatial isolation rests on CHERI alone, and application-class single-address-space purecap remains less battle-tested than page-table isolation because the strongest existence proofs are smaller systems.
-CheriOS is the standing evidence that the road can be taken; the net deletion of the walker, translation state, VM subsystem, and proof surface is why this design takes it.
+CheriOS combines purecap C, temporal revocation, a protected stack and
+private reservations. CHERIoT adds quota-charged heap claims and a
+deterministic load filter. VerifiedOS's composition-time placement and
+budgeted revocation need local proofs of holder discharge, safe reuse and
+binary admission. [CheriOS dissertation](https://www.cl.cam.ac.uk/techreports/UCAM-CL-TR-961.html) · [CHERIoT RTOS, SOSP 2025](https://www.cl.cam.ac.uk/research/security/ctsrd/pdfs/202510-sosp-cheriot-rtos.pdf) · [Authority](../spec.md#8-authority-model) · [Admission](../spec.md#13-packaging--supply-chain)
+
+CheriBSD is the application-class compatibility comparison. Its 26.07
+release runs a CHERI desktop and exposes stack-scanning APIs for collectors
+in library compartments, which the release notes describe as experimental.
+The CCS 2025 GPU-driver study separately demonstrates moving a low-level
+driver into a user process or a CHERI compartment and passing bounded
+references across the boundary. VerifiedOS takes the narrow buffer interface
+as the comparison for its render and compositor compartments. The driver
+measurements use a discrete protection and execution model with GPU MMU
+and device-specific control. [CheriBSD 26.07](https://www.cheribsd.org/release-notes/26.07/index.html) · [GPU-driver compartmentalization, CCS 2025](https://www.repository.cam.ac.uk/items/c01d8f79-74f0-47b7-be4d-b74c6e0c9679) · [Graphics compatibility](../implementation/compute-compatibility.md#graphics-api-surface)
 
 ---
 
 ## CHERIoT: privilege as a capability on the PCC, memory protection by CHERI alone, the switcher and sentries, and the object model that needs no CNodes
 
-If CheriOS is the app-class evidence for the deleted MMU, **CHERIoT** (Microsoft and lowRISC, contributed to the RISC-V standardization effort) is the import that reaches furthest into the running system: it is the source of the platform's privilege architecture, its domain-crossing mechanism, its loading structure, its memory-protection disposition, and, after the object-model deletion, its kernel object model.
-It is also the most *fabricated* of the CHERI ancestors, with first silicon taped out in early 2026 and formal verification on two fronts (Oxford against the Sail model, completed for CHERIoT-Ibex; Google on the switcher's isolation properties, underway), which is why the platform is willing to rest so much on it.
-
-**The existence proof has silicon.**
-CHERIoT supplies the Machine-mode-only design, the PCC permission, the small switcher, sentries, and export/import tables in a fabricated system under active formal verification.
-It is the privilege-architecture sibling of CheriOS's single-address-space result: the imported mechanism exists rather than being inferred from CHERI in the abstract.
+CHERIoT's Machine-mode design, PCC authority, sentries, switcher and
+export/import tables are precedents for VerifiedOS. Its 1.0 specification
+and SOSP 2025 RTOS paper describe an MMU-less, microcontroller-scale system
+with fault-tolerant compartments, heap lifetime claims and hardened
+interfaces. SCI Semiconductor announced first silicon in March 2026. The
+Ibex hardware conformance work and Griotte switcher result have distinct
+theorem subjects. [CHERIoT 1.0](https://cheriot.org/sail/specification/release/2025/11/03/cheriot-1.0.html) · [CHERIoT RTOS, SOSP 2025](https://www.cl.cam.ac.uk/research/security/ctsrd/pdfs/202510-sosp-cheriot-rtos.pdf) · [First silicon](https://cheriot.org/silicon/2026/03/04/cheriot-first-silicon.html) · [Ibex proof scope](../assurance/proof-reuse/hardware.md#hw-10-cheriot-ibex-observational-rtlsail-verification) · [Griotte proof scope](../assurance/proof-reuse/hardware.md#hw-20-griotte-callreturn-and-relational-compartment-reasoning)
 
 - **Privilege as a permission, not a ring.**
   CHERIoT is Machine-mode only by design (*"hierarchical privilege modes are unnecessary, so CHERIoT CPUs support only Machine Mode"*), carrying privilege as *"a permission that allows access to certain control and status registers … when a capability with that permission is installed as the program counter capability."*
@@ -496,7 +550,8 @@ It is the privilege-architecture sibling of CheriOS's single-address-space resul
   The platform carries that model to application-class multicore, where a compartment is already confined by the capabilities it holds, so the S/U ring would be a second in-band privilege mechanism beside CHERI; gating CSR access, context switching, and sealing by an unforgeable PCC permission removes the S-mode CSR bank, trap delegation, `sret`, and `Sstc` together with their mode-transition reasoning from the kernel proof.
 - **The switcher and sentries.**
   Its trusted **switcher** (~300 instructions, seL4-scale) mediates cross-compartment and cross-thread transitions holding one reserved register and is itself CHERI-constrained; its **sentries** are sealed entry points making domain entry an unforgeable jump rather than a mode transition.
-  Both are imported directly ([§7](../spec.md#7-kernel), [§8](../spec.md#8-authority-model), [§15](../spec.md#15-hardware-platform)), and the in-order non-speculative core is exactly the target the permission-and-sentry model was designed for, the source noting it *"would be difficult on very large out-of-order cores"*, which this platform is not.
+  VerifiedOS uses the same mechanisms with its own finite object types,
+  clearing rules and protected call/return ABI. [Kernel](../spec.md#7-kernel) · [Authority](../spec.md#8-authority-model) · [Sentry contract](../spec.md#r-15-068)
 - **Compartment export and import tables in place of a container format.**
   CHERIoT replaces container-style loading with export and import tables and entry points sealed by a loader, and the platform adopts that **structure** for its content-addressed capability image ([§13](../spec.md#13-packaging--supply-chain)) while re-grounding it on this platform's own RV64 capability format and a verified Narcissus reader, **rejecting** CHERIoT's encoding and its unverified loader: the same adopt-the-structure, reject-the-encoding move the ISA profile makes for the rest of CHERIoT. The platform's format is itself narrowed (64+1 bits over a 36-bit address space, R-15-007), which makes the point sharper rather than softer: what is rejected is a *second* encoding forking the model (R-15-005), not the idea of narrowing one.
 - **PMP dropped, on CHERIoT's own argument.**
@@ -757,7 +812,7 @@ What Qubes buys with it is the thing this design categorically does not have, **
 **Genode** is the same family's framework member and the closest existing relative of static composition: its recursive structure has every component created by a parent out of the parent's own quota, receiving only explicitly delegated capabilities, so a component's world is exactly the sessions routed to it.
 The difference is when the rule is evaluated, at run time there and at build time here, and its vocabulary (sessions, routes, quota) is worth reading as a checklist against what the composition language must be able to say; its recursion is declined, since a cyclic executive over a fixed component set has nowhere to put a child that did not exist at composition time, and its licence is a fact to note early rather than late, AGPLv3 making any vendored component a commitment this repository would have to read at the milestone proposing it (see [THIRD-PARTY.md](../../THIRD-PARTY.md)).
 
-**Sculpt OS** is the framework's general-purpose desktop and the family member that hands the composition itself to the user; its [26.04 manual](https://genode.org/documentation/articles/sculpt-26-04) makes concrete what the Genode entry above states in the abstract.
+**Sculpt OS** is the framework's general-purpose desktop and lets the holder configure the running component graph. [Sculpt OS 26.10 manual](https://genode.org/documentation/articles/sculpt-26-10)
 Its main interface is a live graph of the running components, and adding a package walks a dialog that asks, for each session the component requires, which provider serves it, a single directory being assignable as a file-system resource, and then which CPU cores it may use and which of four priority classes it runs at.
 That dialog is the nearest shipping precedent for a holder choosing a component's edges, and this design splits its granularity in two: manifest edges are fixed when a generation is composed ([§13](../spec.md#13-packaging--supply-chain)), while authority over one object, such as a directory, arrives at run time as a powerbox grant CHERI-bounded to that object (R-08-036); the priority classes have no counterpart, a cyclic executive's table and the elastic domain's weighted dispatch leaving nothing to rank ([§7](../spec.md#7-kernel)).
 Release 26.04 makes the construction plan the live object: the deployment is a text file in Genode's human-inclined data syntax, the Leitzentrale administrative surface gives the user "full control over the system's data model", a change takes effect immediately, and everything except a few hard-wired components (the in-memory file system holding the model, the translator from it to a runtime configuration, and the runtime subsystem) can be rearranged while the system runs.
@@ -765,7 +820,13 @@ That live model is declined on two existing rules, no trusted component parsing 
 Its sealing rule is the convergent half: removing every component with access to the data model makes further modification, in the manual's words, "impossible by design", so Sculpt reaches by subtraction at run time the frozen composition this design has by construction, where no component can edit the running composition in the first place.
 Its depot keeps each software provider's archives apart and verifies them against that provider's public key, while software from a provider added by URL alone installs unverified and, in the manual's account, is used "without risk" so long as it is granted nothing sensitive: containment standing in for provenance, which the refuse-uncertified-code rule declines (R-13-014), admission requiring a checked derivation whatever the signature ([§13](../spec.md#13-packaging--supply-chain)).
 Its on-target update fetches system images through the same depot and lets the user boot any image still present, switching back and forth; [§9](../spec.md#9-boot--root-of-trust) keeps that switch and bounds it, generations below the anti-rollback floor staying visible but unbootable (R-09-030) and every selection credential-gated and consent-witnessed (R-09-031).
-The same release is the first in which Genode components can be "developed, compiled, and tested using Sculpt OS on its own", convergent evidence for the resident toolchain (R-13-027), whose output differs in what it may become: data until a successor generation admits it by proof (R-02-008).
+Genode 26.11 ships the on-target Goa SDK for editing, building and testing
+components on Sculpt. Its pluggable USB host-controller driver lets applications
+survive controller driver restarts. The SDK is engineering evidence for the
+resident toolchain, whose native output stays data until proof-based generation
+admission. The USB result is a comparison for the local device-restart contract,
+where incumbent application authority and the identity of in-flight work
+determine what can safely survive. [Genode 26.11 release notes](https://genode.org/documentation/release-notes/26.11) · [Resident toolchain](../spec.md#r-13-027) · [Generation admission](../spec.md#r-02-008) · [Device lifecycle](../implementation/contracts/device-registers.md#integrated-device-qualification-comparators)
 Its GUI server, nitpicker, answers the pixel question above with a name as well as a colour: a domain configured for labelling frames each view in the domain colour and watermarks it with the session label, and Genode builds that label by having each component on the session's route prefix it, so the client writes only the final, least-trusted part.
 Its file vault is the family's instructive retreat from verification: the block encrypter was Genode's SPARK component, whose core logic passed gnatprove's flow analysis by [release 20.05](https://genode.org/documentation/release-notes/20.05), and [release 23.05](https://genode.org/documentation/release-notes/23.05) replaced it with Tresor, a C++ reimplementation, citing mobile performance, a runtime that "lacks ARM support", and a language boundary that had become "a bottleneck" for collective code ownership; that is the labor cost the engineering-free axiom absorbs ([§4](../spec.md#4-organizing-principle)).
 Sculpt buys legacy software the Qubes way, through VirtualBox guests on hardware virtualization, and ships images for PCs, the PinePhone and the MNT Reform laptop, so one component model already spans the laptop and the handset the release scope separates ([§18](../spec.md#18-realization)); its components live in Genode's repository and fall under the same licence note.
@@ -1396,7 +1457,8 @@ It is a bounded extrapolation of the same kind as the single-address-space and s
 **What the platform takes.**
 Untyped memory and retype, the capability space and its CNodes, and the capability derivation tree with its revocation are **removed**.
 Kernel objects are placed by [§8](../spec.md#8-authority-model)'s composition-time memory plan and installed by the [§9](../spec.md#9-boot--root-of-trust) boot firmware under R-07-028's existing initialisation-refinement obligation; they are named by sealed CHERI capabilities over a composition-fixed otype set; revocation is the address-keyed bitmap, bounded barrier, kernel epoch, sweep and load filter, without a capability colour.
-Endpoints, notifications, and the non-interference theorem are retained from seL4 unchanged.
+Endpoints and notifications follow seL4's design. The non-interference
+statement and proof are local to the CHERI multikernel. [Kernel](../spec.md#7-kernel) · [Non-interference](../spec.md#r-17-009)
 The kernel ABI loses its retype, capability-space, and derivation-tree invocations.
 **Honest residual ([§17](../spec.md#17-residual-risks-the-honest-ceiling)):** the object model is now CHERIoT-shaped rather than seL4-shaped, so the independent-scrutiny argument is weaker, and the Gallina specification is authored in whole, no part of it being mechanically transcribed; offset against three deleted object classes, a deleted ABI surface, the deleted CDT refinement, and retirement of the former kill-switch subproof, this is a net shrink of both specification surface and proof programme.
 
@@ -1404,38 +1466,42 @@ The kernel ABI loses its retype, capability-space, and derivation-tree invocatio
 
 ## Griotte: qualified switcher-proof prior art
 
-[Griotte](https://arxiv.org/html/2609.01110v1) (September 2026) gives a Rocq/Iris model of a CHERIoT-like machine, a verified switcher and modular reasoning about calls into unknown compartments. Its stack-safety and no-capture reasoning is close to the switcher boundary this platform owes. The model is idealized: it omits concurrency and exceptions/interrupts, and supplies neither this platform's confidentiality theorem nor physical reclamation correctness. The [artifact](https://github.com/logsem/griotte) also declares machine/layout premises and functional extensionality; those assumptions must be read, not hidden by the shared prover name.
+The September 2026 Griotte preprint and artifact verify an idealized
+switcher in Rocq/Iris and express the effects of calls into unknown
+compartments. The November 24 team report describes completion of the
+switcher proof over the authoritative CHERIoT Sail ISA via Sail-to-Rocq.
+The reported thread isolation, compartment isolation and no-capture results
+assume proper loader initialization. The two defects found in the effort
+motivate review of exited-thread state and fault handling at protected entry.
+[Griotte preprint](https://arxiv.org/html/2609.01110v1) · [Griotte report, November 2026](https://cheriot.org/verification/2026/11/24/griotte-verification-effort.html) · [Proof qualification](../assurance/proof-reuse/hardware.md#hw-20-griotte-callreturn-and-relational-compartment-reasoning)
 
-**What the platform takes.** R-15-069 requires bounded source qualification before analogous fresh proof authoring: replay selected proofs, report exact assumptions, and map one known-to-unknown call across actual permissions, finite otypes, calling convention, stack/register clearing and Sail primitives, with timing and interrupt differences explicit. Read the exact licence before incorporating code. Classify reusable lemmas, adversarial examples and new local obligations separately. An example that exposes a semantic mismatch is useful evidence even when no proof transfers.
-
-**Honest residual ([§17](../spec.md#17-residual-risks-the-honest-ceiling)).** A successful upstream replay proves its own machine statement. Local transfer still needs the proved primitive and semantic connections required by the existing proof-reuse qualification; source reading creates neither those prerequisites nor a second trusted machine model. No local switcher or revocation proof is marked complete by this lead.
+R-15-069 uses this as a bounded comparison for the local permissions, finite
+object types, ABI, stack and register clearing, and Sail primitives. Timing,
+interrupt behavior, loader initialization and physical reclamation retain their
+local proof premises. The source edition, assumptions and terms used in a replay
+determine which results can inform fresh proof authoring.
+[Switcher qualification](../spec.md#r-15-069) · [Residuals](../spec.md#17-residual-risks-the-honest-ceiling)
 
 ---
 
 ## Shaw's timing schema and aiT: WCET by composition rather than estimator trust
 
-Shaw's syntax-directed timing schema supplies the high-level WCET lineage, while **aiT (AbsInt)** supplies the mature unverified cross-check.
-The platform's in-order, static-prediction, fixed-latency profile makes the combination unusually direct: the low-level costs come from the timing-annotated Sail model and the high-level bound is a max-path sum over the typed control-flow graph, so schedulability does not rest on trusting a standalone estimator.
+Shaw's syntax-directed timing schema motivates the CHERI-TAL cost derivation.
+It sums sequential costs, takes the maximum across alternatives and accounts
+for the admitted bounds on loops and other repetitions. The checker consumes
+qualified per-operation bounds from the machine and composition contracts. In-order
+issue and static prediction bound different terms from pipeline latches,
+interlocks, stalls, fetch, memory ports and TDM fabric service. Each term still
+needs accounting for the selected core class, operating point and path.
+[Verification](../spec.md#5-languages--verification) · [Hardware timing](../spec.md#15-hardware-platform) · [Hardware latency extraction, ECRTS 2026](https://drops.dagstuhl.de/entities/document/10.4230/LIPIcs.ECRTS.2026.14)
 
-- **Two-layer decomposition.**
-  WCET analysis is classically two halves: a **low-level micro-architectural model** (per-basic-block timing: aiT's abstract interpretation over pipeline and cache state) and a **high-level path analysis** (loop bounds + IPET over the CFG).
-  On this platform the two halves land in two *already-present* layers, so almost nothing is net-new theory.
-- **Low-level model: timing-annotated Sail ([§15](../spec.md#15-hardware-platform)).**
-  The timing discipline the profile adopted for other reasons: in-order issue, static-only prediction (no predictor-state variance), fixed-latency DIV/FPU/AMO, Ztso, cache/memory/NoC partitioning, TDM NoC, WCET-exact scratchpads, deterministic profile-guided layout ([§10](../spec.md#10-storage--state)); *collapses* the low-level model from aiT's pipeline-and-cache abstract interpretation to a **per-(class, OPP) latency table** plus reproducible cache/fetch/memory terms, sound to the metal by RTL ⊑ Sail (Kami/Kôika).
-  The non-speculative posture is itself a WCET-soundness argument.
-- **High-level model: syntax-directed max-path sum, not IPET.**
-  On an in-order, fixed-latency, statically-predicted core there is no pipeline overlap, timing anomaly, or dynamic predictor for the Implicit Path Enumeration Technique to resolve, so structured-code WCET reduces to **Shaw's timing schema**: a syntax-directed max over the control-flow graph with loop bounds.
-  That CFG is **already typed** by the CHERI-TAL, so the bound rides as **cost annotations on the typing derivation** the on-device checker validates, and the **ILP / LP-solver machinery is deleted, not retargeted**: IPET exists only to *tighten* pessimism the deleted microarchitecture never introduces, and the standing rule is *take the trivial sound bound* ([§5](../spec.md#5-languages--verification)), so a whole net-new verified estimator is deleted with it.
-- **What does not transfer: MBPTA/EVT as the admitted bound.**
-  Extreme-value-theory tail estimates give a *probabilistic* bound; that is a statistic, not a theorem, the same evidentiary status as MTE's ~93% ([§15](../spec.md#15-hardware-platform)) and antithetical to the proof-based determinism (G3/G4).
-  Admissible only as an out-of-band cross-check that flags a wrong timing annotation, never as the admitted WCET.
-
-**What the platform takes.**
-Put the low-level half *inside* the timing-annotated Sail model (discharged by the RTL ⊑ Sail proof already in scope) and derive the high-level half **syntax-directed** (Shaw's timing schema) as cost annotations on the CHERI-TAL typing derivation: **no IPET, no LP solver, no standalone estimator** (deleted by *take the trivial sound bound*, [§5](../spec.md#5-languages--verification)).
-**aiT** stays the unverified complement; **MBPTA** an out-of-band cross-check only.
-The general rule this case establishes, written into [§5](../spec.md#5-languages--verification): **any verified tool that exists only to *tighten* an already-sound bound is inadmissible, take the trivial bound** (pessimism is free by axiom, performance subordinate, [§1](../spec.md#1-goals)).
-Its reach is not confined to bounds: read on *artifacts* the same rule excludes the **CryptOpt** equivalence checker over already-correct, already-constant-time field arithmetic, so IPET and CryptOpt are one rule applied twice rather than two separate judgment calls.
-**Honest residual ([§17](../spec.md#17-residual-risks-the-honest-ceiling)):** WCET is only as sound as the timing-annotated model's latency magnitudes (crown-jewel specs) and inherits the RTL ⊑ Sail residual (no sound bound before that least-built arrow closes); composability across partitions rests on the [§15](../spec.md#15-hardware-platform) isolation non-interference the timing-channel story already needs.
+Implicit Path Enumeration Technique (IPET) optimizes a bound over feasible
+control-flow paths and can tighten it even with fixed basic-block costs.
+The admitted checker follows the project's syntax-directed bound policy and
+excludes solver-based tightening. aiT and probabilistic timing estimates can
+be diagnostic cross-checks. The local cycle bound depends on timing-annotated
+Sail, its RTL correspondence and the resource-isolation premises used to
+compose bounds across partitions. [Verification](../spec.md#5-languages--verification) · [Schedule](../spec.md#11-updates) · [Residuals](../spec.md#17-residual-risks-the-honest-ceiling)
 
 ---
 

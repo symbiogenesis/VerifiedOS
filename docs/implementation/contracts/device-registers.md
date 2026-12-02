@@ -144,3 +144,33 @@ separate architectural check that denied capability accesses cannot reach the
 device. The transition comparison is bounded evidence for the selected traces.
 Closing the driver, dispatch and RTL refinement obligations still requires their
 stated joins.
+
+### Integrated device qualification comparators
+
+R1c-ii and R2 carry the bounded block comparison into the composed map and
+transport. Barrelfish's hardware-configuration work queries an explicit
+address-decoding model. Sockeye uses a common language for decoding,
+platform configuration and property queries. Its SMT results are relative to
+the formalized hardware, including manual interpretations. For VerifiedOS,
+the comparable evidence is independently derived endpoint reachability,
+access-width refusal and internal register decode against the generated
+physical map. Route acceptance, register effects and the authority check each
+need their own observation. [Barrelfish hardware configuration](https://barrelfish.org/publications/ma-schwyda-hwconf.pdf) · [Sockeye, SOSP 2026](https://people.inf.ethz.ch/bfiedler/papers/sosp26_sockeye.pdf) · [R1c-ii and R2 handoff](../../../PLAN.md#q49)
+
+Velosiraptor synthesizes privileged memory-control sequences from a
+declarative hardware map and checks their effect against that model. The
+transferable method is to compare ordered control operations against an
+independent state-transition specification. This register declaration
+generates accessors and field projections. The local HAL and device wrapper
+still own command sequencing, acknowledgment, refusal and reset behavior.
+[Velosiraptor, ASPLOS 2025](https://retoachermann.ch/static/papers/achermann-2025-velosiraptor.pdf) · [Device access authority](../../spec.md#r-05-138)
+
+μUSB derives small TrustZone drivers by recording and lifting observable
+USB transactions from a fuller implementation. Such traces can inform test
+cases for local device state machines with a declared hardware and protocol
+domain. The relevant local evidence is independently observed commands,
+effects and completions, including reset and incomplete transfers. Genode's
+pluggable USB controller demonstrates client survival across controller
+restart. The local proof still has to bind every accepted completion to the
+live generation and discharge in-flight DMA before reuse.
+[μUSB, OSDI 2026](https://www.usenix.org/conference/osdi26/presentation/zhang-xuankai) · [Genode 26.11 USB driver](https://genode.org/documentation/release-notes/26.11) · [Block device contract](../../../interfaces/block-device-contract.md) · [Reuse authority](../../spec.md#r-08-006)
