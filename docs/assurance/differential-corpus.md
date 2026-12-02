@@ -276,3 +276,45 @@ Until R2 connects the RTL's `rvfi` port, the rig runs in two modes:
 - **Cross-dialect bridge (`testrig bridge`):** runs a single emulator session emitting both RVFI-DII packets and commit-trace records, checking that [§9.2](#92-where-the-packet-and-4s-record-meet-field-by-field)'s projection agrees across both emitters.
 
 When R2 attaches the RTL `rvfi` port, the same generator, projection, adjudicator, and shrinker will drive the RTL over the socket without modification.
+
+### 9.7 Generated workloads that complete capability memory accesses
+
+Das et al. turn TestRIG sequences into executable performance workloads by
+adding the setup for valid capability operations and arranging executable
+control flow. Apply that method to a small ordinary-fetch workload for the
+frozen profile. [Security-Aware Benchmarks for Performance Exploration of
+CHERI-Enabled Architectures, DDECS 2026](https://dimeb.tzi.de/doc/konf/DDECS2026_SD.pdf)
+
+First qualify the measurement against [cap-memory](../../corpus/cap-memory.s)
+and [cap-revoke](../../corpus/cap-revoke.s). In the first member, identify the
+successful aligned capability store/load round trip and the untagged control
+under reduced load permissions. In the second, pair the load of one bounded
+capability before and after bitmap publication. A successful tagged transfer
+requires the expected instruction form, complete 8-byte memory effect at the
+expected address, and matching value and tag. A load also requires the expected
+tagged destination write in the same retirement. Match from the recorded
+effects and the [frozen dialect](../../tools/vos/dialect.py). Trap-only attempts,
+ordinary data accesses, and successful loads whose delivered capability is
+untagged have separate counts. The memory access tag and the delivered register
+tag are observed independently under the [trace
+schema](#4-the-commit-trace-schema-version-1).
+
+Limit the first generated program to one aligned tagged store/load pair
+alternating between two disjoint RAM granules for a declared repeat count,
+using an exact-bounded scratch capability derived from the data root. Generate a
+second program with identical addresses and operation counts that loads through
+the same read window with capability-load permission removed. Keep setup,
+measured body and exit ranges distinct in the image. The result identifies the
+composition, generator parameters, exact image and complete commit trace, and
+reports tagged transfers, untagged deliveries, attempts and traps within the
+body. The corpus exit verdict and digest remain the prerequisites for each
+reference member.
+
+Acceptance requires the declared numbers of tagged writes and tagged reads in
+the first program and loss of the delivered tag in every matched control load.
+Both runs must reach the successful exit. Wrong address, wrong width, altered
+bits or tag, missing register effect, unexpected trap and truncated trace each
+invalidate the comparison. The positive program ensures the tag datapath did
+work before a cycle measurement is interpreted. Timing requires the
+ordinary-fetch RTL or hardware path and its own recorded observation scope.
+RVFI-DII remains the functional instruction stream instrument.
