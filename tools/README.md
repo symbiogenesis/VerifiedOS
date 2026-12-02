@@ -6,9 +6,9 @@ guest commands in WSL.
 
 ## Python environment
 
-The bootstrap checks the Python minor in [pyproject.toml](pyproject.toml)'s
-`requires-python` before uv launches the locked environment. The same minor
-applies to host, guest, CI and standalone scripts. [Shared toolchain rule](../AGENTS.md#tool-execution-and-validation)
+The bootstrap checks the one Python minor used by hosts, guests, CI and
+standalone scripts before uv launches the locked environment.
+[Python version in `requires-python`](pyproject.toml) · [Shared toolchain rule](../AGENTS.md#tool-execution-and-validation)
 
 Use lazy annotations and guard cross-module type-only imports with
 `TYPE_CHECKING`. Avoid runtime evaluation and `from __future__ import annotations`.
@@ -27,9 +27,7 @@ a full lowercase commit SHA on `main` with `revision`. An empty input selects
 the dispatched `main` commit. The planning job checks the revision before
 selecting the hosted jobs. [Host workflow](../.github/workflows/host-gates.yml)
 
-The guest contract specifies triggers, setup, gates, proof reuse, cold runs and
-evidence limits. The failure-prevention contract specifies preparation tools and
-focused acceptance controls. [Guest CI](ci/README.md) · [Failure prevention](ci/failure-prevention.md)
+[Guest CI execution and acceptance](ci/README.md) · [CI preparation and failure controls](ci/failure-prevention.md)
 [boot-crypto-target.yml](../.github/workflows/boot-crypto-target.yml) runs M7.1f's
 boot signature target campaign, defined in [firmware/crypto/README.md](../firmware/crypto/README.md#hosted-target-campaign).
 [boot-chain-target.yml](../.github/workflows/boot-chain-target.yml) runs M3.5b's target
@@ -660,47 +658,41 @@ installations, system `PATH` and host/guest placement.
 
 ## One toolchain, several checkouts
 
-The host status records the default WSL distribution and retained inputs.
-For a new computer, retain the distribution and Windows compiler checkout,
-check CPU architecture before restoring toolchains, and revalidate historical
-evidence. [Host status](wsl-migration.md#current-host-status) · [Migration guide](wsl-migration.md)
+For host status, backups and architecture-dependent restoration, see the
+[WSL migration guide](wsl-migration.md#current-host-status).
 
-Each checkout has a separate **lane** for its CMake cache, simulator and logs.
-A linked checkout's `.git` file points under the primary checkout's
-`.git/worktrees/`. That directory name sets `/root/build/lane-<name>/`.
-The primary checkout keeps its own paths. Lanes share installed tools and M0.4's
-stock pinned oracle tree, which has its own lock. `run.py model lane` reports
-paths, filesystems and active builds. `sweep`, `corpus`, `trace-diff`,
+Each checkout has a **lane** for its CMake cache, simulator and logs. The
+linked checkout's `.git/worktrees/` metadata name sets
+`/root/build/lane-<name>/`. Lanes share installed tools and M0.4's pinned
+stock oracle tree, which has its own lock. `run.py model lane` reports paths,
+filesystems and active builds. `sweep`, `corpus`, `trace-diff`,
 `devicetree` and `reference` use the current lane.
 
-The bounded WSL keepalive runs from its native pidfile directory so Windows can
-retire a checkout during a lease. [Launch requirement](ci/failure-prevention.md)
+The WSL keepalive runs from its native pidfile directory so Windows can retire
+a checkout during a lease. [Launch requirement](ci/failure-prevention.md)
 
-A lane build takes exclusive `flock`, inherited in the background and released
-on exit or death. `run.py model wait` checks the log after release, then the
-receipt if stages passed. Missing, malformed, unsuccessful, incomplete or stale
-receipts fail, with a recorded refusal reason when available. Freshness binds
-sources, tools, options, artifacts and logs.
+A lane build holds an exclusive `flock` until exit. After release,
+`run.py model wait` checks the log and, if all stages passed, the receipt.
+Missing, malformed, unsuccessful, incomplete and stale receipts fail.
+Freshness binds sources, tools, options, artifacts and logs.
 
-`emit` takes its CMake tree's build lock, `typecheck` locks the SMT memo Sail
-rewrites on exit, and `oracle` locks the shared tree exclusively for updates.
-`trace-diff` holds a shared lock to protect live simulator inputs. `corpus`
-writes ELF images in its own lane.
+`emit` locks its CMake tree. `typecheck` locks Sail's writable SMT memo.
+`oracle` locks the shared tree for updates. `trace-diff` holds a shared lock
+on live simulator inputs. `corpus` writes ELF images in its own lane.
 
-On first use, `build`, `emit` and `bundle` seed lanes before configure. They
-copy riscv-tests only after download-manifest verification. `_seed_smt_cache`
-copies build, property-test, typecheck and `smt` memo caches because Sail rewrites
-them. The model command selects donors and records evidence. The corpus library
-reads releases and digests, verifies manifests, selects inputs and copies them.
+On first use, `build`, `emit` and `bundle` seed the lane before configure.
+The model command selects donors and records evidence. It copies riscv-tests
+after manifest verification and copies separate SMT memos for the build,
+property tests, typechecking and `smt`, because Sail rewrites them.
 [Download verification](../THIRD-PARTY.md#fetched-at-build-time) · [Corpus library](vos/model_corpus.py)
 
 ## Where a file lives, and which lane touches it
 
-Keep files on the filesystem native to the tools that use them most. The Windows
-checkout holds sources and explicit evidence exports. WSL reads the checkout under
-`/mnt/<drive>` and keeps build outputs on its own filesystem. This limits the
-per-file cost of crossing the OS boundary. Use `run.py model lane` to inspect the
-paths and their filesystems. [Microsoft's WSL filesystem guidance](https://learn.microsoft.com/en-us/windows/wsl/filesystems#file-storage-and-performance-across-file-systems)
+Keep Windows sources and evidence exports on NTFS. WSL reads sources under
+`/mnt/<drive>` and writes build outputs on native storage. A developer
+working entirely inside WSL can keep the checkout there too. Inspect paths
+and filesystems with `run.py model lane`.
+[WSL filesystem guidance](https://learn.microsoft.com/en-us/windows/wsl/filesystems#file-storage-and-performance-across-file-systems)
 
 | What | Where it sits | Who touches it, and from which side |
 | --- | --- | --- |
@@ -714,25 +706,35 @@ paths and their filesystems. [Microsoft's WSL filesystem guidance](https://learn
 | Exported evidence in `out/evidence/` and tracked generated artifacts | Inside the checkout | The evidence exporter and artifact generators; host readers consume their explicit outputs |
 | Disposable agent scripts, probes, notes, captures and commit messages | A unique session directory under the system temporary directory, outside repositories and worktrees | The agent's host tools; native diagnostics use an explicit absolute temporary working directory |
 
-On Windows, obtain the temporary root with `[System.IO.Path]::GetTempPath()`.
-Preserve inherited system and profile environment variables; isolate only child
-`TEMP` and `TMP` when needed. For COM activation, set both the PowerShell location
-and `[Environment]::CurrentDirectory` to the temporary directory and restore both
-in `finally`. Resolve output paths before launching and reject relative paths or
-unexpanded `%NAME%` tokens. If a launch creates a literal `%SystemDrive%` or
-`ProgramData/Microsoft/Windows/Caches` tree in the checkout, correct the launch
-configuration.
+On Windows, get the temporary root from `[System.IO.Path]::GetTempPath()`.
+Preserve inherited system and profile variables. Isolate child `TEMP` and
+`TMP` when needed. For COM activation, set both the PowerShell location and
+`[Environment]::CurrentDirectory` to the temporary directory, then restore
+both in `finally`. Resolve output paths before launching and reject relative
+paths and unexpanded `%NAME%` tokens. Correct the launch configuration if it
+creates a literal `%SystemDrive%` or `ProgramData/Microsoft/Windows/Caches`
+tree in the checkout.
 
-The per-file crossing costs recorded in [vos/env.py](vos/env.py) explain the split: CMake configure over `/mnt/c` takes ~17 s versus ~1 s on ext4; `git status` from the guest takes ~3.2 s versus ~0.14 s on the host; and `tools/check.py` on the host takes ~1 s over NTFS versus 11–18 s over `\\wsl.localhost` (which is why I1 declined moving the checkout to ext4). Only a developer working entirely inside the guest (`Remote-WSL`) would place the checkout on ext4 as well.
+On the 2026 Snapdragon X Elite test host, CMake reconfigure took
+17.0–20.4 s over `/mnt/c` and 0.9–1.1 s on ext4. A status query
+with submodules excluded took 3.2 s from WSL and 0.14 s from Windows.
+The Windows checker took 1.0–1.6 s over NTFS and 11.4–18.5 s over
+`\\wsl.localhost`. The measurement record is in
+`git show 1bdf14fa:tools/vos/env.py`.
 
-Operational rules that follow from the placement table:
-
-- **Create lanes from the host.** `run.py worktree create` uses Windows Git on the Windows filesystem. Never place a checkout on `\\wsl.localhost` (host Git rejects it without `safe.directory`, and `check.py` pays the 9P mount penalty on every run).
-- **Dispatch guest work through `run.py`.** `python tools/run.py <command>` on the host hops into WSL with the checkout as the working directory, reading sources across `/mnt/` and writing outputs under the lane's native `lane_root` (printed by `run.py worktree create --json`). Inside the guest, run `python3 tools/run.py <command>`.
-- **Keep guest build products on native ext4, never on `/mnt/` or `/tmp`.** Pointing `VOS_BUILD_ROOT` or `VOS_LOG_DIR` under `/mnt/` forces every write across the 9P mount, and `/tmp` is wiped when WSL idle-terminates. `run.py provision` probes both roots and fails if either sits on `/mnt/` or tmpfs.
-- **Run repository queries on the host.** `git status`, recursive searches, and directory walks over `/mnt/c` take seconds from WSL; guest tools invoke `git` only where a build requires it (`git describe` at configure and `git ls-files` for receipts).
-- **Only designated commands write into the checkout.** `seed properties` mutates `model/` in place under exclusive checkout ownership; `model bundle` writes the tracked bundle; and successful proof runs or `proofs export` publish the portable receipt.
-- **Respect case sensitivity across filesystems.** NTFS is case-insensitive while ext4 is case-sensitive, so lane names are lowercased on creation and [.gitignore](../.gitignore) excludes `.Codex` and `.codex` separately.
+- Create Windows worktrees from the host. Keep them off `\\wsl.localhost`,
+  where host Git requires `safe.directory` and the checker pays the 9P penalty.
+- Run repository queries on the host. Guest build commands use Git where
+  needed, such as `git describe` for configure and `git ls-files` for receipts.
+- Keep `VOS_BUILD_ROOT` and `VOS_LOG_DIR` on native ext4.
+  `run.py provision` refuses roots on `/mnt/` or tmpfs. WSL idle termination
+  clears `/tmp`.
+- Restrict guest writes into the checkout to designated commands.
+  Reserve it for `seed properties` while it mutates `model/`.
+  `model bundle` writes the tracked bundle. Successful proof runs and
+  `proofs export` publish the portable receipt.
+- Lane names are lowercase. NTFS ignores case, while ext4 distinguishes it,
+  so [.gitignore](../.gitignore) excludes both `.Codex` and `.codex`.
 
 ## The lane as a fact list, and what no provisioner reaches
 
@@ -908,20 +910,17 @@ identity, and artifact hashes retain the actual built bytes and version stamp.
 
 ## Worktree isolation during fan-out
 
-Every worker, including a nested worker, needs a dedicated checkout. The worktree
-command uses `git worktree list --porcelain -z` to place lanes under the primary
-checkout's `.worktrees/`, even when invoked from another lane. Preserve unfinished
-lanes and retire explicitly. Use the OS temp directory for disposable fixtures.
-[Ownership rules](../AGENTS.md#worktree-isolation-and-ownership) · [Worktree command](vos/cli/worktree.py)
+The parent creates a dedicated worktree for each worker, including nested
+workers and scouts. Any host or guest Git that opens the repository must be
+2.48 or newer. The command finds the primary checkout with
+`git worktree list --porcelain -z`, creates lanes under its `.worktrees/` and
+uses `--relative-paths` with
+`extensions.relativeWorktrees` so Windows lanes work through WSL.
+[Ownership](../AGENTS.md#worktree-isolation-and-ownership) · [Worktree command](vos/cli/worktree.py) · [Git worktree](https://git-scm.com/docs/git-worktree/2.48.0)
 
-Every Git installation opening the repository needs **Git 2.48 or newer**.
-Creation requires `--relative-paths` and sets `extensions.relativeWorktrees`.
-Relative links keep Windows lanes usable through WSL.
-[Git documentation](https://git-scm.com/docs/git-worktree/2.48.0)
-
-Before dispatch, the parent creates lanes serially from the host at the intended
-committed revision. Land required uncommitted inputs first or explicitly transfer
-and record them. [Filesystem placement](#where-a-file-lives-and-which-lane-touches-it)
+Create lanes serially at the intended committed base before dispatch. Land
+required uncommitted inputs first or record their explicit transfer.
+[Filesystem placement](#where-a-file-lives-and-which-lane-touches-it)
 
 ```console
 $ python tools/run.py worktree list --json
@@ -929,47 +928,38 @@ $ python tools/run.py worktree create review-20260909-a --base HEAD --json
 $ python tools/run.py worktree verify <absolute-worktree> --base <revision> --exact --json
 ```
 
-Choose a unique lowercase lane name. Creation requires a fresh path and branch
-(default `work/<lane>`) and checks exact initial HEAD. Symbolic bases resolve
-in the invoking checkout. Record the checkout and revision from the JSON output.
+Use a unique lowercase lane name. Creation requires a fresh path and branch
+(default `work/<lane>`) and checks the exact starting commit. Symbolic bases
+resolve in the invoking checkout. For the contained compiler, pass
+`--repo <absolute-checkout>` to `create`, `list` or `verify`. The explicit
+path must identify that licensed repository. The command resolves its refs
+there and requires its `/.worktrees/` to be ignored.
 
-For the contained compiler, pass `--repo <absolute-checkout>` to `create`,
-`list` or `verify`. It resolves symbolic bases there and requires ignored
-`/.worktrees/` within that licensed repository. Invalid explicit paths refuse.
-Omit `--repo` to use the invoking VerifiedOS checkout.
-
-A host-provisioned lane keeps its path and branch or detached HEAD. Before
-dispatch, verify Git membership, expected revision and exclusive assignment.
-`--exact` requires the base itself. Ordinary verification allows descendants.
-Review uncommitted changes separately. Provider creation follows its own settings,
-hooks and permissions.
+Verify a host-provisioned lane's Git membership, expected revision and
+exclusive assignment. It keeps its path, branch or detached HEAD, and the
+host manages its lifecycle. `--exact` requires the base commit. Ordinary
+verification accepts descendants. Inspect uncommitted changes separately.
 
 Creation and verification require nested checkouts to be ignored and absent
-from every containing registered index. This excludes duplicate documents and
-`.git` pointers from selftest's indexed and non-ignored untracked inputs.
-Verification discovers each checkout's metadata, refuses `VOS_GIT_DIR`, and
-translates existing Windows paths in WSL. Host-managed metadata and lifecycle
-stay with the host. [Worktree exclusions](../.gitignore)
+from each containing registered index so selftest excludes duplicate inputs.
+The commands discover each checkout's Git metadata, refuse `VOS_GIT_DIR`
+and translate existing Windows paths in WSL. [Worktree exclusions](../.gitignore)
 
 Give each worker the absolute path, branch or detached HEAD, base revision,
-owned files, focused checks, integrator and, for guest work, the JSON `lane_root`.
-Dispatch only after establishing isolation. Before working, the worker verifies
-`git -C <worktree> rev-parse --show-toplevel`. Set the working directory for
-every call, use `git -C <worktree>` and root absolute file paths there. Git
-administrative identity determines native guest outputs under
-`/root/build/lane-<name>` and `/root/logs`. Coordinate shared toolchain writes
-separately. Report out-of-lane writes for the integrator to resolve before merge.
+owned files, focused checks, integrator and, for guest work, the reported
+`lane_root`. Have the worker verify `git -C <worktree> rev-parse --show-toplevel`,
+set each call's working directory to the lane and resolve file paths there.
+Use `git -C <worktree>` for Git calls. Coordinate shared toolchain writes
+and report out-of-lane writes to the integrator before merging.
 [Lane derivation](vos/proofenv.py)
 
-After workers stop, use `run.py fanout` to integrate and retire locally. Its
-contract owns frozen handoffs, revision-bound selection, retained outputs,
-retirement and resumable refusals. [Usage](fanout.md#usage) · [Completion contract](fanout.md#required-behavior) · [Validation handoff](../AGENTS.md#tool-execution-and-validation)
+Stop workers before integration. Use the fan-out workflow to merge and retire
+eligible lanes. [Fan-out usage](fanout.md#usage) · [Retirement](fanout.md#required-behavior) · [Validation handoff](../AGENTS.md#tool-execution-and-validation)
 
 ## Check scheduling during fan-out
 
-One integrator combines checks and keeps one settled tree per batch. Include
-focused and deferred checks in each brief. Read-only scouts inspect their lanes
-without gates. Workers check coherent changes when results can guide edits.
+Assign focused and deferred checks before dispatch. Workers check coherent
+edits when results can guide changes. Scouts inspect without running gates.
 [Worktree handoff](#worktree-isolation-during-fan-out)
 
 | Changed surface | Feedback during lane work |
@@ -980,39 +970,37 @@ without gates. Workers check coherent changes when results can guide edits.
 | Python sources or checker configuration | `python tools/run.py typecheck` after a coherent batch when feedback is needed before integration. It checks all tools; there is no path filter. |
 | Model, RTL or proofs | Use focused candidate checks when needed for debugging. Record the affected Guest CI lanes for the user under the [change-selection policy](ci/README.md#change-selection); retain separate checks for requirements outside its contract. |
 
-Before checks, use `python tools/run.py prepare python --path FILE` for locked
-import ordering or `prepare model --path FILE` for pinned guest hooks on authored
-model files. Repeat `--path` and review the diffs. Preparation shares CI settings,
-needs no model or proof build and leaves typecheck and hosted validation pending.
+Before checks, use `python tools/run.py prepare python --path FILE` for
+locked import ordering or `prepare model --path FILE` for pinned hooks on
+authored model files. Repeat `--path` and review diffs. Preparation shares
+CI settings and needs no model or proof build.
 
-Resolve checker findings before selftest. Even `--rule` needs a clean full
-baseline. Workers defer and report repairs and never run `--fix` or bare
-`run.py`. Record the reason, scope and verdict for focused local checks and
-builds. GitHub Actions alone runs complete suites and benchmarks, even during
-outages. Keep local selections focused on specific issues.
+Selftest, including `--rule`, requires a clean checker baseline. Workers
+report findings that require `--fix` and avoid bare `run.py`. Record the
+reason, scope and verdict of focused local checks and builds. Use GitHub
+Actions for complete suites, proof gates and benchmarks, including during
+outages. [Validation handoff](../AGENTS.md#tool-execution-and-validation)
 
-Budget CPU and memory for concurrent gate members and their workers. Independent
-stable inputs can be checked concurrently when capacity permits. `selftest --jobs N`
-and `test --jobs N` cap their own workers. Keep live selftest sandboxes private
-and follow each build, proof and oracle command's output ownership and locks.
+Run independent checks concurrently only with stable inputs and sufficient
+CPU and memory. Cap workers with `selftest --jobs N` and `test --jobs N`.
+Keep selftest sandboxes private and respect build, proof and oracle locks.
 
-The integrator closes the batch in this order:
+The integrator closes the batch in this order.
 
-1. Join lanes, resolve shared edits and record co-reads. Inspect
-   `git status --short --untracked-files=all` and intended diffs. Track deliverables
-   by path. Finish all writes before readers and keep their checkout stable.
-2. Use `python tools/run.py check --fix` for arithmetic repair alone while
-   editing or co-reading remains. Repair once after authored inputs settle and
-   repeat only after new inputs or findings. Run an
-   intermediate check only when it changes an integration decision.
-3. Complete the handoff and retain acceptance checks for experiments or
-   measurements outside Guest CI. [Validation handoff](../AGENTS.md#tool-execution-and-validation) · [Guest CI](ci/README.md)
-4. Reuse unchanged evidence. Refresh evidence for changed inputs and record
-   user-managed hosted validation for a new batch or unknown scope.
-   Selected-rule selftest evidence covers only its selected mutants.
+1. Merge lanes, resolve shared edits and record co-reads. Inspect
+   `git status --short --untracked-files=all` and intended diffs, then track
+   deliverables by path. Keep the checkout stable for checks.
+2. Use `python tools/run.py check --fix` for arithmetic repair while editing
+   or co-reading remains. Repair after authored inputs settle and repeat if
+   inputs change or new findings arise. Run intermediate checks when the
+   result can change an integration decision.
+3. Record focused verdicts and complete the handoff, including acceptance checks
+   outside Guest CI. Reuse evidence for unchanged inputs and refresh it for
+   changed inputs. Selected-rule selftest covers only its selected mutants.
+   [Validation handoff](../AGENTS.md#tool-execution-and-validation) · [Guest CI](ci/README.md)
 
-Follow each item's acceptance predicate and landing tier. Reserve the checkout
-exclusively for the entire `seed properties` run. [Landing tiers](../PLAN.md#checklist-conventions)
+Follow the item's acceptance predicate and landing tier. Reserve the checkout
+exclusively throughout `seed properties`. [Landing tiers](../PLAN.md#checklist-conventions)
 
 ## Checking the tools themselves
 
