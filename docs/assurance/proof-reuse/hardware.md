@@ -683,6 +683,16 @@ an incomplete verdict. A complete result binds the fixture or snapshot identity,
 composition identity, model or synthetic-input identity and root roster. The
 output is diagnostic evidence about that state.
 
+Bound the walk by the roots and all effective load outcomes possible over the
+captured granules under the modeled permissions. At completion, check that
+the observed set contains the roots and is closed under each modeled load
+edge, and that every retained path follows those edges from a supplied root.
+The iterative construction literature gives the general seeded fixed-point
+argument. The finite state bound and complete input justify exhausting the
+frontier in this trial.
+[Batz et al., LICS 2026](https://drops.dagstuhl.de/entities/document/10.4230/LIPIcs.LICS.2026.17) ·
+[Isabelle formalization](https://isa-afp.org/entries/Iteration_Algebra.html)
+
 A later execution capture must carry complete initial tags and effective root
 values, including relevant saved contexts and grant-table state under the
 [containment contract](../revocation-qualification.md). The existing

@@ -96,6 +96,7 @@ by comparing observable transitions on each side of the MMIO boundary. Use
 sDDF's explicit buffer ownership as the review lens for the existing staging
 handoff. [Serengeti device protocol verification, seL4 Summit
 2026](https://backend.sel4.systems/Summit/2026/slides/formalising-device.pdf)
+· [SPI representation and equivalence artifact](https://github.com/au-ts/device-specification/commit/a752401ccafce79d613e749379b0dbc052147561)
 · [Efeu, EuroSys 2025](https://doi.org/10.1145/3689031.3696093)
 · [seL4 Device Driver Framework](https://trustworthy.systems/projects/drivers/)
 
@@ -130,7 +131,9 @@ the block wrapper for an internal hole. The wrapper must reject the transfer
 without requesting backend work. Keep the aperture route verdict and register
 verdict in the result, together with the exact composition and wrapper identities.
 [Schwyn, Hardware Configuration With Dynamically-Queried Formal Models,
-§§3.1 and 4](https://barrelfish.org/publications/ma-schwyda-hwconf.pdf)
+§§3.1 and 4](https://barrelfish.org/publications/ma-schwyda-hwconf.pdf) ·
+[Sockeye, SOSP 2026](https://arxiv.org/abs/2510.27485v3) ·
+[Upstream model revision, 2026-11-27](https://gitlab.inf.ethz.ch/project-opensockeye/sockeye/-/commit/e7ed7bf7596fa9bba1a231c420046b1c7fb9d943)
 
 Acceptance requires an independent reading of the RTL effects, full traces
 through acknowledgement, and refusals when a control changes the selected
