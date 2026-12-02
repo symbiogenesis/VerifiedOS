@@ -275,9 +275,18 @@ verilator --binary -j 2 --timescale 1ns/1ps -Wall \
   "$build/obj/Vvos_bmc_m_results_tb"
 ```
 
-The fixture checks register values in simulation. Formal front-end reading,
-integration with riscv-formal, and a core retirement within the bound remain
-part of the smoke predicate.
+At `7570acae`, pinned Verilator 5.054 compiled the unchanged reference and
+fixture with zero warnings under `-Wall`. The twelve operand pairs passed all
+thirty register checks. Each of seven independently compiled controls failed
+at the expected register assertion. The controls cover unsigned evaluation of
+the four signed operations, full-width divisor tests for both word remainders,
+and zero extension of the unsigned word remainder. The replay binds the
+unchanged inputs, the compiler archive and executable, and each control's
+actual build and execution verdict. The retained compiler's makefiles used
+the guest's GNU linker through an explicit override. [Pinned RV64M fixture and seven controls](../implementation/retained-evidence/r2-rv64m-pinned-20261202/manifest.json), SHA256 `15d6c3a700c292754398138e1250ffd8cefb5df05f8c3ddcf17a1927397ffe07`.
+
+Formal front-end reading, integration with riscv-formal, and a core retirement
+within the bound remain part of the smoke predicate.
 
 ### Permutation and conditional-zero register result candidates
 
