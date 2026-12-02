@@ -66,6 +66,13 @@ Selecting any route still leaves `M1.10`'s resident admission and offline self-b
 
 ## 6. Readiness at the pilot pin
 
+The [packet classifier proof](https://github.com/symbiogenesis/VelaLang/blob/c078c2c6997ff17366e5cd113e51e7e141122314/tools/rocq/packet_source_correspondence.v)
+relates the elaborated validator to an independently written classifier. Its
+theorems establish error precedence and copied count, preservation of the whole
+destination on framing refusal, and the successful view's copied extent and
+read-only permission in the abstract span model. Q25at still owes the
+correspondence from authored source through the parser and erasure.
+
 HoldFast's packet replay checks live-stack write-before-read, capability spills
 and reloads, and scalar accesses against the retired instructions. It checks
 alignment of the descriptor and result objects in the development calls. The
