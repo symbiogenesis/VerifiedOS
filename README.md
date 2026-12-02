@@ -1,6 +1,6 @@
 # VerifiedOS
 
-VerifiedOS combines an in-order CHERI-RISC-V SoC with a seL4-inspired multikernel. Its planned proof chain connects the specification, source, machine code, Sail ISA model and RTL. Security takes priority over performance and compatibility.
+VerifiedOS is developing an in-order CHERI-RISC-V SoC and a seL4-inspired multikernel. Its planned proof chain connects the specification, source, machine code, Sail ISA model and RTL. Security takes priority over performance and compatibility. [Implementation status](PLAN.md#current-summary)
 
 The first release targets a general-purpose laptop and defers the browser, handset and server ensemble. The design favors open standards where they preserve its guarantees. The compatibility plan proposes OpenCL, SPIR-V and HIP and assesses Vulkan and Vulkan SC frontends. [Laptop requirements](docs/spec.md#r-18-004a) · [Release scope](docs/spec.md#r-18-004) · [Open standards policy](docs/spec.md#r-04-001a) · [Compute and graphics compatibility](docs/implementation/compute-compatibility.md)
 
@@ -28,19 +28,19 @@ Each die is a complete machine. The later server ensemble links machines with se
 
 CPU and DMA accesses use physical addresses and hardware-checked CHERI bounds and permissions. [ISA exclusions](docs/hardware/isa-profile.md#6-exclusions)
 
-### Temporal safety and no uninitialized reads
+### Temporal safety and definite initialization
 
-CHERI-TAL checks lifetimes and initialization. Revocation invalidates stale authority before reuse, and zeroization erases prior-tenant data. [Admission](docs/spec.md#r-05-029) · [Revocation and reclamation](docs/spec.md#r-08-004)
+At admission, CHERI-TAL checks lifetimes and definite initialization in native binaries. At runtime, revocation invalidates stale authority before reuse, and zeroization erases prior-tenant data. [Admission](docs/spec.md#r-05-029) · [Revocation and reclamation](docs/spec.md#r-08-004)
 
 ### No speculative or out-of-order execution
 
-Cores issue in order with static-only prediction. [Audited speculative and history-dependent structures](docs/hardware/absence-contract.md)
+Cores issue in order. Static branch prediction may fetch from the wrong path. Execution waits for the branch to resolve. [Audited speculative and history-dependent structures](docs/hardware/absence-contract.md)
 
 ### No simultaneous multithreading (SMT)
 
 Each core has one hardware thread. [Thread-context audit](docs/hardware/absence-contract.md#3-the-register)
 
-### Verified cores and qualified devices
+### Scalar, vector and matrix cores
 
 Scalar, vector and matrix cores share a capability model and expose class-specific instructions. They run graphics, optional software inference and device control. Optional immutable inference hardware requires separate qualification. [Core classes](docs/hardware/isa-profile.md#8-core-classes) · [Inference module](docs/spec.md#r-04-010b)
 
@@ -48,9 +48,9 @@ Scalar, vector and matrix cores share a capability model and expose class-specif
 
 A scalar CHERI core handles measured boot, key custody and attestation. [Root of trust](docs/spec.md#r-09-001)
 
-### The device holder owns the root
+### Holder-controlled generation signing
 
-The holder selects generation signing keys and can remove the vendor's key. Immutable firmware verification keys live in mask ROM. [Generation signing roots](docs/spec.md#r-09-036a)
+The device holder controls which public keys can authorize a system generation, including whether to keep the vendor's generation key. Separate, immutable keys in mask ROM verify the root-of-trust runtime and machine-mode firmware. [Generation signing roots](docs/spec.md#r-09-036a)
 
 ### The device builds its own software
 
@@ -60,9 +60,9 @@ The resident toolchain builds and proves software locally. Native builds execute
 
 Composition assigns fixed-tier memory and reserves desktop pools. Apps allocate from their domain's pool for their memory class and island. An app declared isolated, such as a credential manager, gets its own domain, label and pools. [Pool placement](docs/spec.md#r-08-047a) · [Allocation and reuse](docs/spec.md#r-08-047b) · [Isolated apps](docs/spec.md#r-14-011c)
 
-## 🧱 Bug classes removed by construction <a id="bug-classes-removed-by-construction"></a>
+## 🧱 Bug-class inventory <a id="bug-classes-removed-by-construction"></a>
 
-These are design targets. Implementation and proofs remain incomplete. Native guarantees cover native apps and interpreter hosts. Guest guarantees follow the guest semantics at the arena boundary. [Wasm guest guarantees](docs/spec.md#r-14-013a)
+The inventory describes the intended release design. The mode labels identify how the design addresses each risk. Native guarantees apply to admitted native apps and interpreter hosts. The Wasm engine must confine a guest to its arena and declared interfaces. Object lifetimes and bounds within the guest's linear memory follow the guest semantics. [Implementation status](PLAN.md#current-summary) · [Wasm guest guarantees](docs/spec.md#r-14-013a)
 
 [RISC-V and microarchitecture](#risc-v-and-microarchitectural-omissions) · [CHERI bounds](#cheri-capability-tags-bounds-and-monotonicity) · [Compartments and lifetime](#cheriot-lineage-compartments-sentries-and-lifetime) · [Time partitioning](#static-time-partitioning) · [Write-before-read](#mon-chéri-property-re-homed-without-a-second-tag-plane) · [Binary admission](#cheri-tal-and-binary-admission) · [OS and supply chain](#verified-os-io-storage-and-supply-chain-construction) · [Detected faults](#faults-the-machine-detects-rather-than-prevents) · [Transferred obligations](#obligations-discharged-elsewhere) · [Proof artifacts](#the-proof-artifacts-themselves) · [Limits](#what-this-inventory-does-not-claim)
 
