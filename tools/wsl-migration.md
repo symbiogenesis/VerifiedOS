@@ -1,48 +1,43 @@
 # Restore the retained WSL environment on another computer
 
-Preserve the WSL distribution that holds the retained Q39 and Q43 compiler objects,
-sealed inputs, helpers, installed libraries, switches and logs. On the current host,
-use the recovered distribution listed below. Back up the corresponding Windows
-contained-compiler checkout separately.
+Back up the WSL distribution holding Q39 and Q43 artifacts and the matching
+Windows contained-compiler checkout. On this host, back up the recovered
+distribution below.
 
 ## Current host status
 
-As of **2026-11-29**, ARM64 `Ubuntu-26.04` is the default WSL2 distribution.
-The project uses Python 3.15 from `/usr/local/bin/python3`, [pinned uv](pyproject.toml),
-and native C/C++ tools.
-The [reviewed opam client](vos/opam_client.py), the
-[pinned solver](vos/env.py#z3_install) and the locked [Sail and Rocq switches](opam/README.md)
-are installed. `python tools/run.py provision --check --only gate` passes, and
-`python tools/run.py model lane` dispatches from Windows and reports native ext4
-build and log roots.
+As of **2026-11-29**, the default WSL2 distribution is ARM64 `Ubuntu-26.04`.
+It has Python 3.15 at `/usr/local/bin/python3`, [pinned uv](pyproject.toml),
+native C/C++ tools, the [reviewed opam client](vos/opam_client.py), the
+[pinned solver](vos/env.py#z3_install) and the locked [Sail and Rocq switches](opam/README.md).
+`python tools/run.py provision --check --only gate` passes.
+From Windows, `python tools/run.py model lane` reports native ext4 build and log roots.
 
-`VerifiedOS-Restored` is registered as a separate ARM64 WSL2 distribution at
+The separate ARM64 WSL2 distribution `VerifiedOS-Restored` uses
 `C:\Users\symbi\WSL-Recovered-20261124\VerifiedOS-Restored\ext4.vhdx`.
-The copy matched the SHA-256 of the source image on `D:` before registration.
-Read-only inspection found both sealed Q39 VM compilation candidates, the Q43
-controller receipt and cache index, installed opam switches, and build logs.
-The recovered compiler binaries, source archives, locks, seals and Q43 metadata
-match the [compilation catalog and index bundle](../docs/implementation/contracts/contained-compiler-reuse.md#retained-incomplete-compilation).
+Before registration, the copy matched the source image's SHA-256 on `D:`.
+It contains both sealed Q39 VM compilation candidates, the Q43 controller
+receipt and cache index, installed switches and build logs. The compiler
+binaries, source archives, locks, seals and Q43 metadata match the
+[compilation catalog and index bundle](../docs/implementation/contracts/contained-compiler-reuse.md#retained-incomplete-compilation).
 
-The recovered private compiler checkout is at
-`C:\Users\symbi\WSL-Recovered-20261124\verifiedos-cheri-compcert`. Its Git
-object store contains the recorded validator commit. Reuse requires validation
-of the sealed inputs, libraries, helpers and their historical path bindings.
-Interrupted audits have no resumable checkpoint.
+The recovered private compiler checkout at
+`C:\Users\symbi\WSL-Recovered-20261124\verifiedos-cheri-compcert` contains the
+recorded validator commit. Before reuse, validate the sealed inputs, libraries,
+helpers and historical path bindings. An interrupted audit must start over.
 
 The original three-root Sail census controls and readings remain unavailable.
-Full native Sail census generation, validation and replay remain
-[GitHub-hosted Actions work](../docs/implementation/contracts/sail-support-census.md#hosted-only-execution).
+Run full native census generation, validation and replay on
+[GitHub-hosted Actions](../docs/implementation/contracts/sail-support-census.md#hosted-only-execution).
 
 ## Restore procedure for another computer
 
-Run the commands below in PowerShell. Use `wsl --list --verbose` to find the
-distribution that contains the artifacts. Set `$oldDistro` to that name and
-`$newDistro` to the installed distribution on the new computer. Set `$transfer`
-to the transfer directory on each computer and adjust `/mnt/e` for the same
-drive in WSL. Finish active builds and close applications using the old
-distribution before exporting it. Keep transfer archives and private compiler
-data outside the public Git index.
+Run the examples in PowerShell. Use the artifact-bearing distribution for
+`$oldDistro` and the new computer's installed distribution for `$newDistro`.
+Set `$transfer` on both computers and update the matching WSL path under
+`/mnt/` when the drive differs. Finish builds and close applications using
+the old distribution. Keep archives and private compiler data outside the
+public Git index.
 
 ## 1. Export on the old computer
 
@@ -70,14 +65,13 @@ if ($LASTEXITCODE -ne 0) { throw 'WSL export failed' }
     Set-Content -Encoding ascii -LiteralPath "$transfer\Ubuntu.tar.sha256"
 ```
 
-The export preserves the Linux filesystem, including `/root/build`,
-`/root/.opam`, `/root/logs`, caches, home directories and `/etc` configuration.
-It does not preserve running processes or resume an interrupted kernel audit.
+The export preserves the Linux filesystem, including builds, opam roots,
+logs, caches, home directories and `/etc`.
 
-Copy the two Windows repositories, including their hidden `.git`, worktrees and
-ignored retained outputs. These commands copy into new transfer directories;
-they do not mirror deletions. Robocopy exit codes below 8 indicate success.
-Set `$compilerSource` to the checkout that corresponds to the retained inputs.
+Copy both Windows repositories with their hidden `.git` data, worktrees and
+ignored outputs. Set `$compilerSource` to the checkout matching the retained
+inputs. Use fresh transfer directories. Robocopy returns codes below 8 on
+success.
 
 ```powershell
 $oldRepos = 'C:\Users\symbi\source\repos'
@@ -99,15 +93,14 @@ if (Test-Path -LiteralPath "$env:USERPROFILE\.wslconfig") {
 }
 ```
 
-Keep the old computer and its original directories until restoration is checked.
-The saved `.wslconfig` is for comparison; its memory, processor and disk settings
-may need adjustment for the new laptop. Junction targets excluded by `/XJ` need
-their own backup if either repository uses them.
+Keep the original directories until restoration passes. Compare the saved
+`.wslconfig` to the new laptop's memory, CPU and disk settings. Back up any
+junction targets separately because `/XJ` excludes them.
 
 ## 2. Check the transfer and architecture on the new computer
 
-The example verifies the tar export. For an offline VHDX backup, verify the
-transferred VHDX against its recorded SHA-256 and use its recorded architecture.
+Verify the transferred archive against its saved SHA-256. For a VHDX backup,
+use the saved digest and architecture for that image.
 
 ```powershell
 $transfer = 'E:\VerifiedOS-transfer'
@@ -119,8 +112,8 @@ if ($archiveHash -ne $expected) {
 $oldArchitecture = (Get-Content -LiteralPath "$transfer\architecture.txt" -Raw -ErrorAction Stop).Trim()
 ```
 
-Compare the saved architecture with the installed guest that would receive the
-snapshot. Set `$oldArchitecture` from the VHDX backup record if using that route.
+Read the new guest's architecture. For a VHDX restore, set `$oldArchitecture`
+from the backup record.
 
 ```powershell
 wsl --list --verbose
@@ -132,16 +125,12 @@ if ($LASTEXITCODE -ne 0 -or -not $newArchitecture -or -not $oldArchitecture) {
 "Saved distribution: $oldArchitecture. New distribution: $newArchitecture."
 ```
 
-If both distributions report the same architecture, use the whole-distribution
-restore. If the architectures differ, use the separate archive extraction and
-rebuild the tools for the new architecture.
+Use step 3a if the architectures match and step 3b if they differ.
 
 ## 3a. Matching architectures: restore the whole distribution
 
-Import under a fresh name and directory. This keeps the new laptop's existing
-Ubuntu distribution available. Imported distributions can be addressed explicitly
-with `--distribution` and `--user root`; see
-[Microsoft's custom-distribution guide](https://learn.microsoft.com/en-us/windows/wsl/use-custom-distro).
+Import under a fresh name and directory to preserve the installed guest.
+[Microsoft's custom-distribution guide](https://learn.microsoft.com/en-us/windows/wsl/use-custom-distro)
 
 ```powershell
 wsl --import VerifiedOS-Restored C:\WSL\VerifiedOS-Restored "$transfer\Ubuntu.tar" --version 2
@@ -167,8 +156,8 @@ if ($LASTEXITCODE -ne 0) { throw 'Could not set the WSL default' }
 
 ## 3b. Different architectures: retain old files separately
 
-Keep the new distribution and extract the old export into a fresh directory
-inside it. Use the `$newDistro` whose architecture you checked in the previous step.
+Extract the tar export into a fresh directory in `$newDistro`. Adjust the
+archive path for the transfer drive.
 
 ```powershell
 wsl --distribution $newDistro --user root -- mkdir /root/old-wsl-snapshot
@@ -179,22 +168,17 @@ wsl --distribution $newDistro --user root -- ls -ld /root/old-wsl-snapshot/root/
 if ($LASTEXITCODE -ne 0) { throw 'Expected retained paths are missing' }
 ```
 
-Use the tar export for this route and adjust `/mnt/e/VerifiedOS-transfer/Ubuntu.tar`
-when the transfer drive differs.
-Keep the old `/usr`, `/lib`, `/bin` and opam switches inside the archive
-directory. Retain the tar as the original backup. Rebuild the pinned toolchains for
-the new architecture and regenerate compiled outputs whose identities change.
-Historical seals bind the original paths and executable identities. A new Q39
-qualification requires a fresh audit on validated inputs.
-Use the [local switch installation guide](opam/README.md#local-switch-installation)
-for the development toolchain. Cold installation evidence, full gates and other
-hosted-only checks follow the [validation handoff](../AGENTS.md#tool-execution-and-validation).
+Keep the old system files and opam switches inside the snapshot directory
+and retain the original tar. Rebuild the pinned toolchains for the new
+architecture and regenerate outputs whose identities change. Historical
+seals bind their original paths and executables. Start a fresh audit on
+validated inputs for a new Q39 qualification.
+[Local switch installation](opam/README.md#local-switch-installation) · [Hosted validation](../AGENTS.md#tool-execution-and-validation)
 
 ## 4. Restore the private Windows source and preserve the old public checkout
 
-Run this with the transfer drive available on the new computer. Restore the
-contained compiler and its Git metadata to their original path to preserve
-historical absolute-path bindings. Use fresh destinations for both copies.
+Use fresh destinations. Restore the contained compiler and its Git metadata
+at their original path to preserve historical absolute-path bindings.
 
 ```powershell
 $privateRepo = 'C:\Users\symbi\source\repos\verifiedos-cheri-compcert'
@@ -208,11 +192,10 @@ robocopy "$transfer\WindowsRepos\VerifiedOS" $oldPublicRepo /E /COPY:DAT /DCOPY:
 if ($LASTEXITCODE -ge 8) { throw 'Public snapshot restore failed' }
 ```
 
-Keep the current active `VerifiedOS` checkout in place. The old public snapshot
-preserves ignored outputs and historical Git/worktree data for reconciliation;
-its moved worktrees may still refer to their original locations. Matching WSL
-architecture and paths permit a read-only validation attempt, not automatic
-acceptance. Inspect the private repository's worktree locations, then use the
-[retained compilation recipe](../docs/implementation/contracts/contained-compiler-reuse.md#retained-incomplete-compilation)
-to revalidate exact input bytes before starting another qualification. Original
-interrupted audit receipts retain their failed verdicts.
+Keep the active VerifiedOS checkout in place. Use the public snapshot to
+reconcile ignored outputs and historical Git data. Snapshot worktrees may
+still point to their original paths. With matching architecture and paths,
+inspect the private worktrees and use the retained recipe to revalidate the
+exact inputs read-only before starting a qualification. Interrupted audits
+retain their failed verdicts.
+[Retained compilation recipe](../docs/implementation/contracts/contained-compiler-reuse.md#retained-incomplete-compilation)
