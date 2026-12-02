@@ -1,87 +1,45 @@
-# The RTL Tree
+# RTL
 
-Authored RTL and generated sources for the FPGA. Imported cores remain in the gitlinks under `upstream/`.
+This tree contains the curated scalar configuration and capability format, the SoC address map and decoder, and standalone device modules. The release requires a versioned, lint-clean, elaborated SoC top. Core and device integration remain open.
 
-## 1. The rule this tree keeps
+## 1. Source ownership <a id="1-the-rule-this-tree-keeps"></a>
 
-Follow the [model and RTL editing rules](../AGENTS.md#before-editing-the-model-or-rtl) for source placement and synthesis bindings. [THIRD-PARTY.md](../THIRD-PARTY.md) records incorporation and licensing. `rtl filelist` composes authored and imported paths without copying the imports here.
+Imported cores stay in their upstream repositories. `rtl filelist` combines the paths. Follow the [RTL editing rules](../AGENTS.md#before-editing-the-model-or-rtl) and [upstream licensing record](../THIRD-PARTY.md).
 
-The tables below distinguish authored files, which are edited, from generated files, which are regenerated. K-88 holds each generated file to its generator, byte for byte where that generator runs on the host; the rows say where it does not.
+## 2. Files <a id="2-what-is-here"></a>
 
-**This is not the RTL artifact of record.** That artifact is a versioned, lint-clean, elaborated SoC top, and it does not exist. What is here is the authored half of one scalar core's curation and the map-facing half of the top that would carry it: the address map, the decode over it, and the capability format the datapath computes in. Standalone UART, block and route modules exist, with the simulation boundary stated below. There is no integrated core-facing SoC top or bus.
-
-## 2. What is here
-
-| File | Kind | What it is |
+| File | Kind | Role |
 | --- | --- | --- |
-| [synthesis-provenance.md](synthesis-provenance.md) | authored | One row per claimed absence, naming what removes it in a build. R-15-103's second half, and the artifact rule K-76 holds against both the absence contract and the package below |
-| [vos_c_class_config_pkg.sv](vos_c_class_config_pkg.sv) | authored | The curated C-class synthesis configuration: the record's parameter values, written as literals at the fields the imported core's own configuration record declares |
-| [vos_cheri_pkg.sv](vos_cheri_pkg.sv) | authored | The frozen 64+1-bit capability format and its algebra, authored against the Sail model |
-| [vos_cva6_cheri_pkg.sv](vos_cva6_cheri_pkg.sv) | authored | The imported datapath's capability package re-pointed at the frozen format: the imported package's name and API identifiers over `vos_cheri_pkg`, carrying the model's capability cause set and `mtval` layout. The first row of [`tools/run.py rtl`](../tools/vos/cli/rtl.py)'s substitution table, standing at the imported package's line of the manifest |
-| [vos_soc_map_pkg.sv](vos_soc_map_pkg.sv) | generated | The SoC address map: every declared region with its own PMA bits and every declared aperture with its extent, emitted from [the frozen profile's composition](../model/config/verifiedos.json) by [vos/socmap.py](../tools/vos/socmap.py) and held against it by K-88 |
-| [vos_soc_decode.sv](vos_soc_decode.sv) | authored | The SoC top's address decode over that map: which region contains an access, whether that region's PMA permits it, which aperture claims it, and the one case it reports rather than decides |
-
-The additional scalar and device sources have these scoped owners:
-
-| File | Kind | Scope |
-| --- | --- | --- |
+| [synthesis-provenance.md](synthesis-provenance.md) | authored | Build mechanism for each claimed absence under R-15-103. K-76 checks agreement with the absence contract and configuration literals |
+| [vos_c_class_config_pkg.sv](vos_c_class_config_pkg.sv) | authored | C-class synthesis literals in the imported core's configuration record |
+| [vos_cheri_pkg.sv](vos_cheri_pkg.sv) | authored | Frozen 64+1-bit CHERI capability representation and operations |
+| [vos_cva6_cheri_pkg.sv](vos_cva6_cheri_pkg.sv) | authored | CVA6's package name and API over `vos_cheri_pkg`, with Sail's fault causes and `mtval` layout. The [RTL file list](../tools/vos/cli/rtl.py) substitutes it in the imported package's position |
+| [vos_soc_map_pkg.sv](vos_soc_map_pkg.sv) | generated | Region bounds and permissions and aperture bases and extents from the [frozen composition](../model/config/verifiedos.json). K-88 verifies the [generator output](../tools/vos/socmap.py) |
+| [vos_soc_decode.sv](vos_soc_decode.sv) | authored | Region containment, PMA permissions and aperture decode |
 | [vos_scalar_width_pkg.sv](vos_scalar_width_pkg.sv) | authored | Frozen transport/store rotation under [the scalar staging contract](../docs/hardware/scalar-width-transform-contract.md) |
 | [vos_uart.sv](vos_uart.sv) | authored | Bounded polled character backend, no physical UART timing |
 | [vos_block_device.sv](vos_block_device.sv) | authored | Logical PIO/progress/reset/tear interface to a synchronous external medium |
 | [vos_device_route.sv](vos_device_route.sv) | authored | DTB/error routing over the composed map |
-| [vos_device_regs_pkg.sv](vos_device_regs_pkg.sv) | generated | UART constants and modeled block geometry bounds emitted by `rtl device-regs`. K-88 checks the indexed bytes, Mocha revision, UART declaration forms and block bounds. `rtl devicescheck` also reads the UART values from the populated Mocha checkout |
-| [generated/device_registers_pkg.sv](generated/device_registers_pkg.sv) | generated | Relative register offsets and field shifts, widths and masks of the modeled MMIO surface. `run.py device-registers emit` derives these from [the register declarations](../interfaces/device-registers.json). The block wrapper uses these offsets, and K-88 checks the emitted package |
+| [vos_device_regs_pkg.sv](vos_device_regs_pkg.sv) | generated | `rtl device-regs` emits UART constants and modeled block geometry bounds. K-88 checks the indexed bytes, Mocha revision, UART declarations and block bounds. `rtl devicescheck` reads the UART values from Mocha |
+| [generated/device_registers_pkg.sv](generated/device_registers_pkg.sv) | generated | `device-registers emit` derives MMIO offsets and bit fields from the [register declarations](../interfaces/device-registers.json). K-88 checks the output |
 
 The [platform device contracts](../docs/hardware/platform-device-contracts.md)
-define the standalone UART, block-device and routing acceptance. Whole-SoC
-integration, physical device behavior and RTL/Sail refinement have separate
-acceptance predicates.
+define standalone UART, block-device and routing acceptance.
 
-The [capability cross-check testbench](../tools/cheri-equiv/) replays
-Sail-generated vectors through the authored capability package.
+## 3. Validation evidence <a id="3-what-each-has-been-held-to-and-what-it-has-not"></a>
 
-## 3. What each has been held to, and what it has not
+- **Elaboration.** The pinned baseline and curated arms elaborated. The curated arm removed the intended structures without unexplained or inert structures. A current warning inventory remains due. Standalone checks bind the substitution inputs, retain staging diffs and check transport, register and PCC widths and every store-rotation bit and lane. [Scalar staging evidence](../docs/hardware/scalar-width-transform-contract.md#acceptance-evidence)
+- **Address decode.** The decoder independently checks full-access region containment, PMA permission and aperture containment. Simultaneous fetch and store signals deny permission. Permitted, unclaimed ordinary reads inside the composed DTB interval select the DTB image. Other unclaimed IO is refused. [Routing contract](../docs/hardware/platform-device-contracts.md#unclaimed-io-and-the-attested-device-tree)
+- **Capability format and operations.** K-79 compares widths, derived values and packings with `cap_format.sail` and `cap_common.sail`. The lint-clean RTL package runs in Verilator against text vectors generated by Sail. The vectors exhaust the 19-bit bounds encoding and all permission masks for narrowing. For five wrappers, the vectors exercise only the underlying operations. [Cross-check testbench](../tools/cheri-equiv/)
+- **Instruction semantics.** Core comparison and RTL refinement remain open. Co-simulation requires capability-aware RTL and Sail commit traces. [Co-simulation harness](../docs/assurance/rtl-cosimulation-harness.md)
 
-Current evidence consists of elaboration, generator checks, standalone simulations and capability vector comparisons. RTL refinement remains open.
+## 4. Remaining curation <a id="4-what-is-owed"></a>
 
-- **Curated elaboration.** The [accepted run](../docs/hardware/scalar-width-transform-contract.md#acceptance-evidence)
-  completed the baseline and curated arms at its recorded pins. It observed the
-  intended configured removals and no unexplained or inert structures. The
-  same record identifies the older warning inventory and the remaining need
-  for a current one. [Register-width reads and capability encodings](../docs/hardware/scalar-width-transform-contract.md#the-next-layer)
-  remain open before the staged core can compute the required PC, jump target,
-  data address and integer CSR values.
-- **Address map.** The generator reads region bases, sizes and permissions from the frozen composition. It discovers apertures by schema shape. The revocation sidecar contributes only a base because the model defines its extent separately. K-88 compares the generated package with the tracked bytes. [Frozen composition](../model/config/verifiedos.json)
-- **Address decode and routing.** The decoder reports complete-access region
-  containment, PMA permission and aperture containment independently. Fetch,
-  load and store select the executable, readable and writable bits,
-  respectively. Simultaneous fetch and store signals deny permission.
-  [The route contract](../docs/hardware/platform-device-contracts.md#unclaimed-io-and-the-attested-device-tree)
-  assigns permitted unclaimed ordinary reads within the composed device-tree
-  interval to its image and refuses other unclaimed IO. Sail fallback alignment
-  and the SoC comparison remain open.
-- **The capability package lints, and it runs.** It compiles clean under every warning a package can answer, and [`tools/run.py rtl crosscheck`](../tools/vos/cli/rtl.py) builds it under Verilator behind a testbench that replays the model's own vectors, so the functions the vectors name are executed rather than merely compiled. Five are named by no vector, and each is a one-line wrapper over one that is: `set_cap_perms`, `clear_tag`, `clear_tag_if_sealed`, `get_cap_base` and `update_cap_with_integer_pc`. The curated build selects the package, and its elaboration decides no instruction's semantics.
-- **The capability package's declared parameters are held against the model, and its functions are held against the model's own answers.** Rule K-79 reads the frozen format out of `cap_format.sail` and `cap_common.sail` and holds every width, every derived figure and both packings against it, on the host, before anything is built. The cross-check decides the rest: the model is compiled with a generator that calls its capability functions and prints what they return, and this package has to reproduce every line, the vectors crossing as text so that no adapter sits between the two implementations. Two of its sweeps are exhaustive over their own domain rather than sampled, decode over the whole 19-bit bounds encoding and the narrowing search over every mask a permission bitmap can take.
-- **The adapter and scalar-width package pass their standalone checks.** The curated-only substitution and transformation contracts bind exact selected inputs and retain source-to-staged diffs. The scalar probe checks the transport/register/PCC widths and every bit/lane of store rotation. No compatibility alias fills the remaining functional interfaces; instruction refinement remains open.
-- **Core comparison.** The capability cross-check establishes agreement for its vectors. The core-level comparison requires capability-aware commit traces from the RTL and Sail emulator. [Co-simulation harness](../docs/assurance/rtl-cosimulation-harness.md)
+- **Datapath.** Update consumers of removed capability members and implement the remaining register reads and capability encodings for PC, jump targets, data addresses and integer CSRs. [Next datapath layer](../docs/hardware/scalar-width-transform-contract.md#the-next-layer)
+- **Structural removals.** Replace caches with flat SRAM and remove the PMP wrapper shells and capability-mode signals. [Synthesis provenance](synthesis-provenance.md#4-what-no-parameter-reaches-and-what-that-costs)
+- **SoC top.** Bind the curated core ports after data and `PCLEN` follow `CLEN` onto `XLEN` and the mode wires are removed. Integrate the standalone device modules and compare whole-map decode with Sail's `pmaCheck` and routing policy. [Width changes](../docs/hardware/rtl-reparameterization-delta.md#22-the-width-identity-outside-the-package) · [Device integration](synthesis-provenance.md#4b-the-platform-devices-route-and-what-the-reference-carries-that-this-design-does-not)
 
-## 4. What is owed
-
-The capability package carries the format, the permission lattice, the object-type space, encode and decode, the null transform across the memory interface, the bounds decode, the bounds construction `csetbounds` performs, the representable-limit comparison and the fast representability check, the address and offset setters that rest on it, the length, and the malformed predicate. What it does not carry is named here so that a reader does not have to discover a gap by looking for a function:
-
-- **No instruction and no datapath.** This is the format and its algebra; the unit that decodes an opcode into a call on one of these functions is the rest of R1's curation, along with the caches, the store buffer and the platform devices. The datapath now reaches the format by its own name through the adapter, and what is owed at every site that read a deleted member is the curation of that site, not a member: an adapter that grew one back would elaborate the datapath against a format the model does not state.
-- **`CRAM`, `CRRL` and `CSetBoundsExact` are excluded at the architecture rather than owed here** (R-15-007k, R-08-011), so no representable-alignment mask is computed and none is returned. A reader looking for the rounding surface upstream returns should read that absence as a decision.
-- **`capToString` has no RTL reading.** It is the model's debug printer.
-- **`perms_count` has none either.** It is a helper inside the model's own narrowing search, and the search here counts with `$countones`.
-- **The model's three integer-valued accessors have no counterpart**, `getCapBounds`, `getCapTop` and `getCapOffset` being the unbounded-integer twins of `getCapBoundsBits`, `getCapTopBits` and `getCapOffsetBits`. Sail has an integer type and SystemVerilog does not, so the bits-valued form is the only one there is to write; a reader looking for the pair should read the singular as both.
-
-Beyond the format, three pieces of the curation are authoring work that no configuration parameter reaches, and [the provenance record's §4](synthesis-provenance.md#4-what-no-parameter-reaches-and-what-that-costs) is where they are booked: the flat-SRAM replacement for the two caches, the PMP wrapper shells, and the capability-mode signals.
-
-**The SoC top itself is owed and its two halves are owed for different reasons**, which is why the map-facing half is here and the rest is not:
-
-- **The core-facing half waits on the curated datapath.** A top binds the core's port list, and [the delta's §2.2](../docs/hardware/rtl-reparameterization-delta.md) books that list as sites the width collapse and the mode deletion move: the top-level data and `PCLEN` ports follow `CLEN` onto `XLEN` and the `int_mode` and `clr_cap_level` wires go. So a top authored against the imported core today is a top the datapath curation rewrites, and what is authored here is the half that faces the map instead.
-- **The device-facing half still needs SoC integration.** [The provenance record's §4b](synthesis-provenance.md#4b-the-platform-devices-route-and-what-the-reference-carries-that-this-design-does-not) owns the reference selection, standalone-wrapper evidence and remaining production-device gaps.
-- **Decode comparison remains open.** Whole-map comparison must exercise the RTL decoder against Sail's `pmaCheck` and the selected routing policy.
+The [ISA profile](../docs/hardware/isa-profile.md#6-exclusions) excludes `CRAM`, `CRRL` and `CSetBoundsExact` (R-15-007k, R-08-011). RTL uses bit-vector accessors for bounds, top and offset and `$countones` for permission narrowing. `capToString` is Sail's debug printer.
 
 ## 5. Running it
 
