@@ -16,6 +16,8 @@ The count is item (viii) of R-15-014a's closed final-freeze delta, so this docum
 
 Composition binds whole second-class banks to each island and fixes the count (R-15-247p). Address interleaving stays within that binding throughout execution. The Sail sequencer reads the configured count to calculate maintenance phases. [Memory sequencer](../../model/model/sys/memory_sequencer.sail)
 
+When evaluating a bank assignment on a realized stack, apply R-15-184's qualified disturbance envelope to adjacent banks and decks assigned to different domains. Recompute usable payload and sustained island grants after any placement exclusions. The arithmetic count sweep has no physical adjacency or coupling inputs. [Qualification protocol](macro-qualification-protocol.md#sigma_disturb)
+
 The configuration declares **4096 banks** for the unqualified second-class emulator region. K-58 checks the declaration against that configuration. The shape report scores it alongside the other powers of two. The candidate set is **64 through 65536** banks for the arithmetic sweep. Its upper endpoint exceeds the [Sail type's range](../../model/model/core/memory_class.sail) and serves only as an arithmetic probe. A composition needs a representable bank count and qualification under R-15-247m.
 
 ## 2. What prunes, and what ranks
