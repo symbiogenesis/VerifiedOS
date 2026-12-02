@@ -121,7 +121,7 @@ The microphone, radios and USB data lanes have sealed, gasketed Hall-effect kill
 
 **Electromagnetic environment:** <a id="r-03-003"></a>
 - The [Faraday enclosure](#r-15-155) attenuates electromagnetic interference (EMI) and electromagnetic fault injection. Fixed-latency ECC handles covered stored-state faults and raises fail-stop on detected uncorrectable errors. The [reliability mechanisms](#r-16-008b) cover other specified fault cases, and the [fault-injection residual](#r-17-058b) records the limits of detection.
-- **Single-event upsets (SEUs / cosmic-ray bit flips):** mass shielding is ineffective against cosmic rays, so SEUs are detected and corrected or contained by the same ECC and fail-stop logic, with upset rates reduced at the source by a radiation-hardened silicon realization where warranted ([§15](#15-hardware-platform), [§16](#16-reliability)).
+- **Single-event upsets (SEUs):** ECC corrects covered stored-state upsets, and detected uncorrectable errors trigger fail-stop. Deployment-graded radiation hardening can reduce the upset rate at the source. [Hardware](#15-hardware-platform) · [Reliability](#16-reliability)
 
 **Residual risks ([§17](#17-residual-risks-the-honest-ceiling)):** <a id="r-03-004"></a><a id="r-03-005"></a>
 - Timing channels beyond transient execution and DVFS, specification errors, and the proof-tool trust base.
