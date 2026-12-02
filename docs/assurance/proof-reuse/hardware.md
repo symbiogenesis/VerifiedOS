@@ -642,6 +642,71 @@ is a useful qualification result; changing the local lattice or admitting a
 second machine semantics to make the donor theorem fit is not a source import.
 No donor replay, transported theorem or local switcher completion is recorded.
 
+## Capability reachability from a development snapshot
+
+CheriTree traverses tagged pointers from a selected compartment's state and
+reports the permissions that cover each address interval. In its tcpdump case,
+the result exposed transitive access through an argument that callers treated as
+opaque. Use this method to check the authority visible in one concrete execution
+state against the composition that authorized it.
+[Gao et al., CCS 2026, §7.1](https://arxiv.org/html/2609.36731v1#S7.SS1)
+
+The first pilot is a host check over explicit, small fixtures. A fixture names
+one principal, its root capabilities, the tagged and untagged granules in its
+declared readable RAM, the applicable revocation bits and a manifest-derived
+expectation expressed as allowed physical intervals and permissions. Cap the
+first fixture at 64 granules and eight roots. Supply effective capability
+readings and expected load outcomes from the [Sail capability
+model](../../../model/model/core/cap_common.sail) and [capability
+load](../../../model/model/extensions/CHERI/cheri_mem.sail), or use explicit
+synthetic facts identified as such. Decode results carry the tag, bounds, cursor,
+effective permissions and seal state. Include device-backed and sealed edges
+only as opaque boundaries in this pilot.
+
+Traverse only whole aligned capability granules readable through the current
+capability and only when it permits loading capabilities. Enqueue the effective
+loaded value after permission attenuation and revocation, with its parent edge.
+Keep distinct effective permission sets during traversal, including two readings
+of the same granule through different parents. At a fixed point, split intervals
+at their endpoints and report the union of observed read, write and execute
+authority, with a shortest witness path for each excess interval or permission.
+Sealed entries can appear as callable endpoints. Their target state remains
+outside this data-reachability calculation.
+
+The acceptance fixture follows a readable pointer to a second bounded area,
+terminates on a cycle and reports the exact path to an unexpectedly writable
+granule. A paired fixture with weaker load authority removes the writable
+result. Other controls cover cleared tags, a live tag whose modeled load is
+revoked, an unexercised sentry, two different permissions reaching one granule,
+and a missing root, granule or required revocation value. Incomplete input gets
+an incomplete verdict. A complete result binds the fixture or snapshot identity,
+composition identity, model or synthetic-input identity and root roster. The
+output is diagnostic evidence about that state.
+
+A later execution capture must carry complete initial tags and effective root
+values, including relevant saved contexts and grant-table state under the
+[containment contract](../revocation-qualification.md). The existing
+[commit trace](../differential-corpus.md#4-the-commit-trace-schema-version-1)
+reports access tags and lacks the complete initial state and PCC authority.
+Using that trace alone would lose capabilities that were present before the
+trace or never read by the program. Run the comparison on a stopped development
+snapshot outside the production debug lifecycle. Sentry effects, device
+authority, resume paths and arbitrary executions remain proof subjects.
+
+## Hardware-enforced handoff as a negative control
+
+Skadi/Bredi can issue a lock-holder capability for a shared range that suppresses
+overlapping CPU and device capabilities while the lock lives. It also banks
+register and CSR state for device interrupts so handlers cannot use or overwrite
+the interrupted principal's state. Availability still depends on the interrupt
+chain. The local use is to choose negative observations for the [revocation
+join](../rtl-cosimulation-harness.md#8-the-revocation-join). Check that the handoff
+verdict remains pending while overlapping CPU or device authority survives,
+including after an interruption before saved-context cleanup. The existing
+[containment protocol](../revocation-qualification.md) owns the live register
+and in-flight device cases.
+[Ackermann and Bugiel, USENIX Security 2026, §§2.2–2.3 and 4.2](https://www.usenix.org/system/files/usenixsecurity26-ackermann.pdf)
+
 ## 2026-10-23 bounded hardware handoff
 
 Four concrete next uses survive this renewed online source reading. They refine
