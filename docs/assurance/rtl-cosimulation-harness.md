@@ -1,12 +1,12 @@
 # The RTL Co-simulation Harness
 
-*R2's contract: how the curated scalar core's retirements reach the one adjudicator the corpus already uses, what the retirement frame carries and refuses, the bounded model-checking smoke the harness owes under R-15-094, and the revocation join it takes as a specified input. Section numbers here are this document's own.*
+R2 specifies retirement frames, trace comparison, the R-15-094 bounded model check and the revocation interface.
 
-> **What exists and what does not.** The adapter has SystemVerilog writers and a decoder that refuses malformed or partial frames and projects complete frames onto the commit trace. Version 1 has golden-model and fixture evidence. Version 2 has typed fixture and seeded transport controls. **No co-simulation result exists.** The curated core elaborates, but it does not yet compute a correct PC, jump target, data address or integer CSR value and the co-simulation gate has not run ([the RTL tree's own account](../../rtl/README.md#3-what-each-has-been-held-to-and-what-it-has-not)), so no frame has been written by a core, no corpus member has been compared against one, and no bounded model check has run. Everything below that concerns the core is an obligation, not a measurement.
+Version 1 has golden-model and fixture evidence. Version 2 has typed fixture and seeded transport controls. Core-produced frames, corpus co-simulation and bounded model checking remain open. The core elaborates and still needs working PC, jump, address and integer CSR datapaths. [RTL evidence](../../rtl/README.md#3-what-each-has-been-held-to-and-what-it-has-not)
 
 ## 1. The two halves of one comparison
 
-The golden half is the commit trace of [the differential corpus's schema, version 1](differential-corpus.md#4-the-commit-trace-schema-version-1), which the emulator writes under `--trace-commit` for each member, and whose digest the corpus manifest records. The RTL half is the core's RVFI port. Between them sit three pieces and no second adjudicator:
+The emulator writes the reference trace with `--trace-commit`. The corpus manifest records its digest. The RTL trace starts at the core's RVFI port. [Commit trace schema](differential-corpus.md#4-the-commit-trace-schema-version-1)
 
 | Piece | Where | What it does |
 | --- | --- | --- |
@@ -26,7 +26,7 @@ selected in section 4.1; this frame version is distinct from the RVFI-DII packet
 version. Both routes reuse the golden records, normalization and
 `trace.adjudicate`. Their observation sets and fetch claims remain separate.
 
-**A protocol failure is not a divergence, and agreement over a prefix is not agreement.** A torn record once read as a divergence about a run that agreed ([the rig's first finding](../implementation/completion-log.md#s11-join-the-testrig-ecosystem-over-rvfi-dii)), and `trace.adjudicate` treats one stream running out as two machines halting on different conditions, which is right for a legacy oracle and wrong for a corpus gate. So the decoder raises on a broken frame before anything is compared, and a comparison is *complete* only where the verdict agrees and both streams were consumed whole.
+The decoder refuses malformed or partial frames before adjudication. The comparison passes only when the traces agree and both streams are consumed in full. [Transport finding](../implementation/completion-log.md#s11-join-the-testrig-ecosystem-over-rvfi-dii)
 
 ## 2. The frame, version 1
 
