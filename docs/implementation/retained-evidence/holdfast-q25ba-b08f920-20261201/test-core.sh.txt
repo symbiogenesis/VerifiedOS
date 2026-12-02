@@ -1,8 +1,0 @@
-set -euo pipefail
-lane=/root/build/lane-hf-b08f920-packet
-cd "$lane/source-pin"
-export VOS_BUILD_ROOT="$lane/build-pin"
-export VOS_BUILD_DIR=/root/build/q25b-simulator-1125/build
-export VOS_MODEL=/mnt/c/Users/symbi/source/repos/VerifiedOS/.worktrees/hf-b08f920-packet/model
-export UV_OFFLINE=1
-python3 tools/run.py test --jobs 2 --only test_holdfast_core_soundness 2>&1 | tee "$lane/evidence/test_holdfast_core_soundness.log"
