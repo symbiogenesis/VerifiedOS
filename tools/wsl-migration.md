@@ -1,9 +1,9 @@
 # Restore the retained WSL environment on another computer
 
-Preserve the old WSL distribution before rebuilding. It contains Q39 and Q43's
-compiler objects, sealed inputs, helpers, installed libraries, switches and logs.
-Back up the Windows contained-compiler checkout separately at
-`C:\Users\symbi\source\repos\verifiedos-cheri-compcert`.
+Preserve the WSL distribution that holds the retained Q39 and Q43 compiler objects,
+sealed inputs, helpers, installed libraries, switches and logs. On the current host,
+use the recovered distribution listed below. Back up the corresponding Windows
+contained-compiler checkout separately.
 
 ## Current host status
 
@@ -36,11 +36,13 @@ Full native Sail census generation, validation and replay remain
 
 ## Restore procedure for another computer
 
-Run the commands below in PowerShell. Use the exact old distribution name for
-`$oldDistro` and the new distribution name in commands that inspect or extract
-into it. Adjust `E:` and `/mnt/e` to your transfer drive. Finish active builds and
-close applications using the old distribution before exporting it. Keep transfer
-archives and private compiler data outside the public Git index.
+Run the commands below in PowerShell. Use `wsl --list --verbose` to find the
+distribution that contains the artifacts. Set `$oldDistro` to that name and
+`$newDistro` to the installed distribution on the new computer. Set `$transfer`
+to the transfer directory on each computer and adjust `/mnt/e` for the same
+drive in WSL. Finish active builds and close applications using the old
+distribution before exporting it. Keep transfer archives and private compiler
+data outside the public Git index.
 
 ## 1. Export on the old computer
 
@@ -53,9 +55,11 @@ $oldDistro = 'Ubuntu'
 $transfer = 'E:\VerifiedOS-transfer'
 New-Item -ItemType Directory -Force -Path $transfer | Out-Null
 
-wsl --distribution $oldDistro --user root -- uname -m |
-    Set-Content -Encoding ascii -LiteralPath "$transfer\architecture.txt"
-if ($LASTEXITCODE -ne 0) { throw 'Could not record the old architecture' }
+$oldArchitecture = wsl --distribution $oldDistro --user root -- uname -m
+if ($LASTEXITCODE -ne 0 -or -not $oldArchitecture) {
+    throw 'Could not read the old architecture'
+}
+$oldArchitecture | Set-Content -Encoding ascii -LiteralPath "$transfer\architecture.txt" -ErrorAction Stop
 
 wsl --terminate $oldDistro
 if ($LASTEXITCODE -ne 0) { throw 'Could not stop the old distribution' }
@@ -73,11 +77,17 @@ It does not preserve running processes or resume an interrupted kernel audit.
 Copy the two Windows repositories, including their hidden `.git`, worktrees and
 ignored retained outputs. These commands copy into new transfer directories;
 they do not mirror deletions. Robocopy exit codes below 8 indicate success.
+Set `$compilerSource` to the checkout that corresponds to the retained inputs.
 
 ```powershell
 $oldRepos = 'C:\Users\symbi\source\repos'
-foreach ($repoName in @('verifiedos-cheri-compcert', 'VerifiedOS')) {
-    $source = Join-Path $oldRepos $repoName
+$compilerSource = Join-Path $oldRepos 'verifiedos-cheri-compcert'
+$repositories = @{
+    'verifiedos-cheri-compcert' = $compilerSource
+    'VerifiedOS' = Join-Path $oldRepos 'VerifiedOS'
+}
+foreach ($repoName in $repositories.Keys) {
+    $source = $repositories[$repoName]
     if (-not (Test-Path -LiteralPath $source -PathType Container)) {
         throw "Missing repository: $source"
     }
@@ -96,15 +106,30 @@ their own backup if either repository uses them.
 
 ## 2. Check the transfer and architecture on the new computer
 
+The example verifies the tar export. For an offline VHDX backup, verify the
+transferred VHDX against its recorded SHA-256 and use its recorded architecture.
+
 ```powershell
 $transfer = 'E:\VerifiedOS-transfer'
-$expected = (Get-Content -LiteralPath "$transfer\Ubuntu.tar.sha256" -Raw).Trim()
-if ((Get-FileHash -Algorithm SHA256 -LiteralPath "$transfer\Ubuntu.tar").Hash -ne $expected) {
+$expected = (Get-Content -LiteralPath "$transfer\Ubuntu.tar.sha256" -Raw -ErrorAction Stop).Trim()
+$archiveHash = (Get-FileHash -Algorithm SHA256 -LiteralPath "$transfer\Ubuntu.tar" -ErrorAction Stop).Hash
+if ($archiveHash -ne $expected) {
     throw 'The transferred WSL archive hash differs'
 }
-Get-Content -LiteralPath "$transfer\architecture.txt"
+$oldArchitecture = (Get-Content -LiteralPath "$transfer\architecture.txt" -Raw -ErrorAction Stop).Trim()
+```
+
+Compare the saved architecture with the installed guest that would receive the
+snapshot. Set `$oldArchitecture` from the VHDX backup record if using that route.
+
+```powershell
 wsl --list --verbose
-wsl --distribution Ubuntu --user root -- uname -m
+$newDistro = 'Ubuntu'
+$newArchitecture = wsl --distribution $newDistro --user root -- uname -m
+if ($LASTEXITCODE -ne 0 -or -not $newArchitecture -or -not $oldArchitecture) {
+    throw 'Both architectures are required to choose a restore route'
+}
+"Saved distribution: $oldArchitecture. New distribution: $newArchitecture."
 ```
 
 If both distributions report the same architecture, use the whole-distribution
@@ -121,44 +146,49 @@ with `--distribution` and `--user root`; see
 ```powershell
 wsl --import VerifiedOS-Restored C:\WSL\VerifiedOS-Restored "$transfer\Ubuntu.tar" --version 2
 if ($LASTEXITCODE -ne 0) { throw 'WSL import failed' }
+```
+
+For a verified offline `ext4.vhdx` backup, use the VHDX import command.
+
+```powershell
+wsl --import VerifiedOS-Restored C:\WSL\VerifiedOS-Restored "$transfer\ext4.vhdx" --vhd
+if ($LASTEXITCODE -ne 0) { throw 'WSL import failed' }
+```
+
+After the import, check the restored paths before selecting the distribution
+for the repository dispatcher, which invokes the default distribution as root.
+
+```powershell
 wsl --distribution VerifiedOS-Restored --user root -- ls -ld /root/build /root/.opam /root/logs
 if ($LASTEXITCODE -ne 0) { throw 'Expected retained paths are missing' }
-```
-
-After checking the restored files, select it for the repository dispatcher,
-which invokes the default distribution as root:
-
-```powershell
 wsl --set-default VerifiedOS-Restored
-```
-
-If the available backup is already an offline `ext4.vhdx` rather than a tar
-export, use this alternative import into a fresh directory:
-
-```powershell
-wsl --import VerifiedOS-Restored C:\WSL\VerifiedOS-Restored E:\VerifiedOS-transfer\ext4.vhdx --vhd
+if ($LASTEXITCODE -ne 0) { throw 'Could not set the WSL default' }
 ```
 
 ## 3b. Different architectures: retain old files separately
 
 Keep the new distribution and extract the old export into a fresh directory
-inside it. The example uses a distribution named `Ubuntu`.
+inside it. Use the `$newDistro` whose architecture you checked in the previous step.
 
 ```powershell
-wsl --distribution Ubuntu --user root -- mkdir /root/old-wsl-snapshot
+wsl --distribution $newDistro --user root -- mkdir /root/old-wsl-snapshot
 if ($LASTEXITCODE -ne 0) { throw 'Use a fresh snapshot directory' }
-wsl --distribution Ubuntu --user root -- tar --numeric-owner --same-permissions -xpf /mnt/e/VerifiedOS-transfer/Ubuntu.tar -C /root/old-wsl-snapshot
+wsl --distribution $newDistro --user root -- tar --numeric-owner --same-permissions -xpf /mnt/e/VerifiedOS-transfer/Ubuntu.tar -C /root/old-wsl-snapshot
 if ($LASTEXITCODE -ne 0) { throw 'Snapshot extraction failed' }
-wsl --distribution Ubuntu --user root -- ls -ld /root/old-wsl-snapshot/root/build /root/old-wsl-snapshot/root/.opam /root/old-wsl-snapshot/root/logs
+wsl --distribution $newDistro --user root -- ls -ld /root/old-wsl-snapshot/root/build /root/old-wsl-snapshot/root/.opam /root/old-wsl-snapshot/root/logs
+if ($LASTEXITCODE -ne 0) { throw 'Expected retained paths are missing' }
 ```
 
-Adjust `/mnt/e/VerifiedOS-transfer/Ubuntu.tar` when the transfer drive differs.
+Use the tar export for this route and adjust `/mnt/e/VerifiedOS-transfer/Ubuntu.tar`
+when the transfer drive differs.
 Keep the old `/usr`, `/lib`, `/bin` and opam switches inside the archive
 directory. Retain the tar as the original backup. Rebuild the pinned toolchains for
 the new architecture and regenerate compiled outputs whose identities change.
 Historical seals bind the original paths and executable identities. A new Q39
 qualification requires a fresh audit on validated inputs.
-The repository's hosted-only installation and acceptance rules still apply.
+Use the [local switch installation guide](opam/README.md#local-switch-installation)
+for the development toolchain. Cold installation evidence, full gates and other
+hosted-only checks follow the [validation handoff](../AGENTS.md#tool-execution-and-validation).
 
 ## 4. Restore the private Windows source and preserve the old public checkout
 
