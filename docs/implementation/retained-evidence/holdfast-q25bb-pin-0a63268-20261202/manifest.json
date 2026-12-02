@@ -1,0 +1,82 @@
+{
+  "files": {
+    "compare.py.txt": {
+      "bytes": 10721,
+      "encoding": "identity",
+      "path": "compare.py.txt",
+      "sha256": "9615f6657ff0e7764c863532f2a885686ac1cc507ffb49501d04d4eb43dfb3f2"
+    },
+    "comparison.json": {
+      "bytes": 4621,
+      "encoding": "identity",
+      "path": "comparison.json",
+      "sha256": "e9e714aee9eebaf4056954d48eb10d671e94ee0b107ac1611d2e2c2f6a9c5ab7"
+    },
+    "controls.json": {
+      "bytes": 9687,
+      "encoding": "identity",
+      "path": "controls.json",
+      "sha256": "a78b25ba0de89dca7ebd4ace203243202e4bb4e115e7d569c71e4cb0cfc2fc27"
+    },
+    "envelope.json": {
+      "bytes": 59573,
+      "encoding": "identity",
+      "path": "envelope.json",
+      "sha256": "56dde5ef9a9b171b5a642c695d92db55e8557c83edbdf1f844acea4967acf62c"
+    },
+    "guest-focused-tests.log": {
+      "bytes": 318,
+      "encoding": "identity",
+      "path": "guest-focused-tests.log",
+      "sha256": "72b820806c07262a6516e6dad9c58b60479c11501d36eb7b551c1eb531cddac5"
+    },
+    "holdfast-qualification.json": {
+      "bytes": 80631,
+      "encoding": "identity",
+      "path": "holdfast-qualification.json",
+      "sha256": "efaf0c88281097401895cd1e49efe92c489e96609b42c4c90df376cc0c32c584"
+    },
+    "holdfast-qualification.log": {
+      "bytes": 379,
+      "encoding": "identity",
+      "path": "holdfast-qualification.log",
+      "sha256": "12aaf11c3eb6ac8f41ebed6458d887ff31a347dc8bbb26a5d3a46afda13b31e9"
+    },
+    "host-focused-tests.log": {
+      "bytes": 100,
+      "encoding": "identity",
+      "path": "host-focused-tests.log",
+      "sha256": "627dd3c67cdcdd9cfab517f972e0b7fd52ba19e89ac6a4272f5deab3bff5c4c5"
+    },
+    "native-parity.json": {
+      "bytes": 4139,
+      "encoding": "identity",
+      "path": "native-parity.json",
+      "sha256": "c07f1459a86674d12dcaf5e8942e6aa7be5a4a57908ca530d8706996a05032fc"
+    },
+    "replay.sh.txt": {
+      "bytes": 1848,
+      "encoding": "identity",
+      "path": "replay.sh.txt",
+      "sha256": "eb44e243d45ba16e395030d2a02b51ddb401995a5d504d47327b8865be4a5cb1"
+    },
+    "report.json": {
+      "bytes": 2273,
+      "encoding": "identity",
+      "path": "report.json",
+      "sha256": "c46051b5bd2c549de5b07afedc8eacbdb00e82ec933ad1d4613c8cf16d722e7c"
+    },
+    "source-record.json": {
+      "bytes": 9340,
+      "encoding": "identity",
+      "path": "source-record.json",
+      "sha256": "e61d62f3defb90c43fa582ac6c1be9e82ea4bf67997cc7b8f24ba72edc34c188"
+    },
+    "syntax.json": {
+      "bytes": 1182,
+      "encoding": "identity",
+      "path": "syntax.json",
+      "sha256": "0e324c2b04d868a561149538dfdc3fdcce33b238f9edcac1b3f209ccac4b3c5e"
+    }
+  }
+}
