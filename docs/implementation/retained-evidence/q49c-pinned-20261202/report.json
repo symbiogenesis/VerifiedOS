@@ -1,0 +1,77 @@
+{
+  "fixture_sha256": "59a7b56d57a77ec1b07a8e2d1583b6d0cf483137a7d6683499e8b0c5c09f449d",
+  "historical_model_acceptance": "pending",
+  "matched_model_sources": 725,
+  "model_artifacts": {
+    "c_emulator/libriscv_model.a": "ad377ee06c9b584af23a4499802af734b1cfab590ab82d4740eab2495133824d",
+    "c_emulator/sail_riscv_sim": "dae7008727781fe22368c8a1dbaa7c387e33af10a3e2613ef6c23fcbec11560f",
+    "dependencies/softfloat/libsoftfloat.a": "ae0090080f663ac4b6fa5f114a32239b3c9c44917b8828471c17eb81665bbd78",
+    "sail_riscv_model.cpp": "0a48902c75ad5d1a2faeceb1e521d0f0ca557a2b578a6fa94554b24048722623",
+    "sail_riscv_model.h": "dde36f20a5e09abc72d3c73573eadc5cfe7bb625b579d9e2afc2097f678ef29c",
+    "sail_runtime/libsail_runtime.a": "dfa081a2cf4d70211ca062afd50719fb3f3f80821f9ae7769cce854ba3499420"
+  },
+  "model_build_receipt_sha256": "1680c1ec6281102476175f6e84598fe737ef72d7cbb99cd17e7f463e51df6ba5",
+  "sail": {
+    "executable": "/root/.opam/verifiedos-sail-0.20.3-ocaml-5.4.1/bin/sail",
+    "reported_version": "Sail 0.20.3 (sail @ opam-v2.6.1 0.20.3)",
+    "sha256": "6f97c72944ef83ae40a741d0a94145f4410270e2968dd2b53f420eaab8f86417"
+  },
+  "source_revision": "f97e0ecd016f46b9edf59f2e0ccf39ef7b099c67",
+  "sources": {
+    "docs/implementation/retained-evidence/q48a-pinned-verilator-20261130/receipt.json": "6a26be0115fc6a39b22f1561c00a4416f79cee9c61bc71cd92132db6efa7a077",
+    "interfaces/device-registers.json": "91e42e624bd22bc74c1da784a762778272dbfad80c307519085b5209ed96f970",
+    "model/config/verifiedos.json": "7ff6f9dec6fbe0c164d52eea4862cc2cd29fd5d73fe59f498ca6011a1b6f88c2",
+    "rtl/generated/device_registers_pkg.sv": "f021b312f46f28b164761f4c95a447439ef893efbbdf4b01d0ae8aefac79facf",
+    "rtl/vos_block_device.sv": "83b983806b8ad9731e3e91cd172a1271c48dc671b4dea7a69abf9da2990d9f05",
+    "rtl/vos_device_regs_pkg.sv": "6cfd255f374a043dc48d8b92e9f9b09f8d3e3752c7574cd7b4bda8a8da6e2084",
+    "rtl/vos_device_route.sv": "e2c61a0e21489745ee69a40a172a1c52eecd3e57d2fa9189bd13cae81cdc892b",
+    "rtl/vos_soc_decode.sv": "e66f7d45990141c025dc030c01006af96c0307e9571f1ef68896d683199a55b7",
+    "rtl/vos_soc_map_pkg.sv": "bc9289849f71f0fe3041e181f4bce23713d72b872ff175df3d2aa69071a3a395",
+    "tools/cheri-equiv/q49c_block_protocol.cpp": "0869c03943fc374de4c96fa9c13d5345c537e4281df0cc323a2dcbd5925e33fa",
+    "tools/cheri-equiv/q49c_block_protocol.py": "218de68f5440dd79e8d0264d2f11455d91bb8965e2f142d44f798f51d3d2be22",
+    "tools/cheri-equiv/q49c_block_protocol.sv": "85e1121652cc5a033e53902aa691b685a390b0799777e0a3df04d709f1c4e276"
+  },
+  "verdicts": {
+    "baseline": {
+      "binary_sha256": "61658fd4cc47b219176b03ac407497fa98ecf9f77f5998028872f8057d1cf543",
+      "exit_code": 0,
+      "expected_finding": null,
+      "mutated_source_sha256": null,
+      "observations": 34
+    },
+    "busy-write": {
+      "binary_sha256": "5828b834cd7cf961dbba66eed9cf91a4009338f4b3318d14025f4bbc24281372",
+      "exit_code": 1,
+      "expected_finding": "busy-staging-write: RTL register decision disagrees with Sail",
+      "mutated_source_sha256": "06f226358ae0555f1b622dc79e9650a06dafd299c14ac1f9828b735f5e211a3e",
+      "observations": 19
+    },
+    "early-commit": {
+      "binary_sha256": "1a06e166510f9d988f26fa7b0937aedcd5bd4d004eef3a73734a61441b5eddb8",
+      "exit_code": 1,
+      "expected_finding": "complete-first-step: RTL backend event position disagrees with Sail",
+      "mutated_source_sha256": "8c4b35b49f069f438819aeabc344c70858ae63934f8eb23d31580bf70cd6fc43",
+      "observations": 20
+    },
+    "poll-dependent": {
+      "binary_sha256": "1f9ae77a56c0fcce10f9f5d6942f2d98f92190658fae75a9594832c633278a56",
+      "exit_code": 1,
+      "expected_finding": "complete-last-step: RTL backend event position disagrees with Sail",
+      "mutated_source_sha256": "85ef1e5aab4ce04b4aebe03697a7b77a7531d0b081f864bbcb2dd69a17334728",
+      "observations": 21
+    },
+    "wrong-endpoint": {
+      "binary_sha256": "3b8c56f542d1ff2870b5f38fb473be46091f4f7319e4975ca90e6b0661ee5ba7",
+      "exit_code": 1,
+      "expected_finding": "route-first: RTL selected the wrong endpoint",
+      "mutated_source_sha256": "6822cd0d7fd32d0336db36043e386d5e915b6a56b2cd0abc932d23becf79506f",
+      "observations": 1
+    }
+  },
+  "verilator": {
+    "archive_sha256": "18658731b46922ef660bcb650be0aa503d751e5c17eb9d4644fdfabb11835198",
+    "driver_sha256": "d74a5f9cbe9665135fcdcfe2415894e26951d98eb5f01621c38955e6845003d9",
+    "executable_sha256": "93b677120e8e8ef222e4323605b582108642bc1a8dc98f0e2699dc647bec272c",
+    "version": "Verilator 5.054 2026-11-01 rev vUNKNOWN-built20261130"
+  }
+}

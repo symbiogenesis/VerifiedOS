@@ -1,0 +1,64 @@
+{
+  "files": {
+    "baseline.log": {
+      "bytes": 4909,
+      "encoding": "identity",
+      "path": "baseline.log",
+      "sha256": "4bdc61a0281128ad5e7d7b47ca520c8bbf6c5424b02291347f3a1fd8601ecca7"
+    },
+    "busy-write.log": {
+      "bytes": 2778,
+      "encoding": "identity",
+      "path": "busy-write.log",
+      "sha256": "3b772122c4fdfa8ba833b4bea6b908acce24ccc068e973b39491f98f9c0a5d46"
+    },
+    "early-commit.log": {
+      "bytes": 2928,
+      "encoding": "identity",
+      "path": "early-commit.log",
+      "sha256": "db95c826e028916f11ef99fcc2d487dcf0e9f81cf5743a084b74a4d99f5f6324"
+    },
+    "fixture.json": {
+      "bytes": 15530,
+      "encoding": "identity",
+      "path": "fixture.json",
+      "sha256": "59a7b56d57a77ec1b07a8e2d1583b6d0cf483137a7d6683499e8b0c5c09f449d"
+    },
+    "poll-dependent.log": {
+      "bytes": 3070,
+      "encoding": "identity",
+      "path": "poll-dependent.log",
+      "sha256": "98ca21af5d49b032c076d9ee7b99ed7df21458b716cddc941b92a3ca7cf67beb"
+    },
+    "replay.sh.txt": {
+      "bytes": 561,
+      "encoding": "identity",
+      "path": "replay.sh.txt",
+      "sha256": "ed780de85f13b317bf97330b55e05f23000b6fb29c3d68cf8b2946f5b43e0c07"
+    },
+    "report.json": {
+      "bytes": 4599,
+      "encoding": "identity",
+      "path": "report.json",
+      "sha256": "12b9ee47b968efff89b58a375f7e4e3850206fff894a20283f7aa1a88f5b31a3"
+    },
+    "toolchain.txt": {
+      "bytes": 609,
+      "encoding": "identity",
+      "path": "toolchain.txt",
+      "sha256": "58ce2b51434dadea3721f31cc856ad9dd89d3a3baa302ec06032e7c2f928f310"
+    },
+    "validate.log": {
+      "bytes": 101,
+      "encoding": "identity",
+      "path": "validate.log",
+      "sha256": "ae77078dff81247c0cebdc08fb806d3a251234d0ef4c4682dfb3cf545ce74f3d"
+    },
+    "wrong-endpoint.log": {
+      "bytes": 190,
+      "encoding": "identity",
+      "path": "wrong-endpoint.log",
+      "sha256": "b41d82445eaeed3d768b202c6cb2f7b06884e015990801169035aa378a20fd58"
+    }
+  }
+}

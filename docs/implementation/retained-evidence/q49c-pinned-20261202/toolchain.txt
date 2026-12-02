@@ -1,0 +1,6 @@
+Python 3.15.2
+g++ (Ubuntu 15.2.0-16ubuntu1) 15.2.0
+GNU ld (GNU Binutils for Ubuntu) 2.46
+1b6148236631210472bf87126432464b8c694acd02fb27e11eb8c607820fc817  /usr/bin/g++
+95d27d6b6dc53580345a26f2be30ec0f967633d24d9e475ab323ac81711eb4b5  /usr/bin/ld
+g++    q49c_block_protocol.o verilated.o verilated_threads.o Vq49c_block_protocol__ALL.a   /root/build/q25b-simulator-1125/build/c_emulator/libriscv_model.a /root/build/q25b-simulator-1125/build/dependencies/softfloat/libsoftfloat.a /root/build/q25b-simulator-1125/build/sail_runtime/libsail_runtime.a -lgmp  -pthread -lpthread -latomic   -o Vq49c_block_protocol
