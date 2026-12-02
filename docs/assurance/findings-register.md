@@ -1304,9 +1304,9 @@ A defect this repository's own work introduced and the same item closed is a `me
 · Raised: Q38f
 · Disposition: standing, its verdicts otherwise unchanged
 
-**F-626** owed-act: `quickchick properties`, `vectors` and `freeze` and `kernel vectors` stop with a traceback on a per-file timeout or a signal rather than a FAIL line naming the file and the cause
+**F-626** owed-act: `quickchick properties`, `vectors` and `freeze` and `kernel vectors` stopped with a traceback on a per-file timeout or a signal
 · Raised: Q38f
-· Disposition: open, failing closed, owned by no item
+· Disposition: closed by [named Gallina oracle failures](../implementation/completion-log.md#gallina-oracle-diagnostics-and-walk-completeness)
 
 **F-627** measurement: `quickchick.RECIPE` and `INSTALL` pass `-y`, which also answers opam's root-format question
 · Raised: Q38f
@@ -1320,9 +1320,9 @@ A defect this repository's own work introduced and the same item closed is a `me
 · Raised: Q38f
 · Disposition: closed at Q38f, `176015d5` and `7e41851b` implementing the owner's ruling: an ordinary exception kills the mutant, resource exhaustion, a signal or an unclassifiable status leaves it undecided, a program that did not build stays stillborn, and a prover a signal ended leaves it undecided
 
-**F-630** owed-act: nothing checks each walk's printed point count against the domain size Walks.v's header records, so a walk that skips a point still passes
+**F-630** owed-act: the walk reader accepted internally consistent rows that omitted part of their declared domain
 · Raised: Q38f
-· Disposition: open, owned by no item
+· Disposition: closed by the [declared walk population comparison](../implementation/completion-log.md#gallina-oracle-diagnostics-and-walk-completeness)
 
 **F-708** measurement: a proof refusal earlier in a run's compile waves is dropped when a later compile is ended by a signal or gallina's per-file limit, leaving the mutant undecided rather than killed
 · Raised: Q38f

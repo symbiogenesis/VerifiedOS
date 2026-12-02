@@ -98,6 +98,16 @@ lane under `/root/build` and logs under `/root/logs`.
 The tool refuses generated populations above 50,000 cases before expanding them;
 this is a comparison resource limit, not an interface capacity requirement.
 
+The [native concurrency fixture](test/concurrency.c) exercises one producer and
+one consumer on the tracked C and the generated ring declaration. Stage the
+package with `copy-service prepare-package --output PATH` and place the fixture
+in its `test/` directory. Compile from that staged package with
+`cc -std=c17 -pthread -Iinclude -DVOS_COPY_CAMPAIGN=WAKE_RACE test/concurrency.c`.
+The other cases select `WAKE_BEFORE`, `WAKE_AFTER`, `TRANSFER_WRAP` or
+`TRANSFER_UNARMED`. Each checks FIFO identity and payload bytes as applicable.
+Native execution exercises one schedule per invocation. [Q49d](../../PLAN.md#q49)
+requires complete RC11 exploration and the seeded ordering controls.
+
 `python tools/run.py test --only test_copy_service` exercises the tool interface;
 Linux additionally compiles and runs the fixed C controls. The proof gate remains
 the authority for compiled proof acceptance. This finite comparison performs no

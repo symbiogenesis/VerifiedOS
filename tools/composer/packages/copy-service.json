@@ -196,7 +196,7 @@
     },
     {
       "path": "tools/vos/gallina.py",
-      "sha256": "3150d45dbc7bb631e4b5f11d571492f5cc386589a64086375fb5cdeb3070f96d"
+      "sha256": "9b03d499ab655d036b86989f1daee2e61ed9f0da764dd6d1e75b71fcb3793f2f"
     },
     {
       "path": "tools/vos/image.py",
@@ -319,7 +319,7 @@
       "id": "copy-service-boundary",
       "source": {
         "path": "components/copy-service/README.md",
-        "sha256": "9876f5d1eadddff9dcdfc40bb3a8c516e859d8b580dd1a125ada5ab4c6711f91"
+        "sha256": "aeda4ef740c095b162e124326b4e569ea79a5f35b0afc5e5e0f3695649d86aad"
       }
     }
   ],

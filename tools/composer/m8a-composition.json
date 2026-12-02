@@ -602,7 +602,7 @@
         },
         {
           "path": "tools/vos/gallina.py",
-          "sha256": "3150d45dbc7bb631e4b5f11d571492f5cc386589a64086375fb5cdeb3070f96d"
+          "sha256": "9b03d499ab655d036b86989f1daee2e61ed9f0da764dd6d1e75b71fcb3793f2f"
         },
         {
           "path": "tools/vos/image.py",
@@ -715,7 +715,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/copy-service.json",
-        "sha256": "013647b604dcdfac2834e35c106e3388777cf53a8761aaaa1481ebee9ff72bd4"
+        "sha256": "45daf05e82ea8b6aa98b0309a59358d1f5b93d672217b45bc26879da4081e3a6"
       },
       "artifact_slot": "copy-service-artifact",
       "entry": null,

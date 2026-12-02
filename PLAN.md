@@ -413,22 +413,22 @@ These figures cover the priced reference-build, assessment and named hardening b
 <!-- estimate-summary:start -->
 | Measure | Value |
 | --- | --- |
-| Total estimate midpoint h | 4,724.7 |
-| Total estimate range h | 3,278.6–6,170.8 |
-| Completed scope h | 1,436.8 |
-| Complete by estimate % | 30.4 |
-| Remaining h | 3,287.9 |
+| Total estimate midpoint h | 4,713.9 |
+| Total estimate range h | 3,272.8–6,155 |
+| Completed scope h | 1,437 |
+| Complete by estimate % | 30.5 |
+| Remaining h | 3,276.9 |
 | Committed remaining h | 1,760.9 |
 | Open class I h | 522 |
-| Open class X h | 2,765.9 |
+| Open class X h | 2,754.9 |
 | Retained completion estimate h | 834 |
 | Unmeasured completed items | 73 |
-| Calibrated total h | 5,735 |
+| Calibrated total h | 5,719.6 |
 | Committed M8a open h | 55 |
 | Committed M8b open h | 105.5 |
 | Other committed open h | 1,600.4 |
 | Conditional open h | 1,022 |
-| Unfunded option open h | 505 |
+| Unfunded option open h | 494 |
 | Committed M8a open class X h | 0 |
 | Committed M8a open range h | 35–75 |
 <!-- estimate-summary:end -->
@@ -1111,10 +1111,11 @@ No assessment completion automatically increases a performance estimate. For an 
 * [ ] **Q49 · Qualify selected operating-system research on local boundaries**
   * Use the [research disposition](docs/background/critique.md#selected-operating-system-research), [scalar observation](docs/implementation/completion-log.md#q49a-observe-successful-capability-traffic-in-the-scalar-corpus) and [paired workload result](docs/implementation/completion-log.md#q49g-generate-and-check-paired-ordinary-fetch-capability-workloads) at the boundaries below. The estimates cover optional bounded local trials with their named source artifacts available. Missing producers and foundations return to their existing owners or require separate scope and estimates.
   * [ ] **Q49b · Compare reachable capability authority with the composition at stopped states** · 14 h, range 7–21 · X
-    * **Start:** [the snapshot qualification](docs/assurance/proof-reuse/hardware.md#capability-reachability-from-a-development-snapshot). **Owns:** the bounded fixture walk and witness reporting, then actual stopped development captures once the root, tag, effective-load and revocation producers exist. **Check:** compare observed permissions and paths with the composition, including opaque arguments, permission attenuation, cycles, revoked loads and incomplete state. For handoff, refuse completion in the presence of surviving CPU, saved-context or device use. **Join:** M7.1's exact composition, Q22a/M4.4's holder inventory and R2's [handoff controls](docs/assurance/proof-reuse/hardware.md#hardware-enforced-handoff-as-a-negative-control).
-  * [ ] **Q49c · Compare device transitions and independent address routes** · 11 h, range 6–16 · X
-    * **Start:** [the block protocol and route comparison](docs/implementation/contracts/device-registers.md#device-protocol-and-route-comparison) and [Q48a's Verilator fixture](docs/implementation/completion-log.md#q48a-share-the-rtl-block-pio-payload-registers). **Owns:** the independently observed RTL response, requester route, progress and backend effects against the declared model on one bounded fixture. **Check:** completion through acknowledgement, unstaged data, busy write, reset and incorrect endpoint or early progress. Keep route selection and the device's register decision visible. **Join:** R1c-ii's device and map, and R2's transport. Any later peripheral expands the comparison only with its declared protocol, environment and timing inputs.
+    * **Fixture checkpoint:** the [bounded snapshot reader](tools/vos/capability_reachability.py) checks root and RAM completeness, permission attenuation, cycles, revocation and shortest excess witnesses. Six focused controls include surviving live CPU, saved-context and device use. The supplied observations are synthetic.
+    * **Start:** [the snapshot qualification](docs/assurance/proof-reuse/hardware.md#capability-reachability-from-a-development-snapshot). **Owns:** actual stopped development captures once the root, tag, effective-load and revocation producers exist. **Check:** compare observed permissions and paths with the composition and refuse handoff completion in the presence of surviving CPU, saved-context or device use. **Join:** M7.1's exact composition, Q22a/M4.4's holder inventory and R2's [handoff controls](docs/assurance/proof-reuse/hardware.md#hardware-enforced-handoff-as-a-negative-control).
+  * [Q49c's bounded block protocol and route comparison](docs/implementation/completion-log.md#q49c-compare-device-transitions-and-independent-address-routes) has landed. R1c-ii and R2 own the integrated device, map and transport.
   * [ ] **Q49d · Exercise real shared-ring C against bounded concurrency schedules** · 10 h, range 5–15 · X
+    * **Native fixture checkpoint:** the [actual-source harness](components/copy-service/test/concurrency.c) passed five strict Clang 21.1.8 pthread cases using the generated ring declaration. GenMC 0.20.0 compiled the initial case but did not finish LLVM transformation under bounded retries. Complete RC11 exploration, targeted interleaving witnesses and both executed controls remain required.
     * **Start:** the [actual-source trial](docs/assurance/proof-reuse/systems.md#sys-actual-source-rings-bounded-concurrency-evidence) and M7.1e's copy service. **Owns:** a one-producer/one-consumer checker run against tracked C and the generated ring declaration. **Check:** reach wrap, reuse and the arm/recheck race, detect both still-executable seeded ordering changes, and record the tool, memory model and search bounds. **Join:** the existing projected Ztso and executed target evidence. Native weak-memory and hardware notification proofs keep their own acceptance.
   * [ ] **Q49e · Qualify proof interfaces on selected copy and resident-read clients**
     * [ ] **Q49e-i · Check the framed copy-service publish link** · 14 h, range 8–20 · X
@@ -1126,7 +1127,7 @@ No assessment completion automatically increases a performance estimate. For an 
   * [ ] **Q49f · Compare compiled pool geometry and bounded ready stock** · 13 h, range 7–19 · X
     * **Start:** [the matched allocator comparisons](docs/implementation/static-memory/literature.md#compiled-pool-geometry-and-prepared-slots) and the existing class, alignment and arena witnesses. **Owns:** compare exact immutable slot layouts under the same demand, then compare on-request zeroing with reserved-slot preparation holding the selected layout fixed. **Check:** reject illegal base/length, live or delayed holders, incomplete zeroing, unsupported bursts and over-budget preparation. Keep the standing candidate unless the documented demand, space or worst-case latency predicate passes with all charged resources and deadlines. **Join:** Q5b's actual placement data, Q22a and M4.4/R2's reuse evidence, Q34c's pool service, Q32's optional workflow inputs and M7.2's compiled target capture.
 
-**Q subtotal:** 2,896.2 h · 61% · 587.2 h complete · open range 1,312–3,306 h.
+**Q subtotal:** 2,885.4 h · 61% · 587.4 h complete · open range 1,306–3,290 h.
 
 ### M0 · Hardware reference
 
@@ -1697,8 +1698,8 @@ Calendar delivery depends on the accepted joins, especially M8a's.
 | attended | All | 63 | 323.9 | 238.4 | 0.74 |
 | agent-parallel | I | 42 | 381 | 130.6 | 0.34 |
 | agent-parallel | X-read | 11 | 107.5 | 36.9 | 0.34 |
-| agent-parallel | X-authored | 22 | 243.1 | 42.7 | 0.18 |
-| agent-parallel | All | 75 | 731.6 | 210.2 | 0.29 |
+| agent-parallel | X-authored | 23 | 254.1 | 42.9 | 0.17 |
+| agent-parallel | All | 76 | 742.6 | 210.4 | 0.28 |
 <!-- calibration-results:end -->
 
 ### Calibration record
@@ -1892,6 +1893,7 @@ One row per completed item marked `agent-parallel`, using the [calibration recor
 | Q42 | n/a | n/a |
 | Q46a | n/a | n/a |
 | Q46c | n/a | n/a |
+| Q49c | X-authored | 11 |
 | M0.20 | n/a | n/a |
 | M1.2a | X-read | 4 |
 | M1.2b | n/a | n/a |
@@ -2170,21 +2172,9 @@ missing source transport and machine-law inputs in its own cell.
 
 ### Gallina oracle failure reporting and walk completeness
 
-- **F-626. Start:** the checked Gallina runner and the existing QuickChick and
-  kernel command paths. **Owns:** terminal diagnostics for a prover timeout or
-  signal during staging-dependent compilation, the generated vector run or the
-  property harness. **Check:** each of `quickchick properties`, `vectors` and
-  `freeze`, and `kernel vectors` exits with status 1 and a `FAIL` line naming the
-  exact file and cause. Focused controls inject both failure classes and retain
-  normal compilation, refusal and output publication behavior. **Join:** the
-  existing instrument switches and Host CI.
-- **F-630. Start:** the tracked `Walks.v` domain declarations and the exhaustive
-  walk reader. **Owns:** check the expected walk population and cardinalities
-  before reporting a successful exhaustive run. **Check:** a complete response
-  retains its verdict. A truncated count, duplicate name, missing walk or unknown
-  walk refuses by name even when each emitted row is internally consistent.
-  Derive the expected population from its declared source and exercise focused
-  host controls. **Join:** the existing native QuickChick recipe.
+The [Gallina oracle maintenance](docs/implementation/completion-log.md#gallina-oracle-diagnostics-and-walk-completeness)
+closes F-626 and F-630 in the local readers and command paths. Replay of the
+native QuickChick recipe remains with the instrument workflow.
 
 ## Proof structure maintenance
 

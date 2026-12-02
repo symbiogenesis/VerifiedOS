@@ -1666,7 +1666,7 @@ Q38a–Q38l hardened proof-source readers, qualified instrument switches, adopte
 
 The finish predicate at `7eac8b19` required Q38f, Q38g, Q38h, Q38j and Q38l to land with no further child; all five landed. Q38i's comparison adds only its literals and lemmas. Q38h's final covering Guest CI run 36937812496 compares `28c26ec8` with `97ecd755` and finds no difference across all rewritten modules. Other children changed tools, harnesses, locks and guides. No existing statement moved.
 
-No finding remains assigned to a Q38 child as its open owner. The [placement exporter repair](#placement-export-coverage) closes F-515 within Q5b. F-566 requires a register act, F-596/F-598 remain reported and unclosed, and F-704 shares F-496's act. F-626 and F-630 are assigned to [Gallina oracle maintenance](../../PLAN.md#gallina-oracle-failure-reporting-and-walk-completeness). F-701 and F-713 have no item owner. Child entries retain the instrument, kernel and measurement qualification boundaries.
+No finding remains assigned to a Q38 child as its open owner. The [placement exporter repair](#placement-export-coverage) closes F-515 within Q5b. The [Gallina oracle repair](#gallina-oracle-diagnostics-and-walk-completeness) closes F-626 and F-630. F-566 requires a register act, F-596/F-598 remain reported and unclosed, and F-704 shares F-496's act. F-701 and F-713 have no item owner. Child entries retain the instrument, kernel and measurement qualification boundaries.
 
 Landed: Tier A. The parent's closing decides that its finish line held and its allocation was carried out. The integrator's read covers:
 
@@ -1832,11 +1832,11 @@ The three closing runs tested `a00a5538`:
   * **Q38l's join read seed's `-- ` notes as part of the verdict before them, and its closing-line pattern and shortfall count missed the undecided mutants the closing line counts.** `51c65691` skips the notes and completes a step when its decided and undecided mutants count every one its head picked. F-623.
   * **No contract stated what a run with an undecided mutant exits.** It exits 1, as a run with a survivor or an unseeded mutant does, and Q38l's route reads the journal rather than the exit. F-624.
   * **`seed coq`'s enumerative mode shares the journalling, so it also journals each compile and leaves a stopped compile's mutant undecided, beyond the Owns' `--quickchick`.** Its verdicts are otherwise unchanged. F-625.
-  * **`quickchick properties`, `vectors` and `freeze` and `kernel vectors` stop with a traceback on a per-file timeout or a signal rather than a FAIL line naming the file and the cause.** Both fail closed. Open, owned by no item. F-626.
+  * **`quickchick properties`, `vectors` and `freeze` and `kernel vectors` stopped with a traceback on a per-file timeout or a signal.** Closed by the [Gallina oracle repair](#gallina-oracle-diagnostics-and-walk-completeness). F-626.
   * **`RECIPE` and `INSTALL` pass `-y`, which also answers opam's root-format question.** Q38l's route runs them only over the fresh root its bootstrap creates, and the guides keep `provision --apply`'s import out of the local guest. F-627.
   * **A stopped Gallina compile left QuickChick's extracted program running, which loaded every later compile's timing.** `67472e21` ends the compile's whole process group. F-628.
   * **A drawn set whose program built and then crashed scored its mutant stillborn.** Under the owner's ruling, an ordinary exception kills the mutant; resource exhaustion, a signal or a status the reader cannot classify leaves it undecided; a program that did not build stays stillborn; and a prover a signal ended leaves its mutant undecided. `176015d5` and `7e41851b` implement it. F-629.
-  * **Nothing checks each walk's printed point count against the domain size Walks.v's header records, so a walk that skips a point still passes.** Open, owned by no item. F-630.
+  * **A walk could omit points and still pass because the reader checked only the emitted row's internal counts.** Closed by the [Gallina oracle repair](#gallina-oracle-diagnostics-and-walk-completeness). F-630.
   * **A proof refusal earlier in a run's compile waves is dropped when a later compile is ended by a signal or the per-file limit, leaving the mutant undecided rather than killed.** It errs toward undecided, the ruling treating a signal as the limit is treated. F-708.
   * **seed.py's comment said a refuted set kills the mutant however the run ends, while a drawn compile stopped at the per-file limit is undecided before its output is read.** `23d80862` narrows it. F-709.
   * **No test held gallina's reading of GNU time's signal line, both signal cases using a status above 128.** `f0e87ba8` holds it with a status below 128. F-710.
@@ -2172,6 +2172,29 @@ Landed: Tier A.
 **Archived completion**
 
 `544e460a` adds `model corpus --capability-traffic` over the existing scalar ELFs. It joins each capability memory instruction to its assembled site and matches a tagged store to the live and tag-cleared loads by address and stored encoding. The two Sail replays passed their standing checks and trace digests. `cap-memory` reported seven tagged stores and four tagged destination writes. `cap-revoke` reported four tagged stores and three tagged destination writes. The permission and revocation comparisons both preserved the read bits and cleared the destination tag on the selected control. Focused tests rejected trace truncation, missing effects, wrong access width, address, destination, tag and encoding. The measurement identifies observed accesses in these two runs. Q49g owns generated workloads and ordinary-fetch target timing has its own evidence boundary. [Workload contract](../assurance/differential-corpus.md#97-generated-workloads-that-complete-capability-memory-accesses)
+
+Landed: Tier A.
+
+<a id="q49c-compare-device-transitions-and-independent-address-routes"></a>
+
+### Q49c · Compare device transitions and independent address routes
+
+**Archived estimate** · Q · 0.22 h actual · agent-parallel
+
+At `f97e0ecd`, pinned Verilator 5.054 and the retained Sail build agreed on
+34 ordered observations of the eight-byte block fixture. The traces cover
+aperture routing and register decisions, complete and incomplete writes,
+busy staging refusal, unpolled progress, terminal acknowledgement and reset
+cancellation. Four compiled controls reached the expected disagreements for
+wrong endpoint, busy write, early commit and poll-dependent completion. The
+fixture binds the declared composition, generated map, Sail and RTL
+artifacts, and tool identities. R1c-ii and R2 own the integrated map, device
+and transport. Persistence and asynchronous callback identity require the
+backing adapter. [Pinned transition and route evidence](retained-evidence/q49c-pinned-20261202/manifest.json), SHA256 `57f73ca6236e36dbe8711649e0d0af25993f94051a8bd81d983c60f5c6c1a6ab`.
+
+The measured agent interval was 13m01s. The original estimate was 11 h,
+range 6–16 h, class X. The retained build supplied the bounded Sail inputs
+while full-model acceptance remained pending.
 
 Landed: Tier A.
 
@@ -4928,6 +4951,21 @@ matched the generated bytes and `test --only test_memplan` passed 14 cases,
 including the live geometry, alias equality, malformed terms and the existing
 admission decisions. This closes F-515. Q5b still requires the actual roster
 comparison. [Export contract](placement-search.md#1-the-export)
+
+Landed: Tier A.
+
+### Gallina oracle diagnostics and walk completeness
+
+**Archived completion**
+
+`12d9a292` reports timed-out and signalled prover invocations as named failures
+in the QuickChick and kernel vector commands. `f35a6b3a` uses the declared
+population in [Walks.v](../../tools/quickchick/Walks.v) to refuse missing,
+unknown, duplicate or short walk results before accepting a pristine run.
+Seeded mutations retain their existing result classification. Focused Windows
+and WSL Gallina and seed controls and static analysis passed. The native
+QuickChick recipe remains pending. This closes the reader and command defects
+F-626 and F-630.
 
 Landed: Tier A.
 

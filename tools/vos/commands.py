@@ -86,6 +86,8 @@ COMMANDS: tuple[Command, ...] = (
             "what an edit to the apex statement re-opens, before the work starts"),
     Command("revocation", "vos.cli.revocation",
             "bounded revocation completion and address-reuse counterexamples"),
+    Command("capability-reachability", "vos.cli.capability_reachability",
+            "compare bounded synthetic capability authority with composition expectations"),
     Command("inference-admission", "vos.cli.inference_admission",
             "finite host residency and symbolic grant decisions for decoded shapes"),
     Command("resident-reads", "vos.cli.resident_reads",
