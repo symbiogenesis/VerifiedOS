@@ -333,7 +333,7 @@ SHA256 `2c51ff1d517a97296ab21423fc5e152d7cca29723a15a44df90cddd87d3acaf6`.
 HoldFast's packet layout proof derives framing and field readability from
 abstract entry premises. The deployed caller must establish those premises,
 including live capabilities and initialized fields before the first metadata
-read. [HoldFast foreign entry](https://github.com/symbiogenesis/HoldFast/blob/4784128dd8d85926c4102c57b477b56ed36cf752/docs/language/first-release.md#foreign-entry)
+read. [HoldFast foreign entry](https://github.com/symbiogenesis/HoldFast/blob/0a63268b9c930b1e52a4f786e0a017b4a759f9de/docs/language/first-release.md#foreign-entry)
 
 The handoff compares producer identities with the
 [`74753bf` handoff](../implementation/retained-evidence/holdfast-q35-74753bf-20261130/manifest.json),
