@@ -1,48 +1,44 @@
 # VerifiedOS
 
-VerifiedOS is developing an in-order CHERI-RISC-V SoC and a seL4-inspired multikernel. Its planned proof chain connects the specification, source, machine code, Sail ISA model and RTL. Security takes priority over performance and compatibility. [Implementation status](PLAN.md#current-summary)
+VerifiedOS is an in-order CHERI-RISC-V SoC and seL4-inspired multikernel in development. The project prioritizes security over performance and compatibility and aims to connect the specification, source, machine code, Sail model and RTL by proof. [Implementation status](PLAN.md#current-summary)
 
-The first release targets a general-purpose laptop and defers the browser, handset and server ensemble. The design favors open standards where they preserve its guarantees. The compatibility plan proposes OpenCL, SPIR-V and HIP and assesses Vulkan and Vulkan SC frontends. [Laptop requirements](docs/spec.md#r-18-004a) · [Release scope](docs/spec.md#r-18-004) · [Open standards policy](docs/spec.md#r-04-001a) · [Compute and graphics compatibility](docs/implementation/compute-compatibility.md)
+The first release targets a general-purpose laptop. The browser, handset and server ensemble come later. The project favors open standards that preserve the verification and security requirements. [Release scope](docs/spec.md#r-18-004) · [Laptop requirements](docs/spec.md#r-18-004a) · [Open standards policy](docs/spec.md#r-04-001a) · [Compute and graphics compatibility](docs/implementation/compute-compatibility.md)
 
 [Design highlights](#design-highlights) · [Bug-class inventory](#bug-classes-removed-by-construction) · [Specification](#specification) · [Project plan](PLAN.md) · [License](#license)
 
 ## ✨ Design highlights <a id="design-highlights"></a>
 
-### Bespoke seL4-inspired multikernel
+### seL4-inspired multikernel
 
-Each core runs a minimal capability kernel with seL4-style endpoints and a static CHERI object graph. The design targets non-interference. Services run in confined compartments. [Kernel design](docs/spec.md#r-07-001)
+Each core runs a capability kernel with seL4-style endpoints and a static CHERI object graph. Services run in compartments. [Kernel design](docs/spec.md#r-07-001) · [Non-interference](docs/spec.md#r-17-009)
 
-### Deterministic where a guarantee needs it, elastic where the desktop does
+### Fixed-tier services and elastic desktop domains
 
-The fixed tier reserves time and memory for trusted services and deadlines. Desktop apps launch, close and share resources within their elastic domain's budget. [Fixed tier](docs/spec.md#r-07-037f) · [Elastic domains](docs/spec.md#r-07-037e)
+The fixed tier reserves time and memory for trusted services and deadlines. Desktop apps share composition-fixed time budgets and memory pools. An isolated app gets its own domain and label. [Fixed tier](docs/spec.md#r-07-037f) · [Elastic domains](docs/spec.md#r-07-037e) · [Pool placement](docs/spec.md#r-08-047a) · [Isolated apps](docs/spec.md#r-14-011c)
 
 ### Fixed-latency on-die memory with end-to-end ECC
 
-On-die SRAM and denser gain cells provide two fixed-latency classes with CHERI tags, ECC and revocation checks. Bulk capacity depends on part qualification. [Memory placement and timing](docs/hardware/isa-profile.md#7-microarchitectural-mandates-carried-by-the-profile)
+On-die SRAM and gain cells provide two fixed-latency classes with CHERI tags, ECC and revocation checks. Bulk capacity depends on part qualification. [Memory placement and timing](docs/hardware/isa-profile.md#7-microarchitectural-mandates-carried-by-the-profile)
 
-### One die is one machine, and a server is several
+### Single-die machines and server ensembles
 
-Each die is a complete machine. The later server ensemble links machines with separate memory and trust roots by scheduled, authenticated messages. [Machine boundary](docs/spec.md#r-15-162) · [Ensemble limits and qualification](docs/spec.md#r-02-003a)
+The planned server links independent single-die machines through scheduled, authenticated messages. Each machine has its own memory and root of trust. [Machine boundary](docs/spec.md#r-15-162) · [Ensemble requirements](docs/spec.md#r-02-003a)
 
-### CHERI in place of the usual protection hardware
+### CHERI protection for CPU and DMA
 
 CPU and DMA accesses use physical addresses and hardware-checked CHERI bounds and permissions. [ISA exclusions](docs/hardware/isa-profile.md#6-exclusions)
 
 ### Temporal safety and definite initialization
 
-At admission, CHERI-TAL checks lifetimes and definite initialization in native binaries. At runtime, revocation invalidates stale authority before reuse, and zeroization erases prior-tenant data. [Admission](docs/spec.md#r-05-029) · [Revocation and reclamation](docs/spec.md#r-08-004)
+CHERI-TAL checks native binaries for lifetime safety and definite initialization at admission. Runtime revocation and zeroization protect reuse. [Admission](docs/spec.md#r-05-029) · [Revocation and reclamation](docs/spec.md#r-08-004)
 
-### No speculative or out-of-order execution
+### In-order, single-threaded cores
 
-Cores issue in order. Static branch prediction may fetch from the wrong path. Execution waits for the branch to resolve. [Audited speculative and history-dependent structures](docs/hardware/absence-contract.md)
-
-### No simultaneous multithreading (SMT)
-
-Each core has one hardware thread. [Thread-context audit](docs/hardware/absence-contract.md#3-the-register)
+Cores issue in order with one hardware thread each. Static branch prediction may fetch ahead. Execution waits for branch resolution. [Hardware absence audit](docs/hardware/absence-contract.md)
 
 ### Scalar, vector and matrix cores
 
-Scalar, vector and matrix cores share a capability model and expose class-specific instructions. They run graphics, optional software inference and device control. Optional immutable inference hardware requires separate qualification. [Core classes](docs/hardware/isa-profile.md#8-core-classes) · [Inference module](docs/spec.md#r-04-010b)
+The core classes share a capability model and run graphics, optional software inference and device control. Optional immutable inference hardware requires separate qualification. [Core classes](docs/hardware/isa-profile.md#8-core-classes) · [Inference module](docs/spec.md#r-04-010b)
 
 ### On-die OpenTitan-class root of trust
 
@@ -50,24 +46,20 @@ A scalar CHERI core handles measured boot, key custody and attestation. [Root of
 
 ### Holder-controlled generation signing
 
-The device holder controls which public keys can authorize a system generation, including whether to keep the vendor's generation key. The boot ROM verifies the root-of-trust runtime under a separate lifecycle-specific root. The runtime uses that same root to verify the machine-mode firmware. [Generation signing roots](docs/spec.md#r-09-036a) · [Boot signature bindings](docs/implementation/contracts/boot-handoff.md#5-measurement-and-the-operations-the-boot-image-calls)
+The holder selects the public keys that authorize system generations and can remove the vendor's key. The ROM verifies the root-of-trust runtime, which verifies machine-mode firmware under the same lifecycle-specific ROM root. [Generation signing roots](docs/spec.md#r-09-036a) · [Boot signature bindings](docs/implementation/contracts/boot-handoff.md#5-measurement-and-the-operations-the-boot-image-calls)
 
-### The device builds its own software
+### On-device builds and admission
 
-The resident toolchain builds and proves software locally. Native builds execute in successor generations. A precomposed host validates and interprets Wasm bundles in the current session. [Resident toolchain](docs/spec.md#r-13-027) · [Application admission](docs/spec.md#r-02-008)
-
-### Memory planned before boot, with elastic pools for the desktop
-
-Composition assigns fixed-tier memory and reserves desktop pools. Apps allocate from their domain's pool for their memory class and island. An app declared isolated, such as a credential manager, gets its own domain, label and pools. [Pool placement](docs/spec.md#r-08-047a) · [Allocation and reuse](docs/spec.md#r-08-047b) · [Isolated apps](docs/spec.md#r-14-011c)
+The resident toolchain builds and proves software locally. Native builds execute after admission into a successor generation. A precomposed host validates and interprets Wasm bundles in the current session. [Resident toolchain](docs/spec.md#r-13-027) · [Application admission](docs/spec.md#r-02-008)
 
 ## 🧱 Bug-class inventory <a id="bug-classes-removed-by-construction"></a>
 
-The inventory describes the intended release design. The mode labels identify how the design addresses each risk. Native guarantees apply to admitted native apps and interpreter hosts. The Wasm engine must confine a guest to its arena and declared interfaces. Object lifetimes and bounds within the guest's linear memory follow the guest semantics. [Implementation status](PLAN.md#current-summary) · [Wasm guest guarantees](docs/spec.md#r-14-013a)
+The inventory covers the release design and its limits. Native guarantees apply to admitted binaries, including interpreter hosts. The Wasm interpreter must confine guests to their arenas and declared interfaces. Guest semantics govern object lifetimes and bounds inside linear memory. [Implementation status](PLAN.md#current-summary) · [Wasm guest guarantees](docs/spec.md#r-14-013a)
 
 [RISC-V and microarchitecture](#risc-v-and-microarchitectural-omissions) · [CHERI bounds](#cheri-capability-tags-bounds-and-monotonicity) · [Compartments and lifetime](#cheriot-lineage-compartments-sentries-and-lifetime) · [Time partitioning](#static-time-partitioning) · [Write-before-read](#mon-chéri-property-re-homed-without-a-second-tag-plane) · [Binary admission](#cheri-tal-and-binary-admission) · [OS and supply chain](#verified-os-io-storage-and-supply-chain-construction) · [Detected faults](#faults-the-machine-detects-rather-than-prevents) · [Transferred obligations](#obligations-discharged-elsewhere) · [Proof artifacts](#the-proof-artifacts-themselves) · [Limits](#what-this-inventory-does-not-claim)
 
 - 🕳️ **Absent** · Design omits the enabling mechanism.
-- 🛡️ **Enforced** · Runtime protection, such as CHERI access checks or authenticated reads.
+- 🛡️ **Enforced** · Runtime protection applies.
 - ✋ **Rejected** · An admission or release gate refuses the artifact.
 - ✅ **Proved** · Release requires a machine-checked theorem. [Proof-artifact gates](#the-proof-artifacts-themselves) · [Theorem inventory](docs/assurance/crown-jewels.md)
 - 🔔 **Detected** · Covered faults trigger correction or fail-stop.
@@ -150,23 +142,23 @@ The [microarchitectural absence contract](docs/hardware/absence-contract.md) lis
 
 ### Static time partitioning
 
-A compartment receives a fixed-table slot or whole core at composition; no runtime action can enlarge that share. This bounds interference, not availability under fault, a separately recorded residual. Each desktop elastic domain is one such tenant: inside one, apps share its slots by a proved proportional share rather than by fixed slots, and the rows below say where that changes the claim.
+Composition fixes each compartment's slots or cores. Desktop apps share their elastic domain's slots through proportional dispatch. Availability under faults remains a residual. [Fixed and elastic scheduling](docs/spec.md#r-07-037e) · [Availability limits](docs/spec.md#17-residual-risks-the-honest-ceiling)
 
 | Potential bug or attack class | Construction | Mode |
 | --- | --- | --- |
 | CPU starvation and scheduling denial of service by a hostile or runaway compartment | Each core runs a table-driven cyclic executive of fixed, time-triggered slots: no priorities, no run queue, and no runtime decision over the table. Inside a desktop elastic domain a runaway app receives only its proved proportional share and cannot touch another tenant's slot | **🕳️&nbsp;Absent**<br>**✅&nbsp;Proved** |
-| Priority inversion and priority-inheritance chains | There are no priorities to invert, so no inheritance chain can form; the desktop's dispatch uses weights and virtual deadlines rather than priorities, and no call blocks | **🕳️&nbsp;Absent** |
-| Kernel lock contention | There is no shared mutable kernel data, no kernel locks, and no kernel threads; the kernel runs on the caller's budget | **🕳️&nbsp;Absent** |
-| Interrupt storms and interrupt-driven preemption of an unrelated partition | Interrupt arrival is latched pending state read by ordinary loads in the owner's own slot; the slot-boundary timer is the machine's only asynchronous trap | **🕳️&nbsp;Absent** |
+| Priority inversion and inheritance chains | Fixed-tier slots have no priorities. Desktop dispatch uses weights and virtual deadlines. Calls never block | **🕳️&nbsp;Absent** |
+| Kernel lock contention | Kernels share no mutable data, use no locks or threads, and run on the caller's budget | **🕳️&nbsp;Absent** |
+| Interrupt storms and preemption of unrelated partitions | Devices latch pending events for the owner to load in its slot. Only the slot timer raises an asynchronous trap | **🕳️&nbsp;Absent** |
 | Termination and progress channels between partitions | The frame is non-work-conserving across labels: a partition that idles, diverges, or faults burns its slot without moving any boundary, so peers observe the schedule, never its progress. A compartment can read its own slot width, and apps sharing a desktop elastic domain share a label and can observe one another's activity through their own timing and the pool; both are recorded residuals. An app [declared isolated](docs/spec.md#r-14-011c) runs in a domain and label of its own, outside the others' view | **🕳️&nbsp;Absent**<br>**🚩&nbsp;Residual** |
 | A desktop app's time or memory spilling into the fixed tier or another tenant | Each elastic domain's envelope of slots, cores and pool is fixed at composition; no app's runtime choice moves another tenant's slot or byte, the boundary timer never cuts an app mid-reaction, and no capability derived from the pool can leave the domain | **🕳️&nbsp;Absent**<br>**🛡️&nbsp;Enforced** |
 | Slot overruns spilling into another partition's time | Admission proves via interval arithmetic that slot budgets fit the major frame. Overrun restarts the offender | **🕳️&nbsp;Absent**<br>**✅&nbsp;Proved** |
 | Forced revocation sweeps spilling into another partition's time | Grant churn sweeps only the granter's footprint, within fixed slots that cannot grow | **🕳️&nbsp;Absent**<br>**✅&nbsp;Proved** |
-| Cross-machine back-pressure, flow-control stalls, and contention over an ensemble link | The link's slot tables are an output of the admission artifact beside the fabric schedule: non-work-conserving, no arbitration, no retry, no flow control, so a peer can fill its own slots and never move this machine's frame; the unauthored isolation-model residual applies | **🕳️&nbsp;Absent**<br>**🚩&nbsp;Residual** |
+| Ensemble-link back-pressure and contention | Composition fixes link slots without arbitration, retries or flow control. A peer can fill only its own slots. The isolation model remains open | **🕳️&nbsp;Absent**<br>**🚩&nbsp;Residual** |
 
 ### Mon CHÉRI property, re-homed without a second tag plane
 
-CHERI-TAL implements Mon CHÉRI's **write-before-read** guarantee statically, without a runtime metadata plane. Eager zeroization prevents prior-tenant disclosure.
+CHERI-TAL checks Mon CHÉRI's **write-before-read** property at admission.
 
 | Potential bug class | Construction | Mode |
 | --- | --- | --- |
@@ -256,13 +248,13 @@ CHERI-TAL implements Mon CHÉRI's **write-before-read** guarantee statically, wi
 
 | Class the platform does not close | Where the obligation goes, and what the platform still contributes | Mode |
 | --- | --- | --- |
-| Injection into an app-supplied interpreter, including browser JavaScript | **The compartment author.** Apps using their own engine instead of the platform's verified Wasm interpreter must handle guest injection themselves. Browser JavaScript is also contained without a verification claim. In either case, manifest capabilities limit damage to the app's authority | **🤝&nbsp;Transferred** |
-| Upset rates and component reliability beyond what the die's own correction covers | **The deployment.** The platform mandates correction at every point; the deployment selects the radiation-hardening grade, the one source-rate lever an enclosure cannot supply | **🤝&nbsp;Transferred** |
-| The user granting the authority they meant to grant | **The human.** The attested, unspoofable powerbox makes the grant mechanism trustworthy and CHERI-bounded, but no proof can establish that the user named the right object; the abuse-resistance half of that ceiling is booked open | **🤝&nbsp;Transferred**<br>**🚩&nbsp;Residual** |
+| Injection into app-supplied interpreters, including browser JavaScript | **Compartment author.** Manifest capabilities confine the engine to the app's authority. Browser JavaScript carries only the origin containment claim | **🤝&nbsp;Transferred** |
+| Upset rates beyond the die's correction coverage | **Deployment.** The platform supplies error correction. The deployment selects the radiation-hardening grade | **🤝&nbsp;Transferred** |
+| Granting the intended authority | **User.** The attested powerbox bounds the grant to the named object. Selecting that object remains the user's responsibility. Abuse resistance remains open | **🤝&nbsp;Transferred**<br>**🚩&nbsp;Residual** |
 
 ### The proof artifacts themselves
 
-Every **Proved** claim must pass the checks below. They guard against undeclared assumptions, vacuous theorems and specifications too weak to reject a bad implementation.
+Every **Proved** claim must pass these checks.
 
 | Potential bug class | Construction | Mode |
 | --- | --- | --- |
@@ -270,11 +262,11 @@ Every **Proved** claim must pass the checks below. They guard against undeclared
 | A vacuous theorem: an impossible premise or an empty quantified domain | The build requires constructed witnesses for quantified records and lists them beside constants. Review checks that witnesses satisfy theorem hypotheses. General vacuity is undecidable. [Residual risk](docs/spec.md#17-residual-risks-the-honest-ceiling) | **✋&nbsp;Rejected**<br>**🚩&nbsp;Residual** |
 | A specification so weak that anything refines it | Every refinement and policy claim supplies an instance the specification rejects. Review judges whether the instance meaningfully tests it. [Residual risk](docs/spec.md#17-residual-risks-the-honest-ceiling) | **✅&nbsp;Proved**<br>**🚩&nbsp;Residual** |
 
-### What this inventory does not claim
+### Limits <a id="what-this-inventory-does-not-claim"></a>
 
-This inventory does **not** claim to eliminate memory leaks, incorrect app intent, specification errors, cryptographic hardness failures, denial of service, social-engineering mistakes, analog or physical attacks, or every protocol flaw. Canonicity covers this platform's encodings. Agreement with an independent peer additionally requires that peer's grammar, interpretation, and implementation correspondence. A cooperating peer can supply artifacts for a bounded equivalence proof; without them, parser differentials remain untrusted evidence and a [recorded residual](docs/spec.md#r-17-016b).
+Residual risks include memory leaks, incorrect app intent, specification errors, cryptographic hardness failures, denial of service, social engineering, physical attacks and protocol flaws. Canonicity covers the platform's encodings. Bounded agreement with an independent peer requires its grammar, meaning relation and implementation correspondence. Parser differentials supply evidence under containment. [Peer agreement](docs/spec.md#r-17-016b)
 
-The [coverage matrix](docs/assurance/coverage-matrix.md) traces every registered property and boundary to its coverage claims. The [residual risks](docs/spec.md#17-residual-risks-the-honest-ceiling) and [design critique](docs/background/critique.md) record the remaining limits and open proof work.
+[Coverage matrix](docs/assurance/coverage-matrix.md) · [Residual risks](docs/spec.md#17-residual-risks-the-honest-ceiling) · [Open proof work and design critique](docs/background/critique.md)
 
 ## 📐 Specification <a id="specification"></a>
 
