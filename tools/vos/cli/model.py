@@ -1782,10 +1782,10 @@ def cmd_corpus(e: env.Environment, args: argparse.Namespace) -> int:
             measured[member.name] = (checks, len(records), trace.digest(records))
             if not args.refresh and verdict == "PASS":
                 verdict, detail = _check_trace(member, measured[member.name])
+                if sites is not None and verdict == "PASS" and len(records) != member.records:
+                    verdict, detail = "FAIL", " (trace record count differs from the manifest)"
                 if sites is not None and verdict == "PASS":
                     try:
-                        if len(records) != member.records:
-                            raise ValueError("trace record count differs from the manifest")
                         observation = capability_traffic.observe(member.name, records, sites)
                     except ValueError as exc:
                         verdict, detail = "FAIL", f" ({exc})"
@@ -1803,57 +1803,58 @@ def cmd_corpus(e: env.Environment, args: argparse.Namespace) -> int:
     print(f"TOTAL pass={tally['PASS']} fail={tally['FAIL']} of {len(members)} "
           f"(corpus v{corpus.version}, trace schema v{corpus.trace_schema})")
     if pairs is not None and not tally["FAIL"]:
-        return _capability_workload(e, out_dir, args.timeout, pairs)
+        try:
+            receipt = _capability_workload(e, out_dir, args.timeout, pairs)
+        except (OSError, ValueError, asm.AsmError) as exc:
+            print(f"FAIL capability workload ({exc})", file=sys.stderr)
+            return 1
+        print(f"PASS capability workload ({pairs} tagged and {pairs} filtered loads, {receipt})")
+        return 0
     persistence = _corpus_persistence(e, out_dir, args.timeout) if not wanted else 0
     return 1 if tally["FAIL"] or persistence else 0
 
 
-def _capability_workload(e: env.Environment, out_dir: Path, timeout: int, pairs: int) -> int:
+def _capability_workload(e: env.Environment, out_dir: Path, timeout: int, pairs: int) -> Path:
     inputs = (e.profile, e.simulator)
-    try:
-        target = Path(tempfile.mkdtemp(prefix="capability-workload-", dir=out_dir))
-        before = {path.name: receipts.digest(path) for path in inputs}
-        arms: dict[str, dict[str, object]] = {}
-        for arm, filtered in (("tagged", False), ("filtered", True)):
-            workload = capability_traffic.Workload(pairs, filtered)
-            source = target / f"{arm}.s"
-            elf = source.with_suffix(".elf")
-            trace_file = source.with_suffix(".trace")
-            program = workload.source()
-            source.write_text(program, encoding="utf-8", newline="\n")
-            assembler = asm.Assembler(program, source.name)
-            sections, symbols, entry = assembler.assemble()
-            image.write_elf(elf, sections, symbols, entry)
-            artifact_digests = {path.name: receipts.digest(path) for path in (source, elf)}
-            verdict, detail, records = _run_member(e, e.profile, elf, timeout)
-            if records is not None:
-                trace_file.write_text("\n".join(records) + "\n", encoding="utf-8", newline="\n")
-            if verdict != "PASS" or records is None:
-                raise ValueError(f"{arm} arm failed to exit successfully{detail}")
-            if artifact_digests != {path.name: receipts.digest(path) for path in (source, elf)}:
-                raise ValueError(f"{arm} arm source or image changed during capture")
-            storage = workload.check(records, assembler.sites, symbols)
-            arms[arm] = {
-                "input": artifact_digests,
-                "trace_sha256": receipts.digest(trace_file),
-                "trace_records": len(records),
-                "body": [symbols[label][1] for label in ("body_start", "body_end")],
-                "scratch": symbols["scratch"][1], "stored_encoding": storage,
-                "tagged_stores": pairs, "tagged_loads": 0 if filtered else pairs,
-                "filtered_loads": pairs if filtered else 0, "traps": 0,
-            }
-        if any(arms["tagged"][key] != arms["filtered"][key]
-               for key in ("body", "scratch", "stored_encoding")):
-            raise ValueError("workload arms disagree on layout or stored capability")
-        if before != {path.name: receipts.digest(path) for path in inputs}:
-            raise ValueError("workload simulator or profile changed during capture")
-        receipt = target / "report.json"
-        receipts.write(receipt, {"version": 1, "pairs": pairs, "input": before, "arms": arms})
-    except (OSError, ValueError, asm.AsmError) as exc:
-        print(f"FAIL capability workload ({exc})", file=sys.stderr)
-        return 1
-    print(f"PASS capability workload ({pairs} tagged and {pairs} filtered loads, {receipt})")
-    return 0
+    target = Path(tempfile.mkdtemp(prefix="capability-workload-", dir=out_dir))
+    before = {path.name: receipts.digest(path) for path in inputs}
+    arms: dict[str, dict[str, object]] = {}
+    for arm, filtered in (("tagged", False), ("filtered", True)):
+        workload = capability_traffic.Workload(pairs, filtered)
+        source = target / f"{arm}.s"
+        elf = source.with_suffix(".elf")
+        trace_file = source.with_suffix(".trace")
+        program = workload.source()
+        source.write_text(program, encoding="utf-8", newline="\n")
+        assembler = asm.Assembler(program, source.name)
+        sections, symbols, entry = assembler.assemble()
+        image.write_elf(elf, sections, symbols, entry)
+        artifact_digests = {path.name: receipts.digest(path) for path in (source, elf)}
+        verdict, detail, records = _run_member(e, e.profile, elf, timeout)
+        if records is not None:
+            trace_file.write_text("\n".join(records) + "\n", encoding="utf-8", newline="\n")
+        if verdict != "PASS" or records is None:
+            raise ValueError(f"{arm} arm failed to exit successfully{detail}")
+        if artifact_digests != {path.name: receipts.digest(path) for path in (source, elf)}:
+            raise ValueError(f"{arm} arm source or image changed during capture")
+        storage = workload.check(records, assembler.sites, symbols)
+        arms[arm] = {
+            "input": artifact_digests,
+            "trace_sha256": receipts.digest(trace_file),
+            "trace_records": len(records),
+            "body": [symbols[label][1] for label in ("body_start", "body_end")],
+            "scratch": symbols["scratch"][1], "stored_encoding": storage,
+            "tagged_stores": pairs, "tagged_loads": 0 if filtered else pairs,
+            "filtered_loads": pairs if filtered else 0, "traps": 0,
+        }
+    if any(arms["tagged"][key] != arms["filtered"][key]
+           for key in ("body", "scratch", "stored_encoding")):
+        raise ValueError("workload arms disagree on layout or stored capability")
+    if before != {path.name: receipts.digest(path) for path in inputs}:
+        raise ValueError("workload simulator or profile changed during capture")
+    receipt = target / "report.json"
+    receipts.write(receipt, {"version": 1, "pairs": pairs, "input": before, "arms": arms})
+    return receipt
 
 
 def cmd_freeze_emit(e: env.Environment, args: argparse.Namespace) -> int:
