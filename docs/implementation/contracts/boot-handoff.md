@@ -165,16 +165,15 @@ contract over the listed cases, and every report carries
 
 ## 3. The release sequence
 
-R-09-006 fixes the ROM's sequence and R-09-002 that no stage executes before its
-measurement is recorded. RotFirmware.v's specification chain extends the three
-inputs first, items 1, 2 and 3 at RoT start and before the ROM verifies any
-payload (R-09-037), then measures and runs each stage in R-09-002's order: item
-4 and the RoT runtime, then item 5 and the M-mode image. This release performs
-that chain from reset with the RoT runtime's measurement and run left out,
-because no RoT runtime image exists yet: it extends items 1, 2, 3 and 5, and a
-chain that verifies the RoT runtime extends item 4 between its items 3 and 5.
-For the M-mode stage the release runs, in this order, and stops at the first
-refusal:
+R-09-006 fixes the RoT boot sequence. R-09-002 requires the measurement of each
+stage before it executes. The specification in RotFirmware.v extends items 1,
+2 and 3 at RoT start, before the ROM verifies any payload (R-09-037). It records
+item 4 before entering the RoT runtime and item 5 before entering M-mode.
+This bring-up handoff starts at reset and records items 1, 2, 3 and 5. The
+separate target chain includes the RoT runtime and its item 4 measurement.
+[Target chain](#9-the-target-chain)
+
+The bring-up handoff runs these steps in order and stops at the first refusal.
 
 1. Extend the device register with the lifecycle index (item 1), before any byte
    of the image is read (R-09-037); then the entropy verdict as 0 or 1 (item 2,
