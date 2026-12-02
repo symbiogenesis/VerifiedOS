@@ -20,20 +20,21 @@ the main die is M3.5's harness, not this one.
 
 The chain is RoT, then verified M-mode firmware, then the per-core kernels, then the static
 image (R-09-002). M4.4's ruling in the checklist makes M8a single-instance bring-up on the
-emulator's one hart, so this roster carries one `kernel`. The ROM's one sequence places the
-verified M-mode image and releases the boot core into the measured chain (R-09-006). The
-kernel's first partition is the supervision tree, which brings up the remaining members in
-its manifest's start order, as the plan's init-system section states. The roster below
-follows that order: `rot` runs on the RoT's own composition, and the `image` members are
-ranked in the order they are first entered on the main die.
+emulator's one hart, so this roster carries one `kernel`. In the measured sequence
+(R-09-006), the ROM verifies and enters the RoT runtime. The runtime selects,
+verifies and places the M-mode image, then releases the boot core into it.
+The kernel's first partition is the supervision tree, which starts the services
+in manifest order. [Target boot chain](boot-handoff.md#9-the-target-chain)
+
+The `rot` member runs on the RoT's own composition. The `image` members are
+ranked by first entry on the main die.
 
 The M8a roster is narrower than the component list [AdmissionPath.v](../../../proofs/AdmissionPath.v)
 names as `golden_roster`. That list carries the object system and its update transactor,
-which M5.4 defers past the M8a gate; the boot path keeps only its runtime read-verify half,
-which is M5.3's system-integrity instance (R-10-001). It does not carry the copy-based
-service, which M6.5 puts on the boot path. Its `crypto_core` is a package of its own, and
-this roster keeps it as an image member (section 2). Executable admission is taken over
-this roster.
+which M5.4 defers past the M8a gate. The M8a boot path uses M5.3's system-integrity
+instance for runtime read and verification (R-10-001). It also includes M6.5's
+copy-based service, which `golden_roster` omits. The separate `crypto_core` package
+remains an image member. Executable admission uses the M8a roster in section 2.
 
 The plan's init-system section has the supervisor read its configuration generation from
 the object system, which M5.4 defers past the M8a gate. Production composition emits
@@ -41,7 +42,7 @@ the supervisor's [immutable typed C manifest](../../../tools/composer/generated/
 The bounded host consumer regenerates its expected C and JSON projections, checks their
 published bytes and source bindings, and compiles the checked C snapshot. Its native
 controls check the declared service order and current-epoch start/restart grants.
-The default scalar target uses the [handwritten comparison manifest](../../../components/supervisor/src/manifest.c).
+The default scalar target uses the [handwritten comparison manifest](../../../components/supervisor/test/context_join.c).
 [The generated target mode](../../../components/supervisor/README.md#generated-manifest-target) prepares the exact
 checked production manifest for the bounded contained consumer; its native object
 layout and compiled mutation checks pass. Actual generated-manifest target execution
@@ -60,7 +61,7 @@ the evidence that depends on it.
 
 | Member | Kind | Rank | Status | Executable owner | Reference | Entry and handoff |
 | --- | --- | --- | --- | --- | --- | --- |
-| `rot-firmware` | `rot` | n/a | `partial` | M3.5 for the firmware; M7.1f for the boot verifier's executable crypto | [RotFirmware.v](../../../proofs/RotFirmware.v), [RomVerifier.v](../../../proofs/RomVerifier.v), [Keccak.v](../../../proofs/Keccak.v) | RoT reset on [the RoT composition](../../../model/config/verifiedos-rot.json); its ROM stage verifies `mmode-firmware` with SLH-DSA over SHAKE256 as the RoT's own integer code (R-09-005a, R-15-059), measures it and releases the main die through M3.5's harness |
+| `rot-firmware` | `rot` | n/a | `partial` | M3.5 for the firmware; M7.1f for the boot verifier's executable crypto | [RotFirmware.v](../../../proofs/RotFirmware.v), [RomVerifier.v](../../../proofs/RomVerifier.v), [Keccak.v](../../../proofs/Keccak.v) | RoT reset on [the RoT composition](../../../model/config/verifiedos-rot.json). ROM verifies and measures the RoT runtime, which verifies and measures `mmode-firmware` before releasing the main die. Both verifiers use scalar SLH-DSA over SHAKE256 in M3.5's chain (R-09-005a, R-15-059) |
 | `mmode-firmware` | `image` | 1 | `partial` | M3.5 | [MModeFirmware.v](../../../proofs/MModeFirmware.v) | the image entry, reached with the reset root pair; enters `kernel` through [the selected scalar handoff](purecap-abi.md#7-the-kernel-entry-interface) |
 | `kernel` | `image` | 2 | `partial` | M4.4 | [KernelInstance.v](../../../proofs/KernelInstance.v), [PartitionContext.v](../../../proofs/PartitionContext.v), [CyclicExecutive.v](../../../proofs/CyclicExecutive.v) | entered from `mmode-firmware` by the handoff's no-link sentry jump; dispatches `supervisor` as its first partition by `mret` |
 | `supervisor` | `image` | 3 | `partial` | M7.1 | [SupervisionTree.v](../../../proofs/SupervisionTree.v) | the kernel's first partition; starts `crypto-core`, `storage` and `copy-service` in its manifest's start order |
@@ -106,13 +107,12 @@ on this roster. Whether a later composition gives it hardware of its own, which 
 specification's prose beside R-15-013 names as a disjoint failure domain, is not decided
 here.
 
-**M7.1f owns the boot verifier's executable crypto.** The ROM stage verifies
-with SLH-DSA over SHAKE256 as the RoT's own scalar integer code (R-09-005a, R-15-059), and
-[RomVerifier.v](../../../proofs/RomVerifier.v) states what that verifier needs without
-authoring a scheme. ML-DSA verifies the replaceable stages above the ROM (R-09-002). M3.5
-identifies those calls and consumes them as a join rather than owning their
-implementation. M7.1f owns the executable verifiers and their comparisons;
-M3.5 retains their firmware binding and target-execution join.
+**M7.1f owns the executable boot verifiers and their comparisons.** R-05-058c
+assigns SLH-DSA to immutable ROM and ML-DSA to the high-volume replaceable
+paths. In M3.5's measured boot chain, ROM and the RoT runtime use scalar
+SLH-DSA over SHAKE256, and M-mode uses ML-DSA-87 to verify the kernel stage.
+M3.5 owns the firmware bindings and the target execution that exercises them.
+[Boot signature bindings](boot-handoff.md#5-measurement-and-the-operations-the-boot-image-calls)
 
 **The executable owner of each statement-only userland member is M7.1**: M6.1a's
 supervisor, M6.2a's composition-time admission, M6.3a's package composer and M6.5a's
@@ -131,26 +131,23 @@ composition. This split does not accept a callback stub or change a roster statu
 records a passing bounded join of the non-ASR supervisor, lifecycle consumer and
 copy service: normal restart, stale-grant refusal and incomplete-completion
 refusal. Its holder set has no external loans and zero joined protected-call
-depth. Full measured boot, storage and the complete roster remain open.
+depth. Authenticated boot through the complete roster, including storage and
+its crypto-core compartment, remains open.
 
-M7.1a owns the first real kernel-to-supervisor-to-copy-service integration. Before
-joining the products, their owners freeze the entry, notification, completion and
-restart interfaces against the scalar ABI, and retain the existing generated
-lifecycle/ring fixtures and source-bound receipts. The checkpoint observes one
-payload-bearing service call and its notification, followed by a fault/restart
-whose teardown supplies semantic completion and whose re-grant uses the current
-epoch. Stale-grant and incomplete-completion controls must refuse at the actual
-target boundary. M4.4b-i supplies the trusted effects, M7.1b the supervisor, and
-M7.1e the copy-service implementation; M7.1a returns component defects to those
-owners. Passing this checkpoint is integration evidence only. Full measured boot,
-storage, the complete roster and the acceptance clauses below remain required.
+The checkpoint exercises one payload-bearing service call and its notification,
+then a fault and restart with semantic completion and a current-epoch re-grant.
+M7.1a reuses this accepted checkpoint when integrating the complete roster.
+M4.4b-i supplies the trusted effects, M7.1b the supervisor and M7.1e the
+copy-service implementation. Those owners retain their entry, notification,
+completion and restart interfaces under the scalar ABI. M7.1a owns the
+authenticated handoff and storage/crypto join for the complete roster.
 
 The [supervisor context-slot contract](supervisor-context.md) owns the contained
-lifecycle transport. M7.1b supplies its separate nonblocking reaction adapter;
-the synchronous effects callback interface remains kernel-internal. The first
-join must execute the supervisor without ASR, publish into its bounded request
-slots and consume the kernel's read-only acknowledgment at a later reaction.
-Kernel effect functions called by an ASR-enabled supervisor are not this join.
+lifecycle transport. M7.1b supplies the nonblocking reaction adapter.
+The scalar join executes the supervisor without ASR, publishes through bounded
+request slots and consumes the kernel's read-only acknowledgment in a later
+reaction. Synchronous effect callbacks are a kernel-internal comparison
+interface.
 
 M6.1b-i's bounded Vélus compatibility trial decides the supervisor producer before
 more interim C target integration. M7.1b consumes the selected route through the
@@ -170,9 +167,10 @@ consumes both, with no intermediate product presented as the other's acceptance.
 ## 3. Entry and handoff
 
 The emulator enters the image at its ELF entry with the reset state: PCC is the
-execute-side root and `c1` the store-side root. In the composed system the ROM places the
-verified M-mode image and releases the core; this harness loads the image directly and
-does not model that placement, its measurement or its signature check.
+execute-side root and `c1` the store-side root. This harness loads the image
+directly. The measured boot chain supplies the separate RoT-runtime placement,
+measurement, signature verification and release steps.
+[Target boot chain](boot-handoff.md#9-the-target-chain)
 
 **An image member's entry is `_start` at the first byte of its text**, and a member reaches
 a neighbour only at that neighbour's entry, through a name the recipe resolves. That is the

@@ -122,17 +122,13 @@ no retry or rollback. The caller must use that report when selecting recovery;
 repeating initial bring-up after a partial start is not a recovery policy.
 
 The [kernel effects](../../kernel/include/vos_effects.h) implement the bounded
-trusted state transitions. Their completion record is data from a trusted
-binding, not independently attested evidence. The
-adapter does not itself perform compartment entry, capability derivation,
-teardown, zeroization, revocation, or clock measurement. Those effects, ownership
-closure, bounded callback completion and the serialized region must be realized
-and checked at M4.4b-i's scalar join. M7.1a owns the first real kernel/supervisor/
-copy-service integration under the [boot-roster contract](../../docs/implementation/contracts/boot-roster.md#2a-scalar-integration-and-producer-joins).
-M6.1b-i's [bounded route trial](route/README.md) selects the C fallback for M8a;
-M6.1b-ii retains the final Vélus producer after that gate. This C host remains a comparison oracle.
-Host test bindings establish sequencing and refusal
-behavior only.
+trusted state transitions. The host adapter takes the completion record from
+its trusted callback. The host bindings exercise sequencing and refusal.
+M4.4b-i's accepted target join uses the nonblocking context reactions below
+with a non-ASR supervisor, the kernel lifecycle consumer and the copy service.
+M7.1a reuses that checkpoint when integrating authenticated boot and the complete
+roster. [Scalar integration evidence](../../docs/implementation/completion-log.md#m44b-i-bind-scalar-restart-and-service-effects)
+· [Boot-roster contract](../../docs/implementation/contracts/boot-roster.md#2a-scalar-integration-and-producer-joins)
 
 ## Nonblocking context reactions
 
