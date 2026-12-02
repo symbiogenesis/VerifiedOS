@@ -126,7 +126,7 @@ this contract is committed. Its acceptance predicate is:
 No prover, model, acceptance policy or dependency changes. This delivers source
 navigation and claims no measured reduction in proof authoring time.
 
-## Tooling decisions from the 2026-10-10 reading
+## Proof tooling decisions
 
 The useful additions are reusable local tactics and smaller, independently checked
 proof obligations. The following readings motivate the workflow below; none is a
@@ -137,6 +137,8 @@ local productivity measurement or permission to alter the locked proof environme
 | [LLM2Ltac](https://arxiv.org/abs/2605.08694v1), submitted 2026-05-09; [artifact](https://zenodo.org/records/19247023), published 2026-03-27 | Adopt the idea of turning repeated proof patterns into small replayable tactics. Search the existing local definitions first. Its experiment used Rocq 8.20.0; its reported gains do not establish compatibility or savings here. No mined tactic corpus is imported. |
 | [Quarry](https://arxiv.org/abs/2606.17981v2), submitted 2026-06-16 and revised 2026-07-24 | Use an explicit acyclic sublemma plan when a monolithic strategy stalls. The paper uses SerAPI, CoqHammer and temporarily admitted sublemmas; this workflow retains only the decomposition idea and proves helpers before their clients. No admitted-helper planning result enters the source or acceptance evidence. |
 | [rocq-mcp-evolve](https://arxiv.org/abs/2609.39544v1), submitted 2026-09-30 | Adopt explicit closure checks and rollback of failed tactic trials. The paper reports a false-winner bug and rejects several retrieval and team mutations, so more automation is not assumed better. The inspected [package at 13b81bd7](https://github.com/LLM4Rocq/rocq-mcp-evolve/blob/13b81bd78084409ccf87aed3605586ab405132ff/rocq-mcp-evolve.opam) requires `rocq-runtime >= 9.1 & < 9.2`, excluding this checkout's lock. No server is installed. |
+| [He et al., neuro-symbolic proof generation, OSDI 2026](https://www.usenix.org/conference/osdi26/presentation/he-baoding) | Best-first search ranks proof states and combines step proposals with prover-side filtering and repair. The reported 77.6% concerns the existing Isabelle FVEL seL4 benchmark. When comparing candidate orderings here, keep the frozen statement and total budget fixed and count complete kernel-checked closure, including helper costs. |
+| [Sun et al., Vero, ASPLOS 2027 author copy](https://haosun.info/assets/pdf/Vero.pdf) | The strongest tested agent solved 3 of 103 tasks that require both new code and a proof for seL4, LLVM or Linux. Keep implementation-generation evidence distinct from repair of proofs for existing artifacts. A candidate with executable code changes goes through its own implementation acceptance and source correspondence. |
 
 ### Reuse and decomposition within the repair budget
 

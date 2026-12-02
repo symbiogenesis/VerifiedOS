@@ -1668,7 +1668,7 @@ that remove named work. Existing cells already include tactic retrieval,
 incremental checks and generated corpus savings. Research-scale formalizations
 show feasibility and collaboration patterns. Local audited proofs, measured
 cost and remaining dependencies determine local estimates.
-[Proof tooling decisions](docs/assurance/proof-assistance.md#tooling-decisions-from-the-2026-10-10-reading) · [SystemVerilog qualification](docs/assurance/rtl-cosimulation-harness.md#7-the-bounded-model-checking-smoke) · [Research-scale formalizations](docs/assurance/proof-reuse/foundations.md#research-scale-formalization-as-planning-evidence)
+[Proof tooling decisions](docs/assurance/proof-assistance.md#proof-tooling-decisions) · [SystemVerilog qualification](docs/assurance/rtl-cosimulation-harness.md#7-the-bounded-model-checking-smoke) · [Research-scale formalizations](docs/assurance/proof-reuse/foundations.md#research-scale-formalization-as-planning-evidence)
 
 Open work classes run from A (pinning, configuration and mechanical curation),
 through B (semantic porting and tool re-homing with differentials) and C (new
