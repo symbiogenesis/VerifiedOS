@@ -1,0 +1,201 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Bind the focused Q35 producer replay to the 4784128 HoldFast consumer."""
+
+import argparse
+import hashlib
+import json
+import runpy
+import subprocess
+import sys
+from pathlib import Path
+
+
+ROOT = Path.cwd()
+EVIDENCE = ROOT / "docs/implementation/retained-evidence"
+PREVIOUS = "b08f9202d10e533b595828647ad3196c55d5b734"
+PIN = "4784128dd8d85926c4102c57b477b56ed36cf752"
+BASELINE = EVIDENCE / "holdfast-q35-b08f920-20261201"
+BASELINE_SHA = "2c51ff1d517a97296ab21423fc5e152d7cca29723a15a44df90cddd87d3acaf6"
+DRIVER = EVIDENCE / "holdfast-q35-37f7925-20261129" / "rebind.py.txt"
+DRIVER_SHA = "6775ec7dbeb336579f221cf34fba4e5cc53b2e65c32a687cf20180350f212f24"
+DEPENDENCIES = ("q25am", "q25an", "q25ao", "q25ap", "q25aq", "q25ar", "q25as", "q25at", "q25ba")
+CLAUSES = (b"  - **Owner** ", b"  - **Start** ", b"  - **Check** ")
+CONSUMER_CHANGES = {
+    "docs/assurance/compiler-route-contract.md": "Identical.",
+    "docs/language/first-release.md": "Records the expanded abstract entry proofs and checked lowering provenance.",
+    "tools/toolchain/first_slice.py": "Expands the abstract layout proof interface and binds lowering provenance.",
+    "tools/rocq/packet_span_layout.v": "Adds abstract layout and returned-view laws.",
+    "tools/opam/menhir.lock": "Identical.",
+    "tools/opam/rocq.lock": "Identical.",
+    "tools/toolchain/menhir_fork.py": "Advances the selected Menhir fork revision and identity.",
+    "tools/toolchain/parser_checked.py": "Advances the checked parser source identity.",
+}
+
+
+def verify_dependencies(support, before, after):
+    require = support["require"]
+    checked = {}
+    for item in DEPENDENCIES:
+        old, new = (support["section"](plan, item).splitlines() for plan in (before, after))
+        old_clauses = tuple(line for line in old if line.startswith(CLAUSES))
+        new_clauses = tuple(line for line in new if line.startswith(CLAUSES))
+        require(len(old_clauses) == len(CLAUSES) and old_clauses == new_clauses,
+                f"HoldFast producer contract changed: {item}")
+        if item in DEPENDENCIES[:3]:
+            require(old[1:] == new[1:], f"HoldFast machine dependency changed: {item}")
+        checked[item] = support["digest"](b"\n".join(new_clauses))
+    return checked
+
+
+def verify_consumer(support, holdfast, requested_pin):
+    require, git = support["require"], support["git"]
+    require(requested_pin == PIN, f"expected current HoldFast pin {PIN}")
+    require(git(holdfast, "rev-parse", "HEAD").decode().strip() == PIN,
+            "HoldFast checkout differs from the pilot pin")
+    require(git(holdfast, "merge-base", PREVIOUS, PIN).decode().strip() == PREVIOUS,
+            "HoldFast pin does not descend from the predecessor")
+    plan = (ROOT / "PLAN.md").read_text(encoding="utf-8")
+    require(f"at revision `{PIN}` as the first HoldFast consumer" in plan,
+            "HoldFast pin absent from the live VerifiedOS plan")
+    old, new = (git(holdfast, "show", f"{revision}:PLAN.md") for revision in (PREVIOUS, PIN))
+    files = {}
+    for path, scope in CONSUMER_CHANGES.items():
+        before = git(holdfast, "rev-parse", f"{PREVIOUS}:{path}").decode().strip()
+        after = git(holdfast, "rev-parse", f"{PIN}:{path}").decode().strip()
+        require((before == after) == (scope == "Identical."),
+                f"unexpected HoldFast consumer change status: {path}")
+        files[path] = {"before": before, "after": after, "scope": scope}
+    return {
+        "previous_revision": PREVIOUS,
+        "revision": PIN,
+        "plan_clauses_sha256": verify_dependencies(support, old, new),
+        "consumer_files": files,
+    }
+
+
+def verify_replay(support, previous, manifest, replay, *, reader_control=False):
+    require, digest, load, member = (support[key] for key in ("require", "digest", "load", "member"))
+    closure = support["closure"]
+    inputs = load(replay / "inputs.json")
+    if reader_control:
+        inputs["reading_sources_sha256"]["tools/vos/proofaudit.py"] = "0" * 64
+    expected_inputs = member(BASELINE, manifest, "inputs.json.gz")
+    old_corpus_hash = "4175117d02f7962e312c4b9408b0ebf322e3c9c6652e49abc32ab9d56d0522ee"
+    new_corpus_hash = "5ae4209bd763c79c00c0b388d62d9cd1f322a68735ab9f8d8c8ae19bbf30736d"
+    reader = "tools/vos/corpus.py"
+    require(expected_inputs["reading_sources_sha256"][reader] == old_corpus_hash,
+            "unexpected previous corpus reader")
+    expected_inputs["reading_sources_sha256"][reader] = new_corpus_hash
+    require(inputs == expected_inputs, "private caller input inventory differs from the reviewed delta")
+    readers = support["python_dependencies"].sources(ROOT, ("tools/vos/proofaudit.py",))
+    require({path: digest((ROOT / path).read_bytes()) for path in readers}
+            == inputs["reading_sources_sha256"], "live proof reader differs from the replay")
+    producer_locks = previous["private_replay"]["verifiedos_producer_lock_sha256"]
+    for path, expected in producer_locks.items():
+        closure.require_sha(ROOT / path, expected)
+
+    assumptions = load(replay / "assumptions.json")
+    require(assumptions == member(BASELINE, manifest, "assumptions.json.gz"),
+            "private caller assumption reading differs from the predecessor")
+    commands = load(replay / "commands.json")
+    require([row["label"] for row in commands] ==
+            [row["label"] for row in member(BASELINE, manifest, "commands.json.gz")],
+            "private caller command inventory changed")
+    require(all(row["exit"] == 0 for row in commands), "private caller command failed")
+    kernel = load(replay / "kernel-check.json")
+    installed = load(replay / "installed-comparison.json")
+    frozen = load(ROOT / "tools/sail-tag-outcomes/candidate.json")[
+        "frozen_canonical_conservativity_manifest"
+    ]
+    closure.verify_frozen_canonical_closure(
+        ROOT / frozen["path"], frozen["sha256"], assumptions, kernel, installed,
+    )
+    preflight = support["emitter"].preflight_checkout(ROOT)
+    require(
+        {key: value for key, value in preflight.items() if key != "checkout"} ==
+        {key: value for key, value in previous["emitter_preflight"].items() if key != "checkout"},
+        "frozen emitter preflight changed",
+    )
+    raw = EVIDENCE / support["REPLAY_DIR"]
+    closure.require_sha(raw / "manifest.json", support["OLD_MANIFEST"])
+    pair = support["emulator_pair"](raw, load(raw / "manifest.json"), preflight)
+    require(pair["populations"] == previous["emulator_pair"],
+            "live emulator pair differs from the predecessor")
+    return preflight, pair["populations"], {
+        "status": "private-caller-replay",
+        "replay_file_sha256": {name: digest((replay / name).read_bytes()) for name in (
+            "inputs.json", "assumptions.json", "commands.json",
+            "kernel-check.json", "installed-comparison.json",
+        )},
+        "reviewed_reader_delta": {
+            "path": reader,
+            "previous_sha256": old_corpus_hash,
+            "current_sha256": new_corpus_hash,
+            "scope": "Markdown line and heading container allocation",
+        },
+        "closed_declaration_count": assumptions["total_declarations"],
+        "recursive_kernel_axioms": kernel["expected_axioms"],
+        "verifiedos_producer_lock_sha256": producer_locks,
+    }
+
+
+def run_control(call, message):
+    try:
+        call()
+    except ValueError as error:
+        if str(error) == message:
+            return {"verdict": "refused", "diagnostic": str(error)}
+        raise
+    raise ValueError(f"negative control passed unexpectedly: {message}")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--holdfast", type=Path, required=True)
+    parser.add_argument("--replay", type=Path, required=True)
+    parser.add_argument("--pin", default=PIN)
+    args = parser.parse_args()
+    if hashlib.sha256(DRIVER.read_bytes()).hexdigest() != DRIVER_SHA:
+        raise ValueError("support driver changed")
+    closure_run = runpy.run_path(str(DRIVER))
+    closure_run["closure"].require_sha(BASELINE / "manifest.json", BASELINE_SHA)
+    manifest = closure_run["load"](BASELINE / "manifest.json")
+    previous = closure_run["member"](BASELINE, manifest, "report.json")
+    closure_run["require"](previous["holdfast"]["revision"] == PREVIOUS, "wrong previous pilot pin")
+    consumer = verify_consumer(closure_run, args.holdfast, args.pin)
+    preflight, emulator_pair, replay = verify_replay(closure_run, previous, manifest, args.replay)
+    plan = closure_run["git"](args.holdfast, "show", f"{PIN}:PLAN.md")
+    marker = b"  - **Start** Use the canonical Sail term"
+    closure_run["require"](plan.count(marker) == 1, "Q25am control marker is ambiguous")
+    changed = plan.replace(marker, b"  - **Start** Use a substituted Sail term", 1)
+    print(json.dumps({
+        "schema": "verifiedos-holdfast-q35-rebind/6",
+        "verifiedos_revision": closure_run["git"](ROOT, "rev-parse", "HEAD").decode().strip(),
+        "previous_handoff_manifest_sha256": BASELINE_SHA,
+        "holdfast": consumer,
+        "emitter_preflight": preflight,
+        "emulator_pair": emulator_pair,
+        "private_replay": replay,
+        "controls": {
+            "stale_pin": run_control(lambda: verify_consumer(closure_run, args.holdfast, PREVIOUS),
+                                     f"expected current HoldFast pin {PIN}"),
+            "changed_reader": run_control(
+                lambda: verify_replay(closure_run, previous, manifest, args.replay, reader_control=True),
+                "private caller input inventory differs from the reviewed delta",
+            ),
+            "changed_producer_clause": run_control(
+                lambda: verify_dependencies(closure_run, plan, changed),
+                "HoldFast producer contract changed: q25am",
+            ),
+        },
+        "q25am_start": previous["q25am_start"],
+        "q25ao_start": previous["q25ao_start"],
+        "q35p_next_input": previous["q35p_next_input"],
+    }, indent=2, sort_keys=True))
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (KeyError, OSError, subprocess.SubprocessError, ValueError) as error:
+        sys.exit(f"Q35 handoff refused: {error}")

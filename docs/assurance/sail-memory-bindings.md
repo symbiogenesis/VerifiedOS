@@ -316,21 +316,24 @@ plugin populations and between stock repeats. [Pinned Sail option](https://githu
 
 ## Bound and remaining acceptance
 
-The HoldFast `b08f920` handoff strictly compiles four private caller modules
+The HoldFast `4784128` handoff strictly compiles four private caller modules
 with locked Rocq 9.3.0. It audits 1,079 closed declarations and reproduces both
 recursive kernel contexts with the same 31 classified floating-point axioms.
 The emitter preflight matches 133 frozen source files and both live emulator
-toolchain populations. The replay binds the selected HoldFast source and locks
-and checks that the nine pilot dependency contracts retain their producer
-clauses. All 29 focused cases pass, and the stale-pin, altered-reader and
-changed-contract controls refuse.
-[Pin-bound handoff](../implementation/retained-evidence/holdfast-q35-b08f920-20261201/manifest.json),
+toolchain populations. All nine pilot dependency contracts retain their
+producer clauses, and the Q25am, Q25an and Q25ao entries match in full. The
+private replay inventory records the Markdown reader's allocation change and
+matches the previous inventory for every other input. All 29 focused cases
+pass, and the stale-pin, altered-reader and changed-contract controls refuse.
+[Pin-bound handoff at 4784128](../implementation/retained-evidence/holdfast-q35-4784128-20261202/manifest.json),
+SHA256 `64508953322c743cc5bd5d0c4c7e803bc4612a0ac9c93cb2218531a8dc295ac1`.
+[Previous handoff at b08f920](../implementation/retained-evidence/holdfast-q35-b08f920-20261201/manifest.json),
 SHA256 `2c51ff1d517a97296ab21423fc5e152d7cca29723a15a44df90cddd87d3acaf6`.
 
 HoldFast's packet layout proof derives framing and field readability from
 abstract entry premises. The deployed caller must establish those premises,
 including live capabilities and initialized fields before the first metadata
-read. [HoldFast foreign entry](https://github.com/symbiogenesis/HoldFast/blob/b08f9202d10e533b595828647ad3196c55d5b734/docs/language/first-release.md#foreign-entry)
+read. [HoldFast foreign entry](https://github.com/symbiogenesis/HoldFast/blob/4784128dd8d85926c4102c57b477b56ed36cf752/docs/language/first-release.md#foreign-entry)
 
 The handoff compares producer identities with the
 [`74753bf` handoff](../implementation/retained-evidence/holdfast-q35-74753bf-20261130/manifest.json),
