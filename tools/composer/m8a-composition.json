@@ -213,7 +213,7 @@
         },
         {
           "path": "tools/vos/trace.py",
-          "sha256": "ed816e529dec5f201bd15092fc642827520a087e1775f610919d2f7c5ad32c42"
+          "sha256": "b345dd9a28d08938023367d01811f9bb5ac28811d94e290dcab3109721afe195"
         }
       ]
     }
@@ -710,12 +710,12 @@
         },
         {
           "path": "tools/vos/trace.py",
-          "sha256": "ed816e529dec5f201bd15092fc642827520a087e1775f610919d2f7c5ad32c42"
+          "sha256": "b345dd9a28d08938023367d01811f9bb5ac28811d94e290dcab3109721afe195"
         }
       ],
       "descriptor": {
         "path": "tools/composer/packages/copy-service.json",
-        "sha256": "45daf05e82ea8b6aa98b0309a59358d1f5b93d672217b45bc26879da4081e3a6"
+        "sha256": "434b11bb271a244bfcfca0d5c01df2b0e898fbf1971b233f0fe5bfc4d158d0d3"
       },
       "artifact_slot": "copy-service-artifact",
       "entry": null,
@@ -974,12 +974,12 @@
         },
         {
           "path": "tools/vos/trace.py",
-          "sha256": "ed816e529dec5f201bd15092fc642827520a087e1775f610919d2f7c5ad32c42"
+          "sha256": "b345dd9a28d08938023367d01811f9bb5ac28811d94e290dcab3109721afe195"
         }
       ],
       "descriptor": {
         "path": "tools/composer/packages/composer.json",
-        "sha256": "cfd51bfe7bfc6acdf40b0fdaa8c125b1140793fa2dc61e254e44ea11d4f3bdb7"
+        "sha256": "acc6c5ca38c686544a38b07a5d64394d20139b38bf51a7c91a4a59d58c5bf9c1"
       },
       "artifact_slot": "composer-artifact",
       "entry": null,
@@ -1178,12 +1178,12 @@
         },
         {
           "path": "tools/vos/trace.py",
-          "sha256": "ed816e529dec5f201bd15092fc642827520a087e1775f610919d2f7c5ad32c42"
+          "sha256": "b345dd9a28d08938023367d01811f9bb5ac28811d94e290dcab3109721afe195"
         }
       ],
       "descriptor": {
         "path": "tools/composer/packages/admission.json",
-        "sha256": "422c74f0aa9f9da3a704ecf9df82c76647e04a0f1219d152663715c3b0f084b7"
+        "sha256": "25a3491db6fd762b653d7826b28378f39ae3c3566031134ff662d290d3577ee2"
       },
       "artifact_slot": "admission-artifact",
       "entry": null,
