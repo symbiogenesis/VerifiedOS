@@ -1,15 +1,15 @@
 # Documentation
 
-[Project overview](../README.md) · [Implementation status](../PLAN.md#current-summary) · [How to audit requirements and evidence](assurance/reviewer-onramp.md)
+[Project overview](../README.md) · [Implementation status](../PLAN.md#current-summary)
 
 ## Specification and companions
 
 | Start here | Purpose |
 | --- | --- |
 | [Specification](spec.md) | Design and rationale |
-| [Requirements register](requirements-register.md) | Normative obligations, acceptance criteria, extraction coverage and defects |
-| [Reviewer onramp](assurance/reviewer-onramp.md) | How to review the requirements and their evidence |
-| [Project plan](../PLAN.md) | Unified backlog, build order, acceptance predicates, estimates and execution state |
+| [Requirements register](requirements-register.md) | Obligations, acceptance criteria and extraction defects |
+| [Review guide](assurance/reviewer-onramp.md) | Audit requirements and evidence |
+| [Project plan](../PLAN.md) | Backlog, build order, acceptance and estimates |
 | [Completion log](implementation/completion-log.md) | Recorded landing evidence |
 | [Bug-class inventory](../README.md#bug-classes-removed-by-construction) | Intended safeguards and residual risks by bug class |
 

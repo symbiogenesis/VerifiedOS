@@ -1,55 +1,50 @@
-# The Reviewer's Onramp
+# Reviewing the requirements register
 
-*Non-normative guidance for an independent reviewer familiar with formal methods and new to this repository. The [requirements register](../requirements-register.md) governs; this guide states no obligation and supplies no review evidence (R-05-150a).*
+*Non-normative guidance for independent, Coq-literate reviewers. The [requirements register](../requirements-register.md) governs the review (R-05-150a).*
 
 ## 1. Scope of review
 
-The gate audits **the register**, entry by entry (R-05-150, R-05-152). Review records cite requirement IDs.
+Audit the register entry by entry and cite requirement IDs (R-05-150, R-05-152).
 
-- Read the rationale and worked arguments for context, then evaluate the obligation against its register entry. [Specification](../spec.md)
-- Compare derived views with the governing register entries. Correct a view that misstates a requirement. If the requirement itself is wrong, amend it through the review gate. [Coverage matrix](coverage-matrix.md), [crown jewels](crown-jewels.md), [absence contract](../hardware/absence-contract.md)
-- Use the crown-jewel inventory for specification status and theorem premises. Use the completion records for implementation and validation results, the tested revision and the scope of the evidence. [Crown-jewel inventory](crown-jewels.md), [completion log](../implementation/completion-log.md)
-- Check existing entries and look for normative obligations omitted from the register (R-05-151).
+- Evaluate obligations from their entries. Look for normative claims missing from the register (R-05-151). [Design rationale](../spec.md)
+- Compare derived views with their governing entries. Correct inaccurate views and bring defective requirements to the review gate. [Coverage matrix](coverage-matrix.md) · [Absence contract](../hardware/absence-contract.md)
+- Check specification status and premises in the inventory. Check implementation and validation scope at the recorded revision. [Crown-jewel inventory](crown-jewels.md) · [Completion log](../implementation/completion-log.md)
 
 ## 2. How to read one entry
 
-Start with the register's [entry format and reading rules](../requirements-register.md#how-to-read-this), which define modalities, acceptance criteria, conferrals and traces. Apply them by asking:
+Use the [entry format](../requirements-register.md#how-to-read-this) to check each obligation.
 
-1. Does each acceptance criterion decide the obligation? All criteria must hold. `IS` entries classify or define; review their correctness rather than asking whether they are implemented.
-2. Does the entry contain the facts needed for that decision? Opening the prose for an explanation is normal; needing an unstated fact from it is a finding. A clause that contributes nothing should be deleted or made testable, regardless of the entry's length.
-3. Does the obligation need a `· Fail-closed:` or `· RoT-fresh:` declaration? These markers determine membership in the fail-closed seam register and freshness enumeration. The checker compares markers with their collected sets. K-20 flags wording that may indicate an undeclared refusal seam. Review whether either marker is missing.
-4. Does the named crown-jewel specification match the obligation? The trace's prose bookmark derives from the requirement ID. The checker resolves that reference; deciding whether the linked text supports the entry remains a reading task.
+1. All acceptance criteria must hold and each must contribute to the decision. `IS` entries are definitions or classifications whose correctness is reviewed.
+2. Each entry must contain the facts needed to decide it. Report any missing fact as a finding. Delete or make testable any clause that contributes nothing.
+3. `· Fail-closed:` and `· RoT-fresh:` declare membership in the seam register and freshness enumeration. The checker compares declarations with both sets. K-20 flags candidate refusal seams for review. Judge whether either marker is missing.
+4. Confirm the named crown-jewel specification matches the obligation. Prose bookmarks derive from requirement IDs. The checker resolves them. Read the target to judge whether it supports the entry.
 
 ## 3. Conventions that can look like errors
 
-The [register preamble](../requirements-register.md#how-to-read-this) owns the permanent-ID, prose-order and derived-fact conventions. Read it before treating a numerical gap, letter suffix, struck entry or reference to another entry's set as a defect. The [critique](../background/critique.md) considers what frequent insertions imply for review stability.
+Permanent IDs allow gaps, letter suffixes and struck entries. A reference to another entry's set keeps one definition. Review counts and sets at their source and use the checker to detect stale copies. Report missing generators and incorrect sources. [Register conventions](../requirements-register.md#how-to-read-this) · [Review stability](../background/critique.md)
 
-Counts and collected sets belong to their defining artifacts. Use the checker to detect stale derived figures; review the source of a figure instead of recounting its copies. A missing generator or an incorrectly chosen source still needs a finding.
-
-Resolve section references by reading their targets. K-12 checks that each linked heading or anchor exists; it cannot decide whether the sentence meant that section.
+K-12 checks that linked headings and anchors exist. Read the linked section to confirm the reference fits.
 
 ## 4. Co-read ledger
 
-The ledger records that a register entry and its cited prose were read together. Editing either side makes the pair stale, and K-61 reports the reading owed. The [`coread` command](../../tools/README.md#running-them) shows the pair and records a blessing.
-
-A blessing records a reader's judgment for the current text. K-61 detects changes since that reading. Reviewers assess the pair's agreement independently of the recorded judgment.
+Use `coread --show` to read an entry and its cited prose, then `coread --bless` to record agreement for that text. K-61 flags edits to either side. Reviewers judge agreement independently. [Co-read commands](../../tools/README.md#running-them)
 
 ## 5. Questions for the reviewer
 
-The checker checks references, membership and arithmetic. It cannot decide whether an obligation is the right one. Read the [critique](../background/critique.md) for existing concerns, including criteria that check only the presence of a claim, enumerations whose completeness is assumed, and proofs against an inadequate specification. State where your assessment differs or what additional defect you find.
+Look for criteria that check only for a claim, enumerations that assume completeness and proofs against inadequate specifications. Record disagreements or new defects. [Existing critiques](../background/critique.md)
 
 ## 6. Review tools and validation evidence
 
-The [command guide](../../tools/README.md#one-entry-point-and-the-commands-under-it) describes `coread` for paired readings, `view` for browsing the register with its prose, `rtl provenance` for absence bindings and `oracle list` for differential coverage. The [rule registry](../../tools/check-rules.md) states what each checker result means.
+Use `view` to browse entries with their prose, `rtl provenance` for absence bindings and `oracle list` for differential coverage. [Commands](../../tools/README.md#one-entry-point-and-the-commands-under-it) · [Checker rules](../../tools/check-rules.md)
 
-Use the [check schedule](../../tools/README.md#check-scheduling-during-fan-out) for validation and handoff, and the [CI contract](../../tools/ci/README.md) to interpret hosted evidence. Those documents own the workflow and its acceptance limits.
+Use the [check schedule](../../tools/README.md#check-scheduling-during-fan-out) for validation and handoff. Read hosted results against the [CI contract](../../tools/ci/README.md).
 
 ## 7. Where a finding goes
 
-The [findings register](findings-register.md) indexes project findings against their plan owners. State a review finding against a requirement ID, identifying the defect:
+Cite the affected requirement ID. The [findings register](findings-register.md) indexes project findings by plan owner.
 
-1. State the correction to a wrong obligation.
-2. Give an example the criterion incorrectly admits or refuses.
-3. Identify any normative prose with no entry and record it as an extraction defect under R-05-153.
+1. Propose a correction for a wrong obligation.
+2. Give a case the criterion incorrectly admits or refuses.
+3. Record unregistered normative prose as an extraction defect under R-05-153.
 
-A prose or derived-view defect must be connected to the affected obligation. An artifact recorded as unbuilt in the [crown-jewel status](crown-jewels.md) is not by itself a new specification defect; explain what is wrong with its stated obligation or acceptance criterion.
+For an unbuilt artifact already listed in the [crown-jewel inventory](crown-jewels.md), identify the defect in its obligation or criterion.
