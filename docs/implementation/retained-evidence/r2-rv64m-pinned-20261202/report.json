@@ -1,0 +1,69 @@
+{
+  "revision": "7570acae3a832c38c26fc7a433f765f5107b0af2",
+  "inputs": {
+    "tools/rvfi-harness/vos_bmc_m_results.sv": "677ef87a237b429c8bda563e38002cbd92b071048a5fc8483629d797d62dff90",
+    "tools/rvfi-harness/vos_bmc_m_results_tb.sv": "5f4dfa52852d60c60083b65e3260e6a484870b259fb07cf8f995f013801939f0"
+  },
+  "tool_version": "Verilator 5.054 2026-11-01 rev vUNKNOWN-built20261130",
+  "archive_sha256": "18658731b46922ef660bcb650be0aa503d751e5c17eb9d4644fdfabb11835198",
+  "verilator_sha256": "93b677120e8e8ef222e4323605b582108642bc1a8dc98f0e2699dc647bec272c",
+  "g++": "15.2.0",
+  "cases": [
+    {
+      "case": "fixture",
+      "source_sha256": "677ef87a237b429c8bda563e38002cbd92b071048a5fc8483629d797d62dff90",
+      "compile_exit": 0,
+      "simulation_exit": 0,
+      "observation": "ok RV64M smoke reference results"
+    },
+    {
+      "case": "div-unsigned",
+      "source_sha256": "c19397e553ad10a145b032f2c063f208a848e528c9fbf46db2ad1b8ba740f637",
+      "compile_exit": 0,
+      "simulation_exit": 1,
+      "observation": "[2000] %Fatal: vos_bmc_m_results_tb.sv:14: Assertion failed in vos_bmc_m_results_tb.check_result: div fffffffffffffff9 0000000000000003: expected fffffffffffffffe, got 5555555555555553"
+    },
+    {
+      "case": "rem-unsigned",
+      "source_sha256": "147e73db54ba507c7c9c1f3207b012c55859457f1439ab88ad06b79c9a36be86",
+      "compile_exit": 0,
+      "simulation_exit": 1,
+      "observation": "[2000] %Fatal: vos_bmc_m_results_tb.sv:14: Assertion failed in vos_bmc_m_results_tb.check_result: rem fffffffffffffff9 0000000000000003: expected ffffffffffffffff, got 0000000000000000"
+    },
+    {
+      "case": "divw-unsigned",
+      "source_sha256": "92b9134f3e35fb448d6a899bddb2b8b97333851163160bc35aa53bb20eba477f",
+      "compile_exit": 0,
+      "simulation_exit": 1,
+      "observation": "[7000] %Fatal: vos_bmc_m_results_tb.sv:14: Assertion failed in vos_bmc_m_results_tb.check_result: divw 12345678fffffff9 8765432100000003: expected fffffffffffffffe, got 0000000055555553"
+    },
+    {
+      "case": "remw-unsigned",
+      "source_sha256": "6e0323a23a89cd0c4e12d6b41d8e59e7ac8262e21c43699f8060a02b0cbb327a",
+      "compile_exit": 0,
+      "simulation_exit": 1,
+      "observation": "[7000] %Fatal: vos_bmc_m_results_tb.sv:14: Assertion failed in vos_bmc_m_results_tb.check_result: remw 12345678fffffff9 8765432100000003: expected ffffffffffffffff, got 0000000000000000"
+    },
+    {
+      "case": "remw-full-width-zero",
+      "source_sha256": "cbb6895ca4e0ca5bbcdcaf420a58278e96a9216b2a80caafc05154a7c55f239a",
+      "compile_exit": 0,
+      "simulation_exit": 1,
+      "observation": "[11000] %Fatal: vos_bmc_m_results_tb.sv:14: Assertion failed in vos_bmc_m_results_tb.check_result: remw 12345678fffffff9 0000000100000000: expected fffffffffffffff9, got 0000000000000000"
+    },
+    {
+      "case": "remuw-full-width-zero",
+      "source_sha256": "45fa18bbce95f0e6fb8ec982d93ca8070396a51f1b2e22d3537576ee2378dc6e",
+      "compile_exit": 0,
+      "simulation_exit": 1,
+      "observation": "[11000] %Fatal: vos_bmc_m_results_tb.sv:14: Assertion failed in vos_bmc_m_results_tb.check_result: remuw 12345678fffffff9 0000000100000000: expected fffffffffffffff9, got 0000000000000000"
+    },
+    {
+      "case": "remuw-zero-extension",
+      "source_sha256": "5b411dbe3224d1b1e662caada438de98c1bf88ede2623517787593b2736483ae",
+      "compile_exit": 0,
+      "simulation_exit": 1,
+      "observation": "[9000] %Fatal: vos_bmc_m_results_tb.sv:14: Assertion failed in vos_bmc_m_results_tb.check_result: remuw 00000000fffffff9 00000000fffffffd: expected fffffffffffffff9, got 00000000fffffff9"
+    }
+  ]
+}

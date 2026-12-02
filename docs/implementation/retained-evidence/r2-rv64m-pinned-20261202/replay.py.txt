@@ -1,0 +1,109 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Reproduce the standalone RV64M fixture and seven independent defect controls."""
+
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+CONTROLS = (
+    ("div-unsigned", "div", "dividend / divisor", "$unsigned(dividend) / $unsigned(divisor)"),
+    ("rem-unsigned", "rem", "dividend % divisor", "$unsigned(dividend) % $unsigned(divisor)"),
+    ("divw-unsigned", "divw", "dividend_word / divisor_word",
+     "$unsigned(dividend_word) / $unsigned(divisor_word)"),
+    ("remw-unsigned", "remw", "dividend_word % divisor_word",
+     "$unsigned(dividend_word) % $unsigned(divisor_word)"),
+    ("remw-full-width-zero", "remw", "remw_bits = divisor_uword == 0",
+     "remw_bits = rs2 == 0"),
+    ("remuw-full-width-zero", "remuw", "remuw_bits = divisor_uword == 0",
+     "remuw_bits = rs2 == 0"),
+    ("remuw-zero-extension", "remuw", "{{32{remuw_bits[31]}}, remuw_bits}",
+     "{32'b0, remuw_bits}"),
+)
+
+
+def sha256(path):
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def run(argv, environment, log):
+    with log.open("wb") as output:
+        process = subprocess.run(argv, env=environment, stdout=output,
+                                 stderr=subprocess.STDOUT, timeout=120)
+    return process.returncode, log.read_text(encoding="utf-8", errors="replace")
+
+
+def main():
+    build, launcher, archive = (Path(arg).resolve(strict=True) for arg in sys.argv[1:])
+    module = Path("tools/rvfi-harness/vos_bmc_m_results.sv")
+    bench = Path("tools/rvfi-harness/vos_bmc_m_results_tb.sv")
+    verilator = launcher.with_name("verilator_bin")
+    inputs = {str(path): sha256(path) for path in (module, bench)}
+    archive_hash = sha256(archive)
+    binary_hash = sha256(verilator)
+    if archive_hash != "18658731b46922ef660bcb650be0aa503d751e5c17eb9d4644fdfabb11835198":
+        raise ValueError("unexpected Verilator archive")
+    if binary_hash != "93b677120e8e8ef222e4323605b582108642bc1a8dc98f0e2699dc647bec272c":
+        raise ValueError("unexpected retained Verilator binary")
+
+    environment = {**os.environ, "VERILATOR_BIN": str(verilator),
+                   "CCACHE_DIR": str(build / "ccache")}
+    version = subprocess.check_output([launcher, "--version"], env=environment, text=True).strip()
+    if not version.startswith("Verilator 5.054 "):
+        raise ValueError(version)
+    source = module.read_text(encoding="utf-8")
+    results = []
+    cases = (("fixture", None, None, None), *CONTROLS)
+    for name, mnemonic, original, replacement in cases:
+        case = build / name
+        case.mkdir()
+        source_path = module
+        if original is not None:
+            if source.count(original) != 1:
+                raise ValueError(f"{name}: mutation anchor changed")
+            source_path = case / module.name
+            source_path.write_text(source.replace(original, replacement), encoding="utf-8")
+        arguments = ["--binary", "-j", "2", "--timescale", "1ns/1ps", "-Wall",
+                     "-MAKEFLAGS", "CFG_LDFLAGS_VERILATED=",
+                     "--top-module", "vos_bmc_m_results_tb", "--Mdir", case / "obj",
+                     source_path, bench]
+        compile_exit, compile_log = run([launcher, *arguments], environment, case / "build.log")
+        if compile_exit or re.search(r"%Warning", compile_log):
+            raise ValueError(f"{name}: build exit {compile_exit}, see {case / 'build.log'}")
+        simulation_exit, simulation_log = run(
+            [case / "obj" / "Vvos_bmc_m_results_tb"], environment, case / "simulation.log")
+        if mnemonic is None:
+            if simulation_exit or "ok RV64M smoke reference results" not in simulation_log:
+                raise ValueError(f"{name}: standalone fixture failed")
+            observation = "ok RV64M smoke reference results"
+        else:
+            expected = re.search(rf"^.*Assertion failed.*\b{mnemonic} [0-9a-f]+ [0-9a-f]+: "
+                                 r"expected [0-9a-f]+, got [0-9a-f]+$", simulation_log, re.M)
+            if not simulation_exit or expected is None:
+                raise ValueError(f"{name}: expected an executed {mnemonic} register assertion")
+            observation = expected[0]
+        results.append({"case": name, "source_sha256": sha256(source_path),
+                        "compile_exit": compile_exit, "simulation_exit": simulation_exit,
+                        "observation": observation})
+        print(name, observation, flush=True)
+
+    if inputs != {str(path): sha256(path) for path in (module, bench)}:
+        raise ValueError("RTL changed during the replay")
+    if (archive_hash, binary_hash) != (sha256(archive), sha256(verilator)):
+        raise ValueError("Verilator changed during the replay")
+    report = {
+        "revision": subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
+        "inputs": inputs, "tool_version": version, "archive_sha256": archive_hash,
+        "verilator_sha256": binary_hash,
+        "g++": subprocess.check_output(["g++", "-dumpfullversion"], text=True).strip(),
+        "cases": results,
+    }
+    (build / "report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+
+
+if __name__ == "__main__":
+    main()

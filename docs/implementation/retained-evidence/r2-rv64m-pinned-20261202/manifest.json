@@ -1,0 +1,28 @@
+{
+  "files": {
+    "fixture.log": {
+      "bytes": 283,
+      "encoding": "identity",
+      "path": "fixture.log",
+      "sha256": "0d009ae9fd23b97fc6c5371154c231dc14adf93fbeddf86d1d77d51ed86a841a"
+    },
+    "replay.log": {
+      "bytes": 1463,
+      "encoding": "identity",
+      "path": "replay.log",
+      "sha256": "bda43e8520c8975bdb66e3a8c08c35d29461c51212301763e63c69fed5879c07"
+    },
+    "replay.py.txt": {
+      "bytes": 5288,
+      "encoding": "identity",
+      "path": "replay.py.txt",
+      "sha256": "821327cd9026d0675b894515c5869251c56a27c60ae3280ccbf6aa7a81454165"
+    },
+    "report.json": {
+      "bytes": 3640,
+      "encoding": "identity",
+      "path": "report.json",
+      "sha256": "632f4963fc48a10816e2c57ad929e6826670e70448f78a209c86c49443d658f1"
+    }
+  }
+}

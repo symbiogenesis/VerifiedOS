@@ -1,0 +1,8 @@
+fixture ok RV64M smoke reference results
+div-unsigned [2000] %Fatal: vos_bmc_m_results_tb.sv:14: Assertion failed in vos_bmc_m_results_tb.check_result: div fffffffffffffff9 0000000000000003: expected fffffffffffffffe, got 5555555555555553
+rem-unsigned [2000] %Fatal: vos_bmc_m_results_tb.sv:14: Assertion failed in vos_bmc_m_results_tb.check_result: rem fffffffffffffff9 0000000000000003: expected ffffffffffffffff, got 0000000000000000
+divw-unsigned [7000] %Fatal: vos_bmc_m_results_tb.sv:14: Assertion failed in vos_bmc_m_results_tb.check_result: divw 12345678fffffff9 8765432100000003: expected fffffffffffffffe, got 0000000055555553
+remw-unsigned [7000] %Fatal: vos_bmc_m_results_tb.sv:14: Assertion failed in vos_bmc_m_results_tb.check_result: remw 12345678fffffff9 8765432100000003: expected ffffffffffffffff, got 0000000000000000
+remw-full-width-zero [11000] %Fatal: vos_bmc_m_results_tb.sv:14: Assertion failed in vos_bmc_m_results_tb.check_result: remw 12345678fffffff9 0000000100000000: expected fffffffffffffff9, got 0000000000000000
+remuw-full-width-zero [11000] %Fatal: vos_bmc_m_results_tb.sv:14: Assertion failed in vos_bmc_m_results_tb.check_result: remuw 12345678fffffff9 0000000100000000: expected fffffffffffffff9, got 0000000000000000
+remuw-zero-extension [9000] %Fatal: vos_bmc_m_results_tb.sv:14: Assertion failed in vos_bmc_m_results_tb.check_result: remuw 00000000fffffff9 00000000fffffffd: expected fffffffffffffff9, got 00000000fffffff9
