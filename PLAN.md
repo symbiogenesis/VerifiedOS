@@ -373,22 +373,22 @@ These figures cover the priced reference-build, assessment and named hardening b
 <!-- estimate-summary:start -->
 | Measure | Value |
 | --- | --- |
-| Total estimate midpoint h | 4,633.7 |
-| Total estimate range h | 3,230.6–6,036.8 |
+| Total estimate midpoint h | 4,724.7 |
+| Total estimate range h | 3,278.6–6,170.8 |
 | Completed scope h | 1,436.8 |
-| Complete by estimate % | 31.0 |
-| Remaining h | 3,196.9 |
+| Complete by estimate % | 30.4 |
+| Remaining h | 3,287.9 |
 | Committed remaining h | 1,760.9 |
 | Open class I h | 522 |
-| Open class X h | 2,674.9 |
+| Open class X h | 2,765.9 |
 | Retained completion estimate h | 834 |
 | Unmeasured completed items | 73 |
-| Calibrated total h | 5,605.8 |
+| Calibrated total h | 5,735 |
 | Committed M8a open h | 55 |
 | Committed M8b open h | 105.5 |
 | Other committed open h | 1,600.4 |
 | Conditional open h | 1,022 |
-| Unfunded option open h | 414 |
+| Unfunded option open h | 505 |
 | Committed M8a open class X h | 0 |
 | Committed M8a open range h | 35–75 |
 <!-- estimate-summary:end -->
@@ -1055,20 +1055,27 @@ No assessment completion automatically increases a performance estimate. For an 
     * **Start:** [the matrix margin and denominator](docs/hardware/isa-profile.md#3-custom-and-fork-and-frozen-instructions) and [the composed laptop workload](docs/spec.md#r-18-004b). **Owns:** compare the strongest admitted RVV dense-GEMM route with the matrix candidate and assess concurrent vector-only placement. **Execute:** apply R-15-116's admission decision only on matched sustained measurements and reconcile the release clause through the register before changing the roster. **Check:** same workloads, placement, frequency basis, timing, memory/revocation traffic and sustained release floors, with geometry and extension identities recorded. **Join:** M0.8c and the physical/process and workload qualification owners. Missing measurements leave the decision open.
     * **Pending input:** [the vector-only comparison](docs/implementation/contracts/matrix-margin.md#vector-only-release-comparison) uses M0.8c's real same-work GEMM report and the release workload's concurrent placement and bandwidth evidence. The margin-report checker passes five focused fixture cases and can consume the real report once the composed inference workload, matched kernels and calibrated receipts exist.
 
-* [ ] **Q49 · Qualify selected operating-system research on local boundaries** <a id="q49"></a>
-  * Use the [research disposition](docs/background/critique.md#selected-operating-system-research), [scalar observation](docs/implementation/completion-log.md#q49a-observe-successful-capability-traffic-in-the-scalar-corpus) and [paired workload result](docs/implementation/completion-log.md#q49g-generate-and-check-paired-ordinary-fetch-capability-workloads) at the boundaries below. The following qualification work is unpriced. Preserve acceptance at each existing producer and price any new implementation or proof foundation before expanding its scope.
-  * [ ] **Q49b · Compare reachable capability authority with the composition at stopped states**
+<a id="q49"></a>
+
+* [ ] **Q49 · Qualify selected operating-system research on local boundaries**
+  * Use the [research disposition](docs/background/critique.md#selected-operating-system-research), [scalar observation](docs/implementation/completion-log.md#q49a-observe-successful-capability-traffic-in-the-scalar-corpus) and [paired workload result](docs/implementation/completion-log.md#q49g-generate-and-check-paired-ordinary-fetch-capability-workloads) at the boundaries below. The estimates cover optional bounded local trials with their named source artifacts available. Missing producers and foundations return to their existing owners or require separate scope and estimates.
+  * [ ] **Q49b · Compare reachable capability authority with the composition at stopped states** · 14 h, range 7–21 · X
     * **Start:** [the snapshot qualification](docs/assurance/proof-reuse/hardware.md#capability-reachability-from-a-development-snapshot). **Owns:** the bounded fixture walk and witness reporting, then actual stopped development captures once the root, tag, effective-load and revocation producers exist. **Check:** compare observed permissions and paths with the composition, including opaque arguments, permission attenuation, cycles, revoked loads and incomplete state. For handoff, refuse completion in the presence of surviving CPU, saved-context or device use. **Join:** M7.1's exact composition, Q22a/M4.4's holder inventory and R2's [handoff controls](docs/assurance/proof-reuse/hardware.md#hardware-enforced-handoff-as-a-negative-control).
-  * [ ] **Q49c · Compare device transitions and independent address routes**
-    * **Start:** [the block protocol and route comparison](docs/implementation/contracts/device-registers.md#device-protocol-and-route-comparison). **Owns:** the independently observed RTL response, requester route, progress and backend effects against the declared model on one bounded fixture. **Check:** completion through acknowledgement, unstaged data, busy write, reset and incorrect endpoint or early progress. Keep route selection and the device's register decision visible. **Join:** R1c-ii's device and map, and R2's transport. Any later peripheral expands the comparison only with its declared protocol, environment and timing inputs.
-  * [ ] **Q49d · Exercise real shared-ring C against bounded concurrency schedules**
+  * [ ] **Q49c · Compare device transitions and independent address routes** · 11 h, range 6–16 · X
+    * **Start:** [the block protocol and route comparison](docs/implementation/contracts/device-registers.md#device-protocol-and-route-comparison) and [Q48a's Verilator fixture](docs/implementation/completion-log.md#q48a-share-the-rtl-block-pio-payload-registers). **Owns:** the independently observed RTL response, requester route, progress and backend effects against the declared model on one bounded fixture. **Check:** completion through acknowledgement, unstaged data, busy write, reset and incorrect endpoint or early progress. Keep route selection and the device's register decision visible. **Join:** R1c-ii's device and map, and R2's transport. Any later peripheral expands the comparison only with its declared protocol, environment and timing inputs.
+  * [ ] **Q49d · Exercise real shared-ring C against bounded concurrency schedules** · 10 h, range 5–15 · X
     * **Start:** the [actual-source trial](docs/assurance/proof-reuse/systems.md#sys-actual-source-rings-bounded-concurrency-evidence) and M7.1e's copy service. **Owns:** a one-producer/one-consumer checker run against tracked C and the generated ring declaration. **Check:** reach wrap, reuse and the arm/recheck race, detect both still-executable seeded ordering changes, and record the tool, memory model and search bounds. **Join:** the existing projected Ztso and executed target evidence. Native weak-memory and hardware notification proofs keep their own acceptance.
   * [ ] **Q49e · Qualify proof interfaces on selected copy and resident-read clients**
-    * **Start:** the concrete copy/loader and resident-read adapters at their established proof boundaries. **Owns:** one [three-axis link](docs/assurance/proof-reuse/systems.md#sys-refinement-algebra-across-modules-abstraction-and-state) on the publish path, one [guarded safety and scheduled progress join](docs/assurance/proof-reuse/systems.md#sys-guarded-refinement-and-scheduled-completion) for a copy ring, and the [observable callback specification](docs/assurance/proof-reuse/systems.md#sys-cris-executable-effects-with-ownership-assertions) for a resident read. Compare the [history-set proof](docs/assurance/proof-reuse/systems.md#sys-lhl-compositional-linearizability-beyond-one-atomic-point) only if the storage event cannot retain its required identity through the ordinary atomic spec. **Check:** exact source, machine-byte, frame and per-request observation correspondence, admitted progress premises, and refusal controls for wrong authority, stale/duplicate completion and lost handoff. **Join:** Q35d's machine-proof foundations, M7.1e's target producers, Q44's L2 and target joins, Q47's separate linked-library callback obligations and U-25's coverage and assumption audit.
-  * [ ] **Q49f · Compare compiled pool geometry and bounded ready stock**
+    * [ ] **Q49e-i · Check the framed copy-service publish link** · 14 h, range 8–20 · X
+      * **Start:** M7.1e's exact C and assembly producers and Q35d's accepted machine-proof foundations. **Owns:** one [three-axis link](docs/assurance/proof-reuse/systems.md#sys-refinement-algebra-across-modules-abstraction-and-state). **Check:** the same submission and refusal under equivalent state projections, with distinct controls for the call target, installed bytes and live-slot ownership. **Join:** U-25's coverage and exact assumption audit.
+    * [ ] **Q49e-ii · Check copy-ring safety and scheduled progress across yields** · 18 h, range 9–27 · X
+      * **Start:** the accepted copy-ring transitions, multicore machine correspondence and signed visits. **Owns:** one [guarded safety and scheduled progress join](docs/assurance/proof-reuse/systems.md#sys-guarded-refinement-and-scheduled-completion) with proof-only event identities. **Check:** live and delayed handoffs, coalescing, reset and loss-of-hint or lost-recheck controls. Require concrete premises for the response bound. **Join:** M7.1e, Q49d's diagnostics and the schedule owner.
+    * [ ] **Q49e-iii · Check callback effects and completion identity in resident reads** · 11 h, range 6–16 · X
+      * **Start:** Q44's exact resident-read adapter and L2 transitions. **Owns:** the [observable callback specification](docs/assurance/proof-reuse/systems.md#sys-cris-executable-effects-with-ownership-assertions) for one resident read. **Execute:** compare the [history-set proof](docs/assurance/proof-reuse/systems.md#sys-lhl-compositional-linearizability-beyond-one-atomic-point) only if the storage event cannot retain its required identity through the ordinary atomic specification. **Check:** real callback effects, wrong authority, stale or duplicate completion and cross-version refusal. **Join:** Q44's target evidence and Q47's separate linked-library callback obligations.
+  * [ ] **Q49f · Compare compiled pool geometry and bounded ready stock** · 13 h, range 7–19 · X
     * **Start:** [the matched allocator comparisons](docs/implementation/static-memory/literature.md#compiled-pool-geometry-and-prepared-slots) and the existing class, alignment and arena witnesses. **Owns:** compare exact immutable slot layouts under the same demand, then compare on-request zeroing with reserved-slot preparation holding the selected layout fixed. **Check:** reject illegal base/length, live or delayed holders, incomplete zeroing, unsupported bursts and over-budget preparation. Keep the standing candidate unless the documented demand, space or worst-case latency predicate passes with all charged resources and deadlines. **Join:** Q5b's actual placement data, Q22a and M4.4/R2's reuse evidence, Q34c's pool service, Q32's optional workflow inputs and M7.2's compiled target capture.
 
-**Q subtotal:** 2,805.2 h · 61% · 587.2 h complete · open range 1,264–3,172 h.
+**Q subtotal:** 2,896.2 h · 61% · 587.2 h complete · open range 1,312–3,306 h.
 
 ### M0 · Hardware reference
 

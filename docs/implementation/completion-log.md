@@ -2113,6 +2113,8 @@ Calibration: original estimate 4 h, range 2–6; retained estimate, actual n/a �
 
 Landed: Tier A. Completion rests on inspecting the elaborated apex semantics comparison, transport theorems, refuting witnesses, and local assumption/kernel-check outputs.
 
+<a id="q48a-share-the-rtl-block-pio-payload-registers"></a>
+
 ### Q48a · Share the RTL block PIO payload registers
 
 **Archived estimate** · Q · 3 h retained estimate, actual n/a · agent-parallel
@@ -2163,6 +2165,8 @@ Original range 2–6 h. Complete authoring and integration intervals are unavail
 
 Landed: Tier A.
 
+<a id="q49a-observe-successful-capability-traffic-in-the-scalar-corpus"></a>
+
 ### Q49a · Observe successful capability traffic in the scalar corpus
 
 **Archived completion**
@@ -2170,6 +2174,8 @@ Landed: Tier A.
 `544e460a` adds `model corpus --capability-traffic` over the existing scalar ELFs. It joins each capability memory instruction to its assembled site and matches a tagged store to the live and tag-cleared loads by address and stored encoding. The two Sail replays passed their standing checks and trace digests. `cap-memory` reported seven tagged stores and four tagged destination writes. `cap-revoke` reported four tagged stores and three tagged destination writes. The permission and revocation comparisons both preserved the read bits and cleared the destination tag on the selected control. Focused tests rejected trace truncation, missing effects, wrong access width, address, destination, tag and encoding. The measurement identifies observed accesses in these two runs. Q49g owns generated workloads and ordinary-fetch target timing has its own evidence boundary. [Workload contract](../assurance/differential-corpus.md#97-generated-workloads-that-complete-capability-memory-accesses)
 
 Landed: Tier A.
+
+<a id="q49g-generate-and-check-paired-ordinary-fetch-capability-workloads"></a>
 
 ### Q49g · Generate and check paired ordinary-fetch capability workloads
 

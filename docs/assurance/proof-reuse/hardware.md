@@ -1,12 +1,10 @@
 # Hardware, ISA, capability and interconnect proof reuse
 
 This inventory records upstream proof subjects and their fit to VerifiedOS.
-The latest source qualification, dated 2026-10-23, covers the bounded hardware
-handoff and HW-20; entries identify the inspected editions and terms.
-A published mechanization is evidence about its stated
-machine, parameters and assumptions; it is not a proof of this repository's
-machine. No upstream proof is replayed by this research lane, and no source code
-is incorporated by this document.
+Entries identify the inspected editions and terms. A published mechanization
+supplies evidence about its stated machine, parameters and assumptions. The local
+qualification at each entry states the correspondence and validation needed to
+transfer that evidence. Sources are recorded as references for those trials.
 
 The selection favors published, inspectable mechanizations and established
 project proof suites. Entries explicitly marked partial are useful research
