@@ -1,8 +1,20 @@
 # Kernel instance
 
-The GC-free C of one isolated kernel instance, M4.4 in the [project plan](../PLAN.md). It is authored against the Gallina statements [PartitionContext.v](../proofs/PartitionContext.v), [CyclicExecutive.v](../proofs/CyclicExecutive.v) and [KernelInstance.v](../proofs/KernelInstance.v), under M4.1b's ruling that the kernel C is authored rather than started from CHERI-seL4. Nothing here derives from seL4 or CHERI-seL4. The [service-authoring contract](../docs/implementation/contracts/service-authoring.md#2-single-kernel-instance) and the [scalar ABI](../docs/implementation/contracts/purecap-abi.md) govern its interfaces.
+This directory contains the original GC-free C implementation of one isolated
+kernel instance. The Gallina statements [PartitionContext.v](../proofs/PartitionContext.v),
+[CyclicExecutive.v](../proofs/CyclicExecutive.v) and [KernelInstance.v](../proofs/KernelInstance.v)
+describe its behavior. The [service-authoring contract](../docs/implementation/contracts/service-authoring.md#2-single-kernel-instance)
+and [scalar ABI](../docs/implementation/contracts/purecap-abi.md) define its
+interfaces, and [M4.4](../PLAN.md#m4-kernel) tracks the remaining work.
 
-The accepted contained compiler builds the actual C readers, context image, executive and target adapter into a two-partition C-class composition. [The target runner](../tools/vos/kernel_target.py) authenticates its release with the real SLH verifier, executes the firmware handoff and kernel on Sail, and checks bounds, complete restoration, semantic completion and table order. The RoT C executes on the host in this experiment; the report keeps that executor boundary explicit. [The corpus member](../corpus/kernel-instance.s) replays the exact released memory and handoff record. General restoration, restart and extended executive duties remain open below.
+[M4.4a's target campaign](#finite-compiled-target) compiles the C readers, context
+image, executive and target adapter into a two-partition C-class composition.
+Its RoT release and SLH verifier run on the host. The firmware handoff and kernel
+run on Sail, where the campaign checks capability bounds, scalar register
+restoration, semantic completion and table order. [The corpus member](../corpus/kernel-instance.s)
+replays the released memory and handoff record from that campaign.
+[M4.4b-i's scalar join](../docs/implementation/completion-log.md#m44b-i-bind-scalar-restart-and-service-effects)
+covers bounded crash-only restart with the supervisor and copy service.
 
 ## Executive clock horizon
 
@@ -15,8 +27,7 @@ checks success before programming the timer or dispatching a successor.
 `python tools/run.py test --only test_kernel_clock` includes the native C
 ASan/UBSan controls on the guest and the host assembly-adapter controls. Its
 executable mutants distinguish compiled defects from compilation failures.
-The changed C and target adapter require fresh contained-compiler/Sail replay;
-the earlier target and corpus captures identify their pre-repair source bytes.
+M4.4a's original target and corpus captures identify pre-repair source bytes.
 The [Q46b purecap clock-horizon replay manifest](../docs/implementation/retained-evidence/q46b-kernel-clock-target-20261126/manifest.json), SHA256 `661a74f0b42612a05ecddfc178530d220117ed4ab4912b21f93ed08221f18bde`,
 retains [vos/kernel_clock_target.py](../tools/vos/kernel_clock_target.py)'s
 development CHERI-CompCert (`-fverifiedos-typed`) and source-bound Sail target
@@ -27,7 +38,7 @@ compiled C mutants) plus the composed two-slot kernel replay (with `.data` at
 (HTIF 22 with no `mtimecmp` write or partition entry), and
 `mutated-unguarded-target-release`. This replay records `qualified_producer: false`
 and `production_admission: false` (`qualified_target_entry_producer_refusal`
-present); Q39 qualified-producer acceptance and hosted acceptance remain open in
+present). Q39 producer qualification and Q46b hosted acceptance remain open in
 [the plan](../PLAN.md#q-assessment-actions).
 
 ## What each file owns
@@ -75,9 +86,9 @@ supplies these spans after checking the read-only handoff capabilities.
 ## What is not here, and who supplies it
 
 - **The general restore and dispatch sequence.** The scalar emitter below owns register placement, MEPCC installation, `fence.t` and `mret` for the C-class subset with no nameable CSR. General CSR writes, V/M `vmclear` and pending-state installation remain owed. The target adapter checks the compiled C layout before using its merged-register prefix and writes the separate MEPCC transfer slot explicitly.
-- **General trap entry and restart.** The finite composition installs and observes actual timer boundaries and dispatches each initial context once. Saving and resuming arbitrary outgoing state, crash-only restart and the protected switcher frames the ABI's section 4 assigns to M4.4 remain open.
-- **The executive's other duties.** R-11-023's slot-to-tenant permutation, R-11-024's table swap, R-07-037b's group rotation dispatch and R-07-037g's elastic dispatch are not implemented. `vos_rotation_image` is R-07-037b's step between members of one group and never zeroizes; R-07-037g's cross-application `vmclear`, which PartitionContext.v's `Rotation` does not state either, is not here. The M4.4 member must therefore compose single-partition tenants.
-- **The full RoT target executor.** The finite runner consumes the actual firmware-owned handoff and validates tags, sealing, bounds, cursor and permissions before C access. It runs the real signature verifier and release source on the host; executing that RoT source on the modeled RoT remains M3.5's obligation.
+- **General trap entry and restart.** The two-partition campaign observes timer boundaries and dispatches each initial context once. The scalar effects and lifecycle campaigns below cover crash-only teardown and fresh entry for their declared holders. Saving and resuming arbitrary outgoing state and integrating the protected switcher frames into the full roster remain open. [Purecap call and return contract](../docs/implementation/contracts/purecap-abi.md#4-calls-and-returns)
+- **Group and elastic execution.** The scalar target composes single-partition tenants. [The host executive](src/elastic_exec.c) implements the table-permutation and swap checks, group rotation and elastic dispatch, and models the cross-application `vmclear` and CSR restore effects. M4.4b-ii-b owns the purecap lowering and target controls. [Kernel milestones](../PLAN.md#m4-kernel)
+- **Authenticated boot of the full roster.** The two-partition runner validates the firmware handoff's tags, sealing, bounds, cursor and permissions before C access. Its release runs on the host. M3.5b separately executes the finite measured boot chain on Sail and ends at a kernel-entry fixture. M7.1 joins the measured boot chain with the real roster. [Target boot chain](../docs/implementation/contracts/boot-handoff.md#9-the-target-chain) · [Full emulated-system milestone](../PLAN.md#m7-full-emulated-system)
 
 ## Bounded scalar effects and fault restart
 
@@ -201,8 +212,9 @@ The completion witness therefore assumes this fixed trusted kernel never recreat
 or regrants retired authority. The trace checks the sole mint occurs before
 publication, the original tagged representation is not reintroduced and no later
 memory access addresses the retired object. These finite checks do not prove the
-premise for arbitrary kernel code or establish TAL admission. This is a qualified
-single-hart join, not a general sweep, loan cancellation or proxy protocol.
+premise for arbitrary kernel code or establish TAL admission. The single-hart join
+covers the declared saved and resident copies. General sweeping, loan cancellation
+and device proxies require further evidence.
 
 The reader captures each selected input image before `vos_target_switch`, compares
 the C output with that independent input and uses the scalar protocol checker on
@@ -272,7 +284,8 @@ specific HTIF refusals. A duplicate register load and an omitted fence retain HT
 success and must fail their trace obligations, so equal final values cannot
 conceal those defects. These controls exercise the emitted primitive on the
 target; they do not establish a kernel boot, schedule, static duration or semantic
-revocation completion. Every report keeps M4.4 acceptance open.
+revocation completion. The report covers the scalar restore primitive. The two-partition
+campaign above supplies M4.4a's boot and dispatch evidence.
 
 ## Under the contained compiler
 

@@ -1,50 +1,53 @@
 # On-device generation coordinator
 
-[device_gen.c](src/device_gen.c) implements the bounded, GC-free C17 on-device
-generation composition, trusted-path minting, offline scoped inclusion, and
-fixed-package reuse coordinator specified in
-[DeviceGeneration.v](../../proofs/DeviceGeneration.v) and
-[the fixed-packages contract](../../docs/implementation/contracts/fixed-packages.md).
-[The public header](include/vos_device_gen.h) defines the fixed capacities,
-status codes, and entry points, linking against
-[crypto_core.c](../storage/src/crypto_core.c) via
-[vos_crypto_core.h](../storage/include/vos_crypto_core.h) for SHA-256 and
+[device_gen.c](src/device_gen.c) implements M6.10-i's bounded C17 coordinator
+for composition-mode entry, generation authorization, closure provenance,
+checked-package reuse and A/B state transitions. Its fixed-size records model
+the decisions described in [DeviceGeneration.v](../../proofs/DeviceGeneration.v).
+M6.10-ii owns the live target joins for toolchain output, trusted consent and
+key custody, checker execution, authenticated installation and boot.
+[Fixed-packages contract](../../docs/implementation/contracts/fixed-packages.md)
+· [Production admission](../../docs/implementation/contracts/production-admission.md)
+
+[The public header](include/vos_device_gen.h) defines the input records, limits,
+status codes and entry points. The coordinator uses
+[shared software primitives](../storage/src/crypto_core.c) for SHA-256 and
 HMAC-SHA-256.
 
-## Components and invariants
+## Coordinator decisions
 
-- **`vos_dgen_core_export_key`, `vos_dgen_trusted_path_mint` (`R-13-027b`)**:
-  Holds the local generation signing key inside `vos_dgen_crypto_core` with no
-  export path (`VOS_DGEN_ERR_EXPORT_FORBIDDEN`), denies key or mint access to
-  the composer compartment (`VOS_DGEN_ERR_COMPOSER_PRIVILEGED`), displays the
-  exact roster hash and generation root in `vos_dgen_prompt`, and gates every
-  HMAC-SHA-256 mint on a one-use credential-authenticated consent act bound to
-  `(roster_hash, gen_root, nonce)`.
-- **`vos_dgen_mode_enter`, `vos_dgen_mode_exit` (`R-11-018`)**: Enforces
-  admission-checked mode-edge entry preconditions (edge certificate, runtime
-  guard, dwell bound, reserved recovery state) and restores normal mode with
-  zero lingering privilege on both completion and failure.
-- **`vos_dgen_audit_offline_package` (`R-13-023b`, `R-13-027`)**: Runs with
-  no network reachable; locally authored closures carry no publisher, whereas
-  any fetched member inside a local build lacking a logged checkpoint name or
-  consistent inclusion proof refuses installation.
-- **`vos_dgen_compose_and_admit` (`R-13-028`, `R-13-026`, `R-06-015a`)**:
-  Authenticates the prior `vos_dgen_checked_set` root HMAC, verifies object
-  digests and base-image bit-for-bit reproducibility, reuses matching
-  package-local verdicts without re-checking unchanged packages, bounds fresh
-  CIC checks by `step_budget` and `workset_budget`, always requires fresh
-  concrete-layout TAL and global wiring/resource checks, stages into the
-  inactive A/B slot only, and commits the successor root and checked set
-  together while recording occupancy.
-- **`vos_dgen_health_check`**: Settles a healthy live generation or rolls back
-  to the retained predecessor within the anti-rollback floor.
+- **Generation authorization (R-13-027b).** `vos_dgen_core_export_key` always
+  refuses export. `vos_dgen_trusted_path_mint` checks the enrollment and
+  modeled privilege fields, the supplied consent and credential flags, and
+  the prompt's roster hash and generation root. It consumes the nonce and
+  returns an HMAC over the bound values. The prompt record is the input to
+  this check. M6.10-ii supplies the trusted display and credential binding.
+- **Composition mode (R-11-018).** `vos_dgen_mode_enter` requires a normal-mode
+  state and supplied certificate, guard, dwell and recovery decisions.
+  `vos_dgen_mode_exit` returns the coordinator to normal mode with its
+  composition privilege flag cleared.
+- **Offline closure provenance (R-13-023b and R-13-027).**
+  `vos_dgen_audit_offline_package` checks metadata without making network
+  requests. Locally authored items must omit publisher identity. Fetched
+  members must carry logged-checkpoint, consistency and inclusion verdicts,
+  including when the outer package is locally composed.
+- **Composition and reuse (R-13-028, R-13-026 and R-06-015a).**
+  `vos_dgen_compose_and_admit` verifies the prior checked-set HMAC, rehashes
+  supplied code bytes and checks artifact and base-image digests. It counts
+  a reuse when the package and checking context match a recorded verdict.
+  A miss requires supplied proof-success metadata and charges the reported
+  steps and workset against the limits. Every request must carry fresh
+  concrete-layout TAL, wiring and global-resource verdicts. Success
+  installs the modeled successor in the inactive slot, makes that slot live
+  and replaces the in-memory checked set.
+- **Health and rollback.** `vos_dgen_health_check` accepts a supplied health
+  verdict or switches back to a retained slot whose version meets the floor.
 
 ## Validation
 
-Run `python tools/run.py test --only test_device_generation` on Windows
-(pure-Python oracle and C17/SPDX/proof checks) and
-`python3 tools/run.py test --only test_device_generation` in WSL Linux (also
-compiling [device_gen.c](src/device_gen.c),
-[crypto_core.c](../storage/src/crypto_core.c), and
-[test_device_gen.c](test/test_device_gen.c) under Clang strict C17 and GCC C17
-ASan/UBSan and running all compiled behavioral mutation controls).
+Run `python tools/run.py test --only test_device_generation` on Windows or
+`python3 tools/run.py test --only test_device_generation` on Linux. Both run
+the independent Python oracle and inspect the C and Gallina source surfaces.
+Linux also compiles and runs the C harness under strict C17 and ASan/UBSan,
+with compiled mutation controls.
+[Test driver](../../tools/tests/test_device_generation.py)

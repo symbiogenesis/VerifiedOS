@@ -25,17 +25,26 @@ defines the staged interfaces and campaign acceptance.
 | [chain/target/](chain/target/manifest.json) | The chain campaign's staged inputs, written by `run.py boot-handoff chain-stage` where the contained compiler is: the compiled ROM, runtime, mutant and M-mode streams, the signed images as hex, the disposable public keys and a manifest binding every source, compiler and image identity and section 9.13's freeze; `chain-verify` holds them to the checkout | The contained compiler or any private key |
 | [chain/kernel_stage.s](chain/kernel_stage.s) | The kernel-entry fixture laid out as the chain's separately signed stage-2 payload, its eleven checks unchanged | M4.4's kernel |
 
-**Execution paths.** `boot-handoff run` executes the release host-compiled in
-place of the RoT hart and says so in every report. Its M-mode handoff and fixture
-run under `verifiedos.json`, and its input probe under `verifiedos-rot.json`.
-`release-target` executes the compiled preparation body on the RoT composition.
-The [target-chain campaign](../docs/implementation/contracts/boot-handoff.md#9-the-target-chain)
-executes the compiled ROM, runtime, item-6 service and M-mode stage in separate
-single-hart runs, joined by captured bytes. Its modeled boot-control window
-supplies the latch, slot, attempt and release doors; it does not execute two harts
-concurrently or replace the kernel-entry fixture with the full kernel roster.
+## Execution paths
 
-**Checks.** The [boot-handoff harness contract](../docs/implementation/contracts/boot-handoff.md#7-the-harness)
+`boot-handoff run` executes the RoT release as host C. Its M-mode handoff and
+kernel-entry fixture run under `verifiedos.json`, and its input probe runs under
+`verifiedos-rot.json`. The host release defaults to a fixture verifier. Pass
+`--signature-scheme slh256s` to exercise the real verifier.
+`boot-handoff release-target` executes the compiled release-preparation body
+and SLH verifier on the modeled RoT.
+
+The [target-chain campaign](../docs/implementation/contracts/boot-handoff.md#9-the-target-chain)
+executes the compiled ROM, RoT runtime, item-6 service and M-mode stage in
+separate single-hart runs joined by captured bytes. The modeled boot-control
+window supplies the latch, slot, attempt and release operations. The campaign
+ends at the kernel-entry fixture. M7.1 owns authenticated boot through the real
+roster. [Measured boot acceptance](../docs/implementation/completion-log.md#m35b-lower-and-compose-the-remaining-measured-boot-chain)
+· [Roster contract](../docs/implementation/contracts/boot-roster.md)
+
+## Checks
+
+The [boot-handoff harness contract](../docs/implementation/contracts/boot-handoff.md#7-the-harness)
 owns `boot-handoff run` and `layout`; its
 [verifier binding and execution limits](../docs/implementation/contracts/boot-handoff.md#8-open-joins-and-findings)
 distinguish the fixture, real signature verification and `release-target`.
