@@ -86,3 +86,58 @@ These are pure value projections. They create no capability, perform no MMIO,
 and prove no initialization, ownership transfer, timing, lifecycle, or hardware
 refinement theorem. U-11 supplies HAL contracts; later implementation work must
 derive device access from the root capability passed at construction.
+
+## Device protocol and route comparison
+
+Serengeti checks a functional device representation against Verilog before
+using it in driver verification. Efeu composes the driver, controller and
+peripheral as protocol peers. Apply both ideas to the existing block contract
+by comparing observable transitions on each side of the MMIO boundary. Use
+sDDF's explicit buffer ownership as the review lens for the existing staging
+handoff. [Serengeti device protocol verification, seL4 Summit
+2026](https://backend.sel4.systems/Summit/2026/slides/formalising-device.pdf)
+· [Efeu, EuroSys 2025](https://doi.org/10.1145/3689031.3696093)
+· [seL4 Device Driver Framework](https://trustworthy.systems/projects/drivers/)
+
+Use the [block contract](../../../interfaces/block-device-contract.md) and the
+[Sail transition owner](../../../model/model/sys/block_device.sail) as the
+reference for a bounded comparison against the authored [RTL block
+wrapper](../../../rtl/vos_block_device.sv). First compare one complete write and
+one incomplete write with one eight-byte block in the fixture. In the
+complete trace, select the block, stage every word, submit, advance all
+declared progress events without polling, observe the terminal status and
+acknowledge. In the incomplete trace, leave one word unstaged and require a
+terminal refusal with no backend request. Compare the ordered bus decisions,
+terminal status and result, backend command, block and payload, and the number
+and position of commit events in the progress schedule. Drive the same declared
+progress events on both sides.
+
+Exercise a write to the staging data window while a valid prior command is
+busy. It must fault with the pending payload and subsequent backend effect
+unchanged. Compare the observable results of reset before terminal completion
+with the wrapper's synchronous backend and the model's corresponding declared
+fault input. A backend error, reset cancellation, or stale response remains
+subject to the existing block contract. The first wrapper comparison can decide
+the synchronous events it observes. Persistence and asynchronous callback
+identity require the backing adapter.
+
+Sockeye makes address acceptance and forwarding explicit in a decoding graph.
+Apply its endpoint query to the static composition by deriving the route inputs
+from the declared aperture and register extents. For the block aperture,
+compare the first and last complete aligned accesses, accesses crossing an
+aperture end, and an unused address inside the aperture. The route may select
+the block wrapper for an internal hole. The wrapper must reject the transfer
+without requesting backend work. Keep the aperture route verdict and register
+verdict in the result, together with the exact composition and wrapper identities.
+[Schwyn, Hardware Configuration With Dynamically-Queried Formal Models,
+§§3.1 and 4](https://barrelfish.org/publications/ma-schwyda-hwconf.pdf)
+
+Acceptance requires an independent reading of the RTL effects, full traces
+through acknowledgement, and refusals when a control changes the selected
+endpoint, allows a busy write, or makes completion depend on a status poll.
+Reuse the [route module](../../../rtl/vos_device_route.sv) and emitted layout.
+The existing [authority member](../../../corpus/block-authority.s) supplies the
+separate architectural check that denied capability accesses cannot reach the
+device. The transition comparison is bounded evidence for the selected traces.
+Closing the driver, dispatch and RTL refinement obligations still requires their
+stated joins.
