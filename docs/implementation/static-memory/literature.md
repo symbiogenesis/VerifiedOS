@@ -89,6 +89,120 @@ No entry inherits a paper's theorem merely because the table cites it.
 | 101. [StarMalloc](https://arxiv.org/html/2403.09435v1) | Alternative hosted allocator, not the runtime behind fixed backing. The strong library-interface idea informs [resource contracts](resource-contracts.md). | Guard pages, virtual memory and online concurrent allocator machinery do not match this target. No StarMalloc code or F*/Steel proof is imported or credited as a static placement theorem. |
 | 102. [Verified Sequential Malloc/Free](https://www.cs.princeton.edu/~appel/papers/memmgr.pdf) | Adapted strong resource-aware versus weaker client interface. [Guaranteed-success contracts](resource-contracts.md) pair credit accounting with independently checked fixed backing. | Scalar free bytes cannot establish that a suitable block exists; the paper's resource vector and this interface's concrete backing are essential. No sequential bin allocator or VST proof is imported, and source/target adequacy remains explicit. |
 
+## Compiled pool geometry and prepared slots
+
+Two later papers supply candidates for the elastic pool. The standing service
+uses a composition-fixed class and slot table. Its allocation path selects a
+free slot in the requested class, zeroes it and issues the grant. Compare under
+the same domain, island, memory class, holder obligations and extent.
+[Pool service and member heap](../../../components/pool/README.md) ·
+[R-08-047b](../../spec.md#r-08-047b) · [R-08-047e](../../spec.md#r-08-047e)
+
+### jwmalloc as a placement candidate generator
+
+jwmalloc's closed sibling tree subdivides a range so that every node and every
+contiguous run of siblings has a length in the allocator's size-class set.
+Uniform slabs allow the donor to reformat an empty slab for another small-object
+class. Sections 3.2 and 4.2 give the class and splitting rules, and section 5
+reports bounded checking under weak memory. [OSDI 2026 paper](https://www.usenix.org/system/files/osdi26-wang-jiawei.pdf#page=6)
+
+Use the split rule offline to propose divisions of a single composed pool into
+legal fixed slots. For each input, compare its proposed class mix and bases
+with the standing class mix and ordinary [Q5 placement](../placement-search.md)
+under the same request envelope. For every offered slot, check the actual base
+and length, class alignment, exact representability, island and bank binding,
+and separation at the revocation granule. A sum of legal lengths can fail
+when its starting address cannot carry exact capability bounds. Emit only the
+immutable class and slot table that the checker accepts, and charge its layout
+gaps, internal slack and metadata. Retain the standing table if a candidate
+omits a required class or the split is unsupported.
+[Representability model](representability.md#1-the-model)
+
+Keep slot classes fixed at runtime. A research comparison with several
+predeclared layouts for one extent must first supply a public selection and
+transition contract. For every successor start, prove that all predecessor
+slots whose bytes intersect the successor have completed holder discharge,
+sweep and zeroization. A live small allocation can pin a slab and a released
+allocation can still pin it through a saved context or a delayed completion.
+Account for both cases across the phase boundary. The standing pool validator
+requires disjoint slots in one table. The public-phase experiment identifies
+the additional premises for any later comparison of overlapping tables.
+[Public-phase reuse premises](phases.md#the-surviving-conjecture)
+
+### CapBuddy as a prepared-slot candidate
+
+CapBuddy's seL4 prototype materializes frame capabilities in batches and makes
+each completed batch visible atomically. Its allocator distinguishes free and
+allocated materialized blocks from backing that it has yet to materialize.
+The multi-client burst experiment observed stock misses and a large
+tail-latency increase. [November 2026 preprint](https://arxiv.org/html/2611.13036v1#S4) ·
+[Burst results](https://arxiv.org/html/2611.13036v1#S6.SS3)
+
+Compare preparation of already assigned slots with on-request zeroization.
+Use the same class and slot table for both runs so the result measures
+preparation. In the candidate, the pool's existing owner zeroes eligible fixed
+slots only during its reserved background budget. Publish a slot index to its
+class's ready set after the complete reuse gate and zero pass. The pool owner
+keeps exclusive access until it consumes the index and issues the existing
+exact, fresh grant. The ready set records that a slot is current and fully
+zeroed, with every holder from its previous allocation discharged. Charge
+capacity and work for unprepared free slots and in-progress batches.
+On a miss, exercise the declared bounded exhaustion path. If the comparison
+allows on-request preparation, charge its full worst-case cost within the
+existing request budget. Class-local stock comes from the assigned backing.
+CapBuddy's external refill, frame retype, locks and reclaim across allocators
+belong to its seL4 setting. [Pool confinement](../../spec.md#r-08-047c) ·
+[Exhaustion](../../spec.md#r-08-047d)
+
+For every class at each request boundary, count initial ready stock and
+publications ordered before that request, then subtract earlier grants.
+Evaluate the least ready stock over admitted prefixes with the earliest
+eligible requests, latest permitted publication and longest permitted holder
+delay. A ready slot tied with a request counts only if the schedule and proof
+place publication first. Use the existing release envelope and charge service
+and reserve at every phase, including busy phases that carry backlog into the
+next frame. Refuse a guarantee of timely success if a required request can
+find zero stock. Check that refill lag, repeated misses and readiness-dependent
+completion or refusal remain within the declared timing and observation
+contract. [Reclamation envelope](envelope.md#the-bounds-and-the-argument-for-each)
+
+### Matched comparison and acceptance
+
+- Start with the [size-class, alignment and arena witnesses](corpus.md#geometric-fit-and-typed-refusals).
+  The fixed-class witness isolates class stranding while enough contiguous free
+  backing exists. The existing allocator campaign supplies the standing grant,
+  exact-bound and holder behavior. These replays establish their bounded fixture
+  outcomes.
+- Replay alternating class demand, a partly live slab with adjacent free slots,
+  fragmented space that fits only at an illegal base, and a request for a full
+  extent with one retained granule. For prepared stock, include exhaustion one
+  request before the next publication, simultaneous client bursts, a reset or
+  incomplete zero pass, and delayed completion by each holder kind present in
+  the roster. A premature publication, stale or duplicate grant, outward bound,
+  cross-domain slot, unfinished work dropped at frame wrap, or missed declared
+  deadline rejects the candidate.
+- On M7.1's accepted roster, hold demand, policy and the nonallocator workload
+  fixed, and record each variant's image and configuration. Report per class
+  and island the accepted request envelope, class refusals and pool misses,
+  reserved span, metadata, peak quarantine and in-preparation backing, sweep
+  and zero bytes, minimum ready stock and worst
+  request and release-to-reuse bounds. A geometry candidate must improve the
+  admitted demand or reserved span. A preparation candidate must improve the
+  declared request bound or the demand it serves within that bound. In either
+  case retain the standing choice unless all class, reuse, isolation and peer
+  service guarantees hold and the complete composition fits its existing
+  resource and schedule limits.
+
+Q5b owns the comparison of candidate geometry. Q22a's holder and schedule
+contract and the M4.4/R2 join own the reuse evidence. Q32's workflow pilots
+supply workspace transitions, their peak overlap, hibernation costs and
+failure paths. M7.2 owns the real allocation and retirement capture. Verify
+compiled operation bounds and all required observations on the target before
+crediting a candidate with a product gain. [Plan](../../../PLAN.md#static-memory-research) ·
+[Holder coverage](reclamation.md#holder-coverage-and-what-it-is-coverage-of) ·
+[Workflow qualification](../workflow-profiles.md#qualification-sequence) ·
+[Allocation churn](../contracts/roster-measurement.md#allocation-churn)
+
 ## What acceptance means
 
 The [candidate adapter](candidates.md), [certificate path](certificates.md)
