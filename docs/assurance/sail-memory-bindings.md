@@ -316,16 +316,19 @@ plugin populations and between stock repeats. [Pinned Sail option](https://githu
 
 ## Bound and remaining acceptance
 
-The HoldFast `e44420e` handoff verifies the private caller inputs against the
+The HoldFast `c078c2c` handoff verifies the private caller inputs against the
 `db9179c` replay. It matches the canonical modules, 29 support modules, locked
-Rocq binaries and the proof reader sources, and verifies the frozen emitter
+Rocq binaries and proof reader sources, and verifies the frozen emitter
 preflight and both live emulator toolchain identities. All nine HoldFast
-producer acceptance clauses match. Q25ar records the local Q25as packet core
-and Q25at frontend verdicts. The canonical proof inputs match, so the handoff
-reuses the private replay's 1,079 closed declarations and both recursive kernel
-contexts, each with the same 31 classified floating-point axioms. The 29
-focused emitter and tag-outcome cases pass. The stale-pin and changed-contract
-controls refuse.
+producer acceptance clauses match `e44420e`. The Q25ar progress note records
+the previous pilot replay. The Q25at note records the independent classifier
+of the elaborated validator and the remaining correspondence obligations.
+The matching canonical proof inputs let the handoff reuse the private replay's
+1,079 closed declarations and both recursive kernel contexts, each with the
+same 31 classified floating-point axioms. The 29 focused emitter and tag-outcome
+cases pass. The stale-pin and changed-contract controls refuse.
+[Pin-bound Q35 handoff at c078c2c](../implementation/retained-evidence/holdfast-q35-c078c2c-20261202/manifest.json),
+SHA256 `9cd59b0a7e6488bd23346e0acb0082dd55463d315c751b6eda7bfe60da345649`.
 [Pin-bound Q35 handoff at e44420e](../implementation/retained-evidence/holdfast-q35-e44420e-20261202/manifest.json),
 SHA256 `b00a4d41cdc55198fc854477e65b57131be378fd8cf9e526caa3cd604784abc8`.
 [Private caller compilation at db9179c](../implementation/retained-evidence/holdfast-q35-db9179c-20261202/manifest.json),
