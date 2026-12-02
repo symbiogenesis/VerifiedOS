@@ -298,6 +298,8 @@ def _inline_lists_and_aliases_are_exported() -> None:
                     "typed Plan value", "a qualified alias was silently dropped")
     commented = memplan.parse(_TOY + "(*\nDefinition alias : Plan := missing_plan.\n*)\n")
     ensure("alias" not in commented.plans, "an alias in a comment was carried")
+    trailing_comment = memplan.parse(_TOY + _VARIANT.replace("13.", "13.(* comment *)"))
+    ensure("dear_plan" in trailing_comment.plans, "a trailing comment hid the plan")
     _refused_saying(_TOY + "Definition untyped := build_plan (cons 0 nil)\n"
                            "  toy_bases toy_base_granules toy_length_granules toy_slots 13.\n",
                     "builds untyped from build_plan", "an untyped inline plan was dropped")

@@ -124,7 +124,7 @@ _CLASS_OF_RE = re.compile(
     r"\| None => criterion_class \((?P<critical>\w+) r\)\s*end\.", re.MULTILINE)
 _PLAN_RE = re.compile(
     r"^" + CONTROL_PREFIXES + r"Definition (?P<name>\w+) : Plan :=\s*"
-    r"(?P<body>build_plan\b[^.]*?|\w+)\s*\.(?=\s|$)", re.MULTILINE)
+    r"(?P<body>build_plan\b[^.]*?|\w+)\s*\.(?=\s|\(\*|$)", re.MULTILINE)
 # An inline argument is a right-nested chain. After the first closing
 # parenthesis, any remaining closers belong to its enclosing cons calls.
 _PLAN_ARG_RE = re.compile(r"\([^)]*\)(?:\s*\))*|\w+|\S")
