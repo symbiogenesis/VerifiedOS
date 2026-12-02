@@ -50,7 +50,7 @@ A scalar CHERI core handles measured boot, key custody and attestation. [Root of
 
 ### Holder-controlled generation signing
 
-The device holder controls which public keys can authorize a system generation, including whether to keep the vendor's generation key. Separate, immutable keys in mask ROM verify the root-of-trust runtime and machine-mode firmware. [Generation signing roots](docs/spec.md#r-09-036a)
+The device holder controls which public keys can authorize a system generation, including whether to keep the vendor's generation key. The boot ROM verifies the root-of-trust runtime under a separate lifecycle-specific root. The runtime uses that same root to verify the machine-mode firmware. [Generation signing roots](docs/spec.md#r-09-036a) · [Boot signature bindings](docs/implementation/contracts/boot-handoff.md#5-measurement-and-the-operations-the-boot-image-calls)
 
 ### The device builds its own software
 
