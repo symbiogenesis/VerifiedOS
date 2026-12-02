@@ -3750,7 +3750,7 @@ A defect this repository's own work introduced and the same item closed is a `me
 
 **F-229a** upstream-defect: the bring-up SoC supplies no block device, so one of the three devices the item takes from it does not exist at the pin; its nearest are a host controller a card hangs off and a card model in the vendored verification tree
 · Raised: R1c-ii
-· Disposition: open, reported and not closed; the boot ROM and the serial port are there and the third device comes from the storage stack or from an upstream nothing has chosen
+· Disposition: closed by the [authored block-device route](../hardware/platform-device-contracts.md#block-device-start-from-and-backend) against the Sail and storage contract. [The standalone trace comparison](../implementation/completion-log.md#q49c-compare-device-transitions-and-independent-address-routes) exercised the implemented wrapper. R1c-ii retains the host image adapter and SoC integration.
 
 **F-229b** measurement: nothing on this die fetches from the platform boot ROM, the boot chain placing the verified image in main memory and releasing the application core into it, so the region's refusal of an instruction fetch states the machine rather than a gap in it
 · Raised: R1c-ii
@@ -3771,11 +3771,11 @@ A defect this repository's own work introduced and the same item closed is a `me
 
 **F-229f** measurement: the attested devicetree lands in the one case the decode refuses to resolve, occupying half a device region while being a blob and not a device, so an access no aperture claims is reached on every composed die
 · Raised: R1c-ii
-· Disposition: standing, the case reported rather than defaulted; declaring a window for the tree would not answer it, what backs those bytes being the same ROM at another sub-range
+· Disposition: standing. [The standalone route](../hardware/platform-device-contracts.md#unclaimed-io-and-the-attested-device-tree) selects the DTB image for complete ordinary reads in the composed interval and refuses other unclaimed IO. Sail dispatch alignment and integrated boot remain open.
 
 **F-229g** owed-act: one declared aperture has an extent no composition states, its size being a model constant rather than a configuration key, so a generated map is total over ten of the eleven windows
 · Raised: R1c-ii
-· Disposition: open, the window emitted as a base with no extent and named as such rather than given an invented size; closing it is a configuration key or a second owner for the emitter to read
+· Disposition: closed by [the generated map](../../rtl/vos_soc_map_pkg.sv), whose revocation extent comes from the [modeled bitmap](../../model/model/core/revocation.sail#revocation_bitmap_bytes). K-88 checks the projection. R1c-ii retains the device binding.
 
 **F-229h** method: a host row of the generated table is priced by its generator's own runtime times the sandbox count, and a wave figure confirms that only where the two are the same size
 · Raised: R1c-ii

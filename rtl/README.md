@@ -14,7 +14,7 @@ Imported cores stay in their upstream repositories. `rtl filelist` combines the 
 | [vos_c_class_config_pkg.sv](vos_c_class_config_pkg.sv) | authored | C-class synthesis literals in the imported core's configuration record |
 | [vos_cheri_pkg.sv](vos_cheri_pkg.sv) | authored | Frozen 64+1-bit CHERI capability representation and operations |
 | [vos_cva6_cheri_pkg.sv](vos_cva6_cheri_pkg.sv) | authored | CVA6's package name and API over `vos_cheri_pkg`, with Sail's fault causes and `mtval` layout. The [RTL file list](../tools/vos/cli/rtl.py) substitutes it in the imported package's position |
-| [vos_soc_map_pkg.sv](vos_soc_map_pkg.sv) | generated | Region bounds and permissions and aperture bases and extents from the [frozen composition](../model/config/verifiedos.json). K-88 verifies the [generator output](../tools/vos/socmap.py) |
+| [vos_soc_map_pkg.sv](vos_soc_map_pkg.sv) | generated | Region bounds, permissions and aperture geometry from the [frozen composition](../model/config/verifiedos.json) and Sail's revocation bitmap size. K-88 verifies the [generator output](../tools/vos/socmap.py) |
 | [vos_soc_decode.sv](vos_soc_decode.sv) | authored | Region containment, PMA permissions and aperture decode |
 | [vos_scalar_width_pkg.sv](vos_scalar_width_pkg.sv) | authored | Frozen transport/store rotation under [the scalar staging contract](../docs/hardware/scalar-width-transform-contract.md) |
 | [vos_uart.sv](vos_uart.sv) | authored | Bounded polled character backend, no physical UART timing |

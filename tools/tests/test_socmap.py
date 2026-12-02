@@ -21,17 +21,16 @@ emitted from a partial reading is a package that compiles and states a machine n
 composed, which is worse than no package: the fail-closed ground the generated group
 already states, met at the generator rather than at the rule.
 
-**The window whose extent the composition does not state is carried as a base and
-never given a size.** The revocation sidecar's extent is the model's rather than the
-composition's, and a size invented here would be exactly the unowned derived fact
-this repository refuses.
+**The revocation aperture uses the modeled bitmap size.** Changes to the modeled
+geometry must reach the output. Stale and unreadable owners must refuse.
 """
 
+import hashlib
 import json
 
 from tests.harness import Case, ensure, sandbox_tree
 from vos import corpus as corpus_mod
-from vos import socmap
+from vos import sailbundle, socmap
 
 # A composition carrying the least this emitter reads: one region and one window.
 _MINIMAL: dict[str, object] = {
@@ -51,16 +50,16 @@ _MINIMAL: dict[str, object] = {
 }
 
 
-def _written(config: object) -> str:
+def _written(config: object, extra: dict[str, str] | None = None) -> str:
     """What the emitter writes from one composition, in a tree of its own."""
-    with sandbox_tree({socmap.COMPOSITION: json.dumps(config)}) as root:
+    with sandbox_tree({socmap.COMPOSITION: json.dumps(config), **(extra or {})}) as root:
         return socmap.emit(root)
 
 
-def _refused(config: object, why: str) -> None:
+def _refused(config: object, why: str, extra: dict[str, str] | None = None) -> None:
     """The emitter must refuse this composition and refuse it as its own error."""
     try:
-        _written(config)
+        _written(config, extra)
     except socmap.MapError:
         return
     raise AssertionError(why)
@@ -99,20 +98,45 @@ def _a_window_switched_off_leaves_the_map() -> None:
            f"and must not be counted either; got:\n{text}")
 
 
-def _the_unsized_window_is_carried_as_a_base_alone() -> None:
+def _revocation_owner(granules: int, expression: str = "2 ^ (log2_revocation_granules - 3)") -> dict[str, str]:
+    definitions = {"log2_revocation_granules": str(granules), "revocation_bitmap_bytes": expression}
+    types = {name: f"type {name} : Int = {rhs}" for name, rhs in definitions.items()}
+    bindings = {name: f"sizeof({name})" for name in definitions}
+    source = "\n".join([*types.values(), *(f"let {name} = {rhs}" for name, rhs in bindings.items())])
+    bundle = {
+        "version": sailbundle.VERSION,
+        "embedding": {},
+        "hashes": {"core/revocation.sail": {"md5": hashlib.md5(source.encode(), usedforsecurity=False).hexdigest()}},
+        "functions": {}, "mappings": {}, "vals": {}, "registers": {}, "anchors": [], "spans": [],
+        "types": {name: {"type": {"contents": text}} for name, text in types.items()},
+        "lets": {name: {"let": {"exp": {"contents": text}}} for name, text in bindings.items()},
+    }
+    return {socmap.REVOCATION_MODEL: source, sailbundle.BUNDLE: json.dumps(bundle)}
+
+
+def _the_revocation_window_uses_the_modeled_size() -> None:
     unsized = json.loads(json.dumps(_MINIMAL))
-    unsized["platform"]["revocation"] = {"supported": True, "base": 35651584,
-                                         "interval_base": 2147516416,
-                                         "interval_size": 32768}
-    text = _written(unsized)
-    ensure("VosApRevocationBase = 64'h0000_0000_0220_0000" in text,
-           f"the window whose extent the composition does not state must carry its "
-           f"base; got:\n{text}")
-    ensure("VosApRevocation =" not in text,
-           f"and must not join the table, which a decoder walks as extents; got:\n"
-           f"{text}")
-    ensure("VosApertureCount = 1" in text,
-           f"nor be counted among the sized windows; got:\n{text}")
+    unsized["platform"] = {
+        "revocation": {"supported": True, "base": 35651584,
+                       "interval_base": 2147516416, "interval_size": 32768},
+        **unsized["platform"],
+    }
+    for granules, size in [(12, "0200"), (13, "0400")]:
+        text = _written(unsized, _revocation_owner(granules))
+        ensure("VosApUart = 0" in text, "the modeled aperture must preserve composition-sized endpoint indices")
+        ensure("VosApRevocation = 1" in text and "VosApertureCount = 2" in text,
+               f"the revocation aperture must join the sized windows; got:\n{text}")
+        ensure(f"base: 64'h0000_0000_0220_0000, size: 64'h0000_0000_0000_{size}" in text,
+               f"the aperture extent must follow the modeled bitmap; got:\n{text}")
+
+    _refused(unsized, "accepted a revocation window without the model bundle")
+    _refused(unsized, "accepted unsupported revocation size syntax", _revocation_owner(12, "512"))
+    stale = _revocation_owner(12)
+    stale[socmap.REVOCATION_MODEL] = _revocation_owner(13)[socmap.REVOCATION_MODEL]
+    _refused(unsized, "accepted a stale bundle after the owner changed", stale)
+
+    unsized["platform"]["revocation"]["size"] = 32768
+    _refused(unsized, "accepted a revocation size in conflict with the model owner", _revocation_owner(12))
 
 
 def _a_composition_this_cannot_read_is_refused() -> None:
@@ -149,8 +173,8 @@ def _the_tracked_map_is_this_checkout_s_composition() -> None:
     text = socmap.emit(root)
     ensure("VosApBootRom" in text and "VosApUart" in text and "VosApBlkdev" in text,
            f"the three windows R1c-i declared must be in the map; got:\n{text}")
-    ensure("VosApRevocationBase" in text,
-           "the revocation window must be carried as a base alone")
+    ensure("VosApRevocation =" in text,
+           "the revocation window must be available to the aperture decoder")
     ensure(text == (root / socmap.ARTIFACT).read_text(encoding="utf-8", newline=""),
            f"the tracked {socmap.ARTIFACT} is not what this emitter writes; "
            f"regenerate it with `{socmap.REPAIR}`")
@@ -162,8 +186,8 @@ def cases() -> list[Case]:
              _a_window_added_to_a_composition_arrives_with_no_edit),
         Case("a-window-switched-off-leaves-the-map",
              _a_window_switched_off_leaves_the_map),
-        Case("the-unsized-window-is-carried-as-a-base-alone",
-             _the_unsized_window_is_carried_as_a_base_alone),
+        Case("the-revocation-window-uses-the-modeled-size",
+             _the_revocation_window_uses_the_modeled_size),
         Case("a-composition-this-cannot-read-is-refused",
              _a_composition_this_cannot_read_is_refused),
         Case("the-tracked-map-is-this-checkouts-composition",

@@ -1,23 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Generate [vos_soc_map_pkg.sv](../../rtl/vos_soc_map_pkg.sv) from [verifiedos.json](../../model/config/verifiedos.json).
+"""Generate [vos_soc_map_pkg.sv](../../rtl/vos_soc_map_pkg.sv) from the composition and modeled revocation geometry.
 
 Emits memory regions (`memory.regions`) and supported MMIO apertures (`platform.*`
 entries carrying a boolean `supported` and integer `base`) for the SoC top (R-15-002b).
-Apertures are discovered by shape rather than a hardcoded name list; unsized windows
-(such as the revocation sidecar, whose extent depends on the tag plane) are emitted as
-base-only constants outside the sized aperture table. [K-88](checks/generated.py)
-verifies that the tracked package matches `emit()`.
+Apertures are discovered by shape. The revocation sidecar takes its extent from
+[revocation_bitmap_bytes](../../model/model/core/revocation.sail#revocation_bitmap_bytes).
+[K-88](checks/generated.py) verifies that the tracked package matches `emit()`.
 """
 
+import hashlib
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Self
 
-from . import jsonc
+from . import jsonc, sailbundle
 from .jsonc import Json
 
 ARTIFACT = "rtl/vos_soc_map_pkg.sv"
 COMPOSITION = "model/config/verifiedos.json"
+REVOCATION_MODEL = "model/model/core/revocation.sail"
 PACKAGE = "vos_soc_map_pkg"
 
 REPAIR = "python tools/run.py check --fix"
@@ -115,11 +117,38 @@ class Aperture:
                    size=_int(node, "size") if "size" in node else None)
 
 
-def _apertures(platform: Json) -> list[Aperture]:
+def _revocation_size(root: Path, bundle: sailbundle.Bundle | None) -> int:
+    try:
+        if bundle is None:
+            bundle = sailbundle.load(root)
+        if bundle is None:
+            raise MapError("revocation size requires the Sail bundle")
+        source = (root / REVOCATION_MODEL).read_bytes()
+        if bundle.owners().get(REVOCATION_MODEL) != hashlib.md5(source, usedforsecurity=False).hexdigest():
+            raise MapError(f"{REVOCATION_MODEL}: Sail bundle is stale")
+        granules = re.fullmatch(r"type log2_revocation_granules : Int = ([0-9]{1,2})",
+                                bundle.type_text("log2_revocation_granules"))
+        bitmap = re.fullmatch(r"type revocation_bitmap_bytes : Int = 2 \^ \(log2_revocation_granules - ([0-9]{1,2})\)",
+                              bundle.type_text("revocation_bitmap_bytes"))
+        for name in ("log2_revocation_granules", "revocation_bitmap_bytes"):
+            if bundle.let_value(name) != f"sizeof({name})":
+                raise MapError(f"{REVOCATION_MODEL}: unsupported value binding for {name}")
+    except (OSError, sailbundle.BundleError) as exc:
+        raise MapError(f"cannot read modeled revocation size: {exc}") from exc
+    if granules is None or bitmap is None:
+        raise MapError(f"{REVOCATION_MODEL}: unsupported revocation bitmap size declaration")
+    exponent = int(granules[1]) - int(bitmap[1])
+    if not 0 <= exponent < 64:
+        raise MapError(f"{REVOCATION_MODEL}: revocation bitmap size exceeds the address map's range")
+    return 1 << exponent
+
+
+def _apertures(root: Path, platform: Json, bundle: sailbundle.Bundle | None) -> list[Aperture]:
     """Discover enabled MMIO apertures in `platform` by `{supported: true, base: int}` shape."""
     if not isinstance(platform, dict):
         raise MapError(f"{COMPOSITION} declares no platform")
     found: list[Aperture] = []
+    modeled: list[Aperture] = []
     for key, node in platform.items():
         if not isinstance(node, dict):
             continue
@@ -129,12 +158,20 @@ def _apertures(platform: Json) -> list[Aperture]:
             continue
         if not isinstance(base, int):
             continue
-        if supported:
-            found.append(Aperture.from_json(key, node))
-    if not found:
+        if not supported:
+            continue
+        aperture = Aperture.from_json(key, node)
+        if key != "revocation":
+            found.append(aperture)
+            continue
+        size = _revocation_size(root, bundle)
+        if aperture.size is not None and aperture.size != size:
+            raise MapError(f"{COMPOSITION}'s revocation size disagrees with {REVOCATION_MODEL}")
+        modeled.append(Aperture(key=key, base=aperture.base, size=size))
+    if not found and not modeled:
         raise MapError(f"{COMPOSITION} declares no aperture at all, so a map "
                        "emitted from it would state a die with no device on it")
-    return found
+    return [*found, *modeled]
 
 
 def _hex64(value: int) -> str:
@@ -152,12 +189,10 @@ _HEADER = f"""\
 //
 // The SoC address map.
 //
-// **Generated, and not edited by hand.** Every figure below is read out of
-// {COMPOSITION}, which is the artifact that fixes the placement
-// of every aperture on this die (R-15-002b); this file is that map said in the
-// language the SoC top is written in. Rule K-88 holds these bytes against what
-// `{REPAIR}` writes, so an edit here is a finding rather
-// than a change.
+// Generated by `{REPAIR}`. K-88 checks the emitted bytes.
+// {COMPOSITION} fixes aperture placement (R-15-002b).
+// The Sail declaration supplies the revocation aperture size.
+// [revocation_bitmap_bytes](../model/model/core/revocation.sail#revocation_bitmap_bytes)
 //
 // Two things this package deliberately is not. It is not a device list: what a
 // window's device does at these addresses is not stated by the composition and is
@@ -206,11 +241,8 @@ def _aperture_table(apertures: list[Aperture]) -> list[str]:
     sized = [(a, size) for a in apertures if (size := a.size) is not None]
     unsized = [a for a in apertures if a.size is None]
     out = [
-        "  // Every window the composition declares and gives an extent, in its own",
-        "  // order. Found by shape rather than by a list of names, so a window the",
-        "  // composition gains arrives here without an edit; what obliges each one to",
-        "  // sit where it sits is R-15-002b, and what obliges the devices to exist at",
-        "  // all is the implementation plan rather than the register.",
+        "  // Composition-sized windows retain their order and indices.",
+        "  // The modeled revocation window follows them.",
         f"  localparam int unsigned VosApertureCount = {len(sized)};",
         "",
         "  typedef struct packed {",
@@ -246,8 +278,8 @@ def _aperture_table(apertures: list[Aperture]) -> list[str]:
     return out
 
 
-def emit(root: Path) -> str:
-    """Render `vos_soc_map_pkg.sv` from `model/config/verifiedos.json`."""
+def emit(root: Path, bundle: sailbundle.Bundle | None = None) -> str:
+    """Render the SoC map package from the composition and modeled revocation size."""
     path = root / COMPOSITION
     if not path.is_file():
         raise MapError(f"{COMPOSITION} is not in this checkout")
@@ -265,7 +297,7 @@ def emit(root: Path) -> str:
     if not isinstance(raw_regions, list) or not raw_regions:
         raise MapError(f"{COMPOSITION} declares no memory region")
     regions = [Region.from_json(i, node) for i, node in enumerate(raw_regions)]
-    apertures = _apertures(loaded.get("platform"))
+    apertures = _apertures(root, loaded.get("platform"), bundle)
 
     lines = [_HEADER, f"package {PACKAGE};", ""]
     lines += [

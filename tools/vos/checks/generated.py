@@ -320,9 +320,8 @@ def _dialect_emit(root: Path, bundle: sailbundle.Bundle | None) -> str:
 
 
 def _socmap_emit(root: Path, bundle: sailbundle.Bundle | None) -> str:
-    """The SoC address map, which is a function of the frozen composition alone."""
-    del bundle
-    return socmap.emit(root)
+    """The SoC address map from the frozen composition and modeled revocation size."""
+    return socmap.emit(root, bundle)
 
 
 def _memplan_emit(root: Path, bundle: sailbundle.Bundle | None) -> str:
@@ -483,15 +482,12 @@ GENERATED: tuple[Row, ...] = (
           lane="host", owners="the typed composition input, real roster and bound source/producer bytes",
           checker="this gate", projection=name)
       for name in composition.OUTPUTS),
-    # The SoC address map, in the language the RTL is written in. It reads the frozen
-    # composition and nothing else, so it needs neither the bundle nor Sail and its
-    # whole claim is decided here; K-65 is what makes reading the primary alone enough,
-    # holding the other two shipped files against it on every key outside their own
-    # declared divergence sets, of which no aperture and no region is a member.
+    # K-65 keeps shared placement consistent across compositions. The bundle
+    # supplies the modeled revocation bitmap size.
     Row(path=socmap.ARTIFACT,
         generator="run.py check --fix",
         lane="host",
-        owners="the frozen profile's composition",
+        owners="the frozen profile's composition and the Sail revocation bitmap declaration",
         checker="this gate",
         emit=_socmap_emit),
     # The memory plan's placement problem as data, read out of M1.9's proof file: the

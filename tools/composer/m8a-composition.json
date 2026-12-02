@@ -698,7 +698,7 @@
         },
         {
           "path": "tools/vos/socmap.py",
-          "sha256": "0c5bcb5b1282e46a4ab50e741f574632b63a87f0d516607f76cb3df0256d744e"
+          "sha256": "68685bda1b2d671cce418982b91ed84101a3f9e9052757c497c696df6f3ff871"
         },
         {
           "path": "tools/vos/supervisor.py",
@@ -715,7 +715,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/copy-service.json",
-        "sha256": "434b11bb271a244bfcfca0d5c01df2b0e898fbf1971b233f0fe5bfc4d158d0d3"
+        "sha256": "fbe3089f7d3d2e894d7540e5df0ff4d61aafca31346887c63652115b0426f5b7"
       },
       "artifact_slot": "copy-service-artifact",
       "entry": null,

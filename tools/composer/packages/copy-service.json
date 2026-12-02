@@ -292,7 +292,7 @@
     },
     {
       "path": "tools/vos/socmap.py",
-      "sha256": "0c5bcb5b1282e46a4ab50e741f574632b63a87f0d516607f76cb3df0256d744e"
+      "sha256": "68685bda1b2d671cce418982b91ed84101a3f9e9052757c497c696df6f3ff871"
     },
     {
       "path": "tools/vos/supervisor.py",
