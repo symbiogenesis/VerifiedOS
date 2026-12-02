@@ -1,0 +1,2 @@
+01 initial-reset reset route=- endpoint=0 response=0 fault=0 data=0000000000000000 effect=0 command=0 block=0 payload=0000000000000000
+FAIL Q49c route-first: RTL selected the wrong endpoint
