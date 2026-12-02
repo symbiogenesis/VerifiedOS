@@ -1,0 +1,149 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Verify reuse of the retained private Q35 evidence at the HoldFast pilot pin."""
+
+import argparse
+import hashlib
+import json
+import runpy
+import subprocess
+import sys
+from pathlib import Path
+
+
+ROOT = Path.cwd()
+EVIDENCE = ROOT / "docs/implementation/retained-evidence"
+PREVIOUS = "db9179c7ee6e5aa042d245738359f39d47f39de1"
+PIN = "e44420e5c207204adacc25c79313f2e54a8ce35f"
+BASELINE = EVIDENCE / "holdfast-q35-db9179c-20261202"
+BASELINE_SHA = "b21a457291162450c68d167ff49738b271ab6bb3e697d1a72d737a1729eaee21"
+BASELINE_DRIVER_SHA = "6215cb671f3bd78852fe7c2152cafec02492b9ac1f38ff7b138a306ecede880b"
+SUPPORT = EVIDENCE / "holdfast-q35-37f7925-20261129" / "rebind.py.txt"
+SUPPORT_SHA = "6775ec7dbeb336579f221cf34fba4e5cc53b2e65c32a687cf20180350f212f24"
+REVIEWED_CHANGES = {
+    "PLAN.md": "Q25ar reports the live Q25as and Q25at producer checks.",
+    "docs/assurance/compiler-route-contract.md": "Records the scope of those checks.",
+    "docs/assurance/completion-log.md": "Records the development handoff evidence.",
+    "tools/README.md": "Documents the packet core and live handoff commands.",
+    "tools/tests/test_holdfast_core_soundness.py": "Covers the packet core check.",
+    "tools/tests/test_holdfast_verifiedos_handoff.py": "Covers the live handoff verdicts.",
+    "tools/toolchain/cli/holdfast_parser.py": "Exposes the packet core check.",
+    "tools/toolchain/core_soundness.py": "Checks modeled exits, refusals and proof erasure.",
+    "tools/toolchain/verifiedos_handoff.py": "Captures and verifies the two producer verdicts.",
+}
+
+
+def verify_producer_clauses(support, predecessor_driver, before, after):
+    additions = {
+        "q25ar": b"  - At the VerifiedOS pilot pin `db9179c`, the local compiler-backed handoff",
+    }
+    result = {}
+    for item in predecessor_driver["DEPENDENCIES"]:
+        old = support["section"](before, item)
+        new = support["section"](after, item)
+        clauses = predecessor_driver["CLAUSES"]
+        old_clauses = tuple(line for line in old.splitlines() if line.startswith(clauses))
+        new_clauses = tuple(line for line in new.splitlines() if line.startswith(clauses))
+        support["require"](
+            old.splitlines()[0] == new.splitlines()[0]
+            and len(old_clauses) == len(clauses)
+            and old_clauses == new_clauses,
+            f"HoldFast producer contract changed: {item}",
+        )
+        stable_lines = new.splitlines()
+        if item in additions:
+            notes = [line for line in stable_lines if line.startswith(additions[item])]
+            support["require"](len(notes) == 1, f"expected exactly one new progress note: {item}")
+            stable_lines.remove(notes[0])
+        support["require"](stable_lines == old.splitlines(), f"HoldFast section drift: {item}")
+        result[item] = {
+            "before_sha256": support["digest"](old),
+            "after_sha256": support["digest"](new),
+            "producer_clauses_sha256": support["digest"](b"\n".join(new_clauses)),
+        }
+    return result
+
+
+def verify_consumer(support, predecessor_driver, repo, requested_pin):
+    require, git = support["require"], support["git"]
+    require(requested_pin == PIN, f"expected current HoldFast pin {PIN}")
+    require(git(repo, "rev-parse", "HEAD").decode().strip() == PIN,
+            "HoldFast checkout differs from the pilot pin")
+    require(git(repo, "merge-base", PREVIOUS, PIN).decode().strip() == PREVIOUS,
+            "HoldFast pin does not descend from the predecessor")
+    plan = (ROOT / "PLAN.md").read_text(encoding="utf-8")
+    require(f"at revision `{PIN}` as the first HoldFast consumer" in plan,
+            "HoldFast pin absent from the live VerifiedOS plan")
+    delta = git(repo, "diff", "--name-only", "-z", PREVIOUS, PIN).decode().rstrip("\0").split("\0")
+    require(set(delta) == REVIEWED_CHANGES.keys(), "HoldFast revision diff differs from the reviewed change set")
+    paths = REVIEWED_CHANGES.keys() | predecessor_driver["CONSUMER_FILES"].keys()
+    files = {}
+    for path in sorted(paths):
+        before, after = (git(repo, "rev-parse", f"{rev}:{path}").decode().strip()
+                         for rev in (PREVIOUS, PIN))
+        files[path] = {"before": before, "after": after, "update": REVIEWED_CHANGES.get(path)}
+    before_plan, after_plan = (git(repo, "show", f"{rev}:PLAN.md") for rev in (PREVIOUS, PIN))
+    contracts = verify_producer_clauses(support, predecessor_driver, before_plan, after_plan)
+    marker = b"  - **Start** Use the canonical Sail term"
+    require(after_plan.count(marker) == 1, "Q25am control marker is ambiguous")
+    changed = after_plan.replace(marker, b"  - **Start** Use a substituted Sail term", 1)
+    verify_clauses = lambda: verify_producer_clauses(support, predecessor_driver, before_plan, changed)
+    return {
+        "previous_revision": PREVIOUS,
+        "revision": PIN,
+        "producer_contracts": contracts,
+        "consumer_files": files,
+    }, predecessor_driver["run_control"](verify_clauses, "HoldFast producer contract changed: q25am")
+
+
+def require_sha(path, expected):
+    if hashlib.sha256(path.read_bytes()).hexdigest() != expected:
+        raise ValueError(f"retained input changed: {path.name}")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--holdfast", type=Path, required=True)
+    parser.add_argument("--logs", type=Path, required=True)
+    parser.add_argument("--pin", default=PIN)
+    args = parser.parse_args()
+    predecessor_path = BASELINE / "rebind.py.txt"
+    require_sha(SUPPORT, SUPPORT_SHA)
+    require_sha(predecessor_path, BASELINE_DRIVER_SHA)
+    require_sha(BASELINE / "manifest.json", BASELINE_SHA)
+    support = runpy.run_path(str(SUPPORT))
+    predecessor_driver = runpy.run_path(str(predecessor_path))
+    manifest = support["load"](BASELINE / "manifest.json")
+    previous = support["member"](BASELINE, manifest, "report.json")
+    support["require"](previous["holdfast"]["revision"] == PREVIOUS, "wrong previous pilot pin")
+    consumer, clause_control = verify_consumer(support, predecessor_driver, args.holdfast, args.pin)
+    preflight, emulator_pair = predecessor_driver["verify_emitter"](support, previous)
+    private_replay = support["private_replay"](BASELINE, manifest)
+    for path, expected in previous["private_replay"]["verifiedos_producer_lock_sha256"].items():
+        require_sha(ROOT / path, expected)
+    print(json.dumps({
+        "schema": "verifiedos-holdfast-q35-rebind/9",
+        "verifiedos_revision": support["git"](ROOT, "rev-parse", "HEAD").decode().strip(),
+        "previous_handoff_manifest_sha256": BASELINE_SHA,
+        "holdfast": consumer,
+        "emitter_preflight": preflight,
+        "emulator_pair": emulator_pair,
+        "private_replay": private_replay,
+        "focused_tests": predecessor_driver["verify_tests"](support, args.logs / "canonical-closure"),
+        "controls": {
+            "stale_pin": predecessor_driver["run_control"](
+                lambda: verify_consumer(support, predecessor_driver, args.holdfast, PREVIOUS),
+                f"expected current HoldFast pin {PIN}",
+            ),
+            "changed_producer_clause": clause_control,
+        },
+        "q25am_start": previous["q25am_start"],
+        "q25ao_start": previous["q25ao_start"],
+        "q35p_next_input": previous["q35p_next_input"],
+    }, indent=2, sort_keys=True))
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (KeyError, OSError, subprocess.SubprocessError, ValueError) as error:
+        sys.exit(f"Q35 handoff refused: {error}")
