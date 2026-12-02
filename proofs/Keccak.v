@@ -30,7 +30,7 @@
    Owner: docs/requirements-register.md
    Requirements: R-05-022 R-05-058a R-05-058c R-05-059 R-05-062 R-05-067 R-05-077a R-05-163
       R-05-164 R-05-165 R-05-166 R-09-002 R-10-024 R-15-056 R-15-056a R-15-058 R-15-241d
-   SHA256: a2ccfe300f547d3799cb9c338a4701da49440c2cdc812afb12a61139a4f1380b
+   SHA256: 24b7b9715e5a40a4caa4ab22390aee197d8a43d3c67188c40e28eacd1ec337ad
    (*| END derived |*)
    ========================================================================= *)
 

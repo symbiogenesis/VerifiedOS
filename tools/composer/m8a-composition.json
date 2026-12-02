@@ -226,15 +226,15 @@
       "sources": [
         {
           "path": "proofs/RotFirmware.v",
-          "sha256": "5668b0cf73d0a49aec04fe1117665b3265864f4e1fa193c8d8a9e54d00735aa3"
+          "sha256": "69ad3e544aca2f5dbaba8983f546f8ca1364827a660b6f0aef4b131ae81625e9"
         },
         {
           "path": "proofs/RomVerifier.v",
-          "sha256": "c54fab2234119d9f28bb09b86a69634538be899faa7e2d44bce75e2f666eee4d"
+          "sha256": "b3f9a5ae9988aededc2678a1041b1260b20e148a14943f042faebd5d5b48c967"
         },
         {
           "path": "proofs/Keccak.v",
-          "sha256": "6aaea1f6c73bc81641c0e76e5721bc5b4b93ec60eccdf5dca20c4b209a4dffe1"
+          "sha256": "cc88d0e32e5e7880638db7269fd3b2a0a0983b3fad1795356ba0fbccd62feecb"
         }
       ],
       "descriptor": {
@@ -295,7 +295,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/kernel.json",
-        "sha256": "374b8917b4ed789ceebf9c8e86590b523621e4b543edb149f81903862184fae9"
+        "sha256": "208f743821b758512034814eb0359dc1795d5d60f6ac38b1d5e425a4f40f673a"
       },
       "artifact_slot": "kernel-artifact",
       "entry": null,
@@ -342,7 +342,7 @@
       "sources": [
         {
           "path": "proofs/Keccak.v",
-          "sha256": "6aaea1f6c73bc81641c0e76e5721bc5b4b93ec60eccdf5dca20c4b209a4dffe1"
+          "sha256": "cc88d0e32e5e7880638db7269fd3b2a0a0983b3fad1795356ba0fbccd62feecb"
         },
         {
           "path": "proofs/Sha256.v",
@@ -359,7 +359,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/crypto-core.json",
-        "sha256": "54e5223a9c36fa5416f9158095d20825cfa2c040c868f2a75fc47e0ec3bb957c"
+        "sha256": "417e3626c3b098486b8fa4709a39df3fa101bf72264041ea9833dd2abff17d67"
       },
       "artifact_slot": "crypto-core-artifact",
       "entry": null,

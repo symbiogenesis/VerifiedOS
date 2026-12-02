@@ -16,7 +16,7 @@
     },
     {
       "path": "proofs/Keccak.v",
-      "sha256": "6aaea1f6c73bc81641c0e76e5721bc5b4b93ec60eccdf5dca20c4b209a4dffe1"
+      "sha256": "cc88d0e32e5e7880638db7269fd3b2a0a0983b3fad1795356ba0fbccd62feecb"
     },
     {
       "path": "proofs/Sha256.v",
