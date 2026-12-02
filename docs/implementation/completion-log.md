@@ -2163,6 +2163,14 @@ Original range 2–6 h. Complete authoring and integration intervals are unavail
 
 Landed: Tier A.
 
+### Q49a · Observe successful capability traffic in the scalar corpus
+
+**Archived completion**
+
+`544e460a` adds `model corpus --capability-traffic` over the existing scalar ELFs. It joins each capability memory instruction to its assembled site and matches a tagged store to the live and tag-cleared loads by address and stored encoding. The two Sail replays passed their standing checks and trace digests. `cap-memory` reported seven tagged stores and four tagged destination writes. `cap-revoke` reported four tagged stores and three tagged destination writes. The permission and revocation comparisons both preserved the read bits and cleared the destination tag on the selected control. Focused tests rejected trace truncation, missing effects, wrong access width, address, destination, tag and encoding. The measurement identifies observed accesses in these two runs. Q49g owns generated workloads and ordinary-fetch target timing has its own evidence boundary. [Workload contract](../assurance/differential-corpus.md#97-generated-workloads-that-complete-capability-memory-accesses)
+
+Landed: Tier A.
+
 ## M0 · Hardware reference
 
 <a id="m01-pin-upstream-models"></a>
