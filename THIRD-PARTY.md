@@ -316,16 +316,16 @@ Both pins nest `logsem/machine_utils` at the head of its `cerise` branch, and [G
 
 The [pilot plan](PLAN.md#sequencing) pins the external HoldFast first-slice
 harness, its packet-validator binding checker and the copy-service trial driver.
-That revision's [license manifest](https://github.com/symbiogenesis/HoldFast/blob/b08f9202d10e533b595828647ad3196c55d5b734/REUSE.toml)
+That revision's [license manifest](https://github.com/symbiogenesis/HoldFast/blob/4784128dd8d85926c4102c57b477b56ed36cf752/REUSE.toml)
 assigns Apache-2.0 to the tools and examples. The license texts match the
 previous pilot revision. HoldFast builds its parser generator and checked
-parser support from the same [Menhir fork revision](https://github.com/symbiogenesis/Menhir/tree/48584ba907991fedd139fe450b2ca3b15e4d132c).
-The [generator license](https://github.com/symbiogenesis/Menhir/blob/48584ba907991fedd139fe450b2ca3b15e4d132c/LICENSE)
-is GPL-2.0-only and the [Rocq support library](https://github.com/symbiogenesis/Menhir/blob/48584ba907991fedd139fe450b2ca3b15e4d132c/coq-menhirlib/LICENSE)
+parser support from the same [Menhir fork revision](https://github.com/symbiogenesis/Menhir/tree/3f178a1fe1fb22edde7fc8333864d1dcf4997256).
+The [generator license](https://github.com/symbiogenesis/Menhir/blob/3f178a1fe1fb22edde7fc8333864d1dcf4997256/LICENSE)
+is GPL-2.0-only and the [Rocq support library](https://github.com/symbiogenesis/Menhir/blob/3f178a1fe1fb22edde7fc8333864d1dcf4997256/coq-menhirlib/LICENSE)
 is LGPL-3.0-or-later. VerifiedOS retains harness and binding reports,
 simulator traces and compiler-input digests as development evidence. The HoldFast
 source, compiled parser, generated proofs and executables stay in the external
-checkout and native build storage. [HoldFast parser licensing record](https://github.com/symbiogenesis/HoldFast/blob/b08f9202d10e533b595828647ad3196c55d5b734/THIRD-PARTY.md#development-parser-generator)
+checkout and native build storage. [HoldFast parser licensing record](https://github.com/symbiogenesis/HoldFast/blob/4784128dd8d85926c4102c57b477b56ed36cf752/THIRD-PARTY.md#development-parser-generator)
 
 ### GMP, linked into the golden emulator
 
