@@ -1,0 +1,285 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Compare the new Q25bb development replay with the e44420e replay."""
+
+import argparse
+from hashlib import sha256
+import json
+from pathlib import Path
+import runpy
+
+EVIDENCE = Path("docs/implementation/retained-evidence")
+BASELINE = EVIDENCE / "holdfast-q25bb-pin-e44420e-20261202"
+BASELINE_SHA256 = "dbd35747c3c5c7c44949f2ade56774c9094fb6b8d5d5d2416363eeedefb15fb6"
+OLD = "e44420e5c207204adacc25c79313f2e54a8ce35f"
+PIN = "c078c2c6997ff17366e5cd113e51e7e141122314"
+
+
+def checked_member(manifest, name):
+    raw = (BASELINE / name).read_bytes()
+    assert manifest["files"][name] == {
+        "path": name, "encoding": "identity", "bytes": len(raw),
+        "sha256": sha256(raw).hexdigest(),
+    }, name
+    return raw
+
+
+def check_local_qualification(work, source, closure, git, digest, baseline):
+    receipt = work / "holdfast-qualification.json"
+    raw = receipt.read_bytes()
+    report = json.loads(raw)
+    assert report["item"] == "Q25bb" and report["accepted"] is True
+    assert report["rocq_laws_verified"] is True and report["rocq_laws_axioms"] == []
+    prior = json.loads(checked_member(baseline, "holdfast-qualification.json"))
+    assert len(report["rocq_laws_theorems"]) == 12
+    assert report["rocq_laws_theorems"] == prior["rocq_laws_theorems"]
+    assert report["source_example"]["gallina_sha256"] == prior["source_example"]["gallina_sha256"]
+    example = git(source, "show", f"{PIN}:examples/copy_service.hf")
+    laws = git(source, "show", f"{PIN}:tools/rocq/copy_service_laws.v")
+    assert report["source_example"]["source_sha256"] == digest(example)
+    assert report["source_example"]["solver_ledger"] == []
+    assert report["source_example"]["rocq_replayed"] is True
+    assert report["source_example"]["rocq_axioms"] == []
+    trial = report["frozen_c_client"]
+    assert trial["client_c_sha256"] == closure["tools/tests/fixtures/q25bb-copy-client.c"]
+    assert trial["client_h_sha256"] == closure["tools/tests/fixtures/q25bb-copy-client.h"]
+    assert trial["optimizations"] == {"-O0": {"returncode": 0}, "-O2": {"returncode": 0}}
+    assert trial["compcert"]["available"] is True and trial["compcert"]["exit_code"] == 0
+    assert trial["compcert"]["assembly_sha256"] == prior["frozen_c_client"]["compcert"]["assembly_sha256"]
+    faults = report["fault_controls"]
+    assert len(faults) == 4
+    for name, fault in faults.items():
+        assert fault["caught"] is True, name
+        assert fault["expected_exit"] == fault["observed_o0"] == fault["observed_o2"] != 0, name
+    evolution = report["package_evolution"]
+    assert evolution["overlapping_sibling_refused"]
+    refactor = evolution["preserving_refactor"]
+    assert refactor["verdict"] == "compatible-source-verified"
+    assert refactor["baseline_client_replayed"] and refactor["candidate_client_replayed"]
+    assert refactor["kernel_assumptions"] == []
+    assert evolution["stale_lock_refusal"]["verdict"] == "refused-stale-or-invalid"
+    assert evolution["weakened_law_refusal"]["verdict"] == "breaking-contract-change"
+    assert evolution["weakened_law_refusal"]["candidate_client_replayed"] is False
+    assert evolution["tightened_limit_exclusion"]["dropped_witnesses"] == ["query-geometry-boundary-64"]
+    premise = evolution["transitive_premise_injection"]
+    assert premise["verdict"] == "trust-policy-violation"
+    assert premise["dependency_path"] == ["copy-client", "copy-service", "copy-limits"]
+    pending = report["pending_external_producers"]
+    assert set(pending) == {"M7.1", "Q25am", "Q25an", "Q25ao", "Q25ap", "Q25aq", "Q35*", "Q39"}
+    return {
+        "scope": "HoldFast local source, proof, C11/CompCert ABI and locked package development qualification",
+        "receipt_sha256": digest(raw),
+        "laws_source_sha256": digest(laws),
+        "theorems": len(report["rocq_laws_theorems"]),
+        "axioms": report["rocq_laws_axioms"],
+        "matching_gallina_sha256": report["source_example"]["gallina_sha256"],
+        "matching_compcert_assembly_sha256": trial["compcert"]["assembly_sha256"],
+        "fault_controls": sorted(faults),
+        "pending_external_producers": sorted(pending),
+    }
+
+
+
+def check_package_cases(work, source, git, digest, baseline):
+    raw = (work / "package-cases.json").read_bytes()
+    report = json.loads(raw)
+    assert report["schema"] == 1 and report["listed"] is False
+    assert report["manifest_sha256"] == digest(
+        git(source, "show", f"{PIN}:examples/copy_service.cases.toml")
+    )
+
+    native, replay, refusal = report["cases"]
+    assert (native["name"], native["kind"], native["endpoint"]) == (
+        "copy-service-observations", "native", "native-c11-observation",
+    )
+    assert native["harness_sha256"] == digest(
+        git(source, "show", f"{PIN}:examples/copy_service_cases/observations.c")
+    )
+    assert (replay["name"], replay["kind"], replay["endpoint"]) == (
+        "copy-service-replay", "replay", "emitted-gallina",
+    )
+    assert native["source_sha256"] == replay["source_sha256"] == digest(
+        git(source, "show", f"{PIN}:examples/copy_service.hf")
+    )
+    assert replay["checked_claims"] == 111 and replay["kernel_assumptions"] == []
+    prior = json.loads(checked_member(baseline, "package-cases.json"))
+    assert report["manifest_sha256"] == prior["manifest_sha256"]
+    assert replay == prior["cases"][1]
+    assert (refusal["name"], refusal["kind"], refusal["endpoint"]) == (
+        "overlapping-spans", "reject", "source-diagnostic",
+    )
+    assert refusal["source_sha256"] == digest(
+        git(source, "show", f"{PIN}:examples/copy_service_cases/overlapping.hf")
+    )
+    diagnostic = refusal["diagnostic"]
+    assert (diagnostic["kind"], diagnostic["line"], diagnostic["column"]) == ("type", 15, 26)
+    assert "disjoint" in diagnostic["message"]
+    return {
+        "receipt_sha256": digest(raw),
+        "cases": [case["name"] for case in report["cases"]],
+        "checked_claims": replay["checked_claims"],
+        "kernel_assumptions": replay["kernel_assumptions"],
+        "matching_gallina_sha256": replay["gallina_sha256"],
+    }
+
+
+def check_retained_native_caller(work, source, closure, git, digest, baseline):
+    raw = (work / "retained-native-caller.json").read_bytes()
+    report = json.loads(raw)
+    assert report["schema"] == 1 and report["endpoint"] == "host-native-development"
+    assert report["caller_source_sha256"] == closure["tools/tests/fixtures/q25bb-copy-client.c"]
+    prior = json.loads(checked_member(baseline, "retained-native-caller.json"))
+    for key in ("abi_sha256", "caller_object_sha256", "compiler_sha256", "objdump_sha256"):
+        assert report[key] == prior[key], key
+    original, reordered = (report["providers"][variant] for variant in ("original", "reordered"))
+    source_bytes = git(source, "show", f"{PIN}:examples/copy_service.hf")
+    original_fields = b"u32 Generation,\n    u32 Produced,\n    u32 Consumed);"
+    reordered_fields = b"u32 Consumed,\n    u32 Produced,\n    u32 Generation);"
+    assert source_bytes.count(original_fields) == 1
+    assert original["source_sha256"] == digest(source_bytes)
+    assert reordered["source_sha256"] == digest(source_bytes.replace(original_fields, reordered_fields))
+    abi_symbols = {"vos_copy_payload_limit", "vos_copy_init_generation", "vos_copy_submit",
+                   "vos_copy_take", "holdfast_copy_trial_storage"}
+    for variant, provider in report["providers"].items():
+        assert provider["gallina_sha256"] == prior["providers"][variant]["gallina_sha256"], variant
+        assert provider["exit_code"] == 0 and provider["kernel_assumptions"] == []
+        assert provider["caller_object_sha256"] == report["caller_object_sha256"]
+        calls = provider["linked_call_destinations"]
+        assert calls.keys() == abi_symbols and all(calls.values())
+    for key in ("gallina_sha256", "provider_object_sha256", "image_sha256"):
+        assert original[key] != reordered[key], key
+    assert report["refusals"] == {
+        "wrong_abi": "conflicting types for vos_copy_payload_limit",
+        "redirected_call": "linked caller destinations differ from the retained object relocations",
+        "stale_image": "linked image differs from the receipt subject",
+    }
+    return {
+        "receipt_sha256": digest(raw),
+        "endpoint": report["endpoint"],
+        "caller_object_sha256": report["caller_object_sha256"],
+        "abi_sha256": report["abi_sha256"],
+        "distinct_provider_images": len(report["providers"]),
+        "refusals": sorted(report["refusals"]),
+    }
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--source", type=Path, required=True)
+    parser.add_argument("--output", type=Path, required=True)
+    args = parser.parse_args()
+    source = args.source.resolve(strict=True)
+    work = args.output.resolve(strict=True)
+    target = work / "target"
+
+    baseline_raw = (BASELINE / "manifest.json").read_bytes()
+    assert sha256(baseline_raw).hexdigest() == BASELINE_SHA256
+    baseline = json.loads(baseline_raw)
+    helpers = EVIDENCE / "holdfast-q25bb-pin-4784128-20261202" / "compare.py.txt"
+    assert sha256(helpers.read_bytes()).hexdigest() == "2ee482dad3c18a00d4253b58ff912e58ff82b2a397a8d26f3d1aa94b94f67543"
+    earlier = runpy.run_path(str(helpers))
+    client, git, digest, without = (
+        earlier[key] for key in ("client", "git", "digest", "without")
+    )
+    root = Path.cwd()
+    revision = git(root, "rev-parse", "HEAD").decode().strip()
+    assert git(source, "rev-parse", "HEAD").decode().strip() == PIN
+    assert not git(source, "diff", "--name-only", "HEAD")
+    assert not git(source, "diff", "--name-only", OLD, PIN, "--", *earlier["CLIENT_CLOSURE"])
+    closure = {path: digest(git(source, "show", f"{PIN}:{path}")) for path in earlier["CLIENT_CLOSURE"]}
+    policy = earlier["policy_slice"](source, PIN)
+    assert policy == earlier["policy_slice"](source, OLD)
+
+    for name in (*earlier["REPLAY_MEMBERS"], "source-record.json", "syntax.json"):
+        checked_member(baseline, name)
+    previous = json.loads(checked_member(baseline, "comparison.json"))
+    assert previous["holdfast_revision"] == OLD
+    assert closure == previous["unchanged_holdfast_client_closure_sha256"]
+    assert digest(policy) == previous["unchanged_accounting_threshold_section_sha256"]
+    prior, prior_envelope, prior_controls = client.validate_bundle_dir(BASELINE, expected_revision=OLD)
+    report, envelope, controls = client.validate_bundle_dir(target, expected_revision=PIN)
+    assert report["holdfast_client_c_sha256"] == closure[client.HOLDFAST_CLIENT_C]
+    assert report["holdfast_client_h_sha256"] == closure[client.HOLDFAST_CLIENT_H]
+    normalized_report_keys = (
+        "holdfast_revision", "raw_log_sha256", "prepared_source_sha256",
+        "envelope_sha256", "controls_sha256", "native_parity_sha256",
+    )
+    assert without(report, *normalized_report_keys) == without(prior, *normalized_report_keys)
+    normalized_envelope_keys = ("raw_log_sha256", "prepared_source_sha256")
+    assert without(envelope, *normalized_envelope_keys) == without(prior_envelope, *normalized_envelope_keys)
+    current_cases = controls["controls"]
+    assert without(controls, "controls") == without(prior_controls, "controls")
+    assert current_cases.keys() == prior_controls["controls"].keys()
+    for name, case in current_cases.items():
+        assert without(case, "raw_log_sha256") == without(prior_controls["controls"][name], "raw_log_sha256"), name
+        assert digest((target / "controls" / f"{name}.elf").read_bytes()) == case["elf_sha256"], name
+
+    parity = json.loads((target / "native-parity.json").read_bytes())
+    prior_parity = json.loads(checked_member(baseline, "native-parity.json"))
+    assert without(parity, "holdfast_revision") == without(prior_parity, "holdfast_revision")
+    try:
+        client.validate_bundle_dir(target, expected_revision=OLD)
+    except ValueError as error:
+        refusal = str(error)
+        assert refusal == "report: HoldFast revision differs from requested pin"
+    else:
+        raise AssertionError("accepted preceding HoldFast pin for the fresh replay")
+
+    recorded = target / "prepared" / earlier["copy_package"].RECORD
+    record = json.loads(recorded.read_bytes())
+    old_record = json.loads(checked_member(baseline, "source-record.json"))
+    assert report["prepared_source_sha256"] == digest(recorded.read_bytes())
+    assert without(record, "sources") == without(old_record, "sources")
+    assert record["sources"].keys() == old_record["sources"].keys()
+    assert record["outputs"] == client.FROZEN_PREPARED_OUTPUTS
+    for path, expected in record["outputs"].items():
+        assert digest((recorded.parent / path).read_bytes()) == expected, path
+    prep_drift = {}
+    for path, current in record["sources"].items():
+        prior_hash = old_record["sources"][path]
+        assert digest(git(root, "show", f"{previous['verifiedos_validation_revision']}:{path}")) == prior_hash, path
+        assert digest(git(root, "show", f"{revision}:{path}")) == current == digest((root / path).read_bytes()), path
+        if current != prior_hash:
+            prep_drift[path] = {"previous_sha256": prior_hash, "current_sha256": current}
+
+    syntax = earlier["copy_package"].check_syntax(root, recorded.parent, work / "syntax")
+    assert syntax["returncode"] == 0 and syntax["source_record_sha256"] == report["prepared_source_sha256"]
+    old_syntax = json.loads(checked_member(baseline, "syntax.json"))
+    normalized_syntax_keys = ("root", "working_directory", "source_record_sha256")
+    assert old_syntax["source_record_sha256"] == prior["prepared_source_sha256"]
+    assert without(syntax, *normalized_syntax_keys) == without(old_syntax, *normalized_syntax_keys)
+    (work / "syntax.json").write_text(json.dumps(syntax, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+
+    placement_manifest = json.loads((earlier["BASELINE"] / "manifest.json").read_bytes())
+    assert digest((earlier["BASELINE"] / "manifest.json").read_bytes()) == earlier["BASELINE_SHA256"]
+    fixed_join = earlier["compare_fixed_join"](placement_manifest, target, report, envelope)
+    assert fixed_join == previous["fixed_development_join"]
+    result = {
+        "schema": previous["schema"],
+        "holdfast_revision": PIN,
+        "previous_holdfast_revision": OLD,
+        "previous_manifest": earlier["binding"](BASELINE / "manifest.json", baseline_raw),
+        "verifiedos_validation_revision": revision,
+        "holdfast_toolchain_tree": git(source, "rev-parse", f"{PIN}:tools/toolchain").decode().strip(),
+        "unchanged_holdfast_client_closure_sha256": closure,
+        "unchanged_accounting_threshold_section_sha256": digest(policy),
+        "frozen_source_revision": client.FROZEN_SOURCE_REVISION,
+        "prepared_outputs_matched": len(record["outputs"]),
+        "preparation_source_changes": prep_drift,
+        "standalone_c17_syntax_exit": syntax["returncode"],
+        "matching_target_elfs_and_normalized_traces": 1 + len(current_cases),
+        "matching_native_exit_comparisons": len(parity["parity_checks"]),
+        "stale_pin_refusal": refusal,
+        "fixed_development_join": fixed_join,
+        "holdfast_local_qualification": check_local_qualification(work, source, closure, git, digest, baseline),
+        "holdfast_package_cases": check_package_cases(work, source, git, digest, baseline),
+        "holdfast_retained_native_caller": check_retained_native_caller(work, source, closure, git, digest, baseline),
+        **client.NON_ACCEPTANCE_FLAGS,
+    }
+    (work / "comparison.json").write_text(json.dumps(result, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    print(f"Matched {1 + len(current_cases)} ELFs and normalized traces, "
+          f"{len(parity['parity_checks'])} native comparisons, "
+          f"{len(record['outputs'])} prepared outputs and retained fixed-layout service bytes")
+
+
+if __name__ == "__main__":
+    main()
