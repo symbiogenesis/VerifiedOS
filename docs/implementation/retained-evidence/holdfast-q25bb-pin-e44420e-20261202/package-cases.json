@@ -1,0 +1,1649 @@
+{
+  "cases": [
+    {
+      "endpoint": "native-c11-observation",
+      "harness_sha256": "153ebe6dbcb38af1f8e84bac3e57e8f85cc36cc1a8e1f4de1b57c422c2b093a2",
+      "kind": "native",
+      "lowering_receipt": {
+        "erased_proof_sites": [
+          {
+            "declaration": "SpecPayloadLimit",
+            "kind": "definition",
+            "source_column": 1,
+            "source_line": 67,
+            "span": [
+              1672,
+              1948
+            ]
+          },
+          {
+            "declaration": "SpecCanTransitionSlot",
+            "kind": "definition",
+            "source_column": 1,
+            "source_line": 98,
+            "span": [
+              2410,
+              2783
+            ]
+          },
+          {
+            "declaration": "LawZeroGenerationRejected",
+            "kind": "theorem",
+            "source_column": 1,
+            "source_line": 451,
+            "span": [
+              13428,
+              13883
+            ]
+          },
+          {
+            "declaration": "LawPayloadLimitTable",
+            "kind": "theorem",
+            "source_column": 1,
+            "source_line": 464,
+            "span": [
+              13885,
+              14512
+            ]
+          },
+          {
+            "declaration": "LawReclaimRequiresZeroReaders",
+            "kind": "theorem",
+            "source_column": 1,
+            "source_line": 481,
+            "span": [
+              14514,
+              14915
+            ]
+          },
+          {
+            "declaration": "LawDisjointStagedCopyFrame",
+            "kind": "theorem",
+            "source_column": 1,
+            "source_line": 492,
+            "span": [
+              14917,
+              15863
+            ]
+          }
+        ],
+        "executable_signatures": [
+          {
+            "name": "RingOccupancy",
+            "parameters": [
+              [
+                "produced",
+                "u32"
+              ],
+              [
+                "consumed",
+                "u32"
+              ]
+            ],
+            "result": "u32",
+            "span": [
+              1060,
+              1288
+            ]
+          },
+          {
+            "name": "ViewValid",
+            "parameters": [
+              [
+                "produced",
+                "u32"
+              ],
+              [
+                "consumed",
+                "u32"
+              ]
+            ],
+            "result": "bool",
+            "span": [
+              1290,
+              1488
+            ]
+          },
+          {
+            "name": "SlotIndex",
+            "parameters": [
+              [
+                "index",
+                "u32"
+              ]
+            ],
+            "result": "u32",
+            "span": [
+              1490,
+              1670
+            ]
+          },
+          {
+            "name": "PayloadLimit",
+            "parameters": [
+              [
+                "op",
+                "u32"
+              ]
+            ],
+            "result": "usize",
+            "span": [
+              1950,
+              2408
+            ]
+          },
+          {
+            "name": "CanTransitionSlot",
+            "parameters": [
+              [
+                "current",
+                "SlotState"
+              ],
+              [
+                "next",
+                "SlotState"
+              ],
+              [
+                "readers",
+                "u32"
+              ]
+            ],
+            "result": "bool",
+            "span": [
+              2785,
+              3299
+            ]
+          },
+          {
+            "name": "StepSlotTransition",
+            "parameters": [
+              [
+                "current",
+                "SlotState"
+              ],
+              [
+                "next",
+                "SlotState"
+              ],
+              [
+                "readers",
+                "u32"
+              ]
+            ],
+            "result": "SlotState",
+            "span": [
+              3301,
+              3505
+            ]
+          },
+          {
+            "name": "SlotStateCode",
+            "parameters": [
+              [
+                "state",
+                "SlotState"
+              ]
+            ],
+            "result": "u8",
+            "span": [
+              3507,
+              3819
+            ]
+          },
+          {
+            "name": "DecodeSlotState",
+            "parameters": [
+              [
+                "code",
+                "u8"
+              ]
+            ],
+            "result": "SlotState",
+            "span": [
+              3821,
+              4114
+            ]
+          },
+          {
+            "name": "LowByte",
+            "parameters": [
+              [
+                "v",
+                "u32"
+              ]
+            ],
+            "result": "u8",
+            "span": [
+              4116,
+              4278
+            ]
+          },
+          {
+            "name": "WriteU32",
+            "parameters": [
+              [
+                "buf",
+                "Span"
+              ],
+              [
+                "off",
+                "usize"
+              ],
+              [
+                "v",
+                "u32"
+              ]
+            ],
+            "result": "Unit",
+            "span": [
+              4280,
+              4700
+            ]
+          },
+          {
+            "name": "ReadU32",
+            "parameters": [
+              [
+                "buf",
+                "Span"
+              ],
+              [
+                "off",
+                "usize"
+              ]
+            ],
+            "result": "u32",
+            "span": [
+              4702,
+              5141
+            ]
+          },
+          {
+            "name": "UsizeToU32",
+            "parameters": [
+              [
+                "v",
+                "usize"
+              ]
+            ],
+            "result": "u32",
+            "span": [
+              5143,
+              5301
+            ]
+          },
+          {
+            "name": "WriteSlotStateBytes",
+            "parameters": [
+              [
+                "meta",
+                "Span"
+              ],
+              [
+                "metaOff",
+                "usize"
+              ],
+              [
+                "stateCode",
+                "u8"
+              ],
+              [
+                "readers",
+                "u8"
+              ]
+            ],
+            "result": "Unit",
+            "span": [
+              5303,
+              5668
+            ]
+          },
+          {
+            "name": "InitGeneration",
+            "parameters": [
+              [
+                "ring",
+                "RingHeader"
+              ],
+              [
+                "generation",
+                "u32"
+              ]
+            ],
+            "result": "bool",
+            "span": [
+              5670,
+              6215
+            ]
+          },
+          {
+            "name": "HasLiveRequestId",
+            "parameters": [
+              [
+                "ring",
+                "RingHeader"
+              ],
+              [
+                "meta",
+                "Span"
+              ],
+              [
+                "requestId",
+                "u32"
+              ]
+            ],
+            "result": "bool",
+            "span": [
+              6217,
+              7119
+            ]
+          },
+          {
+            "name": "CanSubmit",
+            "parameters": [
+              [
+                "ring",
+                "RingHeader"
+              ],
+              [
+                "meta",
+                "Span"
+              ],
+              [
+                "generation",
+                "u32"
+              ],
+              [
+                "requestId",
+                "u32"
+              ],
+              [
+                "op",
+                "u32"
+              ],
+              [
+                "extent",
+                "usize"
+              ],
+              [
+                "length",
+                "usize"
+              ]
+            ],
+            "result": "bool",
+            "span": [
+              7121,
+              8143
+            ]
+          },
+          {
+            "name": "Submit",
+            "parameters": [
+              [
+                "ring",
+                "RingHeader"
+              ],
+              [
+                "meta",
+                "Span"
+              ],
+              [
+                "staging",
+                "Span"
+              ],
+              [
+                "generation",
+                "u32"
+              ],
+              [
+                "requestId",
+                "u32"
+              ],
+              [
+                "op",
+                "u32"
+              ],
+              [
+                "src",
+                "Span"
+              ],
+              [
+                "extent",
+                "usize"
+              ],
+              [
+                "length",
+                "usize"
+              ],
+              [
+                "signal",
+                "u32"
+              ]
+            ],
+            "result": "bool",
+            "span": [
+              8145,
+              10094
+            ]
+          },
+          {
+            "name": "CanTake",
+            "parameters": [
+              [
+                "ring",
+                "RingHeader"
+              ],
+              [
+                "meta",
+                "Span"
+              ],
+              [
+                "capacity",
+                "usize"
+              ]
+            ],
+            "result": "bool",
+            "span": [
+              10096,
+              10860
+            ]
+          },
+          {
+            "name": "CopyStagedPrefix",
+            "parameters": [
+              [
+                "dst",
+                "Span"
+              ],
+              [
+                "staging",
+                "Span"
+              ],
+              [
+                "stageOff",
+                "usize"
+              ],
+              [
+                "count",
+                "usize"
+              ]
+            ],
+            "result": "Unit",
+            "span": [
+              10862,
+              11520
+            ]
+          },
+          {
+            "name": "Take",
+            "parameters": [
+              [
+                "ring",
+                "RingHeader"
+              ],
+              [
+                "meta",
+                "Span"
+              ],
+              [
+                "staging",
+                "Span"
+              ],
+              [
+                "dst",
+                "Span"
+              ],
+              [
+                "capacity",
+                "usize"
+              ],
+              [
+                "outLength",
+                "usize"
+              ],
+              [
+                "outRequestId",
+                "u32"
+              ]
+            ],
+            "result": "bool",
+            "span": [
+              11522,
+              13426
+            ]
+          }
+        ],
+        "gallina_sha256": "41c484ab421e09f92e0af8188c4beca0a0d717425255b30a4a4f0a9314fc102e",
+        "lowered_c_sha256": "afeda6f69543638c17b0c0483e19ea71d1470cf7b74dc72d2cc03bafabf018c6",
+        "module": "Examples.CopyService",
+        "operation_receipts": [
+          {
+            "c_end_line": 3186,
+            "c_start_line": 3185,
+            "c_symbol": "holdfast_wrappingsub_u32",
+            "declaration": "RingOccupancy",
+            "holdfast_op": "u32.WrappingSub",
+            "rocq_theorem": "RuntimePrimitives.wrapping_in_range",
+            "source_column": 16,
+            "source_line": 42,
+            "span": [
+              1176,
+              1206
+            ]
+          },
+          {
+            "c_end_line": 3186,
+            "c_start_line": 3185,
+            "c_symbol": "unsigned int",
+            "declaration": "RingOccupancy",
+            "holdfast_op": "u32",
+            "rocq_theorem": "RuntimePrimitives.wrapping_in_range",
+            "source_column": 15,
+            "source_line": 42,
+            "span": [
+              1175,
+              1217
+            ]
+          },
+          {
+            "c_end_line": 3203,
+            "c_start_line": 3203,
+            "c_symbol": "unsigned int",
+            "declaration": "SlotIndex",
+            "holdfast_op": "u32",
+            "rocq_theorem": "RuntimePrimitives.wrapping_in_range",
+            "source_column": 15,
+            "source_line": 60,
+            "span": [
+              1585,
+              1598
+            ]
+          },
+          {
+            "c_end_line": 3305,
+            "c_start_line": 3305,
+            "c_symbol": "holdfast_span_slice",
+            "declaration": "WriteU32",
+            "holdfast_op": "PacketSpanLayout.returned_view_narrowing_sound",
+            "rocq_theorem": "PacketSpanLayout.returned_view_narrowing_sound",
+            "source_column": 15,
+            "source_line": 173,
+            "span": [
+              4481,
+              4503
+            ]
+          },
+          {
+            "c_end_line": 3306,
+            "c_start_line": 3306,
+            "c_symbol": "holdfast_span_write",
+            "declaration": "WriteU32",
+            "holdfast_op": "PacketSpanLayout.represented_backing_byte",
+            "rocq_theorem": "PacketSpanLayout.represented_backing_byte",
+            "source_column": 5,
+            "source_line": 174,
+            "span": [
+              4509,
+              4534
+            ]
+          },
+          {
+            "c_end_line": 3307,
+            "c_start_line": 3307,
+            "c_symbol": "holdfast_checkedshiftright_u32",
+            "declaration": "WriteU32",
+            "holdfast_op": "u32.CheckedShiftRight",
+            "rocq_theorem": "RuntimePrimitives.checked_shift_sound",
+            "source_column": 27,
+            "source_line": 175,
+            "span": [
+              4561,
+              4581
+            ]
+          },
+          {
+            "c_end_line": 3307,
+            "c_start_line": 3307,
+            "c_symbol": "holdfast_span_write",
+            "declaration": "WriteU32",
+            "holdfast_op": "PacketSpanLayout.represented_backing_byte",
+            "rocq_theorem": "PacketSpanLayout.represented_backing_byte",
+            "source_column": 5,
+            "source_line": 175,
+            "span": [
+              4539,
+              4583
+            ]
+          },
+          {
+            "c_end_line": 3308,
+            "c_start_line": 3308,
+            "c_symbol": "holdfast_checkedshiftright_u32",
+            "declaration": "WriteU32",
+            "holdfast_op": "u32.CheckedShiftRight",
+            "rocq_theorem": "RuntimePrimitives.checked_shift_sound",
+            "source_column": 27,
+            "source_line": 176,
+            "span": [
+              4610,
+              4631
+            ]
+          },
+          {
+            "c_end_line": 3308,
+            "c_start_line": 3308,
+            "c_symbol": "holdfast_span_write",
+            "declaration": "WriteU32",
+            "holdfast_op": "PacketSpanLayout.represented_backing_byte",
+            "rocq_theorem": "PacketSpanLayout.represented_backing_byte",
+            "source_column": 5,
+            "source_line": 176,
+            "span": [
+              4588,
+              4633
+            ]
+          },
+          {
+            "c_end_line": 3309,
+            "c_start_line": 3309,
+            "c_symbol": "holdfast_checkedshiftright_u32",
+            "declaration": "WriteU32",
+            "holdfast_op": "u32.CheckedShiftRight",
+            "rocq_theorem": "RuntimePrimitives.checked_shift_sound",
+            "source_column": 27,
+            "source_line": 177,
+            "span": [
+              4660,
+              4681
+            ]
+          },
+          {
+            "c_end_line": 3309,
+            "c_start_line": 3309,
+            "c_symbol": "holdfast_span_write",
+            "declaration": "WriteU32",
+            "holdfast_op": "PacketSpanLayout.represented_backing_byte",
+            "rocq_theorem": "PacketSpanLayout.represented_backing_byte",
+            "source_column": 5,
+            "source_line": 177,
+            "span": [
+              4638,
+              4683
+            ]
+          },
+          {
+            "c_end_line": 3321,
+            "c_start_line": 3321,
+            "c_symbol": "holdfast_span_slice",
+            "declaration": "ReadU32",
+            "holdfast_op": "PacketSpanLayout.returned_view_narrowing_sound",
+            "rocq_theorem": "PacketSpanLayout.returned_view_narrowing_sound",
+            "source_column": 15,
+            "source_line": 186,
+            "span": [
+              4876,
+              4898
+            ]
+          },
+          {
+            "c_end_line": 3322,
+            "c_start_line": 3322,
+            "c_symbol": "holdfast_span_read",
+            "declaration": "ReadU32",
+            "holdfast_op": "PacketSpanLayout.represented_backing_byte",
+            "rocq_theorem": "PacketSpanLayout.represented_backing_byte",
+            "source_column": 23,
+            "source_line": 187,
+            "span": [
+              4922,
+              4933
+            ]
+          },
+          {
+            "c_end_line": 3323,
+            "c_start_line": 3323,
+            "c_symbol": "holdfast_span_read",
+            "declaration": "ReadU32",
+            "holdfast_op": "PacketSpanLayout.represented_backing_byte",
+            "rocq_theorem": "PacketSpanLayout.represented_backing_byte",
+            "source_column": 24,
+            "source_line": 188,
+            "span": [
+              4959,
+              4970
+            ]
+          },
+          {
+            "c_end_line": 3323,
+            "c_start_line": 3323,
+            "c_symbol": "holdfast_wrappingshiftleft_u32",
+            "declaration": "ReadU32",
+            "holdfast_op": "u32.WrappingShiftLeft",
+            "rocq_theorem": "RuntimePrimitives.wrapping_in_range",
+            "source_column": 14,
+            "source_line": 188,
+            "span": [
+              4949,
+              4990
+            ]
+          },
+          {
+            "c_end_line": 3324,
+            "c_start_line": 3324,
+            "c_symbol": "holdfast_span_read",
+            "declaration": "ReadU32",
+            "holdfast_op": "PacketSpanLayout.represented_backing_byte",
+            "rocq_theorem": "PacketSpanLayout.represented_backing_byte",
+            "source_column": 24,
+            "source_line": 189,
+            "span": [
+              5015,
+              5026
+            ]
+          },
+          {
+            "c_end_line": 3324,
+            "c_start_line": 3324,
+            "c_symbol": "holdfast_wrappingshiftleft_u32",
+            "declaration": "ReadU32",
+            "holdfast_op": "u32.WrappingShiftLeft",
+            "rocq_theorem": "RuntimePrimitives.wrapping_in_range",
+            "source_column": 14,
+            "source_line": 189,
+            "span": [
+              5005,
+              5047
+            ]
+          },
+          {
+            "c_end_line": 3325,
+            "c_start_line": 3325,
+            "c_symbol": "holdfast_span_read",
+            "declaration": "ReadU32",
+            "holdfast_op": "PacketSpanLayout.represented_backing_byte",
+            "rocq_theorem": "PacketSpanLayout.represented_backing_byte",
+            "source_column": 24,
+            "source_line": 190,
+            "span": [
+              5072,
+              5083
+            ]
+          },
+          {
+            "c_end_line": 3325,
+            "c_start_line": 3325,
+            "c_symbol": "holdfast_wrappingshiftleft_u32",
+            "declaration": "ReadU32",
+            "holdfast_op": "u32.WrappingShiftLeft",
+            "rocq_theorem": "RuntimePrimitives.wrapping_in_range",
+            "source_column": 14,
+            "source_line": 190,
+            "span": [
+              5062,
+              5104
+            ]
+          },
+          {
+            "c_end_line": 3327,
+            "c_start_line": 3326,
+            "c_symbol": "unsigned int",
+            "declaration": "ReadU32",
+            "holdfast_op": "u32",
+            "rocq_theorem": "RuntimePrimitives.wrapping_in_range",
+            "source_column": 13,
+            "source_line": 191,
+            "span": [
+              5118,
+              5125
+            ]
+          },
+          {
+            "c_end_line": 3327,
+            "c_start_line": 3326,
+            "c_symbol": "unsigned int",
+            "declaration": "ReadU32",
+            "holdfast_op": "u32",
+            "rocq_theorem": "RuntimePrimitives.wrapping_in_range",
+            "source_column": 25,
+            "source_line": 191,
+            "span": [
+              5130,
+              5137
+            ]
+          },
+          {
+            "c_end_line": 3327,
+            "c_start_line": 3326,
+            "c_symbol": "unsigned int",
+            "declaration": "ReadU32",
+            "holdfast_op": "u32",
+            "rocq_theorem": "RuntimePrimitives.wrapping_in_range",
+            "source_column": 12,
+            "source_line": 191,
+            "span": [
+              5117,
+              5138
+            ]
+          },
+          {
+            "c_end_line": 3348,
+            "c_start_line": 3348,
+            "c_symbol": "holdfast_span_slice",
+            "declaration": "WriteSlotStateBytes",
+            "holdfast_op": "PacketSpanLayout.returned_view_narrowing_sound",
+            "rocq_theorem": "PacketSpanLayout.returned_view_narrowing_sound",
+            "source_column": 15,
+            "source_line": 209,
+            "span": [
+              5560,
+              5592
+            ]
+          },
+          {
+            "c_end_line": 3349,
+            "c_start_line": 3349,
+            "c_symbol": "holdfast_span_write",
+            "declaration": "WriteSlotStateBytes",
+            "holdfast_op": "PacketSpanLayout.represented_backing_byte",
+            "rocq_theorem": "PacketSpanLayout.represented_backing_byte",
+            "source_column": 5,
+            "source_line": 210,
+            "span": [
+              5598,
+              5623
+            ]
+          },
+          {
+            "c_end_line": 3350,
+            "c_start_line": 3350,
+            "c_symbol": "holdfast_span_write",
+            "declaration": "WriteSlotStateBytes",
+            "holdfast_op": "PacketSpanLayout.represented_backing_byte",
+            "rocq_theorem": "PacketSpanLayout.represented_backing_byte",
+            "source_column": 5,
+            "source_line": 211,
+            "span": [
+              5628,
+              5651
+            ]
+          },
+          {
+            "c_end_line": 3399,
+            "c_start_line": 3397,
+            "c_symbol": "holdfast_wrappingadd_u32",
+            "declaration": "HasLiveRequestId",
+            "holdfast_op": "u32.WrappingAdd",
+            "rocq_theorem": "RuntimePrimitives.wrapping_in_range",
+            "source_column": 24,
+            "source_line": 243,
+            "span": [
+              6590,
+              6618
+            ]
+          },
+          {
+            "c_end_line": 3399,
+            "c_start_line": 3397,
+            "c_symbol": "unsigned int",
+            "declaration": "HasLiveRequestId",
+            "holdfast_op": "u32",
+            "rocq_theorem": "RuntimePrimitives.wrapping_in_range",
+            "source_column": 23,
+            "source_line": 243,
+            "span": [
+              6589,
+              6629
+            ]
+          },
+          {
+            "c_end_line": 3402,
+            "c_start_line": 3401,
+            "c_symbol": "unsigned long",
+            "declaration": "HasLiveRequestId",
+            "holdfast_op": "usize",
+            "rocq_theorem": "RuntimePrimitives.wrapping_in_range",
+            "source_column": 23,
+            "source_line": 245,
+            "span": [
+              6695,
+              6728
+            ]
+          },
+          {
+            "c_end_line": 3404,
+            "c_start_line": 3404,
+            "c_symbol": "holdfast_span_slice",
+            "declaration": "HasLiveRequestId",
+            "holdfast_op": "PacketSpanLayout.returned_view_narrowing_sound",
+            "rocq_theorem": "PacketSpanLayout.returned_view_narrowing_sound",
+            "source_column": 29,
+            "source_line": 247,
+            "span": [
+              6794,
+              6826
+            ]
+          },
+          {
+            "c_end_line": 3405,
+            "c_start_line": 3405,
+            "c_symbol": "holdfast_span_read",
+            "declaration": "HasLiveRequestId",
+            "holdfast_op": "PacketSpanLayout.represented_backing_byte",
+            "rocq_theorem": "PacketSpanLayout.represented_backing_byte",
+            "source_column": 38,
+            "source_line": 248,
+            "span": [
+              6865,
+              6883
+            ]
+          },
+          {
+            "c_end_line": 3414,
+            "c_start_line": 3396,
+            "c_symbol": "holdfast_slots_u32_iter_step",
+            "declaration": "HasLiveRequestId",
+            "holdfast_op": "IBoundedIterable.Step",
+            "rocq_theorem": "RuntimeOwnership.bounded_iter_step_laws",
+            "source_column": 5,
+            "source_line": 241,
+            "span": [
+              6532,
+              7099
+            ]
+          },
+          {
+            "c_end_line": 3452,
+            "c_start_line": 3451,
+            "c_symbol": "unsigned long",
+            "declaration": "CanSubmit",
+            "holdfast_op": "usize",
+            "rocq_theorem": "RuntimePrimitives.wrapping_in_range",
+            "source_column": 19,
+            "source_line": 289,
+            "span": [
+              7891,
+              7924
+            ]
+          },
+          {
+            "c_end_line": 3456,
+            "c_start_line": 3456,
+            "c_symbol": "holdfast_span_slice",
+            "declaration": "CanSubmit",
+            "holdfast_op": "PacketSpanLayout.returned_view_narrowing_sound",
+            "rocq_theorem": "PacketSpanLayout.returned_view_narrowing_sound",
+            "source_column": 21,
+            "source_line": 293,
+            "span": [
+              8005,
+              8037
+            ]
+          },
+          {
+            "c_end_line": 3502,
+            "c_start_line": 3490,
+            "c_symbol": "holdfast_span_disjoint",
+            "declaration": "Submit",
+            "holdfast_op": "PacketSpanLayout.logical_disjoint_matches_backing",
+            "rocq_theorem": "PacketSpanLayout.logical_disjoint_matches_backing",
+            "source_column": 13,
+            "source_line": 315,
+            "span": [
+              8598,
+              8620
+            ]
+          },
+          {
+            "c_end_line": 3502,
+            "c_start_line": 3490,
+            "c_symbol": "holdfast_span_disjoint",
+            "declaration": "Submit",
+            "holdfast_op": "PacketSpanLayout.logical_disjoint_matches_backing",
+            "rocq_theorem": "PacketSpanLayout.logical_disjoint_matches_backing",
+            "source_column": 13,
+            "source_line": 316,
+            "span": [
+              8649,
+              8667
+            ]
+          },
+          {
+            "c_end_line": 3502,
+            "c_start_line": 3490,
+            "c_symbol": "holdfast_span_disjoint",
+            "declaration": "Submit",
+            "holdfast_op": "PacketSpanLayout.logical_disjoint_matches_backing",
+            "rocq_theorem": "PacketSpanLayout.logical_disjoint_matches_backing",
+            "source_column": 36,
+            "source_line": 316,
+            "span": [
+              8672,
+              8693
+            ]
+          },
+          {
+            "c_end_line": 3511,
+            "c_start_line": 3510,
+            "c_symbol": "unsigned long",
+            "declaration": "Submit",
+            "holdfast_op": "usize",
+            "rocq_theorem": "RuntimePrimitives.wrapping_in_range",
+            "source_column": 19,
+            "source_line": 326,
+            "span": [
+              9000,
+              9033
+            ]
+          },
+          {
+            "c_end_line": 3513,
+            "c_start_line": 3512,
+            "c_symbol": "unsigned long",
+            "declaration": "Submit",
+            "holdfast_op": "usize",
+            "rocq_theorem": "RuntimePrimitives.wrapping_in_range",
+            "source_column": 20,
+            "source_line": 327,
+            "span": [
+              9054,
+              9088
+            ]
+          },
+          {
+            "c_end_line": 3517,
+            "c_start_line": 3517,
+            "c_symbol": "holdfast_span_slice",
+            "declaration": "Submit",
+            "holdfast_op": "PacketSpanLayout.returned_view_narrowing_sound",
+            "rocq_theorem": "PacketSpanLayout.returned_view_narrowing_sound",
+            "source_column": 20,
+            "source_line": 331,
+            "span": [
+              9194,
+              9226
+            ]
+          },
+          {
+            "c_end_line": 3518,
+            "c_start_line": 3518,
+            "c_symbol": "holdfast_span_read",
+            "declaration": "Submit",
+            "holdfast_op": "PacketSpanLayout.represented_backing_byte",
+            "rocq_theorem": "PacketSpanLayout.represented_backing_byte",
+            "source_column": 19,
+            "source_line": 332,
+            "span": [
+              9246,
+              9263
+            ]
+          },
+          {
+            "c_end_line": 3526,
+            "c_start_line": 3526,
+            "c_symbol": "holdfast_span_slice",
+            "declaration": "Submit",
+            "holdfast_op": "PacketSpanLayout.returned_view_narrowing_sound",
+            "rocq_theorem": "PacketSpanLayout.returned_view_narrowing_sound",
+            "source_column": 20,
+            "source_line": 339,
+            "span": [
+              9504,
+              9535
+            ]
+          },
+          {
+            "c_end_line": 3527,
+            "c_start_line": 3527,
+            "c_symbol": "holdfast_span_slice",
+            "declaration": "Submit",
+            "holdfast_op": "PacketSpanLayout.returned_view_narrowing_sound",
+            "rocq_theorem": "PacketSpanLayout.returned_view_narrowing_sound",
+            "source_column": 18,
+            "source_line": 340,
+            "span": [
+              9554,
+              9579
+            ]
+          },
+          {
+            "c_end_line": 3528,
+            "c_start_line": 3528,
+            "c_symbol": "holdfast_span_copy_prefix",
+            "declaration": "Submit",
+            "holdfast_op": "PacketSpanLayout.framing_accepts_disjoint_backing",
+            "rocq_theorem": "PacketSpanLayout.framing_accepts_disjoint_backing",
+            "source_column": 5,
+            "source_line": 341,
+            "span": [
+              9585,
+              9620
+            ]
+          },
+          {
+            "c_end_line": 3531,
+            "c_start_line": 3530,
+            "c_symbol": "PacketSpanLayout.packet_usize_add_no_overflow",
+            "declaration": "Submit",
+            "holdfast_op": "PacketSpanLayout.packet_usize_add_no_overflow",
+            "rocq_theorem": "PacketSpanLayout.packet_usize_add_no_overflow",
+            "source_column": 24,
+            "source_line": 344,
+            "span": [
+              9690,
+              9706
+            ]
+          },
+          {
+            "c_end_line": 3534,
+            "c_start_line": 3532,
+            "c_symbol": "PacketSpanLayout.packet_usize_add_no_overflow",
+            "declaration": "Submit",
+            "holdfast_op": "PacketSpanLayout.packet_usize_add_no_overflow",
+            "rocq_theorem": "PacketSpanLayout.packet_usize_add_no_overflow",
+            "source_column": 24,
+            "source_line": 345,
+            "span": [
+              9736,
+              9752
+            ]
+          },
+          {
+            "c_end_line": 3541,
+            "c_start_line": 3539,
+            "c_symbol": "holdfast_wrappingadd_u32",
+            "declaration": "Submit",
+            "holdfast_op": "u32.WrappingAdd",
+            "rocq_theorem": "RuntimePrimitives.wrapping_in_range",
+            "source_column": 22,
+            "source_line": 350,
+            "span": [
+              10013,
+              10044
+            ]
+          },
+          {
+            "c_end_line": 3541,
+            "c_start_line": 3539,
+            "c_symbol": "unsigned int",
+            "declaration": "Submit",
+            "holdfast_op": "u32",
+            "rocq_theorem": "RuntimePrimitives.wrapping_in_range",
+            "source_column": 21,
+            "source_line": 350,
+            "span": [
+              10012,
+              10055
+            ]
+          },
+          {
+            "c_end_line": 3566,
+            "c_start_line": 3565,
+            "c_symbol": "unsigned long",
+            "declaration": "CanTake",
+            "holdfast_op": "usize",
+            "rocq_theorem": "RuntimePrimitives.wrapping_in_range",
+            "source_column": 19,
+            "source_line": 364,
+            "span": [
+              10449,
+              10482
+            ]
+          },
+          {
+            "c_end_line": 3570,
+            "c_start_line": 3570,
+            "c_symbol": "holdfast_span_slice",
+            "declaration": "CanTake",
+            "holdfast_op": "PacketSpanLayout.returned_view_narrowing_sound",
+            "rocq_theorem": "PacketSpanLayout.returned_view_narrowing_sound",
+            "source_column": 21,
+            "source_line": 368,
+            "span": [
+              10563,
+              10595
+            ]
+          },
+          {
+            "c_end_line": 3576,
+            "c_start_line": 3575,
+            "c_symbol": "PacketSpanLayout.packet_usize_add_no_overflow",
+            "declaration": "CanTake",
+            "holdfast_op": "PacketSpanLayout.packet_usize_add_no_overflow",
+            "rocq_theorem": "PacketSpanLayout.packet_usize_add_no_overflow",
+            "source_column": 49,
+            "source_line": 372,
+            "span": [
+              10735,
+              10751
+            ]
+          },
+          {
+            "c_end_line": 3587,
+            "c_start_line": 3587,
+            "c_symbol": "holdfast_span_slice",
+            "declaration": "CopyStagedPrefix",
+            "holdfast_op": "PacketSpanLayout.returned_view_narrowing_sound",
+            "rocq_theorem": "PacketSpanLayout.returned_view_narrowing_sound",
+            "source_column": 18,
+            "source_line": 393,
+            "span": [
+              11387,
+              11411
+            ]
+          },
+          {
+            "c_end_line": 3588,
+            "c_start_line": 3588,
+            "c_symbol": "holdfast_span_slice",
+            "declaration": "CopyStagedPrefix",
+            "holdfast_op": "PacketSpanLayout.returned_view_narrowing_sound",
+            "rocq_theorem": "PacketSpanLayout.returned_view_narrowing_sound",
+            "source_column": 20,
+            "source_line": 394,
+            "span": [
+              11432,
+              11462
+            ]
+          },
+          {
+            "c_end_line": 3589,
+            "c_start_line": 3589,
+            "c_symbol": "holdfast_span_copy_prefix",
+            "declaration": "CopyStagedPrefix",
+            "holdfast_op": "PacketSpanLayout.framing_accepts_disjoint_backing",
+            "rocq_theorem": "PacketSpanLayout.framing_accepts_disjoint_backing",
+            "source_column": 5,
+            "source_line": 395,
+            "span": [
+              11468,
+              11502
+            ]
+          },
+          {
+            "c_end_line": 3630,
+            "c_start_line": 3618,
+            "c_symbol": "holdfast_span_disjoint",
+            "declaration": "Take",
+            "holdfast_op": "PacketSpanLayout.logical_disjoint_matches_backing",
+            "rocq_theorem": "PacketSpanLayout.logical_disjoint_matches_backing",
+            "source_column": 13,
+            "source_line": 411,
+            "span": [
+              11933,
+              11955
+            ]
+          },
+          {
+            "c_end_line": 3630,
+            "c_start_line": 3618,
+            "c_symbol": "holdfast_span_disjoint",
+            "declaration": "Take",
+            "holdfast_op": "PacketSpanLayout.logical_disjoint_matches_backing",
+            "rocq_theorem": "PacketSpanLayout.logical_disjoint_matches_backing",
+            "source_column": 13,
+            "source_line": 412,
+            "span": [
+              12001,
+              12019
+            ]
+          },
+          {
+            "c_end_line": 3630,
+            "c_start_line": 3618,
+            "c_symbol": "holdfast_span_disjoint",
+            "declaration": "Take",
+            "holdfast_op": "PacketSpanLayout.logical_disjoint_matches_backing",
+            "rocq_theorem": "PacketSpanLayout.logical_disjoint_matches_backing",
+            "source_column": 36,
+            "source_line": 412,
+            "span": [
+              12024,
+              12045
+            ]
+          },
+          {
+            "c_end_line": 3636,
+            "c_start_line": 3635,
+            "c_symbol": "unsigned long",
+            "declaration": "Take",
+            "holdfast_op": "usize",
+            "rocq_theorem": "RuntimePrimitives.wrapping_in_range",
+            "source_column": 19,
+            "source_line": 419,
+            "span": [
+              12215,
+              12248
+            ]
+          },
+          {
+            "c_end_line": 3638,
+            "c_start_line": 3637,
+            "c_symbol": "unsigned long",
+            "declaration": "Take",
+            "holdfast_op": "usize",
+            "rocq_theorem": "RuntimePrimitives.wrapping_in_range",
+            "source_column": 20,
+            "source_line": 420,
+            "span": [
+              12269,
+              12303
+            ]
+          },
+          {
+            "c_end_line": 3643,
+            "c_start_line": 3642,
+            "c_symbol": "PacketSpanLayout.packet_usize_add_no_overflow",
+            "declaration": "Take",
+            "holdfast_op": "PacketSpanLayout.packet_usize_add_no_overflow",
+            "rocq_theorem": "PacketSpanLayout.packet_usize_add_no_overflow",
+            "source_column": 49,
+            "source_line": 424,
+            "span": [
+              12438,
+              12454
+            ]
+          },
+          {
+            "c_end_line": 3648,
+            "c_start_line": 3648,
+            "c_symbol": "holdfast_span_slice",
+            "declaration": "Take",
+            "holdfast_op": "PacketSpanLayout.returned_view_narrowing_sound",
+            "rocq_theorem": "PacketSpanLayout.returned_view_narrowing_sound",
+            "source_column": 20,
+            "source_line": 429,
+            "span": [
+              12633,
+              12665
+            ]
+          },
+          {
+            "c_end_line": 3649,
+            "c_start_line": 3649,
+            "c_symbol": "holdfast_span_read",
+            "declaration": "Take",
+            "holdfast_op": "PacketSpanLayout.represented_backing_byte",
+            "rocq_theorem": "PacketSpanLayout.represented_backing_byte",
+            "source_column": 28,
+            "source_line": 430,
+            "span": [
+              12694,
+              12711
+            ]
+          },
+          {
+            "c_end_line": 3651,
+            "c_start_line": 3650,
+            "c_symbol": "holdfast_span_read",
+            "declaration": "Take",
+            "holdfast_op": "PacketSpanLayout.represented_backing_byte",
+            "rocq_theorem": "PacketSpanLayout.represented_backing_byte",
+            "source_column": 57,
+            "source_line": 431,
+            "span": [
+              12770,
+              12787
+            ]
+          },
+          {
+            "c_end_line": 3660,
+            "c_start_line": 3659,
+            "c_symbol": "PacketSpanLayout.packet_usize_add_no_overflow",
+            "declaration": "Take",
+            "holdfast_op": "PacketSpanLayout.packet_usize_add_no_overflow",
+            "rocq_theorem": "PacketSpanLayout.packet_usize_add_no_overflow",
+            "source_column": 24,
+            "source_line": 441,
+            "span": [
+              13144,
+              13160
+            ]
+          },
+          {
+            "c_end_line": 3662,
+            "c_start_line": 3661,
+            "c_symbol": "PacketSpanLayout.packet_usize_add_no_overflow",
+            "declaration": "Take",
+            "holdfast_op": "PacketSpanLayout.packet_usize_add_no_overflow",
+            "rocq_theorem": "PacketSpanLayout.packet_usize_add_no_overflow",
+            "source_column": 24,
+            "source_line": 442,
+            "span": [
+              13192,
+              13208
+            ]
+          },
+          {
+            "c_end_line": 3667,
+            "c_start_line": 3665,
+            "c_symbol": "holdfast_wrappingadd_u32",
+            "declaration": "Take",
+            "holdfast_op": "u32.WrappingAdd",
+            "rocq_theorem": "RuntimePrimitives.wrapping_in_range",
+            "source_column": 22,
+            "source_line": 445,
+            "span": [
+              13311,
+              13342
+            ]
+          },
+          {
+            "c_end_line": 3667,
+            "c_start_line": 3665,
+            "c_symbol": "unsigned int",
+            "declaration": "Take",
+            "holdfast_op": "u32",
+            "rocq_theorem": "RuntimePrimitives.wrapping_in_range",
+            "source_column": 21,
+            "source_line": 445,
+            "span": [
+              13310,
+              13353
+            ]
+          }
+        ],
+        "pending_external_producers": {
+          "Q25am": "machine-logic operational/resource interpretation and adequacy on qualified canonical Sail",
+          "Q25an": "concrete CHERI-RISC-V byte, frame, initialization, and scoped-resource laws over canonical Sail",
+          "Q25ao": "retained source-to-target Clight/CompCert refinement through CHERI-CompCert to canonical Sail",
+          "Q25aq": "independently checked TAL and exact-image admission receipt (VerifiedOS Q35/Q39)"
+        },
+        "resolved_calls": [
+          {
+            "c_end_line": 3525,
+            "c_start_line": 3524,
+            "callee": "WriteSlotStateBytes",
+            "callee_span": [
+              5303,
+              5668
+            ],
+            "caller": "Submit",
+            "span": [
+              9413,
+              9482
+            ]
+          },
+          {
+            "c_end_line": 3529,
+            "c_start_line": 3529,
+            "callee": "WriteU32",
+            "callee_span": [
+              4280,
+              4700
+            ],
+            "caller": "Submit",
+            "span": [
+              9627,
+              9665
+            ]
+          },
+          {
+            "c_end_line": 3531,
+            "c_start_line": 3530,
+            "callee": "WriteU32",
+            "callee_span": [
+              4280,
+              4700
+            ],
+            "caller": "Submit",
+            "span": [
+              9671,
+              9711
+            ]
+          },
+          {
+            "c_end_line": 3534,
+            "c_start_line": 3532,
+            "callee": "WriteU32",
+            "callee_span": [
+              4280,
+              4700
+            ],
+            "caller": "Submit",
+            "span": [
+              9717,
+              9773
+            ]
+          },
+          {
+            "c_end_line": 3538,
+            "c_start_line": 3537,
+            "callee": "WriteSlotStateBytes",
+            "callee_span": [
+              5303,
+              5668
+            ],
+            "caller": "Submit",
+            "span": [
+              9919,
+              9989
+            ]
+          },
+          {
+            "c_end_line": 3656,
+            "c_start_line": 3656,
+            "callee": "CopyStagedPrefix",
+            "callee_span": [
+              10862,
+              11520
+            ],
+            "caller": "Take",
+            "span": [
+              12956,
+              13014
+            ]
+          },
+          {
+            "c_end_line": 3658,
+            "c_start_line": 3658,
+            "callee": "WriteU32",
+            "callee_span": [
+              4280,
+              4700
+            ],
+            "caller": "Take",
+            "span": [
+              13086,
+              13119
+            ]
+          },
+          {
+            "c_end_line": 3660,
+            "c_start_line": 3659,
+            "callee": "WriteU32",
+            "callee_span": [
+              4280,
+              4700
+            ],
+            "caller": "Take",
+            "span": [
+              13125,
+              13167
+            ]
+          },
+          {
+            "c_end_line": 3662,
+            "c_start_line": 3661,
+            "callee": "WriteU32",
+            "callee_span": [
+              4280,
+              4700
+            ],
+            "caller": "Take",
+            "span": [
+              13173,
+              13215
+            ]
+          },
+          {
+            "c_end_line": 3664,
+            "c_start_line": 3663,
+            "callee": "WriteSlotStateBytes",
+            "callee_span": [
+              5303,
+              5668
+            ],
+            "caller": "Take",
+            "span": [
+              13221,
+              13287
+            ]
+          }
+        ],
+        "schema": 1,
+        "source_map_sha256": "b516bd2da6b19192fe7162eea5321d49ab2edbcd61c63f762a9ed7e9a2ff516a",
+        "source_sha256": "450d978c1cbcb25ac9f9997fed9e85a34c1c2ca7ba88b0010c0680602371d740",
+        "syntax_sha256": "76977fc4fad309cdfdf90bd371fbfd0089e901bf199c018475feaf4481f75d2e",
+        "two_phase_calls": []
+      },
+      "name": "copy-service-observations",
+      "observations": {
+        "compcert_sail": {
+          "available": false,
+          "reason": "VerifiedOS ccomp executable not available"
+        },
+        "module": "Examples.CopyService",
+        "optimizations": {
+          "-O0": {
+            "returncode": 0,
+            "stdout": "",
+            "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          },
+          "-O2": {
+            "returncode": 0,
+            "stdout": "",
+            "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          }
+        },
+        "stdout": ""
+      },
+      "source_sha256": "450d978c1cbcb25ac9f9997fed9e85a34c1c2ca7ba88b0010c0680602371d740"
+    },
+    {
+      "checked_claims": 111,
+      "endpoint": "emitted-gallina",
+      "gallina_sha256": {
+        "PackageCaseSource.v": "41c484ab421e09f92e0af8188c4beca0a0d717425255b30a4a4f0a9314fc102e"
+      },
+      "kernel_assumptions": [],
+      "kind": "replay",
+      "name": "copy-service-replay",
+      "source_sha256": "450d978c1cbcb25ac9f9997fed9e85a34c1c2ca7ba88b0010c0680602371d740"
+    },
+    {
+      "diagnostic": {
+        "column": 26,
+        "kind": "type",
+        "line": 15,
+        "message": "cannot prove Span slice loan 'src' is disjoint from argument 2"
+      },
+      "endpoint": "source-diagnostic",
+      "kind": "reject",
+      "name": "overlapping-spans",
+      "source_sha256": "81272415e64fefe357a5f2ae8f7eaab521075ba98bc8614d4f4072951b55ddde"
+    }
+  ],
+  "listed": false,
+  "manifest_sha256": "d789cd692906436d4c5736ac5b60750dd6dcd4a9af8f3113393ab3e738161b0f",
+  "schema": 1
+}
