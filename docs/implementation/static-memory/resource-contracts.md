@@ -171,6 +171,15 @@ revocation. A subsequent target proof must establish backing, complete footprint
 charges, slot admission and the elapsed bounds used by the report. The full HoldFast
 language, compiler and target machine are outside these finite models.
 
+The [interactive timing proof](../../assurance/proof-reuse/systems.md#sys-interactive-timing-event-bounds-at-machine-code)
+is a candidate shape for relating a named release request to a concrete machine
+trace segment ending at its matching completion. Keep the holder and transfer
+identities through a delayed visit and through reset or fault. A metric bound on
+instructions and memory events still needs qualified hardware costs, scheduled
+service and a bound on device waiting. `release_deadline_sound` consumes the
+resulting elapsed bound. The [RefinedProsa scheduler proof](../../assurance/proof-reuse/systems.md#sys-refinedprosa-a-response-time-bound-joined-to-the-c-scheduler-that-earns-it)
+is a separate reference for relating a source trace to a schedule.
+
 ### Research handoff for ordering and prefix bounds
 
 The [prefix Komlós review](../../background/open-math-conjectures.md#strong-or-prefix-komlós-conjecture)

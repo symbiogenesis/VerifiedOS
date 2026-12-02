@@ -89,6 +89,12 @@ No entry inherits a paper's theorem merely because the table cites it.
 | 101. [StarMalloc](https://arxiv.org/html/2403.09435v1) | Alternative hosted allocator, not the runtime behind fixed backing. The strong library-interface idea informs [resource contracts](resource-contracts.md). | Guard pages, virtual memory and online concurrent allocator machinery do not match this target. No StarMalloc code or F*/Steel proof is imported or credited as a static placement theorem. |
 | 102. [Verified Sequential Malloc/Free](https://www.cs.princeton.edu/~appel/papers/memmgr.pdf) | Adapted strong resource-aware versus weaker client interface. [Guaranteed-success contracts](resource-contracts.md) pair credit accounting with independently checked fixed backing. | Scalar free bytes cannot establish that a suitable block exists; the paper's resource vector and this interface's concrete backing are essential. No sequential bin allocator or VST proof is imported, and source/target adequacy remains explicit. |
 
+For device-mediated release, the
+[interactive machine-code timing comparison](../../assurance/proof-reuse/systems.md#sys-interactive-timing-event-bounds-at-machine-code)
+is a candidate for [qualifying elapsed bounds](resource-contracts.md#existing-accounting-and-refinement-boundary)
+from matching machine events and admitted hardware and service costs.
+
+
 ## Compiled pool geometry and prepared slots
 
 Two later papers supply candidates for the elastic pool. The standing service
