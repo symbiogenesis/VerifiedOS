@@ -2,19 +2,18 @@
 
 ## Purpose and scope
 
-This plan owns outstanding work. Contracts define interfaces and acceptance
-criteria. [Requirements register](docs/requirements-register.md) · [Design specification](docs/spec.md) · [Accepted results](docs/implementation/completion-log.md)
-
 The first release targets a general-purpose laptop. M8a accepts the composed
-software and its measurements on the executable reference. M8b independently
-accepts the scalar RTL comparison against the same image. The release also
-requires software hardening and physical qualification. [MVP gates](#m8m10-and-later) · [Release requirements](docs/spec.md#r-18-004a)
+software and its measurements on the Sail emulator. M8b independently checks
+the same image on scalar RTL. Release also requires software hardening and physical qualification.
+[MVP gates](#m8m10-and-later) · [Release requirements](docs/spec.md#r-18-004a)
+
+[Requirements register](docs/requirements-register.md) · [Design specification](docs/spec.md) · [Completion log](docs/implementation/completion-log.md)
 
 ## Host migration status
 
-The recovered WSL distribution holds Q39 compiler artifacts and Q43 cache
-metadata. Reuse requires the private helpers and validated input ancestry.
-Full native census runs on GitHub-hosted Actions. [Default toolchain and recovery](tools/wsl-migration.md#current-host-status) · [Census follow-up](#native-sail-census-validation)
+Reuse of the recovered Q39 compiler artifacts and Q43 cache metadata requires
+the private helpers and validated input ancestry.
+[WSL recovery and toolchain status](tools/wsl-migration.md#current-host-status) · [Hosted census follow-up](#native-sail-census-validation)
 
 ## Priorities and milestones
 
@@ -32,70 +31,91 @@ Full native census runs on GitHub-hosted Actions. [Default toolchain and recover
 
 ## Plan maintenance
 
-Keep S, Q, M, R, I and U task IDs permanent and preserve their estimates,
-dependencies and evidence. Unchecked work is open, checked work is accepted
-at the stated boundary, and struck work retains its disposition. Work-order
-data separates committed, conditional and unfunded work. Archived leaves keep
-their accepted results and estimate cells in the completion log. A research
-proposal contributes to the estimate only when it has a priced task cell.
-Its work-order disposition determines whether it is committed. [Checklist conventions](#checklist-conventions)
+Record tasks and dependencies here. Keep rationale, requirements and evidence
+with their owners. The checklist conventions govern IDs, dispositions, estimates
+and archive entries. [Checklist conventions](#checklist-conventions)
 
-Update tasks here and keep rationale, requirements and evidence with their
-owners. Supporting docs link here for next actions. Run `python tools/run.py check --fix`
-for arithmetic and dispatch, and `python docs/implementation/upstream-prs/render.py`
-for the captured upstream snapshot. Generated statuses describe their recorded
-inputs and observation time. [Validation handoff](AGENTS.md#tool-execution-and-validation)
+`python tools/run.py check --fix` regenerates totals and dispatch.
+`python docs/implementation/upstream-prs/render.py` renders the captured
+upstream snapshot as of its recorded observation.
+[Validation handoff](AGENTS.md#tool-execution-and-validation)
 
 ## Delivery approach
 
-Sections 0–11 describe milestones and §12 tracks tasks. Unlinked section
-numbers refer to the specification. [Realization specification](docs/spec.md#18-realization) · [Component plans](#0-the-discipline-two-languages-two-golden-models) · [Build order](#12-build-order-milestones-and-execution-state)
-
-Generate executable references from Sail and Gallina before optimizing. Check
-robust CompCert-CHERI preservation, on-artifact constant time, RTL ⊑ Sail and
-WCET certificates against those references during hardening.
-
-The Sail **golden emulator** is the daily reference. Verilated scalar RTL develops
-in parallel and uses M7.1's image independently of M8a's measurements. [Reference execution](#10-emulating-the-hardware-reference-execution-and-rtl-comparison) · [M8a and M8b](#11-building-an-fpga-from-it-all)
+Sections 0–11 explain the component plans. §12 tracks the work. Unlinked section
+numbers refer to the specification.
+[Realization specification](docs/spec.md#18-realization) · [Build order](#12-build-order-milestones-and-execution-state)
 
 ## 0. The discipline: two languages, two golden models
 
-Bring-up uses Sail for the machine and Gallina for software definitions and proofs, with the C refinements and generated artifacts below. Each produces an executable reference through its stated extraction, refinement or generation path. The [HoldFast whole-system proposal](https://github.com/symbiogenesis/HoldFast/blob/main/PLAN.md#holdfast-whole-system-authoring-proposal) targets single-language authorship, including replacement of Sail, after its acceptance and migration gates.
+Generate the executable Sail and Gallina references before optimization. Check
+robust CHERI-CompCert preservation, on-artifact constant time, RTL ⊑ Sail and
+WCET certificates during hardening. The [HoldFast whole-system proposal](https://github.com/symbiogenesis/HoldFast/blob/main/PLAN.md#holdfast-whole-system-authoring-proposal) would unify authorship and replace Sail after its acceptance and migration gates.
 
-- **Hardware, Sail.** One machine model (ISA, datapath and modeled devices), parameterized by core class ([§15](docs/spec.md#15-hardware-platform)), supplies the [canonical Rocq term](docs/assurance/canonical-machine-term.md) and the [host-side golden emulator](#10-emulating-the-hardware-reference-execution-and-rtl-comparison). R2 supplies the independent RTL executor under Verilator; the existing differential corpus and RVFI-DII rig adjudicate divergence against Sail. The same source supports net-new **Kôika/Kami** blocks, imported cores' **Sail-SV + commercial-FEV** evidence and generated synthesis SystemVerilog ([§15](docs/spec.md#15-hardware-platform)), plus Isla and the **one Iris-over-Sail program logic** ([§13](docs/spec.md#13-packaging--supply-chain)).
-- **Software, Rocq/Coq (Gallina).** Every TCB and base-system component has one Gallina source, lowered for host checking and device execution. **Device lowering is GC-free:** a tracing GC adds an unverified runtime to the TCB and unbounded pauses to the WCET path ([§10](docs/spec.md#10-storage--state), [§11](docs/spec.md#11-updates)). `CertiCoq → Clight`, which emits a GC, is host-only.
-  - **Host logic and oracles.** Author against reviewed contracts and check with `run.py proofs`, generated properties and mutations where they decide behavior; no target compiler or image is needed. Use **CertiCoq → Wasm** for required executable comparisons. M1.5 supplies the demonstration and M4.3 the staged IPC oracle; each additional consumer owns its staging. Host oracles test values and logic; target execution checks capability enforcement. No host runtime ships or enters device timing bounds.
-  - **Device purecap artifacts.** Choose the Coq-native, GC-free route matching the component's memory behavior, converging on the single shared **CHERI-CompCert** native purecap backend (R-18-014, R-18-015) without adding a collector, a second prover, or a second native code generator:
-    - **Single-source mechanized synthesis → Clight → CHERI-CompCert** wherever a verified Clight bridge applies: **Fiat/Bedrock/Rupicola synthesis → imperative Clight** for explicit-memory code, including Narcissus copy-once wire parsers ([§5](docs/spec.md#5-languages--verification), Q2) and Fiat-Crypto [field arithmetic](#4-verified-crypto-core-coq); **Vélus (Lustre → Clight)** for [server control planes](docs/spec.md#12-system-servers-contained-outside-the-tcb) and deterministic supervision trees (M6.1b); and **declarative register generation (S31b/U-10)** for MMIO shift/mask accessors (R-05-083).
-    - **Gallina → CompCert-C (VST/Iris) → CHERI-CompCert** for the [kernel](#5-kernel-coq), [M-mode firmware](#3-m-mode-firmware-coq) and heap-churning [object](#6-ostree-style-object-system--update-transactor-coq)/[filesystem](#7-filesystem-coq) layers where low-level capability manipulation or abstraction earns manual refinement. This is the specified CompCert/SECOMP end-state ([§5](docs/spec.md#5-languages--verification)); GC-free C precedes its deferred refinement proof.
-    - **Certifying safe-Rust MIR front end → shared CHERI-CompCert backend** for safe-Rust components (TLS, HAL, and contained userspace, R-05-084, R-18-014, R-18-015), carrying safe-MIR's temporal-safety, definite-initialization, and typed-control-flow facts through the shared purecap backend and emitting per-binary CHERI-TAL certificates rather than commissioning a second native RV64+CHERI backend. Reference base components assigned to safe Rust may also use **MetaCoq → Rust with `bumpalo` arenas** (**MCQC** precedent) or lower directly from Gallina to C through the shared CHERI-CompCert backend. The [admission checkers](#9-admission-checkers-cheri-tal-type-checker--coqmetacoq-proof-kernel) cannot use an unverified route: nothing re-checks their binaries.
+- **Sail.** One core-class-parameterized model covers the ISA, datapath and devices. It supplies the canonical Rocq term, the host emulator and the reference for Isla. R2 uses the differential corpus and RVFI-DII to compare independent Verilated RTL with Sail. The same model anchors new Kôika/Kami blocks, imported-core Sail-SV/commercial FEV, generated synthesis SystemVerilog and the shared Iris program logic. [Hardware design](docs/spec.md#15-hardware-platform) · [Canonical machine term](docs/assurance/canonical-machine-term.md) · [Reference execution](#10-emulating-the-hardware-reference-execution-and-rtl-comparison) · [Program logic](docs/spec.md#13-packaging--supply-chain)
+- **Gallina.** Specify each TCB and base-system component once. Check reviewed contracts with `run.py proofs`, generated properties and mutations where they decide behavior. Use CertiCoq → Wasm for required host value and logic comparisons. M1.5 demonstrates the oracle, M4.3 stages IPC and subsequent consumers stage their own cases. Target execution checks capability enforcement. The host runtime and its tracing collector stay outside the device TCB and WCET path. [Storage](docs/spec.md#10-storage--state) · [Scheduling](docs/spec.md#11-updates)
 
-Validate the models independently, then compose. Exercise the Sail emulator through the generated and differential campaigns and Gallina through proofs and required executable oracles. Lower components GC-free to purecap RV64+CHERI and run them through the [target test path](#10-emulating-the-hardware-reference-execution-and-rtl-comparison).
+All device routes lower GC-free through the shared CHERI-CompCert purecap backend
+(R-18-014, R-18-015). M1.6 keeps CompCert-C as the default pending acceptance
+of alternatives' target and correspondence evidence.
 
-**Shared component contract.** Specify each component in Gallina, perform its required proof/oracle checks, and lower GC-free to the frozen purecap target. The composed binary runs on the [emulator](#10-emulating-the-hardware-reference-execution-and-rtl-comparison), RTL co-simulation and [FPGA](#11-building-an-fpga-from-it-all). M1.6 keeps CompCert-C as the default; alternatives first pass their target and correspondence gates. Component entries give **Toolchain**, **Start from** and **Plan**, with exceptions for the Sail [processor](#1-the-processor-the-fusion-soc-sail) and [RoT](#2-root-of-trust-sail-scalar-rv64cheri-core--coq-firmware), [Lustre init](#8-init-system-the-static-supervision-tree-lustre-via-vélus) and [two-checker split](#9-admission-checkers-cheri-tal-type-checker--coqmetacoq-proof-kernel).
+- **Verified Clight synthesis.** Fiat/Bedrock/Rupicola covers explicit memory, including Narcissus copy-once wire parsers (Q2) and Fiat-Crypto field arithmetic. Vélus lowers Lustre control planes and supervision trees (M6.1b). S31b/U-10 generates MMIO shift/mask accessors (R-05-083). [Language and verification choices](docs/spec.md#5-languages--verification) · [System servers](docs/spec.md#12-system-servers-contained-outside-the-tcb) · [Crypto](#4-verified-crypto-core-coq)
+- **Manual CompCert-C refinement.** Use VST/Iris to connect C to Gallina for the kernel, firmware, object store and filesystem, following the CompCert/SECOMP method. GC-free C precedes its refinement proof in bring-up. [Language and verification choices](docs/spec.md#5-languages--verification)
+- **Certifying safe-Rust MIR.** Preserve temporal safety, definite initialization and typed control flow through the shared backend, with a CHERI-TAL certificate for each binary (R-05-084, R-18-014, R-18-015). Gallina references for Rust components may lower via MetaCoq → Rust with `bumpalo` arenas or directly via C. Admission checker binaries require a verified route. [Checker bootstrap](#9-admission-checkers-cheri-tal-type-checker--coqmetacoq-proof-kernel)
+
+Validate each reference independently before composition, including Sail's generated and differential campaigns. Run the lowered
+purecap image on Sail, scalar RTL and then FPGA.
+[Reference execution](#10-emulating-the-hardware-reference-execution-and-rtl-comparison) · [FPGA bring-up](#11-building-an-fpga-from-it-all)
 
 ### The target-execution prerequisite: a functional CHERI-CompCert backend
 
-M1.2 owns the functional purecap backend, starting from the pinned SECOMP tree's `riscV/` backend and retaining its compartment layer. M1.1b/M1.2a reject `cheririscV/` as a working translation. The backend stays in the contained compiler repository under M1.1a; correctness and robust-preservation proofs are deferred.
+M1.2 builds the functional purecap backend from the pinned SECOMP `riscV/`
+backend and keeps its compartment layer. M1.1b/M1.2a rejected `cheririscV/`
+as a working translator. M1.1a keeps the backend in the contained compiler
+repository. Correctness and robust preservation follow functional acceptance.
 
-It gates **target execution**. Firmware, kernel C, storage logic, contracts, generators and harnesses can proceed against landed interfaces. M1.2b owns representation; M1.2g value/tagged-memory carriers; M1.2c permissions/sentries; M1.2e representability; and M1.2d frames, calling convention and primitives. R-05-023b's primitives, including `vmclear`, `fence.t`, `cspecialrw` and `csealentry`, must execute before kernel bring-up.
+Target execution waits for the backend. Firmware, kernel C, storage, contracts,
+generators and harnesses can proceed against landed interfaces. M1.2b owns
+representation, M1.2g value and tagged-memory carriers, M1.2c permissions and
+sentries, M1.2e representability, and M1.2d frames, calls and primitives.
+Kernel bring-up requires R-05-023b's primitives, including `vmclear`,
+`fence.t`, `cspecialrw` and `csealentry`.
 
-M1.2f joins the backend to the **landed M1.4′ assembler/composer** for component and generated-C comparisons. M1.7 tests and independently reproduces a purecap image. Downstream executables reuse this path; M1.4's deferred LLVM disassembly/object-tool re-homing adds no bring-up prerequisite.
-
-Optimized scheduling/lowering (R-18-014a, M1.3), outlining/tail merging (M1.3a) and ordered final freeze (M1.8b) consume the functional backend without blocking its acceptance. Bound-directed lowering keeps R-18-014c's inputs. No purecap GC is built.
+M1.2f connects the backend to M1.4′'s assembler/composer for component and
+generated-C comparisons. M1.7 tests and independently reproduces a purecap
+image for downstream executables. Functional acceptance covers the base backend.
+M1.3 adds optimized scheduling and bound-directed lowering (R-18-014a/c),
+M1.3a outlining and tail merging, and M1.8b the final freeze. M1.4 covers
+deferred LLVM disassembly and object tools.
 
 ### The profile-freeze measurement instrument
 
-Generated code-size inputs arrive after bring-up. One instrument spans two milestones:
+M0 fixes the corpus, composition recipe, admitted regions, thresholds,
+pre-assembly operand classes and the report for dictionary, bytes and Sail
+worst-case cycles. The corpus covers the composed
+base image, generated Narcissus UPER RRC and IEI/TLV codecs, MMIO accessors,
+prologues, epilogues, calls and global-address materializations.
+[Profile-freeze measurement contract](docs/implementation/contracts/freeze-measurement.md)
 
-1. **M0 defines the contract with the profile:** versioned freeze corpus and generated-source inputs, composition recipe, admitted region classes, per-choice thresholds, pre-assembly operand-class provenance schema, and report of realized dictionary, bytes and Sail worst-case cycles. Include the composed base image, generated Narcissus UPER RRC and IEI/TLV codecs, MMIO accessors, prologues, epilogues, calls and global-address materializations. The [profile-freeze measurement contract](docs/implementation/contracts/freeze-measurement.md) owns corpus membership, recipe, provenance strata, regions, thresholds, columns and CI predicates.
-2. **M1.8b connects the landed M1.8a analyzer to producers and runs the final sweep.** Reuse M1.4′'s link map/site table and add backend provenance once, under the authored M1.8b contract amendments. Producer work may overlap backend development; the final report needs the accepted backend, outlined corpus and real composer outputs. Use [§1](#1-the-processor-the-fusion-soc-sail)'s Sail timing table for cycle deltas.
+M1.8b connects M1.8a's analyzer to M1.4′'s link map/site table and the
+backend's provenance. Prepare those producers during backend development.
+Run the final sweep with the accepted backend, outlined corpus and real
+composer outputs. Measure cycle deltas with the Sail timing table.
+[Processor model](#1-the-processor-the-fusion-soc-sail)
 
-   Measure outlining and tail merging first, reporting bytes and worst-case cycles for every admitted region (R-15-036o, R-15-036p). Use the resulting corpus for the dictionary and encoding geometry sweep, then for the remaining variants in the contract's [decision order](docs/implementation/contracts/freeze-measurement.md#1-the-measured-act-what-is-decided-and-in-what-order). Each variant merges and composes before selecting its own dictionary and reports hit rate by operand class (R-15-036h, R-15-036i, R-15-036k). Run the recipe again at the admitted configuration to select the frozen dictionary. The report supplies the emitted adjacency histogram to the [§15](docs/spec.md#15-hardware-platform) exploration, which decides fusion-set membership.
+Measure per-region bytes and worst-case cycles for outlining and tail merging,
+then sweep dictionary and encoding geometry.
+Merge and link each remaining variant before selecting its dictionary and
+report hit rate by operand class. Re-select the dictionary at the admitted
+configuration. The report's adjacency histogram feeds the fusion-set decision.
+[Decision order](docs/implementation/contracts/freeze-measurement.md#1-the-measured-act-what-is-decided-and-in-what-order)
 
-   Multi-register single-check save/restore is a **nil row**, struck before freeze (R-15-036n): record the strike with byte/cycle columns `n/a`; a measured row would be an amendment. Decide `rcstep` on worst-case decoder cycles/frame over its conformance streams against the admitted media slot/decode ceiling (R-15-067h, R-15-238c), in the same report with byte columns `n/a`.
-
-   Publish the corpus manifest, tool version, thresholds, per-extension deltas and choices. CI rejects missing required members, provenance strata, regions, byte or worst-case-cycle columns.
+Mark single-check multi-register save/restore struck and its measurements `n/a`
+(R-15-036n). Decide `rcstep` on worst-case decoder cycles per conformance frame
+against the admitted media slot and decode ceiling, with byte columns `n/a`
+(R-15-067h, R-15-238c). Publish the manifest, tool version, thresholds,
+deltas and decisions. CI requires all corpus members, provenance strata,
+regions and applicable byte and worst-case-cycle columns.
 
 ### Explicit scope cut (what this plan deliberately does **not** build yet)
 
@@ -154,22 +174,26 @@ The exploration retains four explicit questions:
 
 ## 2. Root of Trust (Sail scalar RV64+CHERI core + Coq firmware)
 
-The on-die OpenTitan-class RoT is the sole management processor: scalar RV64+CHERI core, TRNG, OTP/key store, monotonic counters and watchdog ([§9](docs/spec.md#9-boot--root-of-trust), [§15](docs/spec.md#15-hardware-platform)). It shares the [main-die purecap format](#1-the-processor-the-fusion-soc-sail), Sail model and CHERI-CompCert backend, in a minimal profile without C or V/M. This lets the capability-forest root mint/measure the main die's RV64 capabilities and address multi-GiB memory directly, avoiding a 32-bit CHERIoT format seam and 4 GiB boot windowing. The golden model uses a second, smaller Sail core with Gallina firmware.
+The only management processor is an on-die OpenTitan-class RoT. It uses a
+scalar RV64IM+CHERI core with the main die's purecap format to mint and
+measure capabilities and address multi-GiB memory directly.
+[Boot design](docs/spec.md#9-boot--root-of-trust) · [Hardware design](docs/spec.md#15-hardware-platform)
 
-- **Language** Sail for the modeled core and peripherals, Gallina for firmware.
-- **Toolchain:** heap-free, mostly static CompCert-C through CHERI-CompCert, targeting scalar RV64+CHERI without V/M.
-- **Start from:** `lowRISC/opentitan` and Ibex functional/RTL references; CHERIoT-Ibex (Sonata) demonstrates CHERI on an Ibex-class core. Configure `sail-cheri-riscv` from scalar RV64IMC+CHERI to RV64IM+CHERI, without C or V/M, using the main-die format. Model OTP, seeded-PRNG TRNG, counters and windowed watchdog as Sail MMIO devices.
-- **Plan:** implement measured boot, seal/unseal, attestation quotes and anti-rollback counters in Gallina, with PQ signatures from the [crypto core](#4-verified-crypto-core-coq). The RoT boots first, measures M-mode firmware and releases the main die, composing the [boot chain](docs/spec.md#9-boot--root-of-trust) as one emulator driving another.
+- **Model.** Derive the scalar core from `sail-cheri-riscv`. Use OpenTitan and Ibex as functional and RTL references and CHERIoT-Ibex (Sonata) as the capability-core precedent. Model OTP/key storage, a seeded-PRNG TRNG, monotonic counters and the windowed watchdog as Sail MMIO devices.
+- **Firmware.** Specify measured boot, sealing/unsealing, quotes and anti-rollback in Gallina. Lower through heap-free CompCert-C and the shared CHERI-CompCert backend. Use the crypto core's PQ signatures. The ROM measures and verifies the RoT runtime, which verifies and measures M-mode firmware before releasing the main die. [Crypto](#4-verified-crypto-core-coq) · [Boot roster](docs/implementation/contracts/boot-roster.md#1-order-and-scope)
 
 ---
 
 ## 3. M-mode firmware (Coq)
 
-Minimal firmware is quiescent after boot ([§6](docs/spec.md#6-trusted-computing-base-exhaustive), [§7](docs/spec.md#7-kernel)). In single Machine mode, the kernel takes traps; there is no delegation or SMM-style resident handler.
+M-mode firmware is the main die's first image. Derive partition-bounded root
+capabilities and read-execute-only kernel and firmware text capabilities. Launch
+one kernel per core under CHERI enforcement. The kernel handles traps from
+then on. [Kernel design](docs/spec.md#7-kernel) · [Hardware design](docs/spec.md#15-hardware-platform) · [W^X](docs/spec.md#14-userland)
 
-- **Toolchain:** heap-free **CompCert-C → CHERI-CompCert** under the [shared contract](#0-the-discipline-two-languages-two-golden-models).
-- **Start from:** fresh Gallina, with OpenSBI only as a functional checklist for initial capabilities and boot handoff; omit PMP setup ([§15](docs/spec.md#15-hardware-platform)).
-- **Plan:** derive each core's partition-bounded root and read-execute-only kernel/firmware text capabilities (W^X, [§14](docs/spec.md#14-userland)). Use CHERI alone, without PMP/`Smepmp` ([§15](docs/spec.md#15-hardware-platform)); launch one M-mode kernel per core. Lower GC-free to purecap RV64+CHERI: this is the main die's first image after RoT release.
+Author the Gallina specification. Use OpenSBI as a functional checklist for
+initial capabilities and handoff. Lower through heap-free CompCert-C and
+CHERI-CompCert. [Shared lowering routes](#0-the-discipline-two-languages-two-golden-models)
 
 ---
 
@@ -189,27 +213,31 @@ Provides boot verification, attestation, sealing and storage AEAD ([§6](docs/sp
 
 ## 5. Kernel (Coq)
 
-One bespoke seL4-inspired capability kernel per core ([§7](docs/spec.md#7-kernel)): endpoints/notifications, partition contexts, static cyclic executive (no MCS), CHERI epoch/load-filter revocation over a kernel-owned grant table ([§8](docs/spec.md#8-authority-model)), and CHERIoT-lineage switching/sealing/interrupt sentries ([§15](docs/spec.md#15-hardware-platform)). It has one address space, no MMU/VSpace/page-table objects, untyped memory, capability space or derivation tree ([§7](docs/spec.md#7-kernel), [§8](docs/spec.md#8-authority-model)).
+Each core runs a seL4-inspired kernel with endpoint and notification IPC,
+partition contexts, a static cyclic executive, and CHERIoT-lineage switch,
+seal and interrupt sentries. Revocation uses CHERI epochs, load filters and
+a kernel-owned grant table. The single address space omits MMU/VSpace/page
+tables, untyped memory, capability spaces, derivation trees and MCS scheduling
+contexts. [Kernel design](docs/spec.md#7-kernel) · [Authority model](docs/spec.md#8-authority-model) · [Sentries](docs/spec.md#15-hardware-platform)
 
-Removing VM, MCS, SMP, S/U modes and PMP/IOMMU avoids `l4v`'s hardest, least-maintained layers; removing retype, capability lookup and CDT revocation leaves the novel CHERI obligations. [The seL4/CertiKOS and object-model rationale](docs/background/inspirations.md) records the design basis.
-
-- **Toolchain:** GC-free CompCert-C refined against Gallina with VST/Iris and compiled through CHERI-CompCert, following the specified seL4/CertiKOS CompCert/SECOMP method ([§5](docs/spec.md#5-languages--verification)). No post-boot allocation means no heap or collector ([§7](docs/spec.md#7-kernel)).
-- **Start from:** seL4 endpoint/non-interference design, ABI and object model for surviving types. Under M4.1a, author Gallina from this repository's design, translating no seL4 Haskell artifact; the local specification and review supply assurance under the repository's licence. Omit VSpace/paging and MCS from initial authorship. Cross-check CHERI single-address-space/lifetime behavior against CheriOS reservation/claim and CHERIoT revocation ([§15](docs/spec.md#15-hardware-platform)). Bring-up needs the executable model before its proofs.
-- **Plan:**
-  1. Author the surviving objects, endpoint/notification IPC, partition context and cyclic schedule in Gallina. Exclude VSpace/page-table/frame mappings ([§7](docs/spec.md#7-kernel)), MCS scheduling contexts ([§11](docs/spec.md#11-updates)), untyped/retype, capability-space and derivation-tree classes ([§8](docs/spec.md#8-authority-model)). State revocation against CHERI epochs, grants and load filters; M4.1 selects R-08-007's incremental preemptible form, dropping quiescent points.
-  2. Exercise create/derive/revoke, IPC round-trips and slot-overrun faults through the host Wasm oracle.
-  3. Author GC-free CompCert-C against Gallina under M4.1b. CHERI-Alliance CHERI-seL4/CHERI-Microkit's kernel is GPL-2.0-only, including its CHERI work, so that maintained-code start is unavailable for this Apache-2.0 composition. Compile through CHERI-CompCert and boot one sequential kernel instance per emulated core with disjoint state and partition-bounded CHERI roots, without PMP ([§7](docs/spec.md#7-kernel)).
-  4. Defer functional refinement (C ⊑ Gallina) and non-interference proofs ([§8](docs/spec.md#8-authority-model)). They layer onto the same spec/C; purecap CHERI-C refinement is the early kill-switch, followed by multikernel non-interference composition. There is no CDT proof ([rationale](docs/background/inspirations.md)). Purecap, GC-free compilation is required from first boot by the [backend prerequisite](#0-the-discipline-two-languages-two-golden-models).
+1. Under M4.1a, author the Gallina specification from this repository's design. Use surviving seL4 object and non-interference concepts and compare CHERI lifetime semantics with CheriOS reservations and CHERIoT revocation. Select R-08-007's incremental preemptible revocation. The local specification and review supply assurance under this repository's licence. [Design lineage](docs/background/inspirations.md)
+2. In the host Wasm oracle, exercise creation, derivation, revocation, IPC round trips and slot overruns.
+3. Under M4.1b, author heap-free CompCert-C. CHERI-seL4/CHERI-Microkit's GPL-2.0-only kernel precludes incorporation into the Apache-2.0 composition. Compile through CHERI-CompCert from first boot. Run one sequential instance per emulated core with disjoint state and partition-bounded roots under CHERI enforcement. [Backend prerequisite](#the-target-execution-prerequisite-a-functional-cheri-compcert-backend)
+4. During hardening, check purecap CHERI-C functional refinement against Gallina with VST/Iris before composing multikernel non-interference. [Verification route](docs/spec.md#5-languages--verification) · [Authority model](docs/spec.md#8-authority-model)
 
 ---
 
 ## 6. OSTree-style object system + update transactor (Coq)
 
-A content-addressed Merkle-DAG store ([§10](docs/spec.md#10-storage--state)) and atomic update transactor ([§6](docs/spec.md#6-trusted-computing-base-exhaustive), item 3) provide read-verification against the boot-attested signed root, A/B generations and monotonic anti-rollback.
+Specify an OSTree-style content-addressed Merkle DAG and atomic A/B update
+transactor in Gallina. Verify each read against the boot-attested signed root.
+Stage, verify and switch generations, falling back on health failure. Seal the
+anti-rollback floor to the RoT counter. [Storage](docs/spec.md#10-storage--state) · [Boot](docs/spec.md#9-boot--root-of-trust) · [Updates](docs/spec.md#11-updates)
 
-- **Toolchain:** GC-free CompCert-C (VST/Iris) through CHERI-CompCert, sharing the [filesystem](#7-filesystem-coq) codebase under [§10](docs/spec.md#10-storage--state)'s no-runtime rule.
-- **Start from:** `libostree` concepts (content addressing, A/B deploy, rollback), with fresh Gallina store/transactor. Use the [crypto module](#4-verified-crypto-core-coq) for hashes/signatures and share storage L0/L1 and their journal with the [filesystem](#7-filesystem-coq).
-- **Plan:** implement object hashes/Merkle links, signed-root verification on every read, A/B commit (stage → verify → flip → fall back on health failure), and a RoT-counter-sealed anti-rollback floor ([§9](docs/spec.md#9-boot--root-of-trust), [§11](docs/spec.md#11-updates)). Bring-up stubs proof-checked admission to signature/hash checks pending the [device proof checker](#9-admission-checkers-cheri-tal-type-checker--coqmetacoq-proof-kernel).
+Use the crypto core for hashing and signatures and share L0/L1 with the
+filesystem. Use VST/Iris and lower GC-free CompCert-C through CHERI-CompCert.
+Bring-up validates hashes and signatures pending device proof-checked admission.
+[Crypto](#4-verified-crypto-core-coq) · [Filesystem](#7-filesystem-coq) · [Admission checkers](#9-admission-checkers-cheri-tal-type-checker--coqmetacoq-proof-kernel)
 
 ---
 
@@ -229,12 +257,17 @@ The [four-layer stack](docs/spec.md#10-storage--state) composes Gallina modules 
 
 ## 8. Init system: the static supervision tree (Lustre via Vélus)
 
-A static supervision tree provides declarative units, no ambient authority and capability re-grants after restart ([§12](docs/spec.md#12-system-servers-contained-outside-the-tcb), [§16](docs/spec.md#16-reliability)). Its synchronous control plane has structural WCET, determinism and causality, with a Gallina differential oracle ([§5](docs/spec.md#5-languages--verification), [§12](docs/spec.md#12-system-servers-contained-outside-the-tcb)).
+Init is the first kernel process. It reads the compiled, typed, signed
+generation graph, starts its units in grant order and handles crash detection,
+backoff, restart and capability re-grant. It has no ambient authority.
+[System servers](docs/spec.md#12-system-servers-contained-outside-the-tcb) · [Reliability](docs/spec.md#16-reliability)
 
-- **Language:** Lustre control plane, the [shared Gallina contract](#0-the-discipline-two-languages-two-golden-models)'s exception; Gallina model for the Wasm oracle.
-- **Toolchain:** Coq-verified **Vélus (Lustre → Clight) → CHERI-CompCert**, with statically allocated nodes and no arena or GC.
-- **Start from:** fresh Lustre using systemd unit/supervision shape without ambient authority ([§12](docs/spec.md#12-system-servers-contained-outside-the-tcb)) and Erlang/OTP static-tree restart/backoff semantics. Consume compiled, typed, signed configuration objects, without runtime text parsing ([§10](docs/spec.md#10-storage--state)).
-- **Plan:** model the signed-generation component graph, ordered capability-granting startup, crash detection, restart/backoff and re-grant. Consume [object-system](#6-ostree-style-object-system--update-transactor-coq) configuration and [kernel](#5-kernel-coq) capability operations. Init is the first kernel process and starts the remaining reference components.
+Author the synchronous control plane in Lustre for structural WCET,
+determinism and causality. Use systemd's declarative units and Erlang/OTP's
+static restart tree as references. Compile via verified Vélus to Clight and
+through CHERI-CompCert, with static nodes. Use a Gallina Wasm oracle. Init
+consumes object-store configuration and kernel capability operations.
+[Verification route](docs/spec.md#5-languages--verification) · [Object system](#6-ostree-style-object-system--update-transactor-coq) · [Kernel](#5-kernel-coq)
 
 ---
 
@@ -262,7 +295,7 @@ Their golden models are essentially their production forms.
 
 ## 10. Emulating the hardware: reference execution and RTL comparison
 
-The Sail-generated emulator is the host-side reference for bring-up. S4 measures throughput, and M7.1 measures composed boot against that budget. [Retired QEMU path and reopening criterion](docs/implementation/completion-log.md#m2--fast-emulator-struck)
+Sail is the bring-up reference. M7.1 measures composed boot against S4's throughput budget. [Retired QEMU path and reopening criterion](docs/implementation/completion-log.md#m2--fast-emulator-struck)
 
 - **Logic:** prove/check Gallina with generated campaigns. Reuse executable component oracles, staging new ones only at their consuming tasks; host logic needs no target compiler.
 - **Target** Compile GC-free through the accepted purecap backend and M1.4′ assembler/composer. During bring-up, execution campaigns use the Sail emulator. Reuse a [validated model snapshot](tools/ci/README.md#hosted-model-snapshots) with matching inputs where the consumer accepts its receipt. M3.5 owns measured boot, M4.4 one kernel, M5.3 storage/block device, and M7.1 their userland-spine composition. Implement the roster's devices against reviewed contracts.
@@ -272,9 +305,17 @@ The Sail-generated emulator is the host-side reference for bring-up. S4 measures
 
 ### Routine boot handoff to RTL
 
-Keep the Sail reference run for M7.1. When R3 accepts the same composed image on the versioned RTL and matches the [console and event digests under the selected trap convention](docs/implementation/contracts/boot-roster.md#6-the-run-the-event-log-and-the-digests), use that RTL path for routine boot tests within the accepted configuration and observation scope. Record the exact RTL, configuration and image in the replay evidence. Refresh affected evidence when those inputs change.
+Use the versioned RTL for routine boot tests after R3 boots M7.1's image with
+matching console and event digests under the selected trap convention. Stay
+within the accepted observation scope. Bind each replay to the RTL,
+configuration and image, and refresh affected evidence after changes.
+[Boot observation contract](docs/implementation/contracts/boot-roster.md#6-the-run-the-event-log-and-the-digests)
 
-Retain Sail for R2's trace comparisons and for regenerating the independently reviewed boot expectations used by R3 and M9. At R3 acceptance, review the remaining emulator uses and whether a runner derived from the canonical Rocq term could supply the same corpus and boot observations at lower cost. Qualify any replacement against those observations and the applicable refusal controls. Derive expectations from a reference executor separate from the RTL under test.
+Retain Sail for R2 trace comparisons and the independently reviewed R3/M9
+boot expectations. At R3 acceptance, assess whether a canonical-Rocq-term
+runner could supply the same corpus and boot observations at lower cost.
+Qualify any replacement against those observations and refusal controls.
+Generate expectations independently of the RTL under test.
 
 ---
 
@@ -341,28 +382,25 @@ Radio rows 19–22 fall outside this milestone clock. The 802.11 MLME (21) belon
 
 ### Checklist conventions
 
-* **Name the accepted artifact.** Distinguish specifications, statements, surveys and calculations from implementations and measurements. Implementation and measurement need executable or measured evidence at the claimed boundary. A landed specification names the remaining implementation owner and predicate. Compilation and closed assumptions alone are insufficient.
-* **Keep landed entries short.** Archive accepted or struck items in the completion log with their exact labels and remove their checklist entries. Move completed estimate cells with priced items. A landed item still listed here keeps its header, estimate cell, one figure-free result line and a link to the log. Keep open notes here. Each landed or struck item has one log heading matching the label, with its result, decisive validation and provenance, material limits, findings and landing tier. K-82 checks correspondence and findings, K-84 checks tier declarations, K-113 checks the summary and own-entry link, and K-12 resolves the link. [Completion log](docs/implementation/completion-log.md)
-* **Report reproducible, item-specific evidence.** State what the gate measured, the counting predicate and the revision. Keep the M0.6f profile sweep (199 of 199 refusals) and legacy-rig prefix (67 records across all 54 `rv64ui-p-*` members) only where they change. For proofs, count constants in the item's own file. F-208 covers ambiguous counts. [Proofs](proofs/)
-* **Use one estimate cell per priced item.** Write `· 6 h, range 4–8 · X` for open work and `· 1.9 h actual` for completed work. Use attended session hours by default. The estimate is the midpoint of the range. Re-price splits, leave parents with priced children unpriced, and omit grand-total shares from cells.
-* **Keep the last estimate when actual timing is irrecoverable.** Write `· 6 h retained estimate, actual n/a`. The log keeps the original range, accepted evidence and missing intervals. Require Tier A and unchanged technical gates. Current review or build time cannot stand in for missing intervals. Both calibration columns read `n/a` for retained entries still in the checklist, and unmeasured archives can omit the row (K-96). Derive retained weights and item counts separately. Completed scope adds actuals and retained weights as planning quantities.
-* **Generate totals, ranges and progress from cells.** Run `tools/check.py --fix`. Full priced scope includes conditional work and unfunded options. Each open priced leaf needs one explicit disposition. [Work-order data](docs/implementation/work-order.json)
-* **Price remaining proof work.** Name reused sources and local acquisition, qualification, adaptation, representation, assumptions, implementation and integration. Keep completed actuals and existing reuse discounts. Ranges are engineering judgments. Give missing mandatory foundations owners and estimates before conditional implementation starts. [Dated source and license readings, theorem locations and transfer gaps](docs/assurance/proof-reuse.md)
-* **Classify open estimates by decision authority.** Use `I` for repository authority and `X` for external authority. X uses the attended `X-authored` pool and requires an upper endpoint at least twice its lower (K-86). I has no span floor. Preserve historical pools and earliest estimates. Cells own actuals and calibration leaves midpoints intact. [Schedule basis](#estimate-and-schedule-basis)
-* **Keep execution clocks separate.** Attended actuals sum attended intervals. `agent-parallel` actuals sum agent-session wall time for authoring, verification and repair. Fit the clocks separately, with no measured conversion. Unmeasured items keep the label and supply no actual. Gates and tier apply to both modes. [Parallel calibration](#the-agent-parallel-series)
-* **Keep local checks focused and hosted acceptance pending.** Workers return tested inputs, drift and deferred checks. A red checker baseline supplies no mutation verdict. The integrator repairs derived facts and validates the stable batch. The user owns publication and hosted execution, including the full suites and required mutation evidence. [Check scheduling](tools/README.md#check-scheduling-during-fan-out) · [Validation handoff](AGENTS.md#tool-execution-and-validation)
-* **Use the Wasm oracle when required.** `Wasm-parallel` is a legacy completion label. Gallina authoring needs its reviewed contract, proof environment and applicable proof or generated checks. Consumers own target compilation and image staging. M1.5 demonstrates the Wasm oracle and M4.3 its staged IPC comparison.
-* **Reuse validated proof verdicts for unchanged inputs.** `python tools/run.py proofs` covers the current corpus. Share identical-input evidence and keep item-specific semantic reviews and campaigns. Use `proofs status` to check source and output freshness without reprobes. Run proof acceptance through the hosted handoff. [Evidence reuse and full rechecks](tools/README.md#current-evidence-and-generated-documentation)
-* **Use Tier A for full attended review.** It covers register, profile, crown-jewel, absence and coverage edits, changed co-read pairs, new normative claims and decisions. Tier B spot-reads findings once the checker passes, every mutant is killed, the ledger is unchanged, every new fact has a holder and Tier A is unnecessary.
-* **Declare the landing tier in the log.** Use one `Landed: Tier A` or `Landed: Tier B under` line. Bold every Tier-B holder rule and use plain IDs for discussion. Extended rules may qualify. K-84 checks registered IDs and requires a Tier-B holder. Retired rules may appear in historical evidence. Preserve original tier declarations. For a historically accepted or struck item whose original record has no tier, record that absence in the archive. Review checks each holder's adequacy. [Rule registry](tools/check-rules.md)
-* **Land the acceptance predicate before implementation.** Put it in the task cell at entry or record the refusal and missing input there. This enables self-checking and Tier B. [S18's log](docs/implementation/completion-log.md#s18-author-the-acceptance-predicates-five-open-items-owe)
-* **Generate cases where an oracle exists.** M2.1 generated 21,546 vectors. R1a generated 658,659 and killed twelve seeded defects. Hand-written cases are findings where generation suffices.
-* **Give each fact one owner.** Generate cross-artifact restatements from the model, register or contract during checking. A check on hand-copied values is insufficient.
-* **Specify each dispatched leaf's handoff.** Name **Start** (exact artifact or contract), **Owns** (deliverable and write boundary), **Check** (predicate or focused command), **Join** (producer outputs) and **Execute** (reuse, split or early rejection). Cite existing cell detail. Each leaf needs its own note, including M1.2e's representation and slot-plan input. Later milestones stay at deliverable level until entry. Review checks note coverage. Missing inputs block affected implementation only. Use fixtures for local checks and actual producers at joins. [Shared procedure](#sequencing)
-* **Split by independently checkable output.** One owner lands shared types, schemas and calling conventions before consumers edit separate modules. A split preserves every parent acceptance clause. Independent credit requires repriced children and an unpriced parent.
-* **Apply post-M8a priority to its stated work.** Independent contracts, host logic and harnesses can start once their inputs hold. Gate-dependent work still waits. Preserve roster and scope-cut rules and scalar-first, measured-need datapaths. Final freezes and measurements need complete inputs and corpora.
-* **Isolate fan-out and reserve capacity.** Every subagent gets a verified, dedicated checkout with its own outputs. Dispatch by item conditions. Same-lane builds refuse overlap. Reserve CPU on the shared twelve-core WSL host, review time and mutable toolchain capacity. Document, provenance and checker work can proceed without a model build. [Ownership](AGENTS.md#worktree-isolation-and-ownership) · [Isolation procedure](tools/README.md#worktree-isolation-during-fan-out) · [I7](#build-loop-instruments)
-* **Give the integrator shared files, review and gate scheduling.** Workers return commits, input identities, focused evidence, findings, deferred checks and proposed completion notes. The integrator reconciles plan, log, arithmetic and registrations. **Check** names local and integration checks. Reserve Tier A, prioritize consumer-releasing contracts and M8a repairs, coordinate shared edits and installations, and reuse unchanged evidence. `run.py seed properties` needs exclusive checkout access throughout mutation. [Validation handoff](AGENTS.md#tool-execution-and-validation)
+* **Keep task IDs permanent.** Unchecked work is open, checked work is accepted at its stated boundary and struck work keeps its disposition.
+* **Land the acceptance predicate before implementation.** Name the artifact, test and write boundary in the task cell. If an input is missing, record the refusal and its owner. [Acceptance-predicate decision](docs/implementation/completion-log.md#s18-author-the-acceptance-predicates-five-open-items-owe)
+* **Name what the evidence accepts.** For implementation or measurement, require executable or measured evidence at the claimed boundary. For a specification, name the remaining implementation owner and predicate. Report the measured result, counting predicate and revision. Repeat standing counts only where they change. Count proof constants in the item's file (F-208). [Proofs](proofs/)
+* **Archive accepted and struck items.** Keep one completion-log entry with the exact label, estimate cell, result, decisive validation and provenance, material limits, findings and tier. If the item stays here, keep its header and cell, one figure-free result line and the log link. Open notes stay here. K-82 checks correspondence and findings, K-84 the tier, K-113 the summary and own-entry link, and K-12 link resolution. [Completion log](docs/implementation/completion-log.md)
+* **Use one estimate cell per priced item.** Open `· 6 h, range 4–8 · X` uses the range midpoint. Completed `· 1.9 h actual` records the measured time. Default to attended session hours. Reprice splits, leave parents with priced children unpriced and keep shares out of item cells. Generate totals, shares, ranges and progress with `tools/check.py --fix`. Every open priced leaf needs a disposition, including conditional and unfunded work. [Work-order data](docs/implementation/work-order.json)
+* **Retain the last estimate when actual timing is irrecoverable.** Write `· 6 h retained estimate, actual n/a`. Preserve the original range, accepted evidence and missing intervals in the log. Require Tier A and the original technical gates. Keep both calibration columns `n/a` for retained checklist entries and omit unmeasured archive rows where appropriate (K-96). Completed scope adds actuals and retained weights. Count the two separately.
+* **Price remaining proof work.** Name reused sources and the acquisition, qualification, adaptation, representation, assumptions, implementation and integration still owed. Preserve completed actuals and existing reuse discounts. Assign and price missing mandatory foundations before dependent implementation. [Proof-reuse inventory](docs/assurance/proof-reuse.md)
+* **Classify by decision authority.** `I` is repository authority. `X` is external authority, uses the attended `X-authored` pool and needs an upper endpoint at least twice its lower (K-86). I has no span floor. Preserve historical pools and earliest estimates. [Estimate and schedule basis](#estimate-and-schedule-basis)
+* **Keep execution clocks separate.** Attended actuals sum attended intervals. `agent-parallel` actuals sum agent-session wall time for authoring, checking and repair. Fit them separately. Unmeasured items keep the mode label and supply no actual. Both modes use the same gates and tiers. [Parallel calibration](#the-agent-parallel-series)
+* **Stage Wasm oracles at their consumers.** Gallina authoring requires the reviewed contract, proof environment and applicable checks. Consumers own compilation and image staging. M1.5 demonstrates the Wasm oracle and M4.3 stages IPC. `Wasm-parallel` is a legacy completion label.
+* **Reuse evidence for identical inputs.** Keep item-specific semantic reviews and campaigns. Use `proofs status` to check source and output freshness without reprobes. Proof acceptance follows the hosted handoff. [Proof evidence](tools/README.md#current-evidence-and-generated-documentation)
+* **Use Tier A for full attended review.** It covers register, profile, crown-jewel, absence and coverage edits, changed co-reads, new normative claims and decisions. Tier B spot-reads findings when the checker passes, every mutant is killed, the ledger is unchanged, every new fact has a holder and Tier A is unnecessary.
+* **Declare the landing tier in the log.** Use one `Landed: Tier A` or `Landed: Tier B under` line. Bold each Tier-B holder rule and use plain IDs in discussion (K-84). Review the holders' adequacy. Preserve historical declarations, including retired rules. If history has no tier, say so in the archive. [Rule registry](tools/check-rules.md)
+* **Generate cases where an oracle exists.** Review hand-written cases as findings when generation suffices. Give each fact one owner and generate cross-artifact restatements from it.
+* **Specify each dispatched leaf's handoff.** Name **Start** (exact artifact or contract), **Owns** (deliverable and write boundary), **Check** (predicate or focused command), **Join** (producer outputs) and **Execute** (reuse, split or early rejection). Cite existing task details. Include M1.2e's representation and slot-plan inputs. Later milestones stay at deliverable level until entry. Review note coverage. Use fixtures for local checks and actual producers at joins. [Sequencing](#sequencing)
+* **Split by independently checkable output.** Land shared types, schemas and calling conventions before consumers edit separate modules. Preserve every parent acceptance clause, reprice the children and leave their parent unpriced.
+* **Apply each gate to its named consumers.** Start independent contracts, host logic and harnesses when inputs hold. Preserve the roster, scope cut and scalar-first measured-need datapaths. Final freezes and measurements require complete inputs and corpora.
+* **Isolate fan-out and reserve capacity.** Assign each worker a verified checkout and its own outputs. Reserve review, CPU and mutable toolchain capacity. Document, provenance and checker work can proceed without a model build. [Worktree ownership](AGENTS.md#worktree-isolation-and-ownership) · [Isolation procedure](tools/README.md#worktree-isolation-during-fan-out)
+* **Give the integrator shared files and checks.** Workers return commits, tested inputs, drift, focused verdicts, findings and deferred checks. The integrator reconciles the plan, log, arithmetic and registrations. Reserve Tier A and prioritize work that releases consumers or repairs M8a. A red checker baseline supplies no mutation verdict. The user owns publication and hosted acceptance. [Check scheduling](tools/README.md#check-scheduling-during-fan-out) · [Validation handoff](AGENTS.md#tool-execution-and-validation)
 
 ### Current summary
 
@@ -482,41 +520,51 @@ The generated view reports M8a leaf joins from [work-order.json](docs/implementa
 | Long-lead physical and board work | R5 prepares specimen/provenance protocols, M9a prepares activation analysis, M3.6b prepares timing observation, and M9 prepares board constraints | Physical qualification consumes measured parts and composition inputs; FPGA boot consumes R3. Modeled constants suffice only for the co-simulation claims |
 | Bounded assessment and deferred host work | Use spare capacity for the open task's smallest decision or experiment, including independent document acts and contract/harness preparation | A decision or prototype releases only its named consumers; scope-cut proofs and new datapaths keep their own entry gates |
 
-**Within each task:** resume from its recorded artifact/revision and unmet acceptance clause; review the narrow interface and decisive positive/refusal case; run the cheapest rejection check; complete one case before expanding the generated population. Stop optional experiments at their predeclared rejection criterion. Price missing mandatory work at its owner. Reuse evidence only for identical source, configuration, assumptions and output identity. Finish the required join and integrator's landing wave.
+Resume at the recorded revision and unmet predicate. Run the cheapest
+rejection check first. Exercise one positive and refusal case before expanding
+the generated population. Stop optional experiments at their rejection criteria.
+Assign and price missing mandatory work at its owner. Reuse evidence only
+for identical sources, configuration, assumptions and output identity.
 
-**Shared work is paid and performed once.** Q34g owns core Wasm fixtures and the comparison runner; Q34f adds lifecycle/target analyses and Q34h producer-specific evidence. Q30b owns the compute pilot corpus; Q30c/Q30e add route and lowering cases. M1.2f owns the compiler differential driver; component tasks add cases. M5.3 owns the modeled block-device contract, which R1c-ii also consumes. M7.1 owns the software image and boot recipe, R3 the RTL comparison, and Q10 the additional product judgment. Q2c owns missing-foundation assignments and Q21b the retained alternative-route comparison. Consumers return a defect to its producer instead of creating a parallel repair or replacement.
+Reuse producers across consumers. Q34g owns Wasm core fixtures and the
+comparison runner. Q34f adds lifecycle and target tests, and Q34h producer
+evidence. Q30b owns the compute pilot corpus. Q30c/Q30e add route and
+lowering cases. M1.2f owns the compiler differential driver and M5.3 the
+modeled block-device contract. M7.1 owns the image and recipe, R3 the RTL
+comparison, and Q10 the product verdict. Q2c assigns missing foundations and
+Q21b compares the retained alternative route. Return defects to their producers.
 
-**Settle the composition input before expanding its adapters.** M7.1d owns the
-[typed input and projections](docs/implementation/contracts/boot-roster.md#production-composition-input-and-projections)
-used by M7.1a/b/c. Author package identities and composition choices once, while
-keeping startup dependencies, handler edges and placement distinct. Generate the
-manifest, graph input, recipe membership and admission request skeleton; each
-consumer retains its independent checks and actual target join. M6.10 uses the
-same production operations for resident composition. This orders existing work
-and earns no estimate reduction or implementation credit.
+M7.1d owns the typed composition input for M7.1a/b/c and M6.10. Record
+package identities and choices once, with distinct startup dependencies,
+handler edges and placement. Generate manifest, package graph input, recipe
+membership and admission request skeleton. Each consumer checks its own
+projection and joins the real target.
+[Composition inputs and projections](docs/implementation/contracts/boot-roster.md#production-composition-input-and-projections)
 
-**Qualify shared implementation boundaries before expanding their consumers.**
-M5.3d's [publication checkpoint](docs/implementation/storage-recovery-policy.md#early-executable-publication-checkpoint)
-supplies the concrete stage/publish/reopen path and crash-cut runner to M5.4,
-Q32b and Q42a; their freshness, consent and recovery judgments remain separate.
-Q44 starts from the accepted scalar completion interface and owns its resident
-adapter. Q32b and Q34f qualify their actual lifecycle correspondences before
-sharing additional retirement machinery; group/elastic extensions remain
-M4.4b-ii's work, without making that later item a new Q44 or M8a prerequisite.
+M5.4, Q32b and Q42a reuse M5.3d's stage/publish/reopen path and crash-cut runner
+with independent freshness, consent and recovery verdicts. Q44 consumes
+the scalar completion interface and owns its resident adapter. Q32b and Q34f
+qualify lifecycle correspondence before sharing retirement machinery.
+M4.4b-ii owns later group/elastic extensions, outside Q44 and M8a.
+[Publication checkpoint](docs/implementation/storage-recovery-policy.md#early-executable-publication-checkpoint)
 
-M6.2b-0a may take its bounded feasibility checkpoint before M8a when its source,
-profile and real-export inputs and a review slot exist. Establish its shared
-canonical byte/environment and cumulative-cost interface first, then use it for
-the actual serialized proof. M6.2b-0b's complete foundation and M6.2b-ii's native
-refinement remain after M8a and gated on accepted predecessors. This checkpoint
-does not displace the compiler-to-boot path's priority or commission the larger
-proof effort on a preliminary success.
+M6.2b-0a may run its bounded feasibility checkpoint before M8a when source,
+profile, real exports and review capacity exist. Establish the canonical
+byte/environment and cumulative-cost interface, then check an actual
+serialized proof. M6.2b-0b and M6.2b-ii stay after M8a and accepted predecessors.
+The compiler-to-boot path keeps priority.
 
-Optional instantiations do not occupy a first-release lane unless they answer a current blocking predicate. Keep the handset, ensemble, immutable-module, browser and next compute-slice work priced at their owners; deferral saves current attention, not total effort. For Q24, compare a qualified cold-swap candidate before opening host-live replacement, and do not hold its cold-only verdict for Q24g. For storage, use Q22f's composition-bound comparison to select one index before completing alternative engines; the accepted B+ partial implementation is a starting point, not an automatic selection.
+Keep handset, ensemble, immutable-module, browser and later compute work
+at their owners. A first-release blocking predicate can pull in the work it
+needs. Q24 compares a qualified cold-swap candidate before opening host-live
+replacement, with a cold-only verdict independent of Q24g. Q22f selects one
+storage index through a composition-bound comparison before further engine
+implementation. Include the partial B+ implementation as a candidate.
 
-Estimate reductions price named deleted/reused work, retaining acquisition, qualification, integration and fallback risk. Agent count, unchanged donor proofs and parked options imply no savings. Failed reuse predicates require owner repricing.
-
-Disposition totals and producer joins confer no concurrency discount or completion credit. Calendar forecasts additionally need measured durations, review capacity and resource contention.
+Reduce estimates only for named work that a decision removes or qualified
+reuse supplies. Retain acquisition, qualification, integration and fallback costs,
+and reprice failed reuse at its owner. Estimate elapsed delivery only from
+measured durations, producer dependencies, review capacity and contention.
 
 ### Risks to the sequencing
 
@@ -1613,24 +1661,31 @@ These items count toward the grand total, outside milestone subtotals, with one 
 
 ## Estimate and schedule basis
 
-* The [proof tooling decisions](docs/assurance/proof-assistance.md#tooling-decisions-from-the-2026-10-10-reading) select local tactic retrieval and bounded reuse/decomposition; R2 selects [SystemVerilog front-end qualification](docs/assurance/rtl-cosimulation-harness.md#7-the-bounded-model-checking-smoke). Both fit existing work. Reduce estimates only when representative accepted proofs or curated-core qualification remove named work. Retrieval, incremental checks and generated-corpus savings are already priced; upstream success rates or faster tactics earn no whole-task discount.
+Reprice from representative accepted local proofs or curated-core qualification
+that remove named work. Existing cells already include tactic retrieval,
+incremental checks and generated corpus savings. Research-scale formalizations
+show feasibility and collaboration patterns. Local audited proofs, measured
+cost and remaining dependencies determine local estimates.
+[Proof tooling decisions](docs/assurance/proof-assistance.md#tooling-decisions-from-the-2026-10-10-reading) · [SystemVerilog qualification](docs/assurance/rtl-cosimulation-harness.md#7-the-bounded-model-checking-smoke) · [Research-scale formalizations](docs/assurance/proof-reuse/foundations.md#research-scale-formalization-as-planning-evidence)
 
-* [Research-scale formalizations](docs/assurance/proof-reuse/foundations.md#research-scale-formalization-as-planning-evidence) demonstrate feasibility and dependency-managed collaboration. Their team/calendar costs do not calibrate these cells. Reprice research-heavy work from a representative local audited proof, measured authoring/checking costs and remaining dependencies.
+Open work classes run from A (pinning, configuration and mechanical curation),
+through B (semantic porting and tool re-homing with differentials) and C (new
+systems code with functional checks), to D (RTL and FPGA). Each range records
+that task's uncertainty. [Estimate conventions](#checklist-conventions)
 
-* Measured completed cells record actual elapsed session intervals with overlapping build waits apportioned approximately. Cells explicitly marked `retained estimate, actual n/a` preserve a planning weight only; completed-scope totals are not cumulative actual time.
-* Open work classes:
-  * A · pinning, configuration, and mechanical curation
-  * B · semantic porting and tool re-homing with differential tests
-  * C · fresh systems authoring with functional tests
-  * D · RTL and FPGA work
-* Each open range reflects the uncertainty of that task. For external-authority work (`X`), the upper estimate must be at least twice the lower estimate. Repository-authority work (`I`) has no minimum span. [Estimate conventions](#checklist-conventions)
-* The [current summary](#current-summary) gives the total and range derived from the item cells.
-* **Calibration is measured separately for each authority pool.** [The attended record](#calibration-record) and [the agent-parallel record](#the-agent-parallel-series) pair each measured item with its earliest estimate. The generated table below reports their results. Unmeasured retained estimates do not enter either fit.
-* **The ratio informs range width; it does not re-price item midpoints.** The attended external-authoring pool is limited, so the calibrated total remains a separate planning view. Individual items can meet, exceed or fall below their estimates.
-* **Attended and agent-parallel fits are kept separate.** Attended actuals measure elapsed attended intervals, while agent-parallel actuals measure summed agent-session wall-clock. There is no measured conversion between those clocks. The agent-parallel fit prices no item because its execution mode is not known when it is priced.
-* **Strategy:** move work across the authority line and generate currently authored artifacts. The gate figures above give the remaining class-X share; accepted compiler evidence supplies M1.7's backend prerequisite.
-* Horizon: the planning assumption is 10–20 attended hours per week. Apply available attended capacity to the committed-work totals and producer joins in the [current summary](#current-summary); neither gives a calendar promise or a conversion to agent-parallel time.
-* M8a delivery waits for the concrete producer joins and acceptance predicates. Admit parallel work when its inputs and exclusive write boundary are settled and review/build capacity is reserved; no sum of milestone estimates predicts elapsed delivery time or fixes a lane count.
+Attended actuals measure elapsed session intervals with overlapping build waits
+apportioned approximately. Agent-parallel actuals sum session wall time.
+Fit measured items against their earliest estimates by mode and authority pool.
+Retained weights contribute to completed scope only. The ratios inform range
+width, leaving item midpoints intact. The limited attended external-authoring
+pool informs a separate calibrated total. An item's execution mode is unknown
+at pricing, so the agent-parallel fit stays descriptive.
+[Attended calibration](#calibration-record) · [Agent-parallel calibration](#the-agent-parallel-series)
+
+Plan for 10–20 attended hours per week. Apply that capacity to committed work and
+producer dependencies, reserving review and build capacity before dispatch.
+Calendar delivery depends on the accepted joins, especially M8a's.
+[Current summary](#current-summary) · [Sequencing](#sequencing)
 
 <!-- calibration-results:start -->
 | Mode | Pool | Measured items | Estimate h | Actual h | Actual/estimate |
@@ -1919,42 +1974,21 @@ One row per completed item marked `agent-parallel`, using the [calibration recor
 
 ## Static-memory research
 
-This research backlog adds no implementation schedule, landing credit or accepted requirement. Selected work remains in the [project plan](PLAN.md): Q5 owns placement comparisons, Q4 inference demand, Q6 topology, Q8 measured bottlenecks, Q22 assurance boundaries and Q10 product judgment. Reuse their artifacts and return findings to those owners.
+Q5 owns placement, Q4 inference demand, Q6 memory topology, Q8 measured
+bottlenecks, Q22 assurance boundaries and Q10 product decisions. Reuse their
+artifacts and return findings to those owners. The work below remains open.
+[Accepted research and replay evidence](docs/implementation/completion-log.md#static-memory-research) · [Capacity-refusal walkthrough](docs/implementation/static-memory/experiments.md#walkthrough-three-kinds-of-unavailable-capacity)
 
-The [completed research records](docs/implementation/completion-log.md#static-memory-research) identify the accepted scope and replay evidence. The work below tracks the remaining implementation, product, proof and generality obligations.
-
-The [worked replay walkthrough](docs/implementation/static-memory/experiments.md#walkthrough-three-kinds-of-unavailable-capacity) diagnoses owner isolation, separated free extents and delayed device completion; receipts distinguish free backing, usable declared slots and completed reuse.
-
-- **Status: open.** **Build a reproducible capacity corpus.** Start from Q5's exporter and the real composed roster when available. Include bounded parsers, sessions, rings, saved application state, frame pipelines and inference, plus synthetic crossing lifetimes, adversarial sizes, burst teardown and delayed device completion. Record source revision, manifest, all cost assumptions and demand envelope. Keep witness demonstrations labeled as such.
-  Current output: the [corpus and Q5 bridge](docs/implementation/static-memory/corpus.md) identify synthetic contracts for every family, assumptions, demand series and computed coverage. Witnesses distinguish total free bytes, contiguous geometry and declared slot size; a same-owner size-class witness refuses a larger request despite contiguous idle backing, then fits its declared slot at completed reuse. The bridge reports missing source fields; actual-roster contracts with per-component extents remain absent.
-  The [alignment-stranding witness](docs/implementation/static-memory/corpus.md#geometric-fit-and-typed-refusals) changes refusal to instantaneous fit by relaxing request alignment alone. `same-owner-arena-stranding` fits an idle slot in another arena while the requested arena waits for its own completed reuse; neither permits cross-arena capacity transfer.
-
-- **Status: open.** **Implement a diagnostic byte ledger.** For each owner, arena and admitted mode, report useful payload, reserved span, disjoint overhead charges, occupancy, unreusable retired bytes, largest legally usable extent and typed refusals. Preserve telemetry labels. Derive every figure from artifacts; measure equivalent service and alternative service contracts separately.
-  Current output: the [event ledger](docs/implementation/static-memory/corpus.md) partitions bytes and diagnoses bounded requests under explicit witness premises. Target telemetry and compiled-service cost extraction remain open.
-
-- **Status: open.** **Scale offline planning.** Benchmark deterministic heuristics and coupled search against the existing enumeration and exact oracles. Report best feasible span, proved lower bound, remaining gap, build time and reproducibility. Preserve the standing plan on timeout or failure to find improvement. Introduce and license-review dependencies only when that comparison justifies them.
-  Current output: the [scaling experiment](docs/implementation/static-memory/scaling.md) compares checked heuristics, bounded exact search and Q5's witness, reporting each arena's strongest lower bound, checked span, gap and work completeness. Interrupted lowering retains partial improvements diagnostically while selecting the standing plan. Coupled-search benchmarking remains open; actual-roster and target constraints remain Q5b work.
-
-- **Status: open.** **Prototype lifetime and representation transformations.** Compare lexical regions, explicit bounded phases and selected non-lexical release; compile one service both contiguously and into fixed bounded chunks. Prove result equivalence and account for aliases, capability narrowing, descriptors, vectorization and DMA staging. Record whether each gain is due to less live data or better placement.
-  Current output: the [frame-service experiment](docs/implementation/static-memory/transformations.md) compares retention, early release, chunks and rematerialization, with modeled descriptor and staging charges. [StaticMemoryService.v](proofs/StaticMemoryService.v) proves the list-functional models equivalent under stated partition premises. Refinement of the emitted programs, authority and DMA behavior remains open.
-
-- **Status: open.** **Explore the bytes-versus-work frontier.** Generate static rematerialization, tiling and fusion variants. Derive worst-case execution and traffic from the emitted code, including zeroization and code-size growth. A candidate closes only if the same service fits its original deadlines, memory classes, power constraints and admitted image.
-  Current output: the [transformation frontier](docs/implementation/static-memory/transformations.md) counts abstract work and traffic, and the [compiled census](docs/implementation/static-memory/census.md) derives two kernels through Rupicola and a contained compiler. Its plain-RV64 instruction counts are a proxy; target WCET, image size, power and composed deadlines remain unqualified.
-- **Status: open.** **Co-design reclamation and capacity.** Derive worst-case retirement envelopes and complete release-to-reuse bounds. Exercise saved-register retention, grant loans, stalled endpoints, restart storms and stale capabilities behind the sweep cursor. Compare quarantine bytes and service availability across fixed sweep schedules, using Q22's boundary obligations.
-  Current output: the [reclamation experiment](docs/implementation/static-memory/reclamation.md) derives calendar terms from Q22a holder signatures and compares fixed schedules. The [adversarial envelope](docs/implementation/static-memory/envelope.md) supplies declared retirement budgets, release-to-reuse bounds and bounded search checks. Actual holder coverage, admitted deadlines and qualified service rates remain open.
-  The [reclamation walkthrough](docs/implementation/static-memory/reclamation.md#receipt-walkthrough) follows the generated receipt from the baseline and joint schedules to traffic refusals and failed reuse. It distinguishes recovered backing from peak quarantine and shows why failed slots remain charged.
-
-- **Status: open.** **Prove or refute the structural questions.** Formalize the laminar special case and the restricted-lifetime parameterization, then characterize which added constraints break them. Publish negative results and minimal witnesses as first-class outputs. A mechanized feasibility check does not close the algorithmic optimality problem.
-  Current output: the [mechanized laminar statement](docs/implementation/static-memory/baseline.md#mechanized-statement) proves scoped placement and a crossing-family gap. The [deletion-parameter study](docs/implementation/static-memory/structure.md) computes the parameter polynomially, constructs bipartite crossing graphs and refutes decompositions. Source-lifetime bridging, general replay correspondence and parameterized complexity remain open.
-
-- **Status: open.** **Isolate one architecture experiment if justified.** Select public phase reuse, typed relocation, or capacity lending only after baseline measurements show the limitation it addresses. Keep an explicit changed-assumption ledger and prove the transition's authority, timing and information-flow claims. Reject a candidate with an unbounded pause, hidden reserve, or unreconciled exclusion.
-  Current output: the [public-phase model](docs/implementation/static-memory/phases.md) tests compositional reuse certificates, while the [lending model](docs/implementation/static-memory/lending.md) separates refusal and timing channels with two-run witnesses. Both carry explicit changed assumptions and finite scope. Neither establishes a qualified product limitation or selects a new admission rule; cross-owner lending remains excluded.
-- **Status: open.** **Run a composition-level comparison.** Feed promising variants into Q5b and the product gate on the same roster and functional contract. Report which additional workload is admitted, all resource deltas, exhaustion behavior and any weakened promise. Perform ablations so packing, lifetime changes, segmentation and reclamation do not each claim the same recovered bytes.
-  Current output: the reclamation and transformation reports compare declared ablations, the compiled census supplies a proxy, and the scaling report retains the existing Q5 witness. M7.1's actual roster, compiled service contracts and qualified product resource inputs remain required before Q5b can credit additional admitted workload.
-- **Status: open.** **Publish a reproducible research artifact and disposition.** Release definitions, proofs, generators, minimized counterexamples, checker inputs, search settings and replayable measurements. Identify peer-reviewed results, preprints, new conjectures and measured outcomes separately. Propose register changes only with the precise theorem or measured contract that replaces the current claim; an inconclusive experiment remains open.
-  Current output: the [artifact inventory](docs/implementation/static-memory/artifact.md) derives files/actions, checks completeness and classifies results. Replay rejects malformed research and experiment receipts even after successful action exits: action identity must match and scope be nonempty, with contract-bearing research cases. Expected refusals and incomplete searches retain diagnostic scope. The [replay guide](docs/implementation/static-memory/experiments.md) binds sources and inputs. The CLI refuses search budgets on actions that do not consume them. External publication/review, remaining mechanized refinements and measured product comparison stay open.
-
-Research combines programming-language semantics, algorithms, real-time systems, capability security and compiler engineering. Success means a checked increase in useful admitted work with explicit costs; proving a reservation unavoidable or an optimization isolation-breaking is also a result.
+- **Build the capacity corpus from the real roster.** Use Q5's exporter to bind per-component extents, demand envelopes, revisions, manifests and cost assumptions. Cover parsers, sessions, rings, saved state, frame pipelines and inference. Keep the synthetic crossing-lifetime, adversarial-size, teardown and delayed-completion cases labeled as witnesses. [Corpus contract and exporter bridge](docs/implementation/static-memory/corpus.md) · [Size, alignment and arena refusals](docs/implementation/static-memory/corpus.md#geometric-fit-and-typed-refusals)
+- **Connect the byte ledger to target telemetry.** Extract compiled-service costs and derive charges from artifacts. Report payload, reserved span, disjoint overhead charges, occupancy, retired bytes awaiting reuse, largest usable extent and typed refusals by owner, arena and mode. Preserve labels and compare equivalent services separately from changed contracts. [Byte ledger](docs/implementation/static-memory/corpus.md)
+- **Benchmark coupled offline search.** Compare deterministic heuristics and coupled search with existing enumeration and exact oracles. Report best feasible span, proved lower bound, gap, build time and reproducibility. Retain the standing plan on timeout or no improvement. The comparison must justify any new dependency before its license review. Q5b owns actual roster and target constraints. [Scaling evidence](docs/implementation/static-memory/scaling.md)
+- **Refine lifetime and representation transformations.** Compare lexical regions, bounded phases and selected non-lexical release. Compile contiguous and bounded-chunk variants, prove result equivalence and account for aliasing, narrowing, descriptors, vectorization and DMA staging. Attribute gains to reduced live data or improved placement. The functional proof supplies the reference for emitted-code, authority and DMA refinement. [Frame-service experiment](docs/implementation/static-memory/transformations.md) · [Functional equivalence](proofs/StaticMemoryService.v)
+- **Measure the work cost of saving bytes.** Generate rematerialization, tiling and fusion variants. The same service must fit its original deadlines, memory classes and power constraints in the admitted image. Measure target worst-case execution, traffic, zeroization, image size and power. [Transformation frontier](docs/implementation/static-memory/transformations.md) · [Instruction census](docs/implementation/static-memory/census.md)
+- **Qualify reclamation and capacity together.** Derive worst-case retirement envelopes and full release-to-reuse bounds for actual holders, deadlines and service rates. Cover saved registers, grant loans, stalled endpoints, restart storms and stale capabilities behind the sweep cursor. Compare quarantine bytes and availability across fixed sweep schedules under Q22's boundary. [Schedule comparison](docs/implementation/static-memory/reclamation.md) · [Adversarial envelope](docs/implementation/static-memory/envelope.md) · [Receipt walkthrough](docs/implementation/static-memory/reclamation.md#receipt-walkthrough)
+- **Resolve the structural questions.** Extend the laminar and restricted-lifetime results to source lifetimes and general replay. Determine parameterized complexity under additional constraints and publish refutations with minimal witnesses. [Mechanized laminar result](docs/implementation/static-memory/baseline.md#mechanized-statement) · [Deletion parameter](docs/implementation/static-memory/structure.md)
+- **Isolate one architecture experiment after measuring its baseline limitation.** Select public phase reuse, typed relocation or capacity lending. Record changed assumptions and prove authority, timing and information-flow claims. Reject unbounded pauses, hidden reserves and unreconciled exclusions. Current admission excludes cross-owner lending. [Public-phase model](docs/implementation/static-memory/phases.md) · [Two-run lending model](docs/implementation/static-memory/lending.md)
+- **Compare at composition scope.** Use Q5b and the product gate on M7.1's real roster, compiled service contracts and qualified resource inputs. Hold the functional contract fixed, report additional admitted workloads and all resource and exhaustion effects, and expose weakened promises. Ablate packing, lifetime changes, segmentation and reclamation to avoid double counting.
+- **Publish the reproducible artifact and disposition.** Include definitions, proofs, generators, minimized counterexamples, checker inputs, search settings and measurements. Label peer-reviewed results, preprints, conjectures and measured outcomes. Obtain external review and publish the remaining refinements and product comparison. Any register amendment needs a replacement theorem or measured contract. [Artifact inventory](docs/implementation/static-memory/artifact.md) · [Replay guide](docs/implementation/static-memory/experiments.md)
 
 ## Coverage-preserving tooling retirement
 
