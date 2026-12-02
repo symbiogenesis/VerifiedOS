@@ -58,6 +58,7 @@ from vos import (
     differential,
     env,
     freezeschema,
+    image,
     model_corpus,
     model_dependencies,
     native_build,
@@ -1727,6 +1728,11 @@ def cmd_corpus(e: env.Environment, args: argparse.Namespace) -> int:
     """Assemble and run the differential corpus (`[docs/assurance/differential-corpus.md](../../../docs/assurance/differential-corpus.md)`)."""
     observe_traffic = getattr(args, "capability_traffic", False)
     persistence_only = getattr(args, "persistence_only", False)
+    pairs = getattr(args, "workload_pairs", None)
+    if pairs is not None and (not observe_traffic or args.member or not 2 <= pairs <= 64):
+        print("--workload-pairs requires both capability-traffic members and 2 to 64 pairs",
+              file=sys.stderr)
+        return 1
     if observe_traffic and (args.assemble_only or args.refresh or persistence_only):
         print("--capability-traffic requires execution against the standing trace manifest",
               file=sys.stderr)
@@ -1796,8 +1802,58 @@ def cmd_corpus(e: env.Environment, args: argparse.Namespace) -> int:
         print(f"REFRESH {len(measured)} manifest rows rewritten")
     print(f"TOTAL pass={tally['PASS']} fail={tally['FAIL']} of {len(members)} "
           f"(corpus v{corpus.version}, trace schema v{corpus.trace_schema})")
+    if pairs is not None and not tally["FAIL"]:
+        return _capability_workload(e, out_dir, args.timeout, pairs)
     persistence = _corpus_persistence(e, out_dir, args.timeout) if not wanted else 0
     return 1 if tally["FAIL"] or persistence else 0
+
+
+def _capability_workload(e: env.Environment, out_dir: Path, timeout: int, pairs: int) -> int:
+    inputs = (e.profile, e.simulator)
+    try:
+        target = Path(tempfile.mkdtemp(prefix="capability-workload-", dir=out_dir))
+        before = {path.name: receipts.digest(path) for path in inputs}
+        arms: dict[str, dict[str, object]] = {}
+        for arm, filtered in (("tagged", False), ("filtered", True)):
+            workload = capability_traffic.Workload(pairs, filtered)
+            source = target / f"{arm}.s"
+            elf = source.with_suffix(".elf")
+            trace_file = source.with_suffix(".trace")
+            program = workload.source()
+            source.write_text(program, encoding="utf-8", newline="\n")
+            assembler = asm.Assembler(program, source.name)
+            sections, symbols, entry = assembler.assemble()
+            image.write_elf(elf, sections, symbols, entry)
+            artifact_digests = {path.name: receipts.digest(path) for path in (source, elf)}
+            verdict, detail, records = _run_member(e, e.profile, elf, timeout)
+            if records is not None:
+                trace_file.write_text("\n".join(records) + "\n", encoding="utf-8", newline="\n")
+            if verdict != "PASS" or records is None:
+                raise ValueError(f"{arm} arm failed to exit successfully{detail}")
+            if artifact_digests != {path.name: receipts.digest(path) for path in (source, elf)}:
+                raise ValueError(f"{arm} arm source or image changed during capture")
+            storage = workload.check(records, assembler.sites, symbols)
+            arms[arm] = {
+                "input": artifact_digests,
+                "trace_sha256": receipts.digest(trace_file),
+                "trace_records": len(records),
+                "body": [symbols[label][1] for label in ("body_start", "body_end")],
+                "scratch": symbols["scratch"][1], "stored_encoding": storage,
+                "tagged_stores": pairs, "tagged_loads": 0 if filtered else pairs,
+                "filtered_loads": pairs if filtered else 0, "traps": 0,
+            }
+        if any(arms["tagged"][key] != arms["filtered"][key]
+               for key in ("body", "scratch", "stored_encoding")):
+            raise ValueError("workload arms disagree on layout or stored capability")
+        if before != {path.name: receipts.digest(path) for path in inputs}:
+            raise ValueError("workload simulator or profile changed during capture")
+        receipt = target / "report.json"
+        receipts.write(receipt, {"version": 1, "pairs": pairs, "input": before, "arms": arms})
+    except (OSError, ValueError, asm.AsmError) as exc:
+        print(f"FAIL capability workload ({exc})", file=sys.stderr)
+        return 1
+    print(f"PASS capability workload ({pairs} tagged and {pairs} filtered loads, {receipt})")
+    return 0
 
 
 def cmd_freeze_emit(e: env.Environment, args: argparse.Namespace) -> int:
@@ -2142,6 +2198,8 @@ def main(argv: list[str] | None = None) -> int:
                     help="run only the architectural persistent-device reopen campaign")
     cp.add_argument("--capability-traffic", action="store_true",
                     help="observe completed tagged stores and loads in cap-memory and cap-revoke")
+    cp.add_argument("--workload-pairs", type=int, metavar="N",
+                    help="also generate and check two matched ordinary-fetch workloads (2 to 64 pairs)")
     cp.add_argument("--out", help="where to write the images")
     cp.add_argument("--refresh", action="store_true",
                     help="rewrite the manifest's record counts and trace digests")

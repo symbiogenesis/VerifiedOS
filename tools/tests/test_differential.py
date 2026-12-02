@@ -204,6 +204,54 @@ def _capability_traffic_controls() -> None:
         raise AssertionError(f"capability traffic accepted {label}")
 
 
+def _matched_capability_workloads() -> None:
+    encoding = "C800000080008010"
+    layouts = []
+    for filtered in (False, True):
+        workload = capability_traffic.Workload(3, filtered)
+        program = asm.Assembler(workload.source(), "workload.s")
+        _, symbols, _ = program.assemble()
+        first, end, scratch, bound, exit_pc, tohost = (
+            symbols[label][1] for label in
+            ("body_start", "body_end", "scratch", "bound_scratch", "report_exit", "tohost"))
+        layouts.append((first, end, scratch))
+        groups = []
+        for site in program.sites:
+            retired = f"I {site.address:016X} {site.word:08X}"
+            if site.address == bound:
+                groups.append([retired, f"X 10 1 {encoding}"])
+            elif site.address == exit_pc:
+                groups.append([retired, f"W {tohost:016X} 8 0 0000000000000001"])
+            elif first <= site.address < end:
+                step = (site.address - first) // 4
+                address = scratch + (0, 8, 0)[step // 2]
+                if step % 2:
+                    groups.append([retired, f"R {address:016X} 8 1 {encoding}",
+                                   f"X 13 {int(not filtered)} {encoding}"])
+                else:
+                    groups.append([retired, f"W {address:016X} 8 1 {encoding}"])
+        records = [record for group in groups for record in group]
+        ensure(workload.check(records, program.sites, symbols) == encoding,
+               "the three pairs must alternate between the same two granules")
+
+        bad = [("missing setup", records[2:]), ("missing exit", records[:-1]),
+               ("wrong slot", [record.replace(f"{scratch + 8:016X}", f"{scratch:016X}")
+                               for record in records]),
+               ("wrong result tag", [record.replace(f"X 13 {int(not filtered)}", f"X 13 {int(filtered)}")
+                                     for record in records]),
+               ("missing pair", [record for group in groups[:3] + groups[5:] for record in group]),
+               ("early exit", [record for group in groups[:2] + groups[-1:] + groups[2:-1]
+                               for record in group]),
+               ("unexpected trap", [*records[:3], "T 0 2", *records[3:]])]
+        for label, changed in bad:
+            try:
+                workload.check(changed, program.sites, symbols)
+            except ValueError:
+                continue
+            raise AssertionError(f"generated workload accepted {label}")
+    ensure(layouts[0] == layouts[1], "both arms must share their body and scratch layout")
+
+
 def cases() -> list[Case]:
     return [
         Case("load-round-trip", _load_round_trip),
@@ -214,4 +262,5 @@ def cases() -> list[Case]:
         Case("count-checks", _count_checks),
         Case("capability-traffic", _capability_traffic),
         Case("capability-traffic-controls", _capability_traffic_controls),
+        Case("matched-capability-workloads", _matched_capability_workloads),
     ]

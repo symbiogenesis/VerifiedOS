@@ -628,6 +628,13 @@ exit and manifest checks. Name either member to narrow the run. The report joins
 the assembled instruction sites to the commit trace and distinguishes read tags
 from result tags. [Capability workloads](../docs/assurance/differential-corpus.md#97-generated-workloads-that-complete-capability-memory-accesses)
 
+Add `--workload-pairs N` to run two generated ordinary-fetch ELFs after both
+members pass. Each arm alternates `N` store/load pairs across the same two
+aligned granules, with `N` from 2 to 64. The receipt and checked input and trace
+files go in a fresh directory under the selected output path. This run reports
+observed functional events. Target timing uses a qualified executor and its
+own observation path.
+
 Full `model corpus` adds write/reopen and flush/reopen across emulator processes,
 retaining programs, traces, images and event receipts in a fresh lane directory.
 Either campaign can fail the command. The manifest tally covers its own programs.
