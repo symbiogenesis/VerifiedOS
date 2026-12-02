@@ -239,7 +239,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/rot-firmware.json",
-        "sha256": "82dd5d531f51b7c89a0f6aef3d847c44ca5ae109da22db7b4900a0e87bc4e56d"
+        "sha256": "475ddb112b25ab63bfb0c9c7e935c64217323fc66201b7e0bcc54bbf4e308034"
       },
       "artifact_slot": "rot-firmware-artifact",
       "entry": null,
@@ -263,7 +263,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/mmode-firmware.json",
-        "sha256": "4485fd5245b602272db5265e8c138771a38397bf4fb878c3de36666569f719eb"
+        "sha256": "cdc3e88ed23c6aab5f51d90fa282dd05ac95f442472e4494233c59f531394797"
       },
       "artifact_slot": "mmode-firmware-artifact",
       "entry": null,
@@ -295,7 +295,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/kernel.json",
-        "sha256": "208f743821b758512034814eb0359dc1795d5d60f6ac38b1d5e425a4f40f673a"
+        "sha256": "efa276f7e3c5c39bb8ea3f5bdc740666fb2a7c8c8280e310b9797661a587a00d"
       },
       "artifact_slot": "kernel-artifact",
       "entry": null,
@@ -1062,7 +1062,7 @@
         },
         {
           "path": "docs/requirements-register.md",
-          "sha256": "0e8db1beb096c4558d98b9bb8b658adb39cfdf4c35a013afe5588a4afc0cbd45"
+          "sha256": "8e18dc90597ec11466336a25908d2dd482a092cf1c3deb100db72e195e1f4a22"
         },
         {
           "path": "tools/vos/__init__.py",
@@ -1183,7 +1183,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/admission.json",
-        "sha256": "298aa1d10346c6f983a66bb56549b99e8e7d9ee985b6fcdf442a89fcfba637e3"
+        "sha256": "f8609bbfc437e3d5429052438a6d1d212291be8aa3bf3f9be57d28476ef049d9"
       },
       "artifact_slot": "admission-artifact",
       "entry": null,
