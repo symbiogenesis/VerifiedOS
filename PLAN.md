@@ -2,19 +2,18 @@
 
 ## Purpose and scope
 
-This plan owns outstanding work. Contracts define interfaces and acceptance
-criteria. [Requirements register](docs/requirements-register.md) · [Design specification](docs/spec.md) · [Accepted results](docs/implementation/completion-log.md)
-
 The first release targets a general-purpose laptop. M8a accepts the composed
-software and its measurements on the executable reference. M8b independently
-accepts the scalar RTL comparison against the same image. The release also
-requires software hardening and physical qualification. [MVP gates](#m8m10-and-later) · [Release requirements](docs/spec.md#r-18-004a)
+software and its measurements on the Sail emulator. M8b independently checks
+the same image on scalar RTL. Release also requires software hardening and physical qualification.
+[MVP gates](#m8m10-and-later) · [Release requirements](docs/spec.md#r-18-004a)
+
+[Requirements register](docs/requirements-register.md) · [Design specification](docs/spec.md) · [Completion log](docs/implementation/completion-log.md)
 
 ## Host migration status
 
-The recovered WSL distribution holds Q39 compiler artifacts and Q43 cache
-metadata. Reuse requires the private helpers and validated input ancestry.
-Full native census runs on GitHub-hosted Actions. [Default toolchain and recovery](tools/wsl-migration.md#current-host-status) · [Census follow-up](#native-sail-census-validation)
+Reuse of the recovered Q39 compiler artifacts and Q43 cache metadata requires
+the private helpers and validated input ancestry.
+[WSL recovery and toolchain status](tools/wsl-migration.md#current-host-status) · [Hosted census follow-up](#native-sail-census-validation)
 
 ## Priorities and milestones
 
@@ -32,70 +31,91 @@ Full native census runs on GitHub-hosted Actions. [Default toolchain and recover
 
 ## Plan maintenance
 
-Keep S, Q, M, R, I and U task IDs permanent and preserve their estimates,
-dependencies and evidence. Unchecked work is open, checked work is accepted
-at the stated boundary, and struck work retains its disposition. Work-order
-data separates committed, conditional and unfunded work. Archived leaves keep
-their accepted results and estimate cells in the completion log. A research
-proposal contributes to the estimate only when it has a priced task cell.
-Its work-order disposition determines whether it is committed. [Checklist conventions](#checklist-conventions)
+Record tasks and dependencies here. Keep rationale, requirements and evidence
+with their owners. The checklist conventions govern IDs, dispositions, estimates
+and archive entries. [Checklist conventions](#checklist-conventions)
 
-Update tasks here and keep rationale, requirements and evidence with their
-owners. Supporting docs link here for next actions. Run `python tools/run.py check --fix`
-for arithmetic and dispatch, and `python docs/implementation/upstream-prs/render.py`
-for the captured upstream snapshot. Generated statuses describe their recorded
-inputs and observation time. [Validation handoff](AGENTS.md#tool-execution-and-validation)
+`python tools/run.py check --fix` regenerates totals and dispatch.
+`python docs/implementation/upstream-prs/render.py` renders the captured
+upstream snapshot as of its recorded observation.
+[Validation handoff](AGENTS.md#tool-execution-and-validation)
 
 ## Delivery approach
 
-Sections 0–11 describe milestones and §12 tracks tasks. Unlinked section
-numbers refer to the specification. [Realization specification](docs/spec.md#18-realization) · [Component plans](#0-the-discipline-two-languages-two-golden-models) · [Build order](#12-build-order-milestones-and-execution-state)
-
-Generate executable references from Sail and Gallina before optimizing. Check
-robust CompCert-CHERI preservation, on-artifact constant time, RTL ⊑ Sail and
-WCET certificates against those references during hardening.
-
-The Sail **golden emulator** is the daily reference. Verilated scalar RTL develops
-in parallel and uses M7.1's image independently of M8a's measurements. [Reference execution](#10-emulating-the-hardware-reference-execution-and-rtl-comparison) · [M8a and M8b](#11-building-an-fpga-from-it-all)
+Sections 0–11 explain the component plans. §12 tracks the work. Unlinked section
+numbers refer to the specification.
+[Realization specification](docs/spec.md#18-realization) · [Build order](#12-build-order-milestones-and-execution-state)
 
 ## 0. The discipline: two languages, two golden models
 
-Bring-up uses Sail for the machine and Gallina for software definitions and proofs, with the C refinements and generated artifacts below. Each produces an executable reference through its stated extraction, refinement or generation path. The [HoldFast whole-system proposal](https://github.com/symbiogenesis/HoldFast/blob/main/PLAN.md#holdfast-whole-system-authoring-proposal) targets single-language authorship, including replacement of Sail, after its acceptance and migration gates.
+Generate the executable Sail and Gallina references before optimization. Check
+robust CHERI-CompCert preservation, on-artifact constant time, RTL ⊑ Sail and
+WCET certificates during hardening. The [HoldFast whole-system proposal](https://github.com/symbiogenesis/HoldFast/blob/main/PLAN.md#holdfast-whole-system-authoring-proposal) would unify authorship and replace Sail after its acceptance and migration gates.
 
-- **Hardware, Sail.** One machine model (ISA, datapath and modeled devices), parameterized by core class ([§15](docs/spec.md#15-hardware-platform)), supplies the [canonical Rocq term](docs/assurance/canonical-machine-term.md) and the [host-side golden emulator](#10-emulating-the-hardware-reference-execution-and-rtl-comparison). R2 supplies the independent RTL executor under Verilator; the existing differential corpus and RVFI-DII rig adjudicate divergence against Sail. The same source supports net-new **Kôika/Kami** blocks, imported cores' **Sail-SV + commercial-FEV** evidence and generated synthesis SystemVerilog ([§15](docs/spec.md#15-hardware-platform)), plus Isla and the **one Iris-over-Sail program logic** ([§13](docs/spec.md#13-packaging--supply-chain)).
-- **Software, Rocq/Coq (Gallina).** Every TCB and base-system component has one Gallina source, lowered for host checking and device execution. **Device lowering is GC-free:** a tracing GC adds an unverified runtime to the TCB and unbounded pauses to the WCET path ([§10](docs/spec.md#10-storage--state), [§11](docs/spec.md#11-updates)). `CertiCoq → Clight`, which emits a GC, is host-only.
-  - **Host logic and oracles.** Author against reviewed contracts and check with `run.py proofs`, generated properties and mutations where they decide behavior; no target compiler or image is needed. Use **CertiCoq → Wasm** for required executable comparisons. M1.5 supplies the demonstration and M4.3 the staged IPC oracle; each additional consumer owns its staging. Host oracles test values and logic; target execution checks capability enforcement. No host runtime ships or enters device timing bounds.
-  - **Device purecap artifacts.** Choose the Coq-native, GC-free route matching the component's memory behavior, converging on the single shared **CHERI-CompCert** native purecap backend (R-18-014, R-18-015) without adding a collector, a second prover, or a second native code generator:
-    - **Single-source mechanized synthesis → Clight → CHERI-CompCert** wherever a verified Clight bridge applies: **Fiat/Bedrock/Rupicola synthesis → imperative Clight** for explicit-memory code, including Narcissus copy-once wire parsers ([§5](docs/spec.md#5-languages--verification), Q2) and Fiat-Crypto [field arithmetic](#4-verified-crypto-core-coq); **Vélus (Lustre → Clight)** for [server control planes](docs/spec.md#12-system-servers-contained-outside-the-tcb) and deterministic supervision trees (M6.1b); and **declarative register generation (S31b/U-10)** for MMIO shift/mask accessors (R-05-083).
-    - **Gallina → CompCert-C (VST/Iris) → CHERI-CompCert** for the [kernel](#5-kernel-coq), [M-mode firmware](#3-m-mode-firmware-coq) and heap-churning [object](#6-ostree-style-object-system--update-transactor-coq)/[filesystem](#7-filesystem-coq) layers where low-level capability manipulation or abstraction earns manual refinement. This is the specified CompCert/SECOMP end-state ([§5](docs/spec.md#5-languages--verification)); GC-free C precedes its deferred refinement proof.
-    - **Certifying safe-Rust MIR front end → shared CHERI-CompCert backend** for safe-Rust components (TLS, HAL, and contained userspace, R-05-084, R-18-014, R-18-015), carrying safe-MIR's temporal-safety, definite-initialization, and typed-control-flow facts through the shared purecap backend and emitting per-binary CHERI-TAL certificates rather than commissioning a second native RV64+CHERI backend. Reference base components assigned to safe Rust may also use **MetaCoq → Rust with `bumpalo` arenas** (**MCQC** precedent) or lower directly from Gallina to C through the shared CHERI-CompCert backend. The [admission checkers](#9-admission-checkers-cheri-tal-type-checker--coqmetacoq-proof-kernel) cannot use an unverified route: nothing re-checks their binaries.
+- **Sail.** One core-class-parameterized model covers the ISA, datapath and devices. It supplies the canonical Rocq term, the host emulator and the reference for Isla. R2 uses the differential corpus and RVFI-DII to compare independent Verilated RTL with Sail. The same model anchors new Kôika/Kami blocks, imported-core Sail-SV/commercial FEV, generated synthesis SystemVerilog and the shared Iris program logic. [Hardware design](docs/spec.md#15-hardware-platform) · [Canonical machine term](docs/assurance/canonical-machine-term.md) · [Reference execution](#10-emulating-the-hardware-reference-execution-and-rtl-comparison) · [Program logic](docs/spec.md#13-packaging--supply-chain)
+- **Gallina.** Specify each TCB and base-system component once. Check reviewed contracts with `run.py proofs`, generated properties and mutations where they decide behavior. Use CertiCoq → Wasm for required host value and logic comparisons. M1.5 demonstrates the oracle, M4.3 stages IPC and subsequent consumers stage their own cases. Target execution checks capability enforcement. The host runtime and its tracing collector stay outside the device TCB and WCET path. [Storage](docs/spec.md#10-storage--state) · [Scheduling](docs/spec.md#11-updates)
 
-Validate the models independently, then compose. Exercise the Sail emulator through the generated and differential campaigns and Gallina through proofs and required executable oracles. Lower components GC-free to purecap RV64+CHERI and run them through the [target test path](#10-emulating-the-hardware-reference-execution-and-rtl-comparison).
+All device routes lower GC-free through the shared CHERI-CompCert purecap backend
+(R-18-014, R-18-015). M1.6 keeps CompCert-C as the default pending acceptance
+of alternatives' target and correspondence evidence.
 
-**Shared component contract.** Specify each component in Gallina, perform its required proof/oracle checks, and lower GC-free to the frozen purecap target. The composed binary runs on the [emulator](#10-emulating-the-hardware-reference-execution-and-rtl-comparison), RTL co-simulation and [FPGA](#11-building-an-fpga-from-it-all). M1.6 keeps CompCert-C as the default; alternatives first pass their target and correspondence gates. Component entries give **Toolchain**, **Start from** and **Plan**, with exceptions for the Sail [processor](#1-the-processor-the-fusion-soc-sail) and [RoT](#2-root-of-trust-sail-scalar-rv64cheri-core--coq-firmware), [Lustre init](#8-init-system-the-static-supervision-tree-lustre-via-vélus) and [two-checker split](#9-admission-checkers-cheri-tal-type-checker--coqmetacoq-proof-kernel).
+- **Verified Clight synthesis.** Fiat/Bedrock/Rupicola covers explicit memory, including Narcissus copy-once wire parsers (Q2) and Fiat-Crypto field arithmetic. Vélus lowers Lustre control planes and supervision trees (M6.1b). S31b/U-10 generates MMIO shift/mask accessors (R-05-083). [Language and verification choices](docs/spec.md#5-languages--verification) · [System servers](docs/spec.md#12-system-servers-contained-outside-the-tcb) · [Crypto](#4-verified-crypto-core-coq)
+- **Manual CompCert-C refinement.** Use VST/Iris to connect C to Gallina for the kernel, firmware, object store and filesystem, following the CompCert/SECOMP method. GC-free C precedes its refinement proof in bring-up. [Language and verification choices](docs/spec.md#5-languages--verification)
+- **Certifying safe-Rust MIR.** Preserve temporal safety, definite initialization and typed control flow through the shared backend, with a CHERI-TAL certificate for each binary (R-05-084, R-18-014, R-18-015). Gallina references for Rust components may lower via MetaCoq → Rust with `bumpalo` arenas or directly via C. Admission checker binaries require a verified route. [Checker bootstrap](#9-admission-checkers-cheri-tal-type-checker--coqmetacoq-proof-kernel)
+
+Validate each reference independently before composition, including Sail's generated and differential campaigns. Run the lowered
+purecap image on Sail, scalar RTL and then FPGA.
+[Reference execution](#10-emulating-the-hardware-reference-execution-and-rtl-comparison) · [FPGA bring-up](#11-building-an-fpga-from-it-all)
 
 ### The target-execution prerequisite: a functional CHERI-CompCert backend
 
-M1.2 owns the functional purecap backend, starting from the pinned SECOMP tree's `riscV/` backend and retaining its compartment layer. M1.1b/M1.2a reject `cheririscV/` as a working translation. The backend stays in the contained compiler repository under M1.1a; correctness and robust-preservation proofs are deferred.
+M1.2 builds the functional purecap backend from the pinned SECOMP `riscV/`
+backend and keeps its compartment layer. M1.1b/M1.2a rejected `cheririscV/`
+as a working translator. M1.1a keeps the backend in the contained compiler
+repository. Correctness and robust preservation follow functional acceptance.
 
-It gates **target execution**. Firmware, kernel C, storage logic, contracts, generators and harnesses can proceed against landed interfaces. M1.2b owns representation; M1.2g value/tagged-memory carriers; M1.2c permissions/sentries; M1.2e representability; and M1.2d frames, calling convention and primitives. R-05-023b's primitives, including `vmclear`, `fence.t`, `cspecialrw` and `csealentry`, must execute before kernel bring-up.
+Target execution waits for the backend. Firmware, kernel C, storage, contracts,
+generators and harnesses can proceed against landed interfaces. M1.2b owns
+representation, M1.2g value and tagged-memory carriers, M1.2c permissions and
+sentries, M1.2e representability, and M1.2d frames, calls and primitives.
+Kernel bring-up requires R-05-023b's primitives, including `vmclear`,
+`fence.t`, `cspecialrw` and `csealentry`.
 
-M1.2f joins the backend to the **landed M1.4′ assembler/composer** for component and generated-C comparisons. M1.7 tests and independently reproduces a purecap image. Downstream executables reuse this path; M1.4's deferred LLVM disassembly/object-tool re-homing adds no bring-up prerequisite.
-
-Optimized scheduling/lowering (R-18-014a, M1.3), outlining/tail merging (M1.3a) and ordered final freeze (M1.8b) consume the functional backend without blocking its acceptance. Bound-directed lowering keeps R-18-014c's inputs. No purecap GC is built.
+M1.2f connects the backend to M1.4′'s assembler/composer for component and
+generated-C comparisons. M1.7 tests and independently reproduces a purecap
+image for downstream executables. Functional acceptance covers the base backend.
+M1.3 adds optimized scheduling and bound-directed lowering (R-18-014a/c),
+M1.3a outlining and tail merging, and M1.8b the final freeze. M1.4 covers
+deferred LLVM disassembly and object tools.
 
 ### The profile-freeze measurement instrument
 
-Generated code-size inputs arrive after bring-up. One instrument spans two milestones:
+M0 fixes the corpus, composition recipe, admitted regions, thresholds,
+pre-assembly operand classes and the report for dictionary, bytes and Sail
+worst-case cycles. The corpus covers the composed
+base image, generated Narcissus UPER RRC and IEI/TLV codecs, MMIO accessors,
+prologues, epilogues, calls and global-address materializations.
+[Profile-freeze measurement contract](docs/implementation/contracts/freeze-measurement.md)
 
-1. **M0 defines the contract with the profile:** versioned freeze corpus and generated-source inputs, composition recipe, admitted region classes, per-choice thresholds, pre-assembly operand-class provenance schema, and report of realized dictionary, bytes and Sail worst-case cycles. Include the composed base image, generated Narcissus UPER RRC and IEI/TLV codecs, MMIO accessors, prologues, epilogues, calls and global-address materializations. The [profile-freeze measurement contract](docs/implementation/contracts/freeze-measurement.md) owns corpus membership, recipe, provenance strata, regions, thresholds, columns and CI predicates.
-2. **M1.8b connects the landed M1.8a analyzer to producers and runs the final sweep.** Reuse M1.4′'s link map/site table and add backend provenance once, under the authored M1.8b contract amendments. Producer work may overlap backend development; the final report needs the accepted backend, outlined corpus and real composer outputs. Use [§1](#1-the-processor-the-fusion-soc-sail)'s Sail timing table for cycle deltas.
+M1.8b connects M1.8a's analyzer to M1.4′'s link map/site table and the
+backend's provenance. Prepare those producers during backend development.
+Run the final sweep with the accepted backend, outlined corpus and real
+composer outputs. Measure cycle deltas with the Sail timing table.
+[Processor model](#1-the-processor-the-fusion-soc-sail)
 
-   Measure outlining and tail merging first, reporting bytes and worst-case cycles for every admitted region (R-15-036o, R-15-036p). Use the resulting corpus for the dictionary and encoding geometry sweep, then for the remaining variants in the contract's [decision order](docs/implementation/contracts/freeze-measurement.md#1-the-measured-act-what-is-decided-and-in-what-order). Each variant merges and composes before selecting its own dictionary and reports hit rate by operand class (R-15-036h, R-15-036i, R-15-036k). Run the recipe again at the admitted configuration to select the frozen dictionary. The report supplies the emitted adjacency histogram to the [§15](docs/spec.md#15-hardware-platform) exploration, which decides fusion-set membership.
+Measure per-region bytes and worst-case cycles for outlining and tail merging,
+then sweep dictionary and encoding geometry.
+Merge and link each remaining variant before selecting its dictionary and
+report hit rate by operand class. Re-select the dictionary at the admitted
+configuration. The report's adjacency histogram feeds the fusion-set decision.
+[Decision order](docs/implementation/contracts/freeze-measurement.md#1-the-measured-act-what-is-decided-and-in-what-order)
 
-   Multi-register single-check save/restore is a **nil row**, struck before freeze (R-15-036n): record the strike with byte/cycle columns `n/a`; a measured row would be an amendment. Decide `rcstep` on worst-case decoder cycles/frame over its conformance streams against the admitted media slot/decode ceiling (R-15-067h, R-15-238c), in the same report with byte columns `n/a`.
-
-   Publish the corpus manifest, tool version, thresholds, per-extension deltas and choices. CI rejects missing required members, provenance strata, regions, byte or worst-case-cycle columns.
+Mark single-check multi-register save/restore struck and its measurements `n/a`
+(R-15-036n). Decide `rcstep` on worst-case decoder cycles per conformance frame
+against the admitted media slot and decode ceiling, with byte columns `n/a`
+(R-15-067h, R-15-238c). Publish the manifest, tool version, thresholds,
+deltas and decisions. CI requires all corpus members, provenance strata,
+regions and applicable byte and worst-case-cycle columns.
 
 ### Explicit scope cut (what this plan deliberately does **not** build yet)
 
