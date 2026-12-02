@@ -190,6 +190,25 @@ def _gzip_bundle_controls() -> None:
         findings, _ = _audit_bytes(_replace_manifest(base | {member: corrupted}, manifest))
         ensure(any("member 'record' is invalid" in finding for finding in findings),
                f"gzip corruption must fail after its honest stored identity passes: {findings}")
+    first, last = b"a" * (1024 * 1024), b"last member"
+    prefix = gzip.compress(first, mtime=0) + b"\0\0"
+    final_member = gzip.compress(last, mtime=0)
+    bad_trailer = bytearray(final_member)
+    bad_trailer[-8] ^= 1  # The first byte of the last member's CRC.
+    complete = prefix + final_member + b"\0"
+    corrupted = prefix + bad_trailer + b"\0"
+    for blob, expected in ((complete, None), (corrupted, "CRC check failed")):
+        manifest = json.loads(base[owner])
+        manifest["files"]["record"].update(
+            sha256=hashlib.sha256(first + last).hexdigest(), bytes=len(first) + len(last),
+            stored_sha256=hashlib.sha256(blob).hexdigest(), stored_bytes=len(blob))
+        findings, compared = _audit_bytes(_replace_manifest(base | {member: blob}, manifest))
+        if expected is None:
+            ensure(not findings and compared == 3,
+                   f"the decoded identity must cover the complete concatenation: {findings}")
+        else:
+            ensure(any(f"member 'record' is invalid ({expected})" in finding for finding in findings),
+                   f"a later member's invalid trailer must keep its diagnostic: {findings}")
 
 
 def _nested_bundles_need_independent_roots() -> None:
@@ -260,8 +279,9 @@ def _malformed_citation_record() -> None:
 
 def _produced_bundle() -> None:
     note = "docs/implementation/log.md"
-    payload = b'{"observed": true}\n'
-    compressed = gzip.compress(b"compile log\n", mtime=0)
+    payload = b'{"observed": true}\n' + b" " * (1024 * 1024)
+    compressed = gzip.compress(b"compile log\n" * (128 * 1024), mtime=0)
+    compressed += b"\0" + gzip.compress(b"final line\n", mtime=0)
     with sandbox_tree({note: "Owning note stays unchanged.\n", "raw/source.json": "{}\n",
                        "raw/source.gz": "placeholder"}) as root:
         source = root / "raw/source.json"
