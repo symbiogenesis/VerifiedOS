@@ -1,0 +1,32 @@
+{
+  "changed-compiler-identity": {
+    "exit_code": 1,
+    "input_sha256": "d90ac62b983d761289b3ec2e834d8258469755197f053e4cf22ec7ceabee151d",
+    "stderr": "FAIL holdfast-parser: recorded VerifiedOS ccomp SHA-256 changed at /root/build/lane-hf-q25ba-85b9462-20261127/ccomp-readonly/compiler/ccomp: expected 0000000000000000000000000000000000000000000000000000000000000000, got 3dae6ac7bd5a074053130fdcaaab84c42030bdc24be9fff6a4b244db272252f8\n",
+    "stdout": ""
+  },
+  "changed-replay-identity": {
+    "exit_code": 1,
+    "input_sha256": "ab9d969ca156884de4b52c8fc2e8f00fa2b31174b2eeadeffb5bcc7461486912",
+    "stderr": "FAIL holdfast-parser: handoff manifest packet replay receipt or tool identity changed\n",
+    "stdout": ""
+  },
+  "omitted-parser-input": {
+    "exit_code": 1,
+    "input_sha256": "1e573628a19c25f6a585d9a8ce1f9c9f0acb31b3aac4855e33a815ba18c0e54e",
+    "stderr": "FAIL holdfast-parser: handoff manifest source_closure digests do not match checkout: tools/toolchain/parser.py\n",
+    "stdout": ""
+  },
+  "stale-pin": {
+    "exit_code": 1,
+    "input_sha256": "1799d3f47ed7e6380b934539ab2afd6fa6d6cb8a401104020aa2394ed7866643",
+    "stderr": "FAIL holdfast-parser: handoff manifest git_revision '4784128dd8d85926c4102c57b477b56ed36cf752' is stale for checkout 0a63268b9c930b1e52a4f786e0a017b4a759f9de\n",
+    "stdout": ""
+  },
+  "substituted-deployed-claim": {
+    "exit_code": 1,
+    "input_sha256": "61c5a7c83296d5acd522dd0c25a0c8ffc75b4f6918c6b4f8adee48cbc814b01f",
+    "stderr": "FAIL holdfast-parser: handoff manifest substitutes or alters unqualified deployed claims: Q25ba.entry_descriptor_validity\n",
+    "stdout": ""
+  }
+}

@@ -1,0 +1,277 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Compare a pinned development packet replay and exercise receipt refusal."""
+
+import gzip
+import json
+import os
+import re
+import subprocess
+import sys
+from copy import deepcopy
+from hashlib import sha256, sha512
+from pathlib import Path
+
+ROOT = Path("/mnt/c/Users/symbi/source/repos/VerifiedOS/.worktrees/hf-packet-0a63268")
+LANE = Path("/root/build/lane-hf-packet-0a63268")
+SOURCE = LANE / "source-pin"
+BUILD = LANE / "build-pin"
+OUTPUT = LANE / "evidence"
+PIN = "0a63268b9c930b1e52a4f786e0a017b4a759f9de"
+PREVIOUS = "4784128dd8d85926c4102c57b477b56ed36cf752"
+BASELINE = ROOT / "docs/implementation/retained-evidence/holdfast-q25ba-4784128-20261202"
+BASELINE_DIGEST = "6f4a7bf89f38cb86de1a18cc1d25c50df763db32193058005c6689268b792668"
+
+sys.path.insert(0, str(ROOT / "tools"))
+from vos import holdfast_packet_entry, holdfast_q25ba
+
+sys.path.insert(0, str(SOURCE / "tools"))
+from toolchain.jsonutil import json_digest
+
+
+def digest(raw):
+    return sha256(raw).hexdigest()
+
+
+def read(path):
+    return json.loads(path.read_bytes())
+
+
+def run(*args, cwd=SOURCE):
+    return subprocess.run(args, cwd=cwd, env=dict(os.environ, VOS_BUILD_ROOT=str(BUILD),
+                          VOS_BUILD_DIR="/root/build/q25b-simulator-1125/build",
+                          VOS_MODEL=str(ROOT / "model"), UV_OFFLINE="1"),
+                          capture_output=True, text=True, timeout=180)
+
+
+def checked(*args, cwd=SOURCE):
+    result = run(*args, cwd=cwd)
+    assert result.returncode == 0, (args, result.stdout, result.stderr)
+    return result.stdout
+
+
+def write(name, value):
+    (OUTPUT / name).write_text(json.dumps(value, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+
+
+def compress(name, data):
+    (OUTPUT / f"{name}.gz").write_bytes(gzip.compress(data, mtime=0))
+
+
+def baseline_member(name):
+    manifest = (BASELINE / "manifest.json").read_bytes()
+    assert digest(manifest) == BASELINE_DIGEST
+    entry = json.loads(manifest)["files"][name]
+    stored = (BASELINE / name).read_bytes()
+    if entry["encoding"] == "gzip":
+        assert len(stored) == entry["stored_bytes"] and digest(stored) == entry["stored_sha256"]
+        stored = gzip.decompress(stored)
+    assert len(stored) == entry["bytes"] and digest(stored) == entry["sha256"]
+    return json.loads(stored)
+
+
+def without(mapping, *excluded):
+    return {key: value for key, value in mapping.items() if key not in excluded}
+
+
+def elf_hashes(receipt):
+    directory = Path(receipt["directory"])
+    return {str(Path(name).relative_to(directory)): value
+            for name, value in receipt["artifacts_sha256"].items() if name.endswith(".elf")}
+
+
+OUTPUT.mkdir(exist_ok=True)
+receipt_path = BUILD / "holdfast-first-slice/qualification.json"
+raw = receipt_path.read_bytes()
+before, after = baseline_member("qualification.json.gz"), json.loads(raw)
+assert before["producer_revision"] == PREVIOUS and after["producer_revision"] == PIN
+assert checked("git", "rev-parse", "HEAD").strip() == PIN
+assert not checked("git", "status", "--porcelain")
+for key in ("artifact_accepted", "production_admission", "source_correspondence", "full_machine_refinement_closed"):
+    assert after[key] is False, key
+assert after["status"] == "passed" and after["accepted"] is True and after["kernel_checked"] is True
+assert after["proof_corruption_refused"] is True
+assert after["solver_trusted_axioms"] == [] and after["solver_trusted_count"] == 0
+assert before["assumption_exports_count"] == 78 and after["assumption_exports_count"] == 84
+assert after["negative_controls_count"] == before["negative_controls_count"] == 19
+outputs = ("source_sha256", "lowered_c_sha256")
+assert all(before[key] == after[key] for key in outputs)
+proof_outputs = ("gallina_sha256", "statements_sha256")
+assert all(before[key] != after[key] for key in proof_outputs)
+guards = after["lowering_provenance"]["partial_word_guards"]
+assert [row["span"] for row in guards] == [[10092, 10097], [12237, 12251], [12268, 12282]]
+assert all(row["operation"] == "+" and row["width"] == "usize" for row in guards)
+theorems = [theorem for row in guards for theorem in row["guard_theorems"]]
+assert len(set(theorems)) == after["assumption_exports_count"] - before["assumption_exports_count"]
+audit_source = (Path(after["directory"]) / "FirstSliceAssumptions.v").read_text(encoding="utf-8")
+assert all(f"Print Assumptions FirstSlice.{theorem}." in audit_source for theorem in theorems)
+assert len(re.findall(r"^Closed under the global context$", (Path(after["directory"]) / "FirstSlice.assumptions.log")
+                      .read_text(encoding="utf-8"), re.MULTILINE)) == after["assumption_exports_count"]
+left, right = before["compcert_sail"], after["compcert_sail"]
+for key in ("available", "interp_exit_code", "sail_verdict", "sail_cap_roundtrip", "clight_sha256",
+            "asm_sha256", "sail_records", "sail_trace_digest", "perturbed_controls"):
+    assert left[key] == right[key], key
+assert right["available"] and right["interp_exit_code"] == 0 and right["sail_verdict"] == "pass"
+runs = [{name: without(row, "process") for name, row in record["purecap_cheri_runs"].items()}
+        for record in (before, after)]
+assert runs[0] == runs[1]
+execution = [{name: row["sha256"] for name, row in record["execution_inputs"]["files"].items()}
+             for record in (before, after)]
+assert execution[0] == execution[1]
+calls_before, calls_after = [
+    {name: [without(call, "entry_pc", "resume_pc") for call in report["calls"]]
+     for name, report in record["target_entry_observations"].items()}
+    for record in (before, after)
+]
+assert calls_before == calls_after
+elfs = elf_hashes(after)
+assert len(elfs) == 14 and elfs == elf_hashes(before)
+assert all(digest((Path(after["directory"]) / name).read_bytes()) == value for name, value in elfs.items())
+
+layout = after["packet_span_layout"]
+for key in ("theorems", "statements_sha256"):
+    assert layout[key] == before["packet_span_layout"][key], key
+assert len(layout["theorems"]) == 19
+parser = after["parser"]
+parser_dir = Path(parser["directory"])
+parser_tools = parser["toolchain"]
+assert parser_dir.is_relative_to(BUILD / "holdfast-parser")
+assert before["parser_outputs"] == after["parser_outputs"]
+assert all(digest((parser_dir / name).read_bytes()) == value for name, value in after["parser_outputs"].items())
+assert parser_tools["ocamlc"] == "5.5.2"
+interpreter = Path((parser_dir / "holdfast-parser").read_bytes().splitlines()[0].decode().removeprefix("#!"))
+assert interpreter == Path(parser_tools["bytecode_interpreter"])
+assert digest(interpreter.read_bytes()) == parser_tools["binary_sha256"]["ocamlrun"]
+generator = Path(parser_tools["menhir_executable"])
+assert generator.is_relative_to(BUILD / "holdfast-menhir-fork")
+assert digest(generator.read_bytes()) == parser_tools["binary_sha256"]["menhir"]
+menhir = parser_tools["menhir_revision"]
+assert menhir == "3f178a1fe1fb22edde7fc8333864d1dcf4997256"
+archive = BUILD / f"holdfast-menhir-fork/Menhir-{menhir}.tar"
+assert sha512(archive.read_bytes()).hexdigest() == parser_tools["menhir_archive_sha512"]
+
+cli = ("python3", "tools/run.py", "holdfast-parser")
+bindings = checked(*cli, "first-slice-bindings", str(receipt_path))
+bound = json.loads(bindings)
+assert bound["status"] == "matched" and bound["receipt_sha256"] == digest(raw)
+holdfast_q25ba.validate_missing_deployed_evidence(bound, after)
+(OUTPUT / "bindings.json").write_text(bindings, encoding="utf-8")
+
+handoff_path = LANE / "verifiedos-handoff.json"
+handoff = read(handoff_path)
+verification = read(LANE / "handoff-verify.json")
+assert verification["status"] == "matched" and verification["git_revision"] == PIN
+assert verification["source_closure_count"] == len(handoff["source_closure"])
+assert verification["local_producer_count"] == len(handoff["local_producers"])
+assert verification["blocking_dependencies_count"] == len(handoff["blocking_dependencies"])
+assert verification["packet_replay"] == handoff["packet_replay"]
+assert verification["packet_replay"]["receipt_sha256"] == digest(raw)
+assert verification["packet_replay"]["proof_replayed"] is False
+assert all(not value for client in verification["deployed_claims"].values() for value in client.values())
+assert {"Q39", "M7.1"} <= handoff["blocking_dependencies"].keys()
+assert set(verification["verifiedos_tools"]) == {"ccomp", "simulator", "profile"}
+assert all(verification["verifiedos_tools"][name]["sha256"] == execution[1][name]
+           for name in verification["verifiedos_tools"])
+
+controls = {}
+control_variants = {
+    "stale-pin": (("git_revision",), PREVIOUS, "is stale for checkout"),
+    "omitted-parser-input": (("source_closure", "tools/toolchain/parser.py"), None,
+                             "source_closure digests do not match checkout: tools/toolchain/parser.py"),
+    "changed-compiler-identity": (("verifiedos_tools", "ccomp", "sha256"), "0" * 64,
+                                  "recorded VerifiedOS ccomp SHA-256 changed"),
+    "changed-replay-identity": (("packet_replay", "receipt_sha256"), "0" * 64,
+                                "packet replay receipt or tool identity changed"),
+    "substituted-deployed-claim": (("deployed_claims", "Q25ba", "entry_descriptor_validity"), True,
+                                  "substitutes or alters unqualified deployed claims: Q25ba.entry_descriptor_validity"),
+}
+for name, (keys, substitute, expected) in control_variants.items():
+    candidate = deepcopy(handoff)
+    destination = candidate
+    for key in keys[:-1]:
+        destination = destination[key]
+    if substitute is None:
+        del destination[keys[-1]]
+    else:
+        destination[keys[-1]] = substitute
+    candidate["manifest_sha256"] = json_digest(without(candidate, "manifest_sha256"))
+    control_path = LANE / f"handoff-{name}.json"
+    control_path.write_text(json.dumps(candidate), encoding="utf-8")
+    result = run(*cli, "verifiedos-handoff", "--verify", str(control_path))
+    assert result.returncode != 0 and expected in result.stdout + result.stderr, (name, result)
+    controls[name] = {"input_sha256": digest(control_path.read_bytes()), "exit_code": result.returncode,
+                      "stdout": result.stdout, "stderr": result.stderr}
+write("handoff-controls.json", controls)
+
+protected = read(LANE / "protected-entry-pin.log")
+protected_path = Path(protected["directory"]) / "report.json"
+assert protected == read(protected_path)
+protected_raw = protected_path.read_bytes()
+independent = holdfast_packet_entry.replay(protected_path, digest(protected_raw), PIN)
+prior_protected = baseline_member("protected-entry-report.json")
+assert prior_protected["producer_revision"] == PREVIOUS
+matches = {}
+for case, current in protected["cases"].items():
+    keys = ("assembly_sha256", "elf_sha256", "normalized_trace_digest")
+    matches[case] = {key: current[key] for key in keys}
+    assert all(current[key] == prior_protected["cases"][case][key] for key in keys), case
+    raw_trace = protected_path.with_name(f"{case}.sail.log").read_bytes()
+    assert digest(raw_trace) == current["log_sha256"]
+    compress(f"{case}.sail.log", raw_trace)
+(OUTPUT / "protected-entry-report.json").write_bytes(protected_raw)
+write("protected-entry-replay.json", independent)
+
+tests = {}
+combined_log = []
+modules = ("test_holdfast_bindings", "test_holdfast_elaborate", "test_holdfast_first_slice",
+           "test_holdfast_packet", "test_holdfast_parser_cache", "test_holdfast_core_soundness",
+           "test_holdfast_verifiedos", "verifiedos-holdfast")
+for name in modules:
+    log = (LANE / "focused" / f"{name}.log").read_text(encoding="utf-8")
+    match = re.search(r"^(\d+) case\(s\) run; 0 slow case\(s\) skipped; 0 case\(s\) skipped for unavailable lanes\.$",
+                      log, re.MULTILINE)
+    assert "the tools behave as their tests hold them to." in log, (name, log)
+    if name == "verifiedos-holdfast":
+        counts = dict(re.findall(r"^ok (test_\w+): (\d+) case\(s\)$", log, re.MULTILINE))
+        assert counts == {"test_holdfast_packet_entry": "3", "test_holdfast_q25ba": "9"}, log
+        tests[name] = sum(map(int, counts.values()))
+    else:
+        assert match, (name, log)
+        tests[name] = int(match.group(1))
+    combined_log.append(f"{name}\n{log}")
+(OUTPUT / "focused-tests.txt").write_text("\n".join(combined_log), encoding="utf-8")
+
+write("comparison.json", {
+    "scope": "pinned HoldFast packet-validator and protected-entry development replay",
+    "producer_revision": PIN,
+    "verifiedos_base_revision": checked("git", "rev-parse", "HEAD", cwd=ROOT).strip(),
+    "verifiedos_reader_sha256": digest((ROOT / "tools/vos/holdfast_packet_entry.py").read_bytes()),
+    "previous_revision": PREVIOUS,
+    "previous_manifest_sha256": BASELINE_DIGEST,
+    "first_slice_proof_exports": after["assumption_exports_count"],
+    "solver_trusted_axioms": after["solver_trusted_axioms"],
+    "packet_span_layout": layout,
+    "matched_generated_outputs": {key: after[key] for key in outputs},
+    "changed_proof_outputs": {key: {"before": before[key], "after": after[key]} for key in proof_outputs},
+    "source_site_addition_equations": guards,
+    "matching_parser_outputs": after["parser_outputs"],
+    "parser_toolchain": parser_tools,
+    "matching_elf_sha256": elfs,
+    "matching_compcert_assembly_sha256": right["asm_sha256"],
+    "matching_compcert_clight_sha256": right["clight_sha256"],
+    "matching_sail_trace_digest": right["sail_trace_digest"],
+    "matched_base_target_calls": len(calls_after["first_slice"]),
+    "matched_perturbed_target_calls": sum(len(calls) for name, calls in calls_after.items() if name != "first_slice"),
+    "matching_execution_input_sha256": execution[1],
+    "matching_protected_entry_fields": matches,
+    "focused_test_cases": tests,
+    "bound_missing_deployed_evidence": after["inventory"]["missing_deployed_evidence"],
+    "qualification_sha256": digest(raw),
+})
+for name in ("FirstSlice.assumptions.log", "PacketSpanLayout.compile.log", "PacketSpanLayout.assumptions.log",
+             "PacketSpanLayout.kernel.log"):
+    path = Path(after["directory"]) / name
+    audit = path.read_bytes()
+    assert digest(audit) == after["artifacts_sha256"][str(path)]
+    compress(name, audit)
+compress("qualification.json", raw)
+compress("verifiedos-handoff.json", handoff_path.read_bytes())

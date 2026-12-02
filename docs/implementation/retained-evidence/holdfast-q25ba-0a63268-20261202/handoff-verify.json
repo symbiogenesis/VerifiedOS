@@ -1,0 +1,45 @@
+{
+  "artifact_accepted": false,
+  "blocking_dependencies_count": 14,
+  "deployed_claims": {
+    "Q25ba": {
+      "entry_descriptor_validity": false,
+      "packet_functional_result": false,
+      "returned_view_authority": false
+    },
+    "Q25bb": {
+      "copy_service_exact_image_admission": false,
+      "copy_service_installed_wiring": false,
+      "copy_service_target_envelopes": false
+    }
+  },
+  "full_machine_refinement_closed": false,
+  "git_revision": "0a63268b9c930b1e52a4f786e0a017b4a759f9de",
+  "local_producer_count": 27,
+  "manifest": "/root/build/lane-hf-packet-0a63268/verifiedos-handoff.json",
+  "manifest_sha256": "5d70e5dfcac3d4f8eced00cf18e3efb492154ad7b8e0b784f1b8c3ff3afedaa4",
+  "packet_replay": {
+    "proof_replayed": false,
+    "receipt": "/root/build/lane-hf-packet-0a63268/build-pin/holdfast-first-slice/qualification.json",
+    "receipt_sha256": "5451a9843f98779c3a1866339022461284c16473e9e07847ce90ef4387b9ee87"
+  },
+  "production_admission": false,
+  "schema": 1,
+  "scope": "holdfast-verifiedos-handoff-v1",
+  "source_closure_count": 668,
+  "status": "matched",
+  "verifiedos_tools": {
+    "ccomp": {
+      "path": "/root/build/lane-hf-q25ba-85b9462-20261127/ccomp-readonly/compiler/ccomp",
+      "sha256": "3dae6ac7bd5a074053130fdcaaab84c42030bdc24be9fff6a4b244db272252f8"
+    },
+    "profile": {
+      "path": "/mnt/c/Users/symbi/source/repos/VerifiedOS/.worktrees/hf-packet-0a63268/model/config/verifiedos.json",
+      "sha256": "7ff6f9dec6fbe0c164d52eea4862cc2cd29fd5d73fe59f498ca6011a1b6f88c2"
+    },
+    "simulator": {
+      "path": "/root/build/q25b-simulator-1125/build/c_emulator/sail_riscv_sim",
+      "sha256": "dae7008727781fe22368c8a1dbaa7c387e33af10a3e2613ef6c23fcbec11560f"
+    }
+  }
+}
