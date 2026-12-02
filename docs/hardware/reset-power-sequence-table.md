@@ -38,7 +38,9 @@ Every reset, wake, mode-exit, and OFF-to-ON transition involving a second-class 
 | 3 | `data_sanitization_confirmed` | Data plane sanitization is confirmed (satisfied by the atomic single-pass write discharge on exit/OFF transitions, or by verified retained image content on `R-15-190b` re-entry) only after Stage 2 and before Stage 4. |
 | 4 | `measured_execution` | Measured execution / memory-plan delegation begins only after Stage 3 completes. |
 
-Both [ResetTable.v](../../proofs/ResetTable.v) (`suffix_entry_ok`, `every_admitted_suffix_preserves_rider`) and [reset_table.py](../../tools/vos/reset_table.py) reject any suffix that omits tag discharge confirmation, omits data sanitization confirmation, releases addressability before tag confirmation, reorders sanitization ahead of addressability, or enters execution before sanitization confirmation.
+Both [ResetTable.v](../../proofs/ResetTable.v) (`suffix_entry_ok`, `every_admitted_suffix_preserves_rider`) and [reset_table.py](../../tools/vos/reset_table.py) enforce the rider order for every domain listed in the suffix.
+
+The host validator requires every rider operation's domain or socket target to appear in that suffix's declared inventory. It checks island release order from both the table's entry points and every concrete suffix entry index.
 
 ## 4. Suffix Re-Entry, Retained vs. OFF-Image Extents, and Socket Transitions
 

@@ -575,6 +575,28 @@ class ResetTableTests(unittest.TestCase):
         with self.assertRaisesRegex(reset_table.ResetTableError, "autonomously reset"):
             reset_table.validate_reset_table(auto_recovery, schema_path=ROOT / SCHEMA)
 
+    def test_rejects_targets_missing_from_suffix_inventory(self) -> None:
+        for suffix_index, field, target in (
+            (0, "domains", "dom_arenas"),
+            (2, "sockets", "mod_sock0"),
+            (3, "sockets", "mod_sock0"),
+        ):
+            table = _valid_table()
+            suffix = table["suffix_entries"][suffix_index]
+            suffix[field].remove(target)
+            with (
+                self.subTest(suffix=suffix["id"]),
+                self.assertRaisesRegex(reset_table.ResetTableError, f"{target} is outside its {field}"),
+            ):
+                reset_table.validate_reset_table(table, schema_path=ROOT / SCHEMA)
+
+    def test_checks_release_order_at_rider_entry(self) -> None:
+        table = _valid_table()
+        suffix = table["suffix_entries"][0]
+        suffix["entry_index"] = _step_idx(table, "domain_complete", domain_id="dom_weights")
+        with self.assertRaisesRegex(reset_table.ResetTableError, "early island release"):
+            reset_table.validate_reset_table(table, schema_path=ROOT / SCHEMA)
+
     def test_rejects_unfilled_or_unverified_off_image_extents(self) -> None:
         unfilled_flag = _valid_table()
         unfilled_flag["off_image_extents"][0]["filled_by_loader"] = False
@@ -654,6 +676,8 @@ def cases() -> list[Case]:
         Case("early-island-release-and-staging-refused", checks.test_rejects_early_island_release_staging_and_unreleased_island),
         Case("missing-entropy-verdict-refused", checks.test_rejects_missing_or_late_entropy_verdict),
         Case("rider-misordering-and-suffix-refused", checks.test_rejects_r15_247d_rider_misordering_and_malformed_suffixes),
+        Case("rider-target-inventory-refused", checks.test_rejects_targets_missing_from_suffix_inventory),
+        Case("release-order-at-rider-entry", checks.test_checks_release_order_at_rider_entry),
         Case("unfilled-off-image-extent-refused", checks.test_rejects_unfilled_or_unverified_off_image_extents),
         Case("latency-omissions-and-overflow-refused", checks.test_rejects_latency_omissions_mismatches_and_overflows),
     ]

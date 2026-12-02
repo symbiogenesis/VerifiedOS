@@ -133,10 +133,12 @@ def _validate_references_and_steps(
                 raise ResetTableError(f"steps[{idx}] ({op}) requires valid extent_id")
 
     for se in cast(list[dict[str, Any]], data["suffix_entries"]):
-        for dom_id in cast(list[str], se["domains"]):
+        suffix_domains = cast(list[str], se["domains"])
+        suffix_sockets = cast(list[str], se["sockets"])
+        for dom_id in suffix_domains:
             if dom_id not in domains_by_id:
                 raise ResetTableError(f"suffix {se['id']} references unknown domain {dom_id}")
-        for soc_id in cast(list[str], se["sockets"]):
+        for soc_id in suffix_sockets:
             if soc_id not in sockets_by_id:
                 raise ResetTableError(f"suffix {se['id']} references unknown socket {soc_id}")
         for step in cast(list[dict[str, Any]], se["rider_steps"]):
@@ -146,10 +148,14 @@ def _validate_references_and_steps(
                 dom_id = step.get("domain_id")
                 if not isinstance(dom_id, str) or dom_id not in domains_by_id:
                     raise ResetTableError(f"suffix {se['id']} step {op} requires valid domain_id")
+                if dom_id not in suffix_domains:
+                    raise ResetTableError(f"suffix {se['id']} step {op} target {dom_id} is outside its domains")
             if op in {"socket_quiesced", "epoch_invalidated", "socket_isolated", "socket_reset"}:
                 soc_id = step.get("socket_id")
                 if not isinstance(soc_id, str) or soc_id not in sockets_by_id:
                     raise ResetTableError(f"suffix {se['id']} step {op} requires valid socket_id")
+                if soc_id not in suffix_sockets:
+                    raise ResetTableError(f"suffix {se['id']} step {op} target {soc_id} is outside its sockets")
 
 
 def _intervals_overlap(lo_a: int, len_a: int, lo_b: int, len_b: int) -> bool:
@@ -241,7 +247,13 @@ def _validate_cold_walk_and_staging(
     domains_by_id: dict[str, dict[str, Any]],
 ) -> None:
     steps = cast(list[dict[str, Any]], data["steps"])
-    entries = [0, *cast(list[int], data["entry_points"])]
+    entries = dict.fromkeys([0, *cast(list[int], data["entry_points"])])
+    for se in cast(list[dict[str, Any]], data["suffix_entries"]):
+        entry_index = cast(int | None, se["entry_index"])
+        if entry_index is not None:
+            if entry_index >= len(steps):
+                raise ResetTableError(f"suffix {se['id']} entry_index {entry_index} out of range")
+            entries[entry_index] = None
     for entry in entries:
         if entry >= len(steps):
             raise ResetTableError(f"entry point {entry} out of range for {len(steps)} steps")
@@ -350,7 +362,6 @@ def _validate_suffix_entries(
     data: dict[str, Any],
     domains_by_id: dict[str, dict[str, Any]],
 ) -> None:
-    steps = cast(list[dict[str, Any]], data["steps"])
     power_vec = cast(dict[str, dict[str, str]], data["power_vector"])
     retained_modes = {
         mode["id"] for mode in cast(list[dict[str, Any]], data["modes"])
@@ -360,9 +371,6 @@ def _validate_suffix_entries(
     for se in cast(list[dict[str, Any]], data["suffix_entries"]):
         se_id = cast(str, se["id"])
         kind = cast(str, se["kind"])
-        entry_index = cast(int | None, se["entry_index"])
-        if entry_index is not None and entry_index >= len(steps):
-            raise ResetTableError(f"suffix {se_id} entry_index {entry_index} out of range")
 
         rsteps = cast(list[dict[str, Any]], se["rider_steps"])
         for dep_before, dep_after in cast(list[list[int]], se["dependencies"]):
