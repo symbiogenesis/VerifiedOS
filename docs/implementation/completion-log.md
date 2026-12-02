@@ -5239,6 +5239,23 @@ retains the authenticated two-instance recovery campaign.
 
 ## Proof and specification proposals
 
+<a id="u-13--qualify-narcissus-at-the-locked-prover"></a>
+
+### U-13 · Qualify Narcissus at the locked prover
+
+**Archived completion**
+
+The trial at `8dbd547a` refused Fiat `b7757d28` for U-14. Two scratch builds of
+the ARP decoder on locked Rocq 9.3.0 failed in `Bedrock/Word.v` because
+`mult_comm` was unavailable. The assumption query refused the absent compiled
+decoder, leaving its assumption set unmeasured. The MIT-licensed Fiat gitlink
+is retained for reference. U-14 needs a compatible source and checked closure.
+The trial's prospective 10 h range of 6–14 h was outside the priced total.
+[Commands, identities and verdicts](../assurance/proof-reuse/parsers.md#narcissus-locked-prover-trial)
+· [License record](../../THIRD-PARTY.md#pinned-as-submodules)
+
+Landed: Tier A. The local corpus checker passed at the worker revision. The review matched the source and helper licenses, the locked tool versions, the reproducible refusal and its effect on U-14.
+
 ### U-17 · Read the radio lineages' terms and select the variants
 
 **Archived completion**
