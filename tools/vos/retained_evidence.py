@@ -8,6 +8,7 @@ acceptance; the external indexed citation and its hash own the retention relatio
 import ctypes
 import gzip
 import hashlib
+import io
 import json
 import os
 import re
@@ -19,7 +20,7 @@ import zlib
 from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath, PureWindowsPath
-from typing import cast
+from typing import BinaryIO, cast
 from urllib.parse import quote, unquote
 
 from vos import receipts
@@ -30,6 +31,7 @@ EVIDENCE = "docs/implementation/retained-evidence"
 _LINK = re.compile(r"\[(?P<label>[^\]\r\n]+)\]\((?P<target><[^>\r\n]+>|[^)\s]+)\)"
                    r"(?:\s*[,(]?\s*(?:has\s+)?SHA-?256\s+`(?P<sha>[0-9a-f]{64})`)?")
 _SHA256 = re.compile(r"[0-9a-f]{64}")
+_COPY_CHUNK = 256 * 1024
 
 
 def _cited(rel: str) -> str:
@@ -84,27 +86,48 @@ def _member_path(root: Path, owner: str, path: object) -> str:
     return target.relative_to((root / EVIDENCE).resolve()).as_posix()
 
 
-def _identity(data: bytes, sha: object, count: object, role: str) -> None:
+@dataclass(frozen=True)
+class _Identity:
+    sha256: str
+    size: int
+
+
+def _bytes_identity(data: bytes) -> _Identity:
+    return _Identity(hashlib.sha256(data).hexdigest(), len(data))
+
+
+def _gzip_identity(source: BinaryIO) -> _Identity:
+    try:
+        with gzip.GzipFile(fileobj=source) as decoded:
+            digest = hashlib.file_digest(decoded, "sha256").hexdigest()
+            return _Identity(digest, decoded.tell())
+    except (OSError, EOFError, zlib.error):
+        # Preserve the one-shot decoder's error classification and diagnostics.
+        source.seek(0)
+        return _bytes_identity(gzip.decompress(source.read()))
+
+
+def _identity(data: _Identity, sha: object, count: object, role: str) -> None:
     if (not isinstance(sha, str) or _SHA256.fullmatch(sha) is None
             or type(count) is not int or count < 0):
         raise ValueError(f"{role} identity requires SHA-256 and a nonnegative byte count")
-    if len(data) != count or hashlib.sha256(data).hexdigest() != sha:
+    if data.size != count or data.sha256 != sha:
         raise ValueError(f"{role} hash or size does not match the retained bytes")
 
 
-def _member_bytes(blob: bytes, entry: dict[str, object]) -> int:
+def _member_bytes(blob: bytes, identity: _Identity, entry: dict[str, object]) -> int:
     """Check the stored bytes and, for gzip, the decoded content separately."""
     encoding = entry.get("encoding", "identity")
     if encoding not in ("identity", "gzip"):
         raise ValueError(f"unknown member encoding {encoding!r}")
     stored = encoding == "gzip" or "stored_sha256" in entry or "stored_bytes" in entry
     if stored:
-        _identity(blob, entry.get("stored_sha256"), entry.get("stored_bytes"), "stored")
-    content = blob
+        _identity(identity, entry.get("stored_sha256"), entry.get("stored_bytes"), "stored")
+    content = identity
     if encoding == "gzip":
         if not blob.startswith(b"\x1f\x8b"):
             raise ValueError("gzip member lacks a gzip header")
-        content = gzip.decompress(blob)
+        content = _gzip_identity(io.BytesIO(blob))
     _identity(content, entry.get("sha256"), entry.get("bytes"), "content")
     return 1 + int(stored)
 
@@ -118,7 +141,7 @@ def _distinct_member(root: Path, owner: str, path: object, targets: set[str]) ->
     return member
 
 
-def _bundles(root: Path, names: set[str], data: dict[str, bytes],
+def _bundles(root: Path, names: set[str], data: dict[str, bytes], copies: dict[str, _Identity],
              roots: set[str]) -> tuple[list[str], set[str], int]:
     """Only independently linked, SHA-bound manifests confer member citation.
 
@@ -149,7 +172,7 @@ def _bundles(root: Path, names: set[str], data: dict[str, bytes],
                 if blob is None:
                     findings.append(f"{owner}: member {key!r} names no indexed readable copy: {member}")
                     continue
-                checked = _member_bytes(blob, entry)
+                checked = _member_bytes(blob, copies[member], entry)
             except (OSError, ValueError, EOFError, zlib.error) as error:
                 findings.append(f"{owner}: member {key!r} is invalid ({error})")
                 continue
@@ -173,8 +196,12 @@ def findings(root: Path) -> tuple[list[str], int]:
             data[rel] = (root / prefix / rel).read_bytes()
         except (OSError, ValueError) as error:
             findings.append(f"{rel}: retained copy cannot be read ({error})")
-    copies = {rel: hashlib.sha256(blob).hexdigest() for rel, blob in data.items()}
+    copies = {rel: _bytes_identity(blob) for rel, blob in data.items()}
     by_cited = {_cited(rel): rel for rel in names}
+    by_directory: dict[str, list[str]] = {}
+    for name in by_cited:
+        directory, slash, _ = name.rpartition("/")
+        by_directory.setdefault(directory + slash, []).append(name)
     evidence = (root / EVIDENCE).resolve()
     compared = 0
     for rel in copies:
@@ -189,7 +216,9 @@ def findings(root: Path) -> tuple[list[str], int]:
         if name.startswith(prefix) or not name.endswith((".md", ".json")):
             continue
         text = (root / name).read_text(encoding="utf-8", errors="replace")
-        present = [cited for cited in by_cited if cited in text]
+        # An exact citation must contain its directory prefix, including the slash.
+        present = {cited for directory, members in by_directory.items() if directory in text
+                   for cited in members if cited in text}
         if name.endswith(".json"):
             if not present:
                 continue
@@ -202,7 +231,8 @@ def findings(root: Path) -> tuple[list[str], int]:
             for path, sha in _bindings(document):
                 if path in by_cited:
                     compared += 1
-                    if sha != copies.get(by_cited[path]):
+                    copy = copies.get(by_cited[path])
+                    if copy is None or sha != copy.sha256:
                         findings.append(f"{name}: binds {path} to {sha}, "
                                         f"not its retained copy's bytes")
                     else:
@@ -223,15 +253,16 @@ def findings(root: Path) -> tuple[list[str], int]:
             seen.add(_cited(rel))
             if match["sha"]:
                 compared += 1
-                if match["sha"] != copies[rel]:
+                if match["sha"] != copies[rel].sha256:
                     findings.append(f"{name}: records SHA256 {match['sha']} beside "
                                     f"{_cited(rel)}, not its retained copy's bytes")
                 else:
                     roots.add(rel)
-        findings.extend(f"{name}: cites {cited} without linking its retained copy"
-                        for cited in present
-                        if re.search(r"(?<!\[)" + re.escape(f"`{cited}`"), text))
-    bundled, members, hashes = _bundles(root, names, data, roots)
+        if present:
+            findings.extend(f"{name}: cites {cited} without linking its retained copy"
+                            for cited in by_cited if cited in present
+                            if re.search(r"(?<!\[)" + re.escape(f"`{cited}`"), text))
+    bundled, members, hashes = _bundles(root, names, data, copies, roots)
     findings += bundled
     seen |= members
     compared += hashes
@@ -306,6 +337,17 @@ def _publish(pending: Path, destination: Path) -> None:
         raise ValueError(f"atomic new-bundle publication is unsupported on {sys.platform}")
 
 
+def _copy(source: Path, output: Path) -> _Identity:
+    digest = hashlib.sha256()
+    size = 0
+    with source.open("rb") as incoming, output.open("wb") as outgoing:
+        while chunk := incoming.read(_COPY_CHUNK):
+            outgoing.write(chunk)
+            digest.update(chunk)
+            size += len(chunk)
+    return _Identity(digest.hexdigest(), size)
+
+
 def produce(root: Path, destination: str, members: list[Member], *,
             note: Path, label: str = "Retained evidence bundle") -> Bundle:
     """Copy a complete new bundle; never edit a note, stage files or replace evidence.
@@ -375,18 +417,18 @@ def produce(root: Path, destination: str, members: list[Member], *,
         identities: dict[str, object] = {}
         for member, source in selected:
             _no_links(source)
-            blob = source.read_bytes()
-            entry: dict[str, object] = {"path": member.path, "encoding": member.encoding}
-            content = blob
-            if member.encoding == "gzip":
-                content = gzip.decompress(blob)
-                entry.update(stored_sha256=hashlib.sha256(blob).hexdigest(),
-                             stored_bytes=len(blob))
-            entry.update(sha256=hashlib.sha256(content).hexdigest(), bytes=len(content))
-            _member_bytes(blob, entry)
             output = pending / member.path
             output.parent.mkdir(parents=True, exist_ok=True)
-            output.write_bytes(blob)
+            stored = _copy(source, output)
+            entry: dict[str, object] = {"path": member.path, "encoding": member.encoding}
+            content = stored
+            if member.encoding == "gzip":
+                if not stored.size:
+                    raise ValueError("gzip member lacks a gzip header")
+                with output.open("rb") as copied:
+                    content = _gzip_identity(copied)
+                entry.update(stored_sha256=stored.sha256, stored_bytes=stored.size)
+            entry.update(sha256=content.sha256, bytes=content.size)
             identities[member.path] = entry
         manifest = pending / "manifest.json"
         receipts.write(manifest, {"files": identities})
