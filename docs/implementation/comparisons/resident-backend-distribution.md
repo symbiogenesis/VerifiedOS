@@ -69,11 +69,15 @@ Selecting any route still leaves `M1.10`'s resident admission and offline self-b
 HoldFast's packet replay checks live-stack write-before-read, capability spills
 and reloads, and scalar accesses against the retired instructions. It checks
 alignment of the descriptor and result objects in the development calls. The
-receipt identifies the owners of the missing proof inputs and the outstanding
+compiler-backed handoff links the protected entry component to the checked
+packet lowering and binds the three development ELFs and Sail traces to the
+validator revision, compiler, simulator and profile. Its verifier reconstructs
+the component, reassembles the case images and reads the retained traces. The
+receipt identifies the owners of the missing proof inputs and outstanding
 claims. Exact-artifact acceptance requires checked source correspondence,
 deployed proofs of the packet result, descriptor validity before the first
 metadata read and returned-view authority, and admission of the exact image.
-[Foreign entry](https://github.com/symbiogenesis/HoldFast/blob/db9179c7ee6e5aa042d245738359f39d47f39de1/docs/language/first-release.md#foreign-entry) · [Deployed claims](https://github.com/symbiogenesis/HoldFast/blob/db9179c7ee6e5aa042d245738359f39d47f39de1/docs/assurance/compiler-route-contract.md#evidence-for-each-deployed-claim)
+[VerifiedOS packet pilot replay](https://github.com/symbiogenesis/HoldFast/blob/db9179c7ee6e5aa042d245738359f39d47f39de1/tools/README.md#verifiedos-packet-pilot-replay) · [Foreign entry](https://github.com/symbiogenesis/HoldFast/blob/db9179c7ee6e5aa042d245738359f39d47f39de1/docs/language/first-release.md#foreign-entry) · [Deployed claims](https://github.com/symbiogenesis/HoldFast/blob/db9179c7ee6e5aa042d245738359f39d47f39de1/docs/assurance/compiler-route-contract.md#evidence-for-each-deployed-claim)
 
 The copy-service comparison still needs the qualified installed baseline and its
 frozen target envelopes, including per-case cycles and installed per-class storage
