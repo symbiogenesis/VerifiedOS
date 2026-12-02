@@ -230,8 +230,8 @@ def _snapshot(paths: set[Path], build: Path) -> tuple[dict[str, str], dict[str, 
     return files, targets
 
 
-def configured(build_dir: Path, source_root: Path, *, known: bool = True) -> Manifest:
-    """Snapshot configured tools and known sources before native compilation."""
+def _collect(build_dir: Path, source_root: Path, *, known: bool, complete: bool) -> Manifest:
+    """Discover the selected native input population and hash it once."""
     build, source = build_dir.resolve(), source_root.resolve()
     cache = _cache(build)
     if cache.get("CMAKE_HOME_DIRECTORY") != str(source):
@@ -273,37 +273,34 @@ def configured(build_dir: Path, source_root: Path, *, known: bool = True) -> Man
         for name in _SUPPORT:
             selected = _run([compiler, f"-print-file-name={name}"], build).strip()
             paths.add(_path(selected, f"compiler support file {name}"))
-    if known and (build / ".ninja_deps").exists():
+    if complete or (known and (build / ".ninja_deps").exists()):
         headers = _headers(_run([tools["CMAKE_MAKE_PROGRAM"], "-C", str(build),
-                                 "-t", "deps"], build), build, outputs)
-        # Missing previous dependencies force a clean through prepare; an old
-        # Ninja database may retain them after clean, so don't snapshot absent
-        # historical paths into the replacement run's pre-build identity.
-        paths.update(selected for path in headers
-                     if (selected := path if path.is_absolute() else build / path).exists())
+                                 "-t", "deps"], build), build, outputs, complete=complete)
+        dependencies = {path if path.is_absolute() else build / path for path in headers}
+        if complete:
+            if not dependencies:
+                raise ValueError("native build has no compiler dependency population")
+            paths.update(dependencies)
+            simulator = _path(str(build / SIMULATOR), "built simulator")
+            paths.update(_runtime(simulator, ldd, build))
+        else:
+            # Ninja can retain absent historical paths after prepare forces a clean.
+            paths.update(path for path in dependencies if path.exists())
     files, targets = _snapshot(paths, build)
     return {"schema": SCHEMA, "build_root": str(build), "source_root": str(source),
             "tools": tools, "compiler_ids": identities,
             "environment": {key: os.environ[key] for key in _ENVIRONMENT if key in os.environ},
-            "files": files, "targets": targets, "population": sorted(files), "complete": False}
+            "files": files, "targets": targets, "population": sorted(files), "complete": complete}
+
+
+def configured(build_dir: Path, source_root: Path, *, known: bool = True) -> Manifest:
+    """Snapshot configured tools and known sources before native compilation."""
+    return _collect(build_dir, source_root, known=known, complete=False)
 
 
 def capture(build_dir: Path, source_root: Path) -> Manifest:
     """Capture completed native inputs, including actual compiler dependencies."""
-    record = configured(build_dir, source_root)
-    build = Path(record["build_root"])
-    _sources_read, outputs = _sources(build)
-    dependencies = _headers(_run([record["tools"]["CMAKE_MAKE_PROGRAM"], "-C", str(build),
-                                  "-t", "deps"], build), build, outputs, complete=True)
-    if not dependencies:
-        raise ValueError("native build has no compiler dependency population")
-    simulator = _path(str(build / SIMULATOR), "built simulator")
-    runtime = _runtime(simulator, Path(record["tools"]["ldd"]), build)
-    paths = {*(Path(name) for name in record["files"]), *runtime}
-    paths.update(path if path.is_absolute() else build / path for path in dependencies)
-    files, targets = _snapshot(paths, build)
-    record.update(files=files, targets=targets, population=sorted(files), complete=True)
-    return record
+    return _collect(build_dir, source_root, known=True, complete=True)
 
 
 def _strings(raw: object, label: str) -> dict[str, str]:
