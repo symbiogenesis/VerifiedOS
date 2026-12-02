@@ -239,7 +239,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/rot-firmware.json",
-        "sha256": "03b199bdd854f33a5315bec27c44ee6279e1784d749373119f40c51f1614d6a6"
+        "sha256": "82dd5d531f51b7c89a0f6aef3d847c44ca5ae109da22db7b4900a0e87bc4e56d"
       },
       "artifact_slot": "rot-firmware-artifact",
       "entry": null,
@@ -263,7 +263,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/mmode-firmware.json",
-        "sha256": "27da8c5db3bc86158a9caa44c114b5eaf5ded2d4b7120349621df6dd1906595a"
+        "sha256": "4485fd5245b602272db5265e8c138771a38397bf4fb878c3de36666569f719eb"
       },
       "artifact_slot": "mmode-firmware-artifact",
       "entry": null,
@@ -295,7 +295,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/kernel.json",
-        "sha256": "c7a763d6b166016516007b81c47fea67c3ebb3ff83a8d873e9fafb2c90be8f84"
+        "sha256": "374b8917b4ed789ceebf9c8e86590b523621e4b543edb149f81903862184fae9"
       },
       "artifact_slot": "kernel-artifact",
       "entry": null,
@@ -359,7 +359,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/crypto-core.json",
-        "sha256": "8955a78e3b43523b48ea07f9f10b9c075d9e50e5756b7b5f33f29ea32847a67f"
+        "sha256": "54e5223a9c36fa5416f9158095d20825cfa2c040c868f2a75fc47e0ec3bb957c"
       },
       "artifact_slot": "crypto-core-artifact",
       "entry": null,
@@ -391,7 +391,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/storage.json",
-        "sha256": "0d26cc24139bd60baa76870ea7ba9741b66c83af05a14c19f243c09443be08e3"
+        "sha256": "0c0ff83a8de5b3b1bcf40c789ef61597fde9d26aad3926d7684e16eeb2b07b2c"
       },
       "artifact_slot": "storage-artifact",
       "entry": null,
@@ -979,7 +979,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/composer.json",
-        "sha256": "6522414b2252f71060e0cf7d07e6b36c8433630fcbcd8f0cd74a43cec24445bf"
+        "sha256": "cfd51bfe7bfc6acdf40b0fdaa8c125b1140793fa2dc61e254e44ea11d4f3bdb7"
       },
       "artifact_slot": "composer-artifact",
       "entry": null,
@@ -1062,7 +1062,7 @@
         },
         {
           "path": "docs/requirements-register.md",
-          "sha256": "370ba9416364d301ba7000d9729852efa1ee87145b3296757cbdc15724bcae16"
+          "sha256": "0e8db1beb096c4558d98b9bb8b658adb39cfdf4c35a013afe5588a4afc0cbd45"
         },
         {
           "path": "tools/vos/__init__.py",
@@ -1183,7 +1183,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/admission.json",
-        "sha256": "b1a805de97b781ea657b6a75e839d683166fb3378972c84fdce0a79be42e8ad4"
+        "sha256": "298aa1d10346c6f983a66bb56549b99e8e7d9ee985b6fcdf442a89fcfba637e3"
       },
       "artifact_slot": "admission-artifact",
       "entry": null,
