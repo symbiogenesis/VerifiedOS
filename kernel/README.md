@@ -1,20 +1,15 @@
 # Kernel instance
 
-This directory contains the original GC-free C implementation of one isolated
-kernel instance. The Gallina statements [PartitionContext.v](../proofs/PartitionContext.v),
-[CyclicExecutive.v](../proofs/CyclicExecutive.v) and [KernelInstance.v](../proofs/KernelInstance.v)
-describe its behavior. The [service-authoring contract](../docs/implementation/contracts/service-authoring.md#2-single-kernel-instance)
-and [scalar ABI](../docs/implementation/contracts/purecap-abi.md) define its
-interfaces, and [M4.4](../PLAN.md#m4--kernel) tracks the remaining work.
+GC-free C implements one isolated kernel instance. Its interfaces follow the
+[service-authoring contract](../docs/implementation/contracts/service-authoring.md#2-single-kernel-instance)
+and [scalar ABI](../docs/implementation/contracts/purecap-abi.md). Gallina specifies
+[context switching](../proofs/PartitionContext.v), the [cyclic executive](../proofs/CyclicExecutive.v)
+and the [kernel instance](../proofs/KernelInstance.v). [Remaining work](../PLAN.md#m4--kernel)
 
-[M4.4a's target campaign](#finite-compiled-target) compiles the C readers, context
-image, executive and target adapter into a two-partition C-class composition.
-Its RoT release and SLH verifier run on the host. The firmware handoff and kernel
-run on Sail, where the campaign checks capability bounds, scalar register
-restoration, semantic completion and table order. [The corpus member](../corpus/kernel-instance.s)
-replays the released memory and handoff record from that campaign.
-[M4.4b-i's scalar join](../docs/implementation/completion-log.md#m44b-i-bind-scalar-restart-and-service-effects)
-covers bounded crash-only restart with the supervisor and copy service.
+The [two-partition campaign](#finite-compiled-target) runs the RoT release and SLH
+verifier on the host and the firmware handoff and kernel on Sail. The
+[corpus member](../corpus/kernel-instance.s) replays the released bytes and handoff
+record. [Scalar restart evidence](../docs/implementation/completion-log.md#m44b-i-bind-scalar-restart-and-service-effects)
 
 ## Executive clock horizon
 
@@ -56,11 +51,9 @@ present). Q39 producer qualification and Q46b hosted acceptance remain open in
 | [vos/kernel_restore.py](../tools/vos/kernel_restore.py) | Scalar final restore emission and generated target controls, with distinct setup, restore and dispatch extents | [test_kernel_restore.py](../tools/tests/test_kernel_restore.py) checks assembler acceptance, missing observations, exact write multiplicity and stale build refusal; `kernel restore` checks actual emulator traces and in-program HTIF controls |
 | [include/vos_target.h](include/vos_target.h), [src/target.c](src/target.c), [test/target_unit.c](test/target_unit.c) and [vos/kernel_target.py](../tools/vos/kernel_target.py) | The exact scalar composition, actual byte readers and C switch/executive joined to assembly entry and final restore | `kernel target` runs the signed composition and executable defects on Sail |
 
-`python tools/run.py kernel check` runs the host-model and trace-reader
-differentials. `python tools/run.py kernel mutants` classifies each detected
-defect by the expectation it failed, whether a Gallina vector, a fixed consumer
-control or a release expectation. The [tool guide](../tools/README.md) lists
-both commands.
+`kernel check` runs host-model and trace-reader differentials. `kernel mutants`
+classifies detections by the failed Gallina vector, consumer control or release
+expectation. [Tool guide](../tools/README.md)
 
 On Linux, `python3 tools/run.py test --only kernelhandoff` compiles the separate
 handoff controls with warnings as errors, AddressSanitizer and UndefinedBehaviorSanitizer.
@@ -76,12 +69,12 @@ supplies these spans after checking the read-only handoff capabilities.
 
 ## Choices this code takes that the statements do not
 
-- **The CSR roster is an input.** R-07-015's restore quantifies over every CSR a partition can name, and no artifact enumerates that bank (KernelInstance.v gap b). The switch therefore walks a composition-supplied roster with each row's disposition and names no CSR itself.
-- **The static pending arm is a mask.** PartitionContext.v leaves `pending_partition` unconstrained; the host model realizes it as the successor's bits under a composition mask.
-- **Two table refusals are the consumer's own.** A zero-width slot, which the time-to-slot map can never select, and a table whose list order is not its time order. The second exists because KernelInstance.v's `SwitchesInTableOrder` reads the table in list order while `admits` admits any order; a time-driven executive over a table listed out of time order would fail the frame clause without making a runtime decision.
-- **A tenant is one partition.** Each record declares one partition, with one text extent, per tenant, and a record giving two partitions one tenant is refused rather than validated through its first member. R-07-037b's same-label groups and R-07-037e's elastic domains are therefore refused, not served.
+- **CSR roster.** Composition supplies each partition-nameable CSR and its restore disposition. The complete bank required by R-07-015 remains open (`KernelInstance.v`, gap b).
+- **Static pending bits.** The host model applies the composition mask to the successor's bits. `PartitionContext.v` leaves `pending_partition` unconstrained.
+- **Table checks.** The consumer refuses zero-width slots and entries out of time order. `SwitchesInTableOrder` reads list order, which must match the executive's time order.
+- **Tenant layout.** Each tenant has one partition and one text extent. The instance rejects same-label groups (R-07-037b) and elastic domains (R-07-037e).
 - **The capacities are build constants.** `VOS_MAX_SLOTS`, `VOS_MAX_PARTITIONS`, `VOS_MAX_CSRS` and `VOS_MAX_WINDOWS` size the records, and a build supplies each for its composition; a record needing more is refused. No register entry bounds any of them. The header's defaults serve the host model and the smoke: 64 slots cover R-11-021's reference top rung of 32 tenants with R-11-022a's second focus slot and a reserved band of up to 31 slots, whose size R-11-020 does not state; the roster and window defaults answer to no entry at all (KernelInstance.v gaps b and f).
-- **A stale saved image is refused before dispatch.** The host model checks KernelInstance.v gap a's barrier-sanitizes arm. The finite target composition publishes the bitmap bit, clears the resident source and consumes the model's defined filtered load before invoking the real semantic-completion predicate. A failed completion terminates this bounded observation through HTIF; general recovery policy remains open.
+- **Stale images.** The host model checks the barrier-sanitizes condition (`KernelInstance.v`, gap a). The target publishes the bit, clears the resident source and observes the filtered load before checking semantic completion. Failed completion terminates through HTIF. General recovery remains open.
 
 ## What is not here, and who supplies it
 
@@ -189,72 +182,57 @@ source closures, simulator/build receipt, host release compiler/binary, released
 payload, record, measurement registers and traces are bound before and after the
 campaign. An output lock and incomplete/failed status prevent stale success reuse.
 
-The composition owner in `kernel_target.py` declares two partitions, two slots,
-three shared windows and no reachable partition CSR or pending state. Firmware
-supplies exact kernel-data, timer, partition-execute and bitmap-word roots. Entry
-checks those capabilities, the stack, PCC, MTCC and MTDC, and compares the descriptor
-with the exact generated composition before its actual C reader accepts it. A
-different valid descriptor is refused, including changed data extents or widths.
+`kernel_target.py` composes two partitions, two slots and three shared windows,
+with no reachable partition CSR or pending state. Entry checks the firmware's
+kernel-data, timer, partition-execute and bitmap-word roots, stack, PCC, MTCC and
+MTDC. It requires the exact generated descriptor before invoking the C reader.
 Each successor PCC lacks access-system-registers. Its image contains a tagged,
-partition-bounded c3, a nonzero untagged c7 marker and no timer or kernel roots.
+partition-bounded `c3` and a nonzero untagged `c7`, and excludes timer and kernel roots.
 
-The declared retired-capability population is one initially tagged saved c4 and its sole
-temporary source c20. The exact eight-byte object occupies one capability granule
-at a 64-byte aligned location and is seeded once. The model's profile and capability
-granule select one exact eight-byte bitmap word. Publication ORs the object's bit
-into the existing word, preserving other retired bits. After publication, the source is
-cleared, the saved copy is loaded through the actual load filter, and its physical
-memory tag is checked. Those observations feed `vos_semantic_completion`; the
-epoch alone is insufficient. Borrowed and device/proxy populations are explicitly
-empty, and no asynchronous invocation exists. The kernel retains its broader data
-root through MTDC, the root table and derived register/protected-frame copies.
-The completion witness therefore assumes this fixed trusted kernel never recreates
-or regrants retired authority. The trace checks the sole mint occurs before
-publication, the original tagged representation is not reintroduced and no later
-memory access addresses the retired object. These finite checks do not prove the
-premise for arbitrary kernel code or establish TAL admission. The single-hart join
-covers the declared saved and resident copies. General sweeping, loan cancellation
-and device proxies require further evidence.
+The campaign retires a saved `c4` and its sole temporary source, `c20`. They name
+one eight-byte capability granule at a 64-byte aligned address. Publication ORs
+the object's bit into the existing eight-byte bitmap word. The campaign clears
+the source, loads the saved copy through the filter and checks its memory tag.
+`vos_semantic_completion` uses those observations in addition to the epoch.
 
-The reader captures each selected input image before `vos_target_switch`, compares
-the C output with that independent input and uses the scalar protocol checker on
-each contiguous MEPCC/restore/fence/dispatch transfer. Two real timer interrupts
-drive the C table cursor through one frame. The run decides order, not duration.
+The witness covers these saved and resident copies on one hart. It assumes the
+fixed trusted kernel uses its broader data root without recreating or regranting
+retired authority. The trace checks one mint before publication and the absence
+of any later tagged copy of the original representation or access to the object.
+Arbitrary kernel code, TAL admission, general sweeps, loans, device proxies and
+asynchronous invocations lie outside this campaign.
+
+The reader captures the selected image before `vos_target_switch`, checks the C
+output and validates each MEPCC/restore/fence/dispatch sequence. Two timer
+interrupts drive the C cursor through one frame for the table-order check.
 Fourteen executable controls cover missing/swapped/overbroad/wrong-permission roots,
 a sealed execute root, stack/MTDC substitutions, changed descriptors, resident or
 saved stale copies, epoch-only completion, a missing fence and a separately compiled
 wrong C register copy. The last two retain HTIF success and must fail their specific
 trace obligations; compilation failures receive no kill credit.
 
-`--export corpus/kernel-instance.s` writes the frozen corpus member only
-after the complete campaign passes. `--check corpus/kernel-instance.s`
-repeats the campaign and requires byte-identical generated source. The snapshot
-assembler must reproduce every released byte and symbol, including zero padding
-and the boot record. Its assembly is independently authored client C output and
-authored adapters, with no compiler/runtime library code or private signing keys.
-The containing compiler build remains in its native lane. `run.py model corpus`
-admits this member under the ordinary terminal HTIF contract; `kernel target`
-supplies its additional typed-trace observations and signed-release provenance.
+`--export corpus/kernel-instance.s` requires a passing campaign.
+`--check corpus/kernel-instance.s` reruns it and requires byte-identical source.
+The snapshot assembler reproduces every released byte and symbol, including
+padding and the boot record. The snapshot contains compiled project C and authored
+adapters. Compiler and runtime code and private keys stay outside it.
+`model corpus` checks terminal HTIF. `kernel target` adds typed traces and
+signed-release provenance.
 
 ## Scalar final restore
 
-[vos/kernel_restore.py](../tools/vos/kernel_restore.py)'s `emit` owns a final
-restore primitive for the C class with an empty partition-nameable CSR roster.
-The model's [CSR access check](../model/model/core/ext_regs.sail) denies every
-scalar CSR access to a successor PCC without access-system-registers permission.
-The emitter refuses V/M classes and nonempty rosters. This subset does not decide
-the general CSR roster, implicit vector CSR writes, or out-of-file capability and
-pending-state obligations.
+[vos/kernel_restore.py](../tools/vos/kernel_restore.py) emits final restore for a
+C-class partition with an empty CSR roster. Sail denies scalar CSR access when
+the successor PCC lacks access-system-registers. General CSR restoration, implicit
+vector CSR writes, out-of-file capabilities and pending state remain open.
+[CSR access check](../model/model/core/ext_regs.sail)
 
-On entry, `c31` points at a stable kernel-owned image containing 32 eight-byte
-capability slots followed by the successor MEPCC at byte 256. The complete image
-occupies 264 bytes. This is a separate transfer layout, not a C struct overlay of
-`vos_context`: that record has CSR fields after its merged-register file. The
-caller must construct the image and establish readable bounds, a null slot zero,
-successor confinement, a PCC without access-system-registers, and the revocation,
-timer and trap-state prerequisites before entry. The generated test harness
-constructs that image directly with capability stores. It supplies no firmware
-handoff or C-to-primitive binding.
+On entry, `c31` points to a stable, readable, kernel-owned 264-byte transfer
+image. The first 256 bytes contain 32 capability slots, with slot zero null.
+The last slot holds the successor MEPCC. The caller establishes successor
+confinement, removes access-system-registers from PCC and meets the revocation,
+timer and trap-state prerequisites. The standalone harness builds the image
+directly with capability stores.
 
 Setup reads the saved MEPCC through `c30` and installs it. The declared restore
 extent then loads `c1` through `c31` once each, in order, keeping `c31` as the image
