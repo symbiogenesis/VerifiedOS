@@ -37,8 +37,7 @@ from queue import Empty
 from typing import TYPE_CHECKING
 
 from tests.harness import Case, Lane
-from vos import env, sharding, timings
-from vos.cli.provision import switches
+from vos import sharding, timings
 from vos.report import Reporter
 from vos.sharding import Shard
 
@@ -137,8 +136,12 @@ def _lanes() -> frozenset[Lane]:
     `"toolchain"` is admitted on Linux only when the Sail opam switch is provisioned.
     """
     lanes: set[Lane] = {"any", LANE}
-    if LANE == "guest" and env.SAIL_SWITCH in switches():
-        lanes.add("toolchain")
+    if LANE == "guest":
+        from vos import env
+        from vos.cli.provision import switches
+
+        if env.SAIL_SWITCH in switches():
+            lanes.add("toolchain")
     return frozenset(lanes)
 
 
