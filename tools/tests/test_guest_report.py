@@ -488,7 +488,7 @@ def _target_setup_step(action: str, script: str, name: str, operation: str) -> s
             f'bash "$GITHUB_ACTION_PATH/setup.sh" {operation}']:
         return ""
     arms = re.findall(rf"(?ms)^    {re.escape(operation)}\)\n(.*?)^        ;;$", script)
-    return arms[0] if len(arms) == 1 else ""
+    return str(arms[0]) if len(arms) == 1 else ""
 
 
 def _campaign_restore_faults(gates: str, campaign: str, setup: str) -> list[str]:
