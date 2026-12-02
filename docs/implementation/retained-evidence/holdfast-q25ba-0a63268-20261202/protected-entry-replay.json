@@ -1,0 +1,25 @@
+{
+  "cases": {
+    "overlap": {
+      "outcome": "FramingShort",
+      "packet_capability_length": 40,
+      "retired": 354,
+      "trace_digest": "73f0e3b4c711e4c7"
+    },
+    "short": {
+      "outcome": "FramingShort",
+      "packet_capability_length": 40,
+      "retired": 292,
+      "trace_digest": "d7ab3a94d451c798"
+    },
+    "truncated": {
+      "outcome": "descriptor-refused",
+      "packet_capability_length": 32,
+      "retired": 164,
+      "trace_digest": "a46cd0115397c4ef"
+    }
+  },
+  "producer_revision": "0a63268b9c930b1e52a4f786e0a017b4a759f9de",
+  "report_sha256": "77afc2ca6cb47b3123dc8108a2be64921ca44c0e595f83e02635a617c5d806bd",
+  "scope": "compiled-development-protected-packet-entry"
+}
