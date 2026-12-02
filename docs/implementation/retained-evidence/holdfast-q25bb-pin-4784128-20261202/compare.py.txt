@@ -1,0 +1,212 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Compare the fresh Q25bb development target replay with its prior pinned evidence."""
+
+import argparse
+from hashlib import sha256
+import json
+from pathlib import Path
+import subprocess
+import sys
+
+ROOT = Path.cwd()
+sys.path.insert(0, str(ROOT / "tools"))
+
+from vos import copy_envelope, copy_package, copy_q25bb_client as client
+
+EVIDENCE = Path("docs/implementation/retained-evidence")
+BASELINE = EVIDENCE / "holdfast-q25bb-pin-74753bf-20261130"
+BASELINE_SHA256 = "4e92dbfde6a3c1c9ccfb752a48d59839b3927b4d0d2ccdaefb488848b9e71152"
+OLD = "74753bf5d1c0faf768459f15088efd2ac9c43bb1"
+PIN = "4784128dd8d85926c4102c57b477b56ed36cf752"
+THRESHOLDS = b"## Accounting and decision thresholds\n"
+CLIENT_CLOSURE = (
+    client.HOLDFAST_CLIENT_C,
+    client.HOLDFAST_CLIENT_H,
+    "tools/toolchain/__init__.py",
+    "tools/toolchain/cli/__init__.py",
+    "tools/toolchain/cli/holdfast_copy_trial.py",
+    "tools/toolchain/hashing.py",
+)
+REPLAY_MEMBERS = ("report.json", "envelope.json", "controls.json", "native-parity.json")
+
+
+def digest(raw):
+    return sha256(raw).hexdigest()
+
+
+def git(repo, *args):
+    return subprocess.check_output(
+        ["git", "--no-lazy-fetch", "--no-replace-objects", "-C", str(repo), *args],
+        timeout=30,
+    )
+
+
+def binding(path, raw):
+    return {"path": path.as_posix(), "sha256": digest(raw)}
+
+
+def load_member(manifest, name):
+    raw = (BASELINE / name).read_bytes()
+    assert manifest["files"][name] == {
+        "path": name, "encoding": "identity", "bytes": len(raw), "sha256": digest(raw),
+    }, name
+    return raw
+
+
+def without(doc, *keys):
+    return {key: value for key, value in doc.items() if key not in keys}
+
+
+def policy_slice(repo, revision):
+    path = "docs/assurance/workflow-contract.md"
+    raw = git(repo, "show", f"{revision}:{path}")
+    _, heading, rest = raw.partition(THRESHOLDS)
+    assert heading, f"{revision} has no accounting and decision thresholds"
+    return heading + rest.split(b"\n## ", 1)[0]
+
+
+def compare_preparation(manifest, target, report, work):
+    name = copy_package.RECORD
+    before = load_member(manifest, name)
+    after = (target / "prepared" / name).read_bytes()
+    assert report["prepared_source_sha256"] == digest(after)
+    old_record, record = json.loads(before), json.loads(after)
+    assert record["outputs"] == client.FROZEN_PREPARED_OUTPUTS
+    assert without(record, "sources") == without(old_record, "sources")
+    prior_revision = json.loads(load_member(manifest, "pin-replay.json"))["verifiedos_validation_revision"]
+    prior_paths = {}
+    for path in old_record["sources"]:
+        current_path = f"components/{path}" if path.startswith("copy-service/") else path
+        assert current_path not in prior_paths, current_path
+        prior_paths[current_path] = path
+    assert record["sources"].keys() == prior_paths.keys()
+    drift = {}
+    moved = {}
+    for path, current in record["sources"].items():
+        prior_path = prior_paths[path]
+        prior = old_record["sources"][prior_path]
+        assert digest(git(ROOT, "show", f"{prior_revision}:{prior_path}")) == prior, prior_path
+        assert digest(git(ROOT, "show", f"HEAD:{path}")) == current, path
+        assert digest((ROOT / path).read_bytes()) == current, path
+        if prior_path != path:
+            assert current == prior, path
+            moved[path] = {"previous_path": prior_path, "sha256": current}
+        if current != prior:
+            drift[path] = {"previous_sha256": prior, "current_sha256": current}
+
+    syntax = copy_package.check_syntax(ROOT, target / "prepared", work / "syntax")
+    assert syntax["returncode"] == 0 and syntax["source_record_sha256"] == digest(after)
+    old_syntax = json.loads(load_member(manifest, "syntax.json"))
+    assert old_syntax["source_record_sha256"] == digest(before)
+    local = ("root", "working_directory", "source_record_sha256")
+    assert without(syntax, *local) == without(old_syntax, *local)
+    (work / "syntax.json").write_text(json.dumps(syntax, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    return drift, moved
+
+
+def compare_fixed_join(manifest, target, report, envelope):
+    name = "fixed-development-join.json"
+    raw = load_member(manifest, name)
+    prior = json.loads(raw)
+    fixed = target / "q25bb-client.elf"
+    elf = fixed.read_bytes()
+    assert digest(elf) == report["elf_sha256"] == prior["candidate_elf_sha256"]
+    base = int(envelope["static_footprint"]["members"]["compiled C"]["start"], 16)
+    size = envelope["static_footprint"]["service_text_bytes"]
+    loaded = copy_envelope.read_elf(elf)
+    start = base - loaded.text_base
+    assert start >= 0 and base == prior["candidate_code_base"]
+    code = loaded.text[start:start + size]
+    entries = {name: int(entry["entry_pc"], 16) - base for name, entry in envelope["operations"].items()}
+    assert len(code) == size == prior["copy_bytes"] and digest(code) == prior["copy_rx_sha256"]
+    assert entries == prior["public_abi_offsets"]
+    reused = (name, "fixed-layout-replay.json", "activation-footprint.json",
+              "development-resource-envelope.json", "scalar-baseline-comparison.json")
+    return {
+        "service_rx_bytes": size,
+        "service_rx_sha256": digest(code),
+        "public_abi_offsets": entries,
+        "prior_observations": [binding(BASELINE / member, load_member(manifest, member)) for member in reused],
+    }
+
+
+def main():
+    args = argparse.ArgumentParser(description=__doc__)
+    args.add_argument("--source", type=Path, required=True)
+    args.add_argument("--output", type=Path, required=True)
+    opts = args.parse_args()
+    source, work = opts.source.resolve(strict=True), opts.output.resolve(strict=True)
+    target = work / "target"
+    prior_manifest_raw = (BASELINE / "manifest.json").read_bytes()
+    assert digest(prior_manifest_raw) == BASELINE_SHA256
+    prior_manifest = json.loads(prior_manifest_raw)
+    for name in REPLAY_MEMBERS:
+        load_member(prior_manifest, name)
+
+    assert git(source, "rev-parse", "HEAD").decode().strip() == PIN
+    assert not git(source, "diff", "--name-only", OLD, PIN, "--", *CLIENT_CLOSURE)
+    closure = {path: digest(git(source, "show", f"{PIN}:{path}")) for path in CLIENT_CLOSURE}
+    policy = policy_slice(source, PIN)
+    assert policy == policy_slice(source, OLD)
+    for path in ("tools/vos/copy_q25bb_client.py", "tools/vos/copy_envelope.py"):
+        assert (ROOT / path).read_bytes() == git(ROOT, "show", f"HEAD:{path}"), path
+
+    prior, prior_envelope, prior_controls = client.validate_bundle_dir(BASELINE, expected_revision=OLD)
+    report, envelope, controls = client.validate_bundle_dir(target, expected_revision=PIN)
+    local_report = ("holdfast_revision", "raw_log_sha256", "prepared_source_sha256",
+                    "envelope_sha256", "controls_sha256", "native_parity_sha256")
+    assert without(report, *local_report) == without(prior, *local_report)
+    assert report["holdfast_client_c_sha256"] == closure[client.HOLDFAST_CLIENT_C]
+    assert report["holdfast_client_h_sha256"] == closure[client.HOLDFAST_CLIENT_H]
+    local_envelope = ("raw_log_sha256", "prepared_source_sha256")
+    assert without(envelope, *local_envelope) == without(prior_envelope, *local_envelope)
+    current_cases = controls["controls"]
+    assert without(controls, "controls") == without(prior_controls, "controls")
+    assert current_cases.keys() == prior_controls["controls"].keys()
+    for name, current_case in current_cases.items():
+        assert without(current_case, "raw_log_sha256") == without(
+            prior_controls["controls"][name], "raw_log_sha256",
+        ), name
+        assert digest((target / "controls" / f"{name}.elf").read_bytes()) == current_case["elf_sha256"], name
+
+    parity = json.loads((target / "native-parity.json").read_bytes())
+    prior_parity = json.loads(load_member(prior_manifest, "native-parity.json"))
+    assert without(parity, "holdfast_revision") == without(prior_parity, "holdfast_revision")
+    try:
+        client.validate_bundle_dir(target, expected_revision=OLD)
+    except ValueError as error:
+        refusal = str(error)
+        assert refusal == "report: HoldFast revision differs from requested pin"
+    else:
+        raise AssertionError("accepted the previous pin for the fresh replay")
+
+    prep_drift, prep_moves = compare_preparation(prior_manifest, target, report, work)
+    fixed_join = compare_fixed_join(prior_manifest, target, report, envelope)
+    comparison = {
+        "schema": "verifiedos-holdfast-q25bb-development-comparison/1",
+        "holdfast_revision": PIN,
+        "previous_holdfast_revision": OLD,
+        "previous_manifest": binding(BASELINE / "manifest.json", prior_manifest_raw),
+        "verifiedos_validation_revision": git(ROOT, "rev-parse", "HEAD").decode().strip(),
+        "holdfast_toolchain_tree": git(source, "rev-parse", f"{PIN}:tools/toolchain").decode().strip(),
+        "unchanged_holdfast_client_closure_sha256": closure,
+        "unchanged_accounting_threshold_section_sha256": digest(policy),
+        "frozen_source_revision": client.FROZEN_SOURCE_REVISION,
+        "prepared_outputs_matched": len(client.FROZEN_PREPARED_OUTPUTS),
+        "preparation_source_changes": prep_drift,
+        "preparation_source_moves": prep_moves,
+        "standalone_c17_syntax_exit": 0,
+        "matching_target_elfs_and_normalized_traces": 1 + len(current_cases),
+        "matching_native_exit_comparisons": len(parity["parity_checks"]),
+        "stale_pin_refusal": refusal,
+        "fixed_development_join": fixed_join,
+        **client.NON_ACCEPTANCE_FLAGS,
+    }
+    (work / "comparison.json").write_text(json.dumps(comparison, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    print(f"Matched {1 + len(current_cases)} ELFs and normalized traces, "
+          f"{len(parity['parity_checks'])} native comparisons, "
+          f"{len(client.FROZEN_PREPARED_OUTPUTS)} prepared outputs and the retained fixed-layout service bytes")
+
+
+if __name__ == "__main__":
+    main()
