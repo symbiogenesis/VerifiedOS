@@ -687,6 +687,7 @@ These trials add no prerequisite to the current M7.1 realization route. A failed
   * Round uncertain physical costs conservatively. The exact search validator supplies development evidence and preserves every required admission proof obligation.
 
   * [ ] **Q5b · Compare the found placement on the admitted workload** · 5 h, range 3–7 · I
+    * **Export coverage:** the [placement exporter repair](docs/implementation/completion-log.md#placement-export-coverage) closes F-515. The actual composed workload and its product limits remain required for comparison.
     * **Structural candidate:** the [recognized two-stack subset](docs/implementation/portable-memory-planner.md#recognized-bipartite-crossing-candidate) reuses the existing bipartite-crossing construction behind the portable checker's retained baseline. Its bounded eligibility/span corpus supplies research evidence; the actual roster, target constraints and this item's product comparison remain required.
     * **CSV refusal controls:** MiniMalloc input and output share the pinned column validator, refusing duplicate offsets, synonymous-column collisions, unknown or missing columns and malformed record widths. Accepted append/replace roundtrips preserve original fields and inclusive lifetime/gap endpoints. These adapter controls supply no actual-roster comparison.
     * **Portable boundary:** the [host planner and adapters](docs/implementation/portable-memory-planner.md) retain a checked baseline, validate candidate placements and expose finite optimization evidence and bounded contract extraction. The command refuses input files and explicit search, certification or replay controls its selected action cannot consume, so `solve` cannot silently discard a supplied baseline and `check` cannot ignore requested certification. Desktop/service demonstrations are research inputs; this item still requires the actual roster, target constraints and product comparison. External solver admission remains subject to R-05-104 and R-05-105, and to the arm Q27a records.
@@ -2166,6 +2167,24 @@ Focused behavioral controls and workflow lint pass locally. The
 execution, pinned RTL device and persistence runs, and paired timing and peak
 memory checks as pending. Q2b records the selected comparison path and the
 missing source transport and machine-law inputs in its own cell.
+
+### Gallina oracle failure reporting and walk completeness
+
+- **F-626. Start:** the checked Gallina runner and the existing QuickChick and
+  kernel command paths. **Owns:** terminal diagnostics for a prover timeout or
+  signal during staging-dependent compilation, the generated vector run or the
+  property harness. **Check:** each of `quickchick properties`, `vectors` and
+  `freeze`, and `kernel vectors` exits with status 1 and a `FAIL` line naming the
+  exact file and cause. Focused controls inject both failure classes and retain
+  normal compilation, refusal and output publication behavior. **Join:** the
+  existing instrument switches and Host CI.
+- **F-630. Start:** the tracked `Walks.v` domain declarations and the exhaustive
+  walk reader. **Owns:** check the expected walk population and cardinalities
+  before reporting a successful exhaustive run. **Check:** a complete response
+  retains its verdict. A truncated count, duplicate name, missing walk or unknown
+  walk refuses by name even when each emitted row is internally consistent.
+  Derive the expected population from its declared source and exercise focused
+  host controls. **Join:** the existing native QuickChick recipe.
 
 ## Proof structure maintenance
 

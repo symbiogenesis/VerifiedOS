@@ -1180,9 +1180,9 @@ A defect this repository's own work introduced and the same item closed is a `me
 · Raised: Q38b
 · Disposition: closed at Q38b, such a line opening no region
 
-**F-515** owed-act: the memory-plan export carries neither `interior_empty_region_plan`, `build_plan` over inline `cons` chains, nor the alias `witness_Plan`, and no finding recorded either absence
+**F-515** owed-act: the memory-plan export omitted `interior_empty_region_plan`, built over inline `cons` chains, and the alias `witness_Plan`
 · Raised: Q38b
-· Disposition: open, Q5b
+· Disposition: closed by the [placement exporter repair](../implementation/completion-log.md#placement-export-coverage)
 
 **F-516** owed-act: apex and memplan look back for a decoration over text whose strings are not blanked, so a string holding a full stop ends the look-back early
 · Raised: Q38b

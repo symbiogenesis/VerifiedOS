@@ -1666,7 +1666,7 @@ Q38a–Q38l hardened proof-source readers, qualified instrument switches, adopte
 
 The finish predicate at `7eac8b19` required Q38f, Q38g, Q38h, Q38j and Q38l to land with no further child; all five landed. Q38i's comparison adds only its literals and lemmas. Q38h's final covering Guest CI run 36937812496 compares `28c26ec8` with `97ecd755` and finds no difference across all rewritten modules. Other children changed tools, harnesses, locks and guides. No existing statement moved.
 
-No finding remains assigned to a Q38 child as its open owner. F-515 belongs to Q5b; F-566 requires a register act; F-596/F-598 remain reported and unclosed; F-626/F-630/F-701/F-713 have no item owner; F-704 shares F-496's act. Child entries retain the instrument, kernel and measurement qualification boundaries.
+No finding remains assigned to a Q38 child as its open owner. The [placement exporter repair](#placement-export-coverage) closes F-515 within Q5b. F-566 requires a register act, F-596/F-598 remain reported and unclosed, and F-704 shares F-496's act. F-626 and F-630 are assigned to [Gallina oracle maintenance](../../PLAN.md#gallina-oracle-failure-reporting-and-walk-completeness). F-701 and F-713 have no item owner. Child entries retain the instrument, kernel and measurement qualification boundaries.
 
 Landed: Tier A. The parent's closing decides that its finish line held and its allocation was carried out. The integrator's read covers:
 
@@ -1706,7 +1706,7 @@ Landed: Tier A. The integrator's read covers the whole diff of the two gate modu
 
 **Archived estimate** · Q · 3.3 h actual · agent-parallel
 
-The apex, memplan, mutate, consttab and CIC corpus readers read decorated declarations or refuse unsupported shapes by name. Completed-record values and `Fail`/`Succeed` follow each reader's contract. The memory-plan reader still cannot read an inline `build_plan` application or alias; F-515 routes missing exported values to Q5b.
+The apex, memplan, mutate, consttab and CIC corpus readers read decorated declarations or refuse unsupported shapes by name. Completed-record values and `Fail`/`Succeed` follow each reader's contract. The [placement exporter repair](#placement-export-coverage) subsequently closed F-515.
 
 At `fea51b48` and integrated `d54ff530`, focused reader/consumer tests, type checks and derived-fact checks passed. Selected checker mutants and all review mutants were killed. Compared with base `754969b3`, live facts, memory-plan export, mutants, table values, declaration counts and dated campaign selections were unchanged. Four lexical issues were routed to Q38d; the corpus-reader change invalidates older reports.
 
@@ -1714,7 +1714,7 @@ At `fea51b48` and integrated `d54ff530`, focused reader/consumer tests, type che
   * **The memory-plan reader dropped a plan value completed from a base with `with` when its type was not written, or when a comment held a `match` or a full stop, at the base and at the first head.** Closed here by refusing every value completed from a base that assigns a field of `Plan`, read over the file with its comments blanked. F-512.
   * **The first head read a `Fail`, `Succeed` or other decoration on a line of its own above a declaration as absent: apex read the definition as live, memplan and consttab read it as kept, and mutate opened no region at it; the corpus exporter counted declarations under `Fail` and `Succeed`.** Closed here in each reader. F-513.
   * **mutate opened a region at a Rocq line whose first character lies inside a comment or a string, a column-0 `Definition` inside a comment among them, at the base as at the first head.** Closed here; the live tree has no such line. F-514.
-  * **The memory-plan export carries neither `interior_empty_region_plan`, which applies `build_plan` to two inline `cons` chains, nor `witness_Plan`, an alias, and no finding recorded either absence.** Open: Q5b, whose comparison reads the export. F-515.
+  * **The memory-plan export omitted `interior_empty_region_plan`, which applies `build_plan` to two inline `cons` chains, and the alias `witness_Plan`.** Closed by the [placement exporter repair](#placement-export-coverage). F-515.
   * **apex and memplan look back for a decoration over text whose comments are blanked and whose strings are not, so a string holding a full stop between a decoration and its command ends the look-back early and the command reads as undecorated.** Neither `ApexTheorem.v` nor `MemoryPlan.v` holds such a string. Open: Q38d. F-516.
   * **The decoration grammar is spelled once in each of apex, memplan, mutate, consttab and the corpus exporter, beside the gate's `CONTROL_PREFIXES`, where the tool guide's convention writes a parse once; its natural owner, `vos/proofs.py`, is a gate module that Q38b's cell did not own.** Open: Q38d. F-517.
   * **mutate's region keywords omit `Variant`, `CoInductive`, `CoFixpoint`, `Structure` and `Let`, so a line opening with one joins the region above it, and a rewrite of an `Inductive` as a `Variant` would move a region silently.** Open: Q38d. F-518.
@@ -4917,6 +4917,19 @@ measured product comparison remain open. [Local artifact disposition](static-mem
 ## Tooling maintenance
 
 **Change-aware CI selection.** Hosted checks and local fan-out use one classifier for prose, executable Markdown, model, RTL, proof and mixed changes. Focused selection, override and resumption controls and static analysis passed. Full-source Host CI passed at `6ddfd5dc8ab739f6271912f90d32fd7a40862c9d`, and every Guest lane was dispatched for that revision. `ci-scope-20261101-final` recorded the prose-only hosted control. [Host CI](https://github.com/symbiogenesis/VerifiedOS/actions/runs/41316405666) · [Guest dispatch](https://github.com/symbiogenesis/VerifiedOS/actions/runs/41317609248) · [Selection contract](../../tools/ci/README.md#change-selection) · [Local handoff contract](../../tools/fanout.md)
+
+### Placement export coverage
+
+**Archived completion**
+
+`c747f0f0` exports `interior_empty_region_plan` with its two literal arguments
+and resolves `witness_Plan` to the standing plan's arguments. `placement check`
+matched the generated bytes and `test --only test_memplan` passed 14 cases,
+including the live geometry, alias equality, malformed terms and the existing
+admission decisions. This closes F-515. Q5b still requires the actual roster
+comparison. [Export contract](placement-search.md#1-the-export)
+
+Landed: Tier A.
 
 ### Image placement replay
 
