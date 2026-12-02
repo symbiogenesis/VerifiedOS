@@ -222,7 +222,7 @@ def _coq_verdict(found: gallina.Prover, work: Path, rel: str, harness: Path,
                        "the harness would not build over the mutant")
     if quickchick:
         accepted = f"the proofs {gallina.RANDOMIZED}'s Require closure holds accepted it"
-        walked, said = gallina.walks(found, work, walker)
+        walked, said = gallina.walks(found, work, walker, check_population=False)
         if said:
             return Verdict(mutant, STILLBORN,
                            "the walk harness did not run over the mutant")

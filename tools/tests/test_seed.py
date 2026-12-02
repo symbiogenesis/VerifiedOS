@@ -40,6 +40,7 @@ _ROOT = TOOLS.parent
 # from outside that closure; Lone is support outside it, and Vectors is the enumerative
 # entry point, which Requires Far.
 _DIR = gallina.HARNESS_DIR
+_WALK_DOMAIN = "(*\n  walk-domain 9 prop_w\n*)\n"
 _CLOSED: dict[str, str] = {
     "proofs/A.v": "Definition a : nat := 1.\n",
     "proofs/B.v": "Require Import A.\nDefinition b : nat := a.\n",
@@ -53,7 +54,7 @@ _CLOSED: dict[str, str] = {
                                     "Require Import B Probe Side.\n"
                                     'Extract Constant newRandomSeed => '
                                     '"(Random.State.make [|7|])".\n',
-    f"{_DIR}/{gallina.EXHAUSTIVE}": "Require Import B.\n",
+    f"{_DIR}/{gallina.EXHAUSTIVE}": _WALK_DOMAIN + "Require Import B.\n",
 }
 
 
@@ -95,7 +96,7 @@ _RIG = {"proofs/A.v": "Definition a : nat := 1.\n",
             "From QuickChick Require Import QuickChick.\n"
             'Extract Constant newRandomSeed => "(Random.State.make [|7|])".\n'
             "Require Import Probe IPCProperties.\n",
-        f"tools/quickchick/{gallina.EXHAUSTIVE}": "Require Import IPCProperties.\n"}
+        f"tools/quickchick/{gallina.EXHAUSTIVE}": _WALK_DOMAIN + "Require Import IPCProperties.\n"}
 _PRINTS = {gallina.ENUMERATIVE: '= ["v 1"] : list string\n',
            gallina.EXHAUSTIVE: '= ["prop_w 9 9 0 -"] : list string\n',
            gallina.RANDOMIZED: "+++ Passed 10000 tests\n" * 2}
@@ -281,6 +282,11 @@ def _the_walks_decide_a_mutant_before_the_draws() -> None:
            and "prop_w: 2 of 9 point(s) refute it, the first at position 4" in refuted.detail
            and gallina.RANDOMIZED not in compiled,
            f"a refuted walk kills the mutant before a draw: {refuted} {compiled}")
+    shrunk = _done(0, '= ["prop_w 8 8 2 4"] : list string\n')
+    moved, compiled = _verdict(True, {gallina.EXHAUSTIVE: shrunk})
+    ensure(moved.outcome == KILLED and "2 of 8 point(s) refute it" in moved.detail
+           and gallina.RANDOMIZED not in compiled,
+           f"a refuted walk with a mutated domain remains an executed kill: {moved} {compiled}")
     held, compiled = _verdict(True, {})
     ensure(held.outcome == SURVIVED
            and "1 walked set(s) held and 2 drawn property set(s) passed" in held.detail
@@ -435,6 +441,12 @@ def _the_randomized_baseline_refuses_what_does_not_replay_or_hold() -> None:
         ensure(got is None and f"{gallina.EXHAUSTIVE} is not green" in why
                and gallina.RANDOMIZED not in compiled,
                f"a walk that {label} is no baseline: {why} {compiled}")
+    got, why, compiled = _baseline(_RIG, {
+        gallina.EXHAUSTIVE: _done(0, '= ["prop_w 8 8 0 -"] : list string\n'),
+    })
+    ensure(got is None and "prop_w: expected 9 point(s), walked 8" in why
+           and gallina.RANDOMIZED not in compiled,
+           f"a truncated pristine domain is no baseline: {why} {compiled}")
     got, why, compiled = _baseline(_RIG, {})
     ensure(got == [] and not why and "IPCProperties.v" in compiled
            and compiled[-2:] == [gallina.EXHAUSTIVE, gallina.RANDOMIZED],
