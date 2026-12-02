@@ -198,6 +198,10 @@ def findings(root: Path) -> tuple[list[str], int]:
             findings.append(f"{rel}: retained copy cannot be read ({error})")
     copies = {rel: _bytes_identity(blob) for rel, blob in data.items()}
     by_cited = {_cited(rel): rel for rel in names}
+    by_directory: dict[str, list[str]] = {}
+    for name in by_cited:
+        directory, slash, _ = name.rpartition("/")
+        by_directory.setdefault(directory + slash, []).append(name)
     evidence = (root / EVIDENCE).resolve()
     compared = 0
     for rel in copies:
@@ -212,7 +216,9 @@ def findings(root: Path) -> tuple[list[str], int]:
         if name.startswith(prefix) or not name.endswith((".md", ".json")):
             continue
         text = (root / name).read_text(encoding="utf-8", errors="replace")
-        present = [cited for cited in by_cited if cited in text]
+        # An exact citation must contain its directory prefix, including the slash.
+        present = {cited for directory, members in by_directory.items() if directory in text
+                   for cited in members if cited in text}
         if name.endswith(".json"):
             if not present:
                 continue
@@ -252,9 +258,10 @@ def findings(root: Path) -> tuple[list[str], int]:
                                     f"{_cited(rel)}, not its retained copy's bytes")
                 else:
                     roots.add(rel)
-        findings.extend(f"{name}: cites {cited} without linking its retained copy"
-                        for cited in present
-                        if re.search(r"(?<!\[)" + re.escape(f"`{cited}`"), text))
+        if present:
+            findings.extend(f"{name}: cites {cited} without linking its retained copy"
+                            for cited in by_cited if cited in present
+                            if re.search(r"(?<!\[)" + re.escape(f"`{cited}`"), text))
     bundled, members, hashes = _bundles(root, names, data, copies, roots)
     findings += bundled
     seen |= members

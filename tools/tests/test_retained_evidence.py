@@ -44,8 +44,10 @@ def _controls() -> None:
         f"{EVIDENCE}/README.md": "# copies\n",
         f"{EVIDENCE}/root/build/a/report.json": report,
         f"{EVIDENCE}/out/b.json": "{}\n",
+        f"{EVIDENCE}/root-level.json": "{}\n",
         "docs/implementation/log.md": note,
         "record.json": json.dumps({"x": {"path": "/root/build/a/report.json", "sha256": sha}}),
+        "root-record.json": json.dumps({"observed": "retained root-level.json result"}),
     }
     with sandbox_tree(base) as root:
         findings, compared = _findings(root)
@@ -57,6 +59,7 @@ def _controls() -> None:
                                                   "sha256": other})},
         "invalid citation record": {"record.json": '{"path": "/root/build/a/report.json",'},
         "unlinked citation": {"docs/other.md": "See `out/b.json`.\n"},
+        "unlinked root-level citation": {"docs/other.md": "See `root-level.json`.\n"},
         "uncited copy": {f"{EVIDENCE}/out/c.json": "{}\n"},
         "invalid copy": {f"{EVIDENCE}/out/b.json": "{\n"},
     }
