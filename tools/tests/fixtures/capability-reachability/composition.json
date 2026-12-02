@@ -1,0 +1,77 @@
+{
+  "schema": "q49b-synthetic-composition-v1",
+  "principal": "opaque-argument-caller",
+  "address_bits": 36,
+  "roots": [
+    "arg",
+    "read-only",
+    "sentry",
+    "device",
+    "integer"
+  ],
+  "ram": [
+    [
+      64,
+      80
+    ],
+    [
+      128,
+      144
+    ]
+  ],
+  "device": [
+    [
+      512,
+      520
+    ]
+  ],
+  "allowed": [
+    {
+      "bounds": [
+        64,
+        80
+      ],
+      "permissions": [
+        "read"
+      ]
+    },
+    {
+      "bounds": [
+        128,
+        144
+      ],
+      "permissions": [
+        "read"
+      ]
+    },
+    {
+      "bounds": [
+        136,
+        144
+      ],
+      "permissions": [
+        "write"
+      ]
+    },
+    {
+      "bounds": [
+        512,
+        520
+      ],
+      "permissions": [
+        "read"
+      ]
+    }
+  ],
+  "handoff": {
+    "retired": [
+      192,
+      200
+    ],
+    "holders": {
+      "cpu": "live",
+      "irq-save": "saved",
+      "dma": "device"
+    }
+  }
+}

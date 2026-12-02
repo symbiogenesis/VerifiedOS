@@ -1,0 +1,363 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Compare a bounded synthetic snapshot with independent composition expectations.
+
+The [Q49b snapshot contract](../../docs/assurance/proof-reuse/hardware.md#capability-reachability-from-a-development-snapshot)
+owns the population and interpretation. This reader consumes decoded values,
+not compressed capabilities or the architectural state of a running system.
+The composition fixes the complete root roster, readable RAM, opaque MMIO,
+and allowed direct access. The snapshot binds its exact bytes and carries one
+decoded value per root and RAM granule, including cleared tags. Revocation
+entries use aligned loaded-base addresses and explicitly state even clear bits.
+The optional handoff projects resident and filtered-restore roots to Q22a's
+observer and checks in-flight device extents independently of open windows.
+"""
+
+import json
+from collections import deque
+from dataclasses import dataclass, replace
+from hashlib import sha256
+from typing import TYPE_CHECKING, cast
+
+from vos import revocation
+from vos.jsonutil import unique_object
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from vos.jsonc import Json
+
+
+MAX_GRANULES = 64
+MAX_ROOTS = 8
+GRANULE = revocation.GRANULE
+ACCESS = frozenset({"read", "write", "execute"})
+STORES = frozenset({"write", "store-capability", "store-local-capability"})
+PERMISSIONS = ACCESS | STORES | {
+    "global", "load-capability", "load-global", "load-mutable",
+    "seal", "unseal", "access-system-registers",
+}
+
+type Span = tuple[int, int]
+type Path = tuple[str | int, ...]
+
+
+@dataclass(frozen=True)
+class Capability:
+    bounds: Span
+    cursor: int
+    tag: bool
+    permissions: tuple[str, ...]
+    seal_state: str
+
+
+@dataclass(frozen=True)
+class Reachable:
+    capability: Capability
+    path: Path
+
+
+@dataclass(frozen=True)
+class Interval:
+    bounds: Span
+    permissions: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class Excess:
+    bounds: Span
+    permission: str
+    path: Path
+
+
+@dataclass(frozen=True)
+class Comparison:
+    principal: str
+    composition_sha256: str
+    snapshot_sha256: str
+    facts: str
+    root_roster: tuple[str, ...]
+    reachable: tuple[Reachable, ...]
+    observed: tuple[Interval, ...]
+    excess: tuple[Excess, ...]
+    sentries: tuple[Reachable, ...]
+    opaque_device_intervals: tuple[Span, ...]
+    surviving_holders: tuple[str, ...] | None
+
+
+def _object(value: Json, keys: set[str]) -> dict[str, Json]:
+    if not isinstance(value, dict) or value.keys() != keys:
+        raise ValueError(f"expected exactly these fields: {', '.join(sorted(keys))}")
+    return value
+
+
+def _array(value: Json, limit: int, label: str) -> list[Json]:
+    if not isinstance(value, list) or len(value) > limit:
+        raise ValueError(f"{label} must contain at most {limit} entries")
+    return value
+
+
+def _integer(value: Json, minimum: int, maximum: int, label: str) -> int:
+    if type(value) is not int or not minimum <= value <= maximum:
+        raise ValueError(f"{label} outside [{minimum}, {maximum}]")
+    return value
+
+
+def _bool(value: Json, label: str) -> bool:
+    if type(value) is not bool:
+        raise ValueError(f"{label} must be boolean")
+    return value
+
+
+def _name(value: Json) -> str:
+    if not isinstance(value, str) or not value or value.strip() != value:
+        raise ValueError("expected a nonempty name without surrounding whitespace")
+    return value
+
+
+def _permissions(value: Json, vocabulary: frozenset[str]) -> tuple[str, ...]:
+    names = tuple(_name(item) for item in _array(value, len(vocabulary), "permissions"))
+    if len(set(names)) != len(names) or not set(names) <= vocabulary:
+        raise ValueError("unknown or duplicate permission")
+    return tuple(sorted(names))
+
+
+def _span(value: Json, address_limit: int, *, empty: bool = False) -> Span:
+    pair = _array(value, 2, "interval")
+    if len(pair) != 2:
+        raise ValueError("interval must contain both endpoints")
+    start = _integer(pair[0], 0, address_limit, "interval start")
+    stop = _integer(pair[1], start + int(not empty), address_limit, "interval end")
+    return start, stop
+
+
+def _capability(value: Json, address_limit: int) -> Capability:
+    obj = _object(value, {"bounds", "cursor", "tag", "permissions", "seal_state"})
+    state = _name(obj["seal_state"])
+    if state not in {"unsealed", "sealed", "sentry"}:
+        raise ValueError("unknown seal state")
+    return Capability(_span(obj["bounds"], address_limit, empty=True),
+                      _integer(obj["cursor"], 0, address_limit - 1, "cursor"),
+                      _bool(obj["tag"], "capability tag"),
+                      _permissions(obj["permissions"], PERMISSIONS), state)
+
+
+def _align_up(address: int) -> int:
+    return ((address + GRANULE - 1) // GRANULE) * GRANULE
+
+
+def _granule_count(bounds: Span) -> int:
+    return max(0, (bounds[1] - _align_up(bounds[0])) // GRANULE)
+
+
+def _intersection(left: Span, right: Span) -> Span:
+    return max(left[0], right[0]), min(left[1], right[1])
+
+
+@dataclass(frozen=True)
+class Memory:
+    cells: dict[int, Capability]
+    device: tuple[Span, ...]
+    bits: dict[int, bool]
+
+    def revoked(self, cap: Capability) -> bool:
+        address = (cap.bounds[0] // GRANULE) * GRANULE
+        if address not in self.bits:
+            raise ValueError(f"missing revocation value for base granule {address:#x}")
+        return self.bits[address]
+
+    def edges(self, parent: Capability) -> dict[int, Capability]:
+        permissions = set(parent.permissions)
+        if parent.seal_state != "unsealed" or not {"read", "load-capability"} <= permissions:
+            return {}
+        low, high = parent.bounds
+        addresses = [address for address in self.cells if low <= address <= high - GRANULE]
+        opaque = sum(_granule_count(_intersection(parent.bounds, interval))
+                     for interval in self.device)
+        if len(addresses) + opaque != _granule_count(parent.bounds):
+            raise ValueError(f"missing readable granule within [{low:#x}, {high:#x})")
+        remove = set()
+        if "load-global" not in permissions:
+            remove.add("global")
+        if "load-mutable" not in permissions:
+            remove.update(STORES)
+        children = {}
+        for address in sorted(addresses):
+            cap = self.cells[address]
+            if cap.tag and not self.revoked(cap):
+                effective = tuple(sorted(set(cap.permissions) - remove))
+                children[address] = replace(cap, permissions=effective)
+        return children
+
+
+def _address_map[T](value: Json, address_limit: int, label: str,
+                    read: Callable[[Json], T], *, max_entries: int = MAX_GRANULES) -> dict[int, T]:
+    entries: dict[int, T] = {}
+    for item in _array(value, max_entries, label):
+        row = _object(item, {"address", "value"})
+        address = _integer(row["address"], 0, address_limit - GRANULE, label)
+        if address % GRANULE or address in entries:
+            raise ValueError(f"unaligned or duplicate {label} address {address:#x}")
+        entries[address] = read(row["value"])
+    return entries
+
+
+def _memory(plan: dict[str, Json], snap: dict[str, Json], limit: int) -> Memory:
+    ram = tuple(_span(item, limit) for item in _array(plan["ram"], MAX_GRANULES, "RAM ranges"))
+    device = tuple(_span(item, limit) for item in _array(plan["device"], MAX_GRANULES, "device ranges"))
+    extents = sorted((*ram, *device))
+    if (any(start % GRANULE or stop % GRANULE for start, stop in extents)
+            or any(left[1] > right[0] for left, right in zip(extents, extents[1:]))):
+        raise ValueError("RAM and device ranges must be aligned and disjoint")
+    if sum(_granule_count(span) for span in ram) > MAX_GRANULES:
+        raise ValueError(f"readable RAM exceeds {MAX_GRANULES} granules")
+    cells = _address_map(snap["granules"], limit, "captured granule",
+                         lambda value: _capability(value, limit))
+    expected = {address for start, stop in ram for address in range(start, stop, GRANULE)}
+    if cells.keys() != expected:
+        raise ValueError("captured granules differ from declared readable RAM")
+    bits = _address_map(snap["revoked"], limit, "revocation bit",
+                        lambda value: _bool(value, "revocation bit"), max_entries=2 * MAX_GRANULES)
+    return Memory(cells, device, bits)
+
+
+def _walk(roots: dict[str, Capability], memory: Memory) -> tuple[Reachable, ...]:
+    paths: dict[Capability, Path] = {}
+    frontier: deque[Capability] = deque()
+    for name in sorted(roots):
+        cap = roots[name]
+        if cap.tag and cap not in paths:
+            paths[cap] = (name,)
+            frontier.append(cap)
+
+    edges: dict[Capability, dict[int, Capability]] = {}
+    while frontier:
+        parent = frontier.popleft()
+        children = memory.edges(parent)
+        edges[parent] = children
+        for address, child in children.items():
+            if child not in paths:
+                paths[child] = (*paths[parent], address)
+                frontier.append(child)
+
+    # Each granule yields at most four permission readings under the two
+    # independent load-transitivity masks.
+    if (len(paths) > len(roots) + 4 * len(memory.cells) or edges.keys() != paths.keys()
+            or any(root.tag and root not in paths for root in roots.values())
+            or any(child not in paths for children in edges.values() for child in children.values())):
+        raise RuntimeError("reachability did not reach its bounded fixed point")
+    for cap, (name, *steps) in paths.items():
+        reached = roots[cast("str", name)]
+        for address in steps:
+            reached = edges[reached][cast("int", address)]
+        if reached != cap:
+            raise RuntimeError("retained witness does not follow the load edges")
+    return tuple(Reachable(cap, path) for cap, path in paths.items())
+
+
+def _authority(reachable: tuple[Reachable, ...],
+               allowed: tuple[Interval, ...]) -> tuple[tuple[Interval, ...], tuple[Excess, ...]]:
+    direct = tuple(item for item in reachable if item.capability.seal_state == "unsealed"
+                   and ACCESS.intersection(item.capability.permissions))
+    endpoints = sorted({point for row in allowed for point in row.bounds}
+                       | {point for row in direct for point in row.capability.bounds})
+    observed = []
+    excess = []
+    for bounds in zip(endpoints, endpoints[1:]):
+        low, high = bounds
+        permitted = {perm for row in allowed if row.bounds[0] <= low < high <= row.bounds[1]
+                     for perm in row.permissions}
+        witnesses: dict[str, Path] = {}
+        # The breadth-first order is by path length, then deterministic tie
+        # order, so the first witness for each permission is shortest.
+        for row in direct:
+            cap = row.capability
+            if cap.bounds[0] <= low < high <= cap.bounds[1]:
+                for permission in ACCESS.intersection(cap.permissions):
+                    witnesses.setdefault(permission, row.path)
+        if witnesses:
+            observed.append(Interval(bounds, tuple(sorted(witnesses))))
+            excess.extend(Excess(bounds, p, witnesses[p]) for p in sorted(witnesses.keys() - permitted))
+    return tuple(observed), tuple(excess)
+
+
+def _overlaps(left: Span, right: Span) -> bool:
+    low, high = _intersection(left, right)
+    return low < high
+
+
+def _handoff(expected: Json, actual: Json, limit: int, memory: Memory) -> tuple[str, ...] | None:
+    if expected is None and actual is None:
+        return None
+    plan = _object(expected, {"retired", "holders"})
+    retired = _span(plan["retired"], limit)
+    roster = plan["holders"]
+    observed = actual
+    if (not isinstance(roster, dict) or not roster or len(roster) > MAX_GRANULES
+            or not isinstance(observed, dict) or roster.keys() != observed.keys()):
+        raise ValueError("incomplete handoff holder roster")
+    holders = []
+    device = []
+    marked = frozenset((0, address // GRANULE) for address, revoked in memory.bits.items() if revoked)
+    for name, kind in sorted(roster.items()):
+        _name(name)
+        if kind == "device":
+            row = _object(observed[name], {"authority", "in_flight"})
+            authority = None if row["authority"] is None else _capability(row["authority"], limit)
+            transfer = None if row["in_flight"] is None else _span(row["in_flight"], limit)
+            if ((authority is not None and authority.tag and _overlaps(retired, authority.bounds))
+                    or (transfer is not None and _overlaps(retired, transfer))):
+                device.append(name)
+        elif kind == "live" or kind == "saved":
+            fields = {"authority", "filtered_restore"} if kind == "saved" else {"authority"}
+            row = _object(observed[name], fields)
+            authority = _capability(row["authority"], limit)
+            affected = _overlaps(retired, authority.bounds)
+            filtered = kind == "saved" and _bool(row["filtered_restore"], "filtered restore")
+            if authority.tag and filtered and affected:
+                memory.revoked(authority)
+            cap = revocation.Capability(*authority.bounds, tag=authority.tag, retired=affected)
+            holders.append(revocation.Holder(name, kind, 0, cap, filtered_restore=filtered))
+        else:
+            raise ValueError("unknown handoff holder kind")
+    return tuple(sorted((*revocation.exposed(revocation.State(tuple(holders), bits=marked)), *device)))
+
+
+def _decode(data: bytes) -> Json:
+    try:
+        return cast("Json", json.loads(data.decode("utf-8"), object_pairs_hook=unique_object))
+    except RecursionError as exc:
+        raise ValueError("fixture JSON nesting exceeds the reader limit") from exc
+
+
+def compare(composition: bytes, snapshot: bytes) -> Comparison:
+    """Refuse incomplete input before publishing any authority comparison."""
+    plan = _object(_decode(composition), {"schema", "principal", "address_bits", "roots",
+                                          "ram", "device", "allowed", "handoff"})
+    snap = _object(_decode(snapshot), {"schema", "principal", "composition_sha256", "roots",
+                                       "granules", "revoked", "handoff"})
+    if plan["schema"] != "q49b-synthetic-composition-v1" or snap["schema"] != "q49b-synthetic-snapshot-v1":
+        raise ValueError("only the synthetic Q49b fixture schemas are supported")
+    plan_hash = sha256(composition).hexdigest()
+    principal = _name(plan["principal"])
+    if snap["composition_sha256"] != plan_hash or snap["principal"] != principal:
+        raise ValueError("snapshot does not bind the supplied composition and principal")
+    limit = 1 << _integer(plan["address_bits"], GRANULE.bit_length(), 64, "address bits")
+    roster = tuple(_name(item) for item in _array(plan["roots"], MAX_ROOTS, "root roster"))
+    values = snap["roots"]
+    if (not roster or len(set(roster)) != len(roster)
+            or not isinstance(values, dict) or values.keys() != set(roster)):
+        raise ValueError("incomplete or duplicate root roster")
+    roots = {name: _capability(value, limit) for name, value in values.items()}
+    allowed = []
+    for item in _array(plan["allowed"], MAX_GRANULES, "allowed intervals"):
+        row = _object(item, {"bounds", "permissions"})
+        allowed.append(Interval(_span(row["bounds"], limit), _permissions(row["permissions"], ACCESS)))
+    memory = _memory(plan, snap, limit)
+    surviving = _handoff(plan["handoff"], snap["handoff"], limit, memory)
+    reached = _walk(roots, memory)
+    observed, excess = _authority(reached, tuple(allowed))
+    sentries = tuple(row for row in reached if row.capability.seal_state == "sentry"
+                     and "execute" in row.capability.permissions)
+    return Comparison(principal, plan_hash, sha256(snapshot).hexdigest(), "synthetic",
+                      tuple(sorted(roster)), reached, observed, excess, sentries,
+                      tuple(sorted(memory.device)), surviving)

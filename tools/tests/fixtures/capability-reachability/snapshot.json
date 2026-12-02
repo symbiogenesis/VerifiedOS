@@ -1,0 +1,206 @@
+{
+  "schema": "q49b-synthetic-snapshot-v1",
+  "principal": "opaque-argument-caller",
+  "composition_sha256": "68e3011614447ae67ba0e317478bd8cc8ce419839513a635f407662ba9e05e14",
+  "roots": {
+    "arg": {
+      "bounds": [
+        64,
+        80
+      ],
+      "cursor": 64,
+      "tag": true,
+      "permissions": [
+        "read",
+        "load-capability",
+        "global",
+        "load-global",
+        "load-mutable"
+      ],
+      "seal_state": "unsealed"
+    },
+    "read-only": {
+      "bounds": [
+        64,
+        80
+      ],
+      "cursor": 64,
+      "tag": true,
+      "permissions": [
+        "read",
+        "load-capability"
+      ],
+      "seal_state": "unsealed"
+    },
+    "sentry": {
+      "bounds": [
+        256,
+        264
+      ],
+      "cursor": 256,
+      "tag": true,
+      "permissions": [
+        "read",
+        "execute",
+        "load-capability",
+        "load-global"
+      ],
+      "seal_state": "sentry"
+    },
+    "device": {
+      "bounds": [
+        512,
+        520
+      ],
+      "cursor": 512,
+      "tag": true,
+      "permissions": [
+        "read",
+        "load-capability"
+      ],
+      "seal_state": "unsealed"
+    },
+    "integer": {
+      "bounds": [
+        1024,
+        1032
+      ],
+      "cursor": 1024,
+      "tag": false,
+      "permissions": [
+        "read",
+        "load-capability",
+        "global",
+        "load-global",
+        "load-mutable"
+      ],
+      "seal_state": "unsealed"
+    }
+  },
+  "granules": [
+    {
+      "address": 64,
+      "value": {
+        "bounds": [
+          128,
+          144
+        ],
+        "cursor": 136,
+        "tag": true,
+        "permissions": [
+          "read",
+          "load-capability",
+          "write",
+          "store-capability",
+          "global"
+        ],
+        "seal_state": "unsealed"
+      }
+    },
+    {
+      "address": 72,
+      "value": {
+        "bounds": [
+          1024,
+          1032
+        ],
+        "cursor": 1024,
+        "tag": false,
+        "permissions": [
+          "read",
+          "load-capability",
+          "global",
+          "load-global",
+          "load-mutable"
+        ],
+        "seal_state": "unsealed"
+      }
+    },
+    {
+      "address": 128,
+      "value": {
+        "bounds": [
+          192,
+          200
+        ],
+        "cursor": 192,
+        "tag": true,
+        "permissions": [
+          "read",
+          "write"
+        ],
+        "seal_state": "unsealed"
+      }
+    },
+    {
+      "address": 136,
+      "value": {
+        "bounds": [
+          64,
+          80
+        ],
+        "cursor": 64,
+        "tag": true,
+        "permissions": [
+          "read",
+          "load-capability"
+        ],
+        "seal_state": "unsealed"
+      }
+    }
+  ],
+  "revoked": [
+    {
+      "address": 64,
+      "value": false
+    },
+    {
+      "address": 128,
+      "value": false
+    },
+    {
+      "address": 192,
+      "value": true
+    }
+  ],
+  "handoff": {
+    "cpu": {
+      "authority": {
+        "bounds": [
+          192,
+          200
+        ],
+        "cursor": 192,
+        "tag": false,
+        "permissions": [
+          "read",
+          "write"
+        ],
+        "seal_state": "unsealed"
+      }
+    },
+    "irq-save": {
+      "authority": {
+        "bounds": [
+          192,
+          200
+        ],
+        "cursor": 192,
+        "tag": true,
+        "permissions": [
+          "read",
+          "write"
+        ],
+        "seal_state": "unsealed"
+      },
+      "filtered_restore": true
+    },
+    "dma": {
+      "authority": null,
+      "in_flight": [
+        512,
+        520
+      ]
+    }
+  }
+}
