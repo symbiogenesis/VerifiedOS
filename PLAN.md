@@ -5,9 +5,10 @@
 This plan owns outstanding work. Contracts define interfaces and acceptance
 criteria. [Requirements register](docs/requirements-register.md) · [Design specification](docs/spec.md) · [Accepted results](docs/implementation/completion-log.md)
 
-The first release targets a general-purpose laptop. Build the executable
-reference, accept composed software at M8a and matching scalar RTL at M8b,
-then harden and qualify the physical machine.
+The first release targets a general-purpose laptop. M8a accepts the composed
+software and its measurements on the executable reference. M8b independently
+accepts the scalar RTL comparison against the same image. The release also
+requires software hardening and physical qualification. [MVP gates](#m8m10-and-later) · [Release requirements](docs/spec.md#r-18-004a)
 
 ## Host migration status
 
@@ -321,7 +322,7 @@ Co-simulation exercises **both static memory latencies** and bank-staggered main
 
 ## 12. Build order, milestones, and execution state
 
-Milestones group deliverables and evidence. Start authoring with named inputs and a landed acceptance predicate. Integrate against the artifacts the item consumes. Software (M) closes at **M8a** and scalar RTL (R) at **M8b**. Shared decisions and instruments (S) and assessments (Q) gate their explicit consumers. Early Q items address the product critique, and later items compare requirements with external evidence. [Product critique](docs/background/critique.md#the-two-theses)
+Milestones group deliverables and evidence. Start authoring with named inputs and a landed acceptance predicate. Integrate against the artifacts the item consumes. The software MVP closes at **M8a**, and the scalar RTL co-simulation MVP closes at **M8b**. Shared decisions and instruments (S) and assessments (Q) gate their explicit consumers. Early Q items address the product critique, and later items compare requirements with external evidence. [Product critique](docs/background/critique.md#the-two-theses)
 
 Build scalar first. Add V/M/FEC datapaths last (M10) when measurements justify them. Use R-15-007d's frozen capability width for immutable images and sealed blobs. R-15-007's conditional RVY review can amend width or format before freeze. A later break requires an approved invalidation or reprovisioning transition.
 
@@ -1563,7 +1564,6 @@ The RTL track, in parallel from the M0 freeze:
 * [ ] **M8b · Co-simulation MVP: R3 complete** · 2 h, range 1–3 · I
   * **Execute:** Accept R3's exact artifact and image comparison without waiting for the M8a ceremony. Reuse the corpus and boot evidence at the same identities; changed RTL, configuration or software renews affected checks. Physical macro qualification remains separate.
   * The RTL artifact of record in hand, corpus-green under Verilator and booting the same image to the same console and event digests.
-  * Everything after the two is hardware realization and hardening.
 * [ ] **M9 · Synthesize and boot scalar purecap on FPGA** · 30 h, range 20–40 · X
   * **Execute:** Prepare the selected board's pin, clock, reset and memory constraints and synthesis scripts beside R3. Final synthesis joins its accepted artifact; board execution reuses the corpus and M7 reference digests. Add no board-only replacement functional suite.
   * Synthesize the R3 artifact for the board ([§11](#11-building-an-fpga-from-it-all)); the purecap golden-model images (M1–M7) boot on it directly, differentially tested against M7; and the exit criterion is **M0.10's replacement pair rather than an ISA-test suite**, the differential corpus green on the board and the composed image reaching the same console and event digests as the golden emulator. M0.6f excluded `riscv-tests` outright, so *ISA tests green* names a corpus this machine refuses in full, and no item below generates a replacement: [§0](#0-the-discipline-two-languages-two-golden-models)'s Isla derivation of ISA test vectors from the frozen model is the route and it carries no cell.
