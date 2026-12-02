@@ -18,13 +18,14 @@ Size jobs to the process CPU allocation with `os.process_cpu_count()`.
 ## One entry point, and the commands under it
 
 List commands with `run.py help` and arguments with `run.py <command> --help`.
-A bare `run.py` runs the complete host gate on GitHub Actions.
-[Local check schedule](#check-scheduling-during-fan-out) · [Validation handoff](../AGENTS.md#tool-execution-and-validation)
+A bare `run.py` selects the combined host gate. The complete host suites run on
+GitHub Actions. [Local check schedule](#check-scheduling-during-fan-out) · [Validation handoff](../AGENTS.md#tool-execution-and-validation)
 
 Host CI runs on Windows and Ubuntu, without initialized submodules, for pushes
-and pull requests to `main` and dispatches from `main`. The optional dispatch
-`revision` must be a full commit SHA on `main`. Refusal skips every later step,
-including reporting, workflow analysis and model hooks. [Host workflow](../.github/workflows/host-gates.yml)
+and pull requests to `main` and for dispatches from `main`. A dispatch can pin
+a full lowercase commit SHA on `main` with `revision`. An empty input selects
+the dispatched `main` commit. The planning job checks the revision before
+selecting the hosted jobs. [Host workflow](../.github/workflows/host-gates.yml)
 
 The guest contract specifies triggers, setup, gates, proof reuse, cold runs and
 evidence limits. The failure-prevention contract specifies preparation tools and
@@ -40,10 +41,11 @@ dispatches it and reads its runs back. Follow the
 [local switch installation instructions](opam/README.md#local-switch-installation)
 to keep QuickChick on the hosted route.
 
-**Host CI reports per-member verdicts.** `--summary` writes JSON outside the
-checkout. After success or failure, CI renders a summary table and annotates
-interrupted and failing members separately. Cancellations and refused dispatches
-skip reporting. A failed summary write produces a finding and changes the exit code.
+**Host CI reports per-member verdicts.** The workflow passes a path outside the
+checkout to `--summary`, which writes JSON there. After a gate completes, CI
+renders a summary table and annotates interrupted and failing members separately.
+Cancellations and refused dispatches skip reporting. A failed summary write
+produces a finding and changes the exit code.
 
 Each member reports wall time since launch in its log, JSON `elapsed_seconds`
 and CI summary. Concurrent durations overlap. [Timing units](vos/timings.py)
@@ -1023,23 +1025,24 @@ tests the checker against seeded mutants. To validate the Python tooling itself,
 [run.py typecheck](vos/cli/typecheck.py) enforces static typing and lint rules across
 both platforms, and [run.py test](vos/cli/test.py) runs the behavioral test suite.
 
-A bare `run.py` first validates the shared instructions and restores a missing
-import, then runs `check`, `selftest`, `typecheck` and `markdown` in parallel. Their reports are collected in a fixed order
-and produce one exit code. `--tests` adds the behavioral suite; `--check --tests`
-is the same complete validation without tracked writes. CI partitions that work
-with `--shard INDEX/TOTAL` using the workflow's platform-specific counts, runs the rest
-with `--unpartitioned` in a job of its own on each OS, and requires every selected
-job. For prose-only changes, [change selection](ci/README.md#change-selection)
-instead runs `check` and `markdown` on both operating systems without allocating
-mutation or behavioral shards or running typecheck. Model hooks run only when
-their inputs are affected. Both platform aggregates remain mandatory and reject
-unexpected skips as well as failures. `--rule` and `--only` cannot narrow a shard, and a
-partition count larger than its mutation or module population is refused.
+The default `gate` command runs `check`, `selftest`, `typecheck` and `markdown`
+in parallel, collects their reports in a fixed order and returns one exit code.
+The corpus check includes K-110's validation of the shared instructions.
+`--check` names the default read-only mode explicitly. `--tests` adds the
+behavioral suite. CI partitions the mutation and behavioral cases using
+`--shard INDEX/TOTAL` with platform-specific counts and runs the remaining
+members in a separate `--unpartitioned` job on each OS. For prose-only changes,
+the workflow selects `check` and `markdown` on both operating systems.
+[Change selection](ci/README.md#change-selection)
 
-`--fix` validates instructions, restores a missing import and repairs derived
-artifacts before starting the readers. The checker runs again afterward, so a
-repaired finding does not leave a stale failure as the final verdict. An invalid
-instruction entry point or crashed repair stops before the validation wave.
+Model hooks run when the selection includes their inputs. Both platform
+aggregates remain mandatory and reject unexpected skips as well as failures.
+`--rule` and `--only` cannot narrow a shard. A partition count larger than its
+mutation or module population is refused.
+
+`gate --fix` runs the checker in repair mode before starting the validation wave.
+If that pass completes, the fresh checker verdict reflects the repaired tree.
+A repair pass that crashes or times out stops the validation wave.
 
 The selftest copies the working tree into its sandboxes, so mutations finish before
 it starts. Each sandbox runs the generated-artifact checks too: a generator's cost
@@ -1121,8 +1124,8 @@ It does not contact external links.
 
 The Python project lives in `tools/`. From the repository root, add a dependency
 with `uv add --project tools --no-sync PACKAGE`, or edit the manifest and run
-`uv lock --project tools`. After changing pins, run
-the Windows and Linux gates. Review and commit the manifest and lockfile together.
+`uv lock --project tools`. Review and commit the manifest and lockfile together.
+The settled revision requires the Windows and Ubuntu Host CI gates.
 To refresh resolution within the declared constraints and the
 [release cooldown](#running-them), use `uv lock --project tools --upgrade`. The
 cooldown binds the dependency groups' exact `==` pins too: a pin to a release
