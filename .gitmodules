@@ -92,3 +92,6 @@
 [submodule "upstream/vasn"]
 	path = upstream/vasn
 	url = https://github.com/zhouxt1/vasn
+[submodule "upstream/fiat"]
+	path = upstream/fiat
+	url = https://github.com/mit-plv/fiat
