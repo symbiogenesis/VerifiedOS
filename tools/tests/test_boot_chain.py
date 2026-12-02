@@ -1118,13 +1118,14 @@ def _workflow_runs_every_case() -> None:
            and "--cold-boot \"$RUNNER_TEMP/cold-boot/build/boot-chain-target\"" in jobs["main-die"],
            "the jobs do not run every case group with cold-boot's outputs")
     gates = test_guest_report.WORKFLOW.read_text(encoding="utf-8")
+    cache_faults = test_guest_report._campaign_restore_faults(
+        gates, test_guest_report.TARGET_SETUP.read_text(encoding="utf-8"),
+        test_guest_report.TARGET_SETUP_SCRIPT.read_text(encoding="utf-8"))
     for job in ("cold-boot", "boot", "main-die", "watchdog", "campaign"):
         found = test_fanout_ci._refused_dispatch_faults(text, job)
         ensure(not found, f"{job} runs checked-out code after a refused dispatch: {found}")
         if job != "campaign":
-            found = test_guest_report._campaign_restore_faults(
-                gates, test_guest_report.TARGET_SETUP.read_text(encoding="utf-8"))
-            ensure(not found, f"{job} misses the model lane's caches: {found}")
+            ensure(not cache_faults, f"{job} misses the model lane's caches: {cache_faults}")
             ensure("python3 tools/run.py boot-handoff chain-verify" in jobs[job],
                    f"{job} spends runner time before verifying the staged chain")
     pinned = set(re.findall(r"uses: (\S+@[0-9a-f]{40})", CRYPTO_WORKFLOW.read_text(encoding="utf-8")))

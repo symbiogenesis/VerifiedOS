@@ -20,6 +20,7 @@ WORKFLOW = Path(__file__).resolve().parents[2] / ".github" / "workflows" / "gues
 # Target campaigns share this read-only restoration of the model lane's toolchains
 # and Sail memo.
 TARGET_SETUP = WORKFLOW.parents[1] / "actions/setup-target-sail/action.yml"
+TARGET_SETUP_SCRIPT = TARGET_SETUP.with_name("setup.sh")
 READING_BASE = "c" * 40
 # The minutes guest-gates.yml's job leaves under its limit, past every lane's step limits.
 LIMIT_MARGIN = 30
@@ -480,11 +481,21 @@ def _block(text: str, header: str) -> list[str]:
     return block
 
 
-def _campaign_restore_faults(gates: str, campaign: str) -> list[str]:
+def _target_setup_step(action: str, script: str, name: str, operation: str) -> str:
+    """Read the setup.sh case arm selected by the named composite step."""
+    step = _workflow_step(action, name)
+    if re.findall(r"(?m)^        run: (.+)$", step) != [
+            f'bash "$GITHUB_ACTION_PATH/setup.sh" {operation}']:
+        return ""
+    arms = re.findall(rf"(?ms)^    {re.escape(operation)}\)\n(.*?)^        ;;$", script)
+    return arms[0] if len(arms) == 1 else ""
+
+
+def _campaign_restore_faults(gates: str, campaign: str, setup: str) -> list[str]:
     """Why the boot campaign's restore misses Guest CI's Sail layer or memo."""
     faults: list[str] = []
     images = (_workflow_step(gates, "Identify the runner image"),
-              _workflow_step(campaign, "Identify the runner image"))
+              _target_setup_step(campaign, setup, "Identify the runner image", "image"))
     version = "${ImageOS:-unknown}-${ImageVersion:-unknown}"
     if not all(version in step for step in images):
         faults.append("the Sail layer must use the same exact runner image")
@@ -493,7 +504,7 @@ def _campaign_restore_faults(gates: str, campaign: str) -> list[str]:
                         ("Identify the Sail solver", "solver")):
         if not re.search(rf"(?m)^        id: {ident}$", _workflow_step(campaign, name)):
             faults.append(f"the campaign's {name!r} is not identified as {ident}")
-    recipe = " ".join(_workflow_step(campaign, "Identify the toolchain recipe")
+    recipe = " ".join(_target_setup_step(campaign, setup, "Identify the toolchain recipe", "recipe")
                       .replace("\\\n", " ").split())
     guest_recipe = _workflow_step(gates, "Identify the toolchain recipe")
     if not ('--print-recipe-identity --toolchain "$layer"' in guest_recipe
@@ -521,8 +532,9 @@ def _campaign_restore_faults(gates: str, campaign: str) -> list[str]:
         stated = _with(memo[0], field)
         if len(stated) != 1 or _with(memo[1], field) != stated:
             faults.append(f"the campaign's Sail memo {field} differs from the model lane's {stated}")
-    solver = [[line.strip() for line in _workflow_step(text, "Identify the Sail solver")
-               .split("\n") if "identity=" in line] for text in (gates, campaign)]
+    solver = [[line.strip() for line in body.splitlines() if "identity=" in line]
+              for body in (_workflow_step(gates, "Identify the Sail solver"),
+                           _target_setup_step(campaign, setup, "Identify the Sail solver", "solver"))]
     if len(solver[0]) != 1 or solver[1] != solver[0]:
         faults.append("the campaign's Sail solver identity differs from the model lane's")
     return faults
@@ -530,8 +542,9 @@ def _campaign_restore_faults(gates: str, campaign: str) -> list[str]:
 
 def _campaign_restores_the_model_lane() -> None:
     original = {"gates": WORKFLOW.read_text(encoding="utf-8"),
-                "campaign": TARGET_SETUP.read_text(encoding="utf-8")}
-    found = _campaign_restore_faults(original["gates"], original["campaign"])
+                "campaign": TARGET_SETUP.read_text(encoding="utf-8"),
+                "setup": TARGET_SETUP_SCRIPT.read_text(encoding="utf-8")}
+    found = _campaign_restore_faults(**original)
     ensure(not found, f"the campaign's restores miss installed Sail or its memo: {found}")
     for side, old, new in (
             ("campaign", "key: guest-toolchains-v2-sail-", "key: guest-toolchains-v3-sail-"),
@@ -539,13 +552,14 @@ def _campaign_restores_the_model_lane() -> None:
             ("campaign", "            !~/verifiedos-guest/opam/log\n", ""),
             ("gates", "        !~/verifiedos-guest/opam/log\n", ""),
             ("campaign", "restore-keys: guest-sail-memo-v2-", "restore-keys: guest-sail-memo-v3-"),
-            ("campaign", "--toolchain sail)", "--toolchain sail --toolchain rtl)"),
+            ("setup", "--toolchain sail)", "--toolchain sail --toolchain rtl)"),
             ("gates", "sail_smt_cache.identity.json", "sail_smt_cache.other.json"),
-            ("campaign", "['snapshots']['sail'][:16]", "['snapshots']['sail'][:12]"),
+            ("setup", "['snapshots']['sail'][:16]", "['snapshots']['sail'][:12]"),
+            ("campaign", 'setup.sh" solver', 'setup.sh" image'),
             ("campaign", "        id: recipe\n", "        id: identity\n")):
         mutant = dict(original, **{side: original[side].replace(old, new, 1)})
         ensure(mutant[side] != original[side]
-               and bool(_campaign_restore_faults(mutant["gates"], mutant["campaign"])),
+               and bool(_campaign_restore_faults(**mutant)),
                f"the cache restore must refuse changing {old!r} to {new!r} in {side}")
 
 

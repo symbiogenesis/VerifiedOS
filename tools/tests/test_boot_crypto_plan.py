@@ -182,11 +182,13 @@ def _caller_faults(text: str, job: str, verifier: str) -> list[str]:
 def _shared_setup() -> None:
     action = guest.TARGET_SETUP.read_text(encoding="utf-8")
     gates = guest.WORKFLOW.read_text(encoding="utf-8")
-    ensure(not guest._campaign_restore_faults(gates, action), "shared setup keeps model cache identities")
+    script = guest.TARGET_SETUP_SCRIPT.read_text(encoding="utf-8")
+    ensure(not guest._campaign_restore_faults(gates, action, script), "shared setup keeps model cache identities")
+    bootstrap = guest._target_setup_step(action, script, "Bootstrap the Sail toolchain", "bootstrap")
     ensure("using: composite" in action and "actions/cache/save@" not in action
-           and "timeout --kill-after=60s 120m python3 tools/ci/bootstrap_guest.py" in action
-           and 'tee "$RUNNER_TEMP/guest-bootstrap-console.log"' in action
-           and "python3 tools/run.py model build" not in action,
+           and "timeout --kill-after=60s 120m python3 tools/ci/bootstrap_guest.py" in bootstrap
+           and 'tee "$RUNNER_TEMP/guest-bootstrap-console.log"' in bootstrap
+           and all("python3 tools/run.py model build" not in text for text in (action, script)),
            "setup is bounded, retains bootstrap logs, builds no model and saves no cache")
     build = guest.TARGET_SETUP.with_name("build-model.sh").read_text(encoding="utf-8")
     command = [line for line in build.splitlines() if not line.startswith("#")]
