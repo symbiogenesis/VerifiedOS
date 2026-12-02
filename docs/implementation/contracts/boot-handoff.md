@@ -1,70 +1,51 @@
 # Boot handoff contract
 
-This is M3.5's contract: the acceptance predicate for the RoT's measured release
-of the boot core, the order of that release, the boot image layout, the
-measurement the release records, the cryptographic operations the boot image's
-stages call, and the kernel-entry and initial-capability handoff that M4.4's
-kernel consumes.
+M3.5a defines the bring-up release, boot image, measurement and initial
+kernel capabilities in sections 2–7. M3.5b defines the separately composed
+[target chain](#9-the-target-chain). Q33 owns production reset release points
+(R-15-198a). M7.1f owns the executable verifiers, and M7.1 joins the real
+kernel to the authenticated chain. M4.4 owns the kernel body. M1.2f owns
+the compiler, backend and `compiler-diff`.
 
-**Precedence.** The [register](../../requirements-register.md) governs, and
-[the specification's chain](../../spec.md#r-09-002) is its prose.
-[RotFirmware.v](../../../proofs/RotFirmware.v) states the measured chain,
-[RomVerifier.v](../../../proofs/RomVerifier.v) the ROM verifier's shape and
-[MModeFirmware.v](../../../proofs/MModeFirmware.v) the handoff relation.
-[The purecap ABI contract](purecap-abi.md#7-the-kernel-entry-interface) fixes
-the register state at kernel entry and
-[the sealing-bootstrap contract](sealing-bootstrap.md) the object-type roots.
-This document is read after all of them and is defective wherever it disagrees
-with one.
-
-**Implementation owners.** [vos_boot.h](../../../firmware/include/vos_boot.h)
-owns the constants the layout tables of sections 4 and 6 state, and
-[vos_chain.h](../../../firmware/chain/vos_chain.h) owns the target chain
-composition's constants, verdicts, records and C entry points (section 9).
-`run.py boot-handoff layout` holds the header, record, composition and
-initialization-descriptor tables against `vos_boot.h`, section 9's tables
-against `vos_chain.h` and the model's door declarations, the case table of
-section 2 against the harness's case list, and the permission column of the
-kernel-entry table against the assembled image's constants (section 7); the
-operations table and the other kernel-entry cells are prose no command reads.
-The release is [boot_verify.c](../../../firmware/rot/boot_verify.c) over
-[keccak.c](../../../firmware/crypto/keccak.c); the M-mode stage is
-[handoff.s](../../../firmware/mmode/handoff.s). The
-[firmware README](../../../firmware/README.md) states what each file is and is not.
+The requirements register and specification govern both paths. The proof
+statements define the measured chain, ROM verifier and M-mode handoff.
+The purecap ABI fixes kernel-entry registers, and the sealing-bootstrap
+contract fixes the object-type roots.
+[Register](../../requirements-register.md) ·
+[Measured boot](../../spec.md#r-09-002) ·
+[RotFirmware.v](../../../proofs/RotFirmware.v) ·
+[RomVerifier.v](../../../proofs/RomVerifier.v) ·
+[MModeFirmware.v](../../../proofs/MModeFirmware.v) ·
+[Kernel ABI](purecap-abi.md#7-the-kernel-entry-interface) ·
+[Sealing bootstrap](sealing-bootstrap.md)
 
 ## 1. Scope
 
-This contract owns the predicate (section 2), the release sequence (section 3),
-the image layout (section 4), the measurement and the assignment of every
-cryptographic operation the boot image's stages call (section 5), the
-handoff layout, the initialization descriptor's included (section 6), and the
-target chain composition and its acceptance predicate, which M3.5b owns
-(section 9). It does
-not own the kernel body, which is M4.4's; the compiler, the
-backend and `compiler-diff`, which are M1.2f's; the target path, which is M1.7's;
-the reset table's release points (R-15-198a), which are Q33's; or the executable
-SLH-DSA verifier, which section 5 assigns to M7.1f. The real kernel joins at M7.1.
+The bring-up release uses `boot_verify.c` and `keccak.c`, with an assembly
+M-mode stage. `vos_boot.h` owns its layout constants, and `vos_chain.h` owns the
+target chain's constants, verdicts, records and C entry points. Section 7
+lists the layout checks.
+[RoT release](../../../firmware/rot/boot_verify.c) ·
+[SHAKE256](../../../firmware/crypto/keccak.c) ·
+[M-mode stage](../../../firmware/mmode/handoff.s) ·
+[Bring-up declarations](../../../firmware/include/vos_boot.h) ·
+[Target declarations](../../../firmware/chain/vos_chain.h) ·
+[Firmware execution paths](../../../firmware/README.md#execution-paths)
 
 ## 2. The acceptance predicate
 
-This section is the bring-up composition's predicate, which M3.5a landed; the
-target chain's predicate is section 9's, decided over a second composition, and
-nothing in this section or its case table changes for it.
+M3.5a's bring-up harness compares four observations:
 
-The predicate is decided over two existing instruments and the two this item
-adds, and over nothing else:
-
-- the golden emulator built from this tree's model sources (`run.py model build`),
-  read through its HTIF verdict line (`SUCCESS` or `FAILURE: n`) and its
-  `--trace-commit` records;
-- the same emulator under [verifiedos-rot.json](../../../model/config/verifiedos-rot.json),
-  M3.1's composition, here running [the input probe](../../../firmware/harness/rot_inputs.s),
-  whose signature region reports the lifecycle index, the entropy root's health
-  word after the start-up tests and counter 0, the image security version;
-- the RoT stage, `boot_verify.c` compiled for the host by
-  [the harness driver](../../../firmware/harness/rot_stage_main.c), which stands
-  in for the RoT hart until M1.7's target path builds it for the RoT composition;
-- `run.py boot-handoff run`, which joins them and writes one report row per case.
+- The golden emulator built by `run.py model build`, observed through its
+  HTIF verdict (`SUCCESS` or `FAILURE: n`) and `--trace-commit` records.
+- The input probe's lifecycle index, startup entropy-health word and
+  security-version counter 0 under the M3.1 RoT configuration.
+  [RoT configuration](../../../model/config/verifiedos-rot.json) ·
+  [Input probe](../../../firmware/harness/rot_inputs.s)
+- The host-compiled RoT release stage. M1.7 owns the compiler path for running
+  it on the target hart.
+  [Harness driver](../../../firmware/harness/rot_stage_main.c)
+- The joined report from `run.py boot-handoff run`, with one row per case.
 
 **Release.** Let the RoT inputs be the probe's answers: the lifecycle state it
 reads, an entropy verdict that passes exactly when the health word's completion
@@ -93,25 +74,16 @@ named refusal, `released=0`, an image window that is all zero and a handoff
 window it never wrote, and records measurement items 1, 2 and 3 only; the
 harness starts no main-die run, so no instruction of the refused image retires.
 
-**Controls.** Three controls keep the predicate from passing vacuously. The
-padding case flips a byte the kernel never reads: the RoT refuses it on the
-measurement, and the same bytes forced past the RoT run to `SUCCESS`, so the
-refusal is the measurement's decision and not a broken image. The valid payload
-placed beside an all-zero record fails the fixture's check 6, so the record the
-kernel reads is the RoT's and not the image's. The handoff mutants are signed
-and released like the valid image and fail at kernel entry with the named check,
-the armed timer's event being delivered to the kernel's trap entry before check
-1 runs and reporting 32 plus the low five bits of the firmware's `gp`, zero
-here, so the fixture's checks are load-bearing and release alone is not the
-kernel entry predicate.
+**Controls.** A flipped padding byte fails digest verification, then runs to
+`SUCCESS` when forced past the RoT. The valid payload with an all-zero record
+fails kernel check 6. Signed handoff mutants release and fail at their named
+kernel checks. An armed timer reaches the trap entry before check 1 and
+reports 32 plus the low five bits of firmware `gp` (zero in this case).
 
-**The racing case.** `header-rewritten-during-verify` stands for another
-requester writing the input while the release runs: its header was signed at
-version F - 1 and shows F, and the harness's racing fixture verifier writes
-F - 1 back into the input when it is called. A release that verified the input
-rather than its own copy of the signed prefix would pass the floor on F and the
-signature on F - 1; this one refuses the signature. It shows that the release
-decides on one copy, not that the RoT's memory is private (section 3).
+**Racing input.** `header-rewritten-during-verify` presents version F in a
+header signed at F - 1. The fixture writes F - 1 back during verification.
+The signature must fail because both checks use the same copied signed
+prefix. Section 3 defines the separate memory-exclusivity requirement.
 
 | Case | Input | RoT verdict | Main-die run |
 | --- | --- | --- | --- |
@@ -144,33 +116,26 @@ decides on one copy, not that the RoT's memory is private (section 3).
 | `mutant-linked-entry` | stage enters with `cjalr cra, c5, 0` | `release` | `FAILURE: 1` |
 | `mutant-timer-armed` | stage arms an immediate boundary event before entry | `release` | `FAILURE: 32` |
 
-The `development-part` row also holds R-09-025a's split: its generation register
-equals the `valid` row's and its device register differs. The three injected
-inputs are harness values, because the shipped RoT composition's seeded source
-passes its start-up tests and its fuse holds production, so the probe cannot
-produce them; each such row records its inputs in the report. The short window
-and the racing verifier are harness driver arguments, and each row records them
-too.
+Under R-09-025a, `development-part` shares `valid`'s generation register
+and has a different device register. The harness injects failed entropy,
+raw lifecycle and development lifecycle because the shipped probe has a
+passing seeded entropy source and a production fuse. The report identifies
+these inputs and the short-window and racing-verifier arguments.
 
-**What the predicate does not decide.** That the RoT hart executes the stage;
-signature-scheme behavior when the fixture verifier is selected; that the
-RoT's memory is private to it; that M4.4's kernel accepts
-the handoff; any timing, including R-09-006b's worst-case figure; A/B selection
-and boot counting (R-09-028); the ROM's verification and measurement of the RoT
-runtime itself (item 4); the watchdog's arming and petting (R-15-198, R-15-240);
-and the reset table's walk (R-15-198). A green run says the host-compiled stage,
-the selected signature verifier, the fixture kernel and this emulator agree with this
-contract over the listed cases, and every report carries
-`milestone_acceptance: open`.
+Each report carries `milestone_acceptance: open`. The verdict covers agreement
+between the host stage, selected verifier, fixture kernel and emulator over
+the cases above. Target-hart execution, actual signature verification when
+using the fixture verifier, private RoT memory, M4.4 kernel integration,
+timing (R-09-006b), A/B selection and counting (R-09-028), measurement item 4,
+watchdog arming and petting (R-15-198, R-15-240), and the reset-table walk
+remain outside this predicate.
 
 ## 3. The release sequence
 
-R-09-006 fixes the RoT boot sequence. R-09-002 requires the measurement of each
-stage before it executes. The specification in RotFirmware.v extends items 1,
-2 and 3 at RoT start, before the ROM verifies any payload (R-09-037). It records
-item 4 before entering the RoT runtime and item 5 before entering M-mode.
-This bring-up handoff starts at reset and records items 1, 2, 3 and 5. The
-separate target chain includes the RoT runtime and its item 4 measurement.
+R-09-006 fixes the boot sequence. R-09-002 measures each stage before entry.
+Both paths record device items 1–3 before payload verification (R-09-037)
+and item 5 before M-mode entry. The target chain also records item 4 before
+entering the RoT runtime.
 [Target chain](#9-the-target-chain)
 
 The bring-up handoff runs these steps in order and stops at the first refusal.
@@ -526,27 +491,23 @@ installs the bring-up composition's one-kernel distribution.
 
 ## 7. The harness
 
-`run.py boot-handoff run` compiles the RoT stage with the flags its report
-records, AddressSanitizer and UndefinedBehaviorSanitizer included; compares its
-SHAKE256 with `hashlib`; runs the probe under the RoT composition; assembles the
-M-mode stage with the fixture; submits every case of section 2 to the stage; and
-for each release starts the golden emulator from the placed window and record,
-wrapped as ELF sections at their addresses with an HTIF `tohost` symbol. It
-writes `report.json` with the input digests, the emulator's digest, the compiler
-and every row, and exits 0 only when every row matches.
-`run.py boot-handoff layout` holds, on either lane, the header, record,
-composition and initialization-descriptor tables of sections 4 and 6 against
-`vos_boot.h`, the case table of section 2 against the harness's case list, the
-permission column of section 6's kernel-entry table against the assembled
-image's constants, and the fixture's initialization descriptor against its
-layout. It also holds section 9's constant tables against `vos_chain.h`, the
-boot-control door offsets against `rot.sail`'s declarations and the window's
-base against the RoT composition where either declares them, and reports how
-many of the doors the model declares; and it parses section 9's case table,
-refusing a duplicate name, an unknown run kind or an unknown verdict, so the
-chain harness can hold its case list against it. Section 5's operations table
-and the kernel-entry table's other cells are prose no command reads; the
-harness run holds the kernel-entry state through the fixture's checks.
+`run.py boot-handoff run` compiles the RoT stage with ASan/UBSan, compares
+its SHAKE256 with `hashlib`, runs the RoT input probe and assembles the M-mode
+stage and fixture. It submits every section 2 case and wraps each released
+window and handoff record as ELF sections at their assigned addresses with
+an HTIF `tohost` symbol. `report.json` records input and emulator digests,
+compiler identity and flags, and case results. Exit 0 requires every case to
+match.
+
+`run.py boot-handoff layout` checks the bring-up header, record, composition
+and initialization-descriptor tables against `vos_boot.h`, the fixture
+descriptor against its layout, the case table against the harness list
+and the kernel-entry permission column against assembled constants. It checks
+the target chain tables against `vos_chain.h` and compares the boot-control
+offsets and base with the model declarations and RoT configuration where
+declared. It counts declared doors and rejects duplicate chain cases and
+unknown run kinds or verdicts. Kernel-entry behavior comes from the fixture's
+checks. The operations table documents the cryptographic bindings.
 
 ## 8. Open joins and findings
 
@@ -620,16 +581,10 @@ harness run holds the kernel-entry state through the fixture's checks.
 
 ## 9. The target chain
 
-This section is M3.5b's acceptance predicate: R-09-002's measured chain from the
-RoT's ROM through the RoT runtime, an A/B-selected M-mode image and a separately
-signed kernel stage, executed by the golden emulator built from this tree's
-model sources and decided from receipts. It is a second composition beside the
-bring-up one of sections 2 to 7: that composition's constants, its 28-case
-`boot-handoff run`, its 7-case `release-target`, `boot_handoff.scheduled_mmode`
-and every M4.4 consumer keep their values, cases and verdicts, and nothing in
-this section changes them. M3.5b's implementation starts after this section is
-landed and is accepted when section 9.12's predicate holds on hosted runners
-under section 9.14.
+M3.5b composes R-09-002's measured chain from the RoT ROM through the RoT
+runtime, an A/B-selected M-mode image and a separately signed kernel. The
+golden emulator runs the chain from this tree's model sources. Hosted receipts
+decide the section 9.12 predicate under section 9.14.
 
 ### 9.1 Owners and the composition's constants
 
@@ -1442,51 +1397,38 @@ fabricates missing fields or supplies this campaign's acceptance.
 
 ### 9.15 What the predicate does not decide, and findings
 
-A passing campaign says the ROM, runtime, service and M-mode chain programs
-compiled from this tree, the model's RoT devices and boot-control window, the
-fixture kernel and this emulator agree with this section over the listed cases,
-with the verifier identities frozen to M7.1f's manifest. It does not decide:
-two harts running concurrently, the RoT waiting on the main die or the main die
-on the RoT, which the run boundaries stand in for; the privacy of the RoT's
-retained state, of the store windows, of the handoff record or of the mailbox,
-and the RoT's authority over main SRAM, which the composition's authority
-supplies and no harness shows; the authentication of the item-6 response beyond
-that authority; any timing, including R-09-006b's figures; Q33's production
-reset table and release points; the clearing of the attempt count by a booted
-generation; the enrolled root set; the die's return to its reset vector after a
-bite within a run; the static image and item 7; and that M4.4's kernel accepts
-the handoff. Every report carries `milestone_acceptance: open` until the
-integrator records the campaign's receipt against this section.
+A passing campaign establishes agreement among the compiled ROM, runtime,
+item-6 service and M-mode stage, modeled devices and boot-control window,
+fixture kernel and emulator over the listed cases. Verifier identities bind
+to M7.1f's manifest. Reports carry `milestone_acceptance: open` until the
+integrator records the campaign receipt.
 
-Findings this section raises, each recorded in
-[the findings register](../../assurance/findings-register.md):
+The run boundaries model two-hart waits. Concurrent execution, window and
+mailbox privacy, RoT authority over main SRAM, independent item-6 response
+authentication, timing (including R-09-006b), Q33's reset table, successful boot
+clearing attempts, enrolled roots, in-run reset-vector return, static image
+measurement (item 7) and M4.4 kernel integration require separate evidence.
 
-- **F-738.** The register does not say whether a recovery-generation boot under
-  R-09-029's latch is charged by R-09-028's boot counting; this composition
-  charges none and leaves the A/B state as read.
-- **F-739.** RotFirmware.v's `Outcome` has no success (its gap c), and no entry
-  names the act that clears the attempt count after a successful boot; this
-  composition never clears it, so a device that boots successfully
-  `chain.boot_attempt_bound` times reverts.
-- **F-740.** The external slow clock's host period is a per-run-kind harness
-  parameter; the positive path's window in host time is a function of it, and
-  the stall and early-pet observations run runtime-only at a shorter period, so
-  no run observes a bite after a complete ROM phase.
-- **F-741.** The kernel-stage root is carried inside the measured M-mode image
-  by this contract's selection, where R-09-036a places the roots that admit a
-  generation in the RoT's enrolled set; no enrolled set exists in this
-  composition and the RoT measures none.
-- **F-742.** `vos_signature.h` carries no boot callback for ML-DSA and cannot
-  change while the staged manifest binds it, so the chain binds
-  `vos_mldsa87_verify_internal` over the signed prefix from outside the bound
-  trees; a later staging may move the binding beside `vos_boot_slh256s_verify`.
-- **F-743.** The item-6 binding check is a recomputation anyone holding the
-  handoff record can perform; it decides that the response answers this request
-  and not that the RoT produced it.
-- **F-744.** The record handed to the kernel holds the generation register after
-  item 5; the registers after item 6 reach the main die in the mailbox response
-  alone, which the kernel stage does not read, so no consumer of the post-item-6
-  registers exists in this composition.
-- **F-745.** The emulator exits on the pump that asserted the die reset, so a
-  run cannot observe the die at its reset vector or the ROM reading the bitten
-  latch; the reset-vector observation is `watchdog_join.cpp`'s.
+The [findings register](../../assurance/findings-register.md) records these
+gaps:
+
+- **F-738.** R-09-028 leaves recovery boot counting under R-09-029 unspecified.
+  This composition leaves A/B state unchanged for recovery boots.
+- **F-739.** `RotFirmware.v` has no success `Outcome` (gap c), and the register
+  leaves successful-boot counter clearing unspecified. The composition reverts
+  after `chain.boot_attempt_bound` successful boots.
+- **F-740.** The watchdog's external slow-clock period varies by run kind.
+  Stall and early-pet use a shorter, runtime-only period. A bite after a full
+  ROM phase remains unobserved.
+- **F-741.** The measured M-mode image carries the kernel-stage root. The
+  composition omits the enrolled set and its measurement (R-09-036a).
+- **F-742.** The staged manifest freezes `vos_signature.h` without an ML-DSA
+  boot callback. The chain binds `vos_mldsa87_verify_internal` over the signed
+  prefix outside the frozen trees.
+- **F-743.** Item 6 binds the response to the request by recomputation from the
+  handoff record. RoT origin requires evidence beyond that binding.
+- **F-744.** The kernel receives the generation register after item 5. Item 6's
+  registers reach only the mailbox, which the kernel stage leaves unread.
+- **F-745.** The emulator exits on the pump asserting die reset.
+  `watchdog_join.cpp` observes the reset vector separately. The chain run
+  cannot observe the ROM reading the bitten latch.

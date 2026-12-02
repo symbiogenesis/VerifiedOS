@@ -1,68 +1,125 @@
 # Userspace Porting Targets (non-normative)
 
-> This **non-normative roadmap** lists required system services and proposed application ports. The [specification](../spec.md) defines their mechanisms and [admission requirements](../spec.md#13-packaging--supply-chain). Naming a target here grants no exception to those requirements.
+Ports rebuild from source for RV64+CHERI through the WASI-shaped capability
+libc, replace ambient authority with explicit grants and supply their tier's
+certificate. Foreign binaries, Linux personality shims and legacy VMs are
+outside the platform. The certifying Rust toolchain covers the linked image and
+its dependencies. Rustc, LLVM and foreign proof tools remain outside the trust
+base. OpenCL C, HIP and verified `F*/Low*` dependencies face the same binary
+admission rules. [Platform scope](../spec.md#2-non-goals-deliberate) ·
+[Authorities](../spec.md#8-authority-model) ·
+[Admission](../spec.md#13-packaging--supply-chain) ·
+[Capability libc](../spec.md#14-userland) ·
+[Compiler plan](../spec.md#18-realization) ·
+[Compute compatibility](compute-compatibility.md)
 
-A port is a **source-level re-target** to native RV64+CHERI through the WASI-shaped capability libc ([§14](../spec.md#14-userland)). There is no Linux-personality shim or legacy VM, so foreign binaries cannot run ([§2](../spec.md#2-non-goals-deliberate)). Each port replaces ambient authority with explicit capabilities ([§8](../spec.md#8-authority-model)) and supplies its tier's certificate. Required servers with no suitable upstream implementation are authored against the typed IDL ([§12](../spec.md#12-system-servers-contained-outside-the-tcb)).
-
-The roster favors **Rust** because a wholly safe dependency closure offers the simplest route to the Tier-2 memory-safety certificate. The specified certifying Rust→RV64+CHERI toolchain supplies that certificate; rustc/LLVM stay outside the trust base ([§5](../spec.md#5-languages--verification), [§18](../spec.md#18-realization)). The [compute compatibility path](compute-compatibility.md) also targets OpenCL C and HIP under the same admission rules. Source language alone decides nothing: Project Everest's miTLS, HACL\*/EverCrypt and other F\*/Low\* components still need the binary certificate, and their foreign-prover verification remains additional evidence outside the trust base.
-
-GTK, Qt, Firefox and Chromium would likewise need source re-targeting. The capability libc exposes typed display interfaces, not Wayland wire messages; a Wayland-compatible server would serve no unchanged admissible client. Selecting Rust reduces porting work without adopting upstream protocols.
-
-The [library/runtime qualification contract](contracts/runtime-boundary-hardening.md)
-and Q47 cover the actual linked dependency closure, callback invariants and
-close/restart boundaries. A safe application crate does not establish its
-libraries' soundness; stock Rust/Unix runtime behavior cannot be assumed to
-satisfy the target's no-unwind and explicit-state contracts.
+GTK, Qt, Firefox and Chromium would also require source ports to the typed
+display interface. Q47 qualifies the linked runtime's callbacks,
+no-unwind behavior and close/restart boundaries.
+[Library and runtime qualification](contracts/runtime-boundary-hardening.md)
 
 ## Required system userland
 
-[§12](../spec.md#12-system-servers-contained-outside-the-tcb) requires the services needed to boot, unlock, update, obtain consent and render. They include the sole userland TCB component ([§6](../spec.md#6-trusted-computing-base-exhaustive)), Tier-1 cross-domain services with flow theorems ([§13](../spec.md#13-packaging--supply-chain)), and a dedicated-core telemetry monitor. Their dependencies determine the [sequence](#sequencing); application selection remains stageable within the release scope ([§18](../spec.md#18-realization)).
+The required services implement boot, unlock, updates, consent and rendering.
+Their dependencies determine the [sequence](#sequencing). Most require new
+implementations against the typed IDL. The powerbox, trusted consent path and
+signed translator graph draw on systemd, Plan 9, BeOS and bcachefs patterns.
+Reused code faces the [same porting requirements](#the-porting-discipline-five-obstacles-every-target-meets).
+[System services](../spec.md#12-system-servers-contained-outside-the-tcb) ·
+[Design precedents](../background/inspirations.md)
 
-Most require new implementations against the typed IDL. The [inspirations](../background/inspirations.md) supply patterns from systemd, Plan 9, BeOS and bcachefs, but no existing implementation supplies the specified powerbox, trusted consent path or signed translator graph. Any reused code still faces the five porting obstacles below.
+- **Powerbox and trusted-path agent.** The consent TCB mints the dynamic grant
+  edge that the non-interference theorem trusts. The powerbox issues grants,
+  the agent renders into its capability-held region under the RoT's
+  secure-attention indicator, and a fixed threshold-and-centroid reducer reads
+  raw touch frames while the RoT holds the front end away from its driver.
+  Author and verify this path before admitting apps that need file, camera,
+  microphone or device grants.
+  [TCB](../spec.md#6-trusted-computing-base-exhaustive) ·
+  [Authority](../spec.md#8-authority-model) · [RoT](../spec.md#9-boot--root-of-trust) ·
+  [Hardware](../spec.md#15-hardware-platform)
+- **Service manager.** A static supervision tree restarts services with backoff
+  and re-grants predeclared capabilities. Its synchronous Lustre control plane
+  compiles through Vélus for deterministic, bounded execution.
+  [Control-plane language](../spec.md#5-languages--verification) ·
+  [Supervision](../spec.md#12-system-servers-contained-outside-the-tcb)
+- **Credential and unlock service.** Handles primary and duress credentials and
+  the Before-First-Unlock to After-First-Unlock key-custody transition. The
+  biometric matcher is a reuse candidate confined by its own sub-manifest.
+  [Boot and unlock](../spec.md#9-boot--root-of-trust) ·
+  [Library confinement](../spec.md#14-userland)
+- **Sealing and attestation service.** Exposes sealing, quotes, reference
+  manifests and monotonic counters. It brokers non-exportable typed credentials
+  for TLS, WireGuard and WebAuthn using a custody split inspired by Plan 9's
+  Factotum. Client libraries and helpers can follow the required service.
+  [Service contract](../spec.md#12-system-servers-contained-outside-the-tcb)
+- **Rollback manager and UI.** This required, non-TCB service must run in the
+  boot-selected minimal signed recovery generation without a desktop.
+  [Recovery boot](../spec.md#9-boot--root-of-trust) ·
+  [Updates](../spec.md#11-updates) · [Reliability](../spec.md#16-reliability)
+- **Object fabric.** Resolves intents through a signed composition-time handler
+  graph without minting authority. The service combines Plan 9's private
+  namespaces and plumber with BeOS's typed attributes and translators.
+  [Object and media services](../spec.md#12-system-servers-contained-outside-the-tcb)
+- **Media and translator graph.** Use host software for filtering, echo
+  cancellation, beamforming and audio coding from raw PCM/PDM. Every content
+  format requires a verified copy-once Narcissus parser and a wire-format
+  inventory entry. Use `image`, `symphonia` and Rust font libraries as algorithm
+  references. For AV1, derive the syntax parser, use `dav1d` and `rav1d` as RVV
+  and conformance references, and reuse the conformance data and per-frame
+  digests. The profile decides the `rcstep` range-coder candidate at measured
+  freeze. Composition declares the decode ceiling and reserves server capacity.
+  [Parser requirements](../spec.md#r-12-024f) ·
+  [Codec pipeline](../spec.md#r-15-238) · [Instruction candidate](../spec.md#r-15-067f)
+- **Filesystem, block and storage servers.** Verify the four-layer integrity
+  stack. Replication, erasure coding, tiering, allocation, copygc and the host
+  FTL below that boundary use Tier-1 safe Rust.
+  [Storage](../spec.md#10-storage--state) · [Realization](../spec.md#18-realization)
+- **Drivers.** Confine each device driver to its own compartment. Host drivers
+  cover sensor DSP, USB, NIC and scanout under the firmware-free device model.
+  [Device interfaces](../spec.md#15-hardware-platform) ·
+  [Delivery risks](../spec.md#17-residual-risks-the-honest-ceiling)
+- **Radio L2/L3 servers.** Derive verified parsers for 802.11 MLME and cellular
+  RRC/NAS. Write protocol state machines in Lustre and compile with Vélus.
+  srsRAN/srsUE, OpenAirInterface and openwifi supply feasibility examples.
+  asn1scc and Wireshark dissectors serve as differential oracles. The laptop
+  requires 802.11. Cellular belongs to the later handset.
+  [Radio scope](../spec.md#2-non-goals-deliberate) · [Parsers](../spec.md#r-05-042) ·
+  [Radio control plane](../spec.md#r-12-039)
+- **Time service.** Cross-check authenticated Roughtime, NTS and secure PTP in
+  that order. Preserve the monotonic floor across cold boot without a real-time
+  clock and grant precision by capability. `roughenough` is a Roughtime donor.
+  [Time service](../spec.md#12-system-servers-contained-outside-the-tcb) ·
+  [Clock authority](../spec.md#8-authority-model)
+- **Telemetry monitor.** Runs permanently on the S-class sentinel core.
+  The later handset also requires a separate zero-authority emergency-call
+  compartment reachable Before First Unlock.
+  [System services](../spec.md#12-system-servers-contained-outside-the-tcb) ·
+  [Handset scope](../spec.md#2-non-goals-deliberate)
 
-- **Powerbox and trusted-path agent** ([§6](../spec.md#6-trusted-computing-base-exhaustive) item 7, [§8](../spec.md#8-authority-model), [§12](../spec.md#12-system-servers-contained-outside-the-tcb)), the **consent TCB**: the one userland component the non-interference theorem trusts, because it mints the single capability edge not fixed at compose time and a wrongful declassification is a legitimate capability operation CHERI cannot catch.
-  It is not one program but three cooperating pieces: the powerbox itself, the agent that renders the consent surface into a region it holds by capability under the RoT-driven secure-attention indicator ([§9](../spec.md#9-boot--root-of-trust)), and the fixed threshold-and-centroid reducer, with no adaptive state, that reads raw front-end frames while the touch AFE's ownership is RoT-latched away from its driver ([§12](../spec.md#12-system-servers-contained-outside-the-tcb), [§15](../spec.md#15-hardware-platform)).
-  Authored and verified, never ported; and nothing on the roster below is admissible before it exists, since every file, camera, microphone, and device grant an application ever receives passes through it.
-- **Service manager** ([§12](../spec.md#12-system-servers-contained-outside-the-tcb)): the static supervision tree, declarative units, restart with backoff and capability re-grant, an authority *re-instantiator* that mints nothing.
-  Not a Rust port at all: its control plane is the canonical synchronous Lustre program compiled through Vélus ([§5](../spec.md#5-languages--verification), [§12](../spec.md#12-system-servers-contained-outside-the-tcb)), so it is authored in the control-plane language and inherits structural WCET and determinism instead of being re-targeted from an existing init.
-- **Credential & unlock service** ([§12](../spec.md#12-system-servers-contained-outside-the-tcb), [§9](../spec.md#9-boot--root-of-trust)): primary-credential matching, the biometric matcher confined to its own sub-manifest ([§14](../spec.md#14-userland)), the duress credential, and the Before-First-Unlock to After-First-Unlock key-custody transition.
-  Authored; the matcher is the only part with plausible upstream, and is precisely the part that must be contained.
-  The desktop's stock unlock surface, greetd and its `cosmic-greeter`, seeds none of this: it arrives in the COSMIC closure and deletes there (**Targets**, below).
-- **Sealing & attestation service** ([§12](../spec.md#12-system-servers-contained-outside-the-tcb)): the crypto core's userspace face (seal/unseal, quotes, reference-manifest retrieval, monotonic counters) and, as protocol-credential broker, the non-exportable typed credential capabilities TLS, WireGuard, and WebAuthn clients hold instead of a signing oracle.
-  Plan 9's Factotum is the design ancestor for the protocol-code-versus-key-custody split, not a lift.
-  The client library and credential helpers applications reach it *through* are a roster entry below rather than part of this half: the service is required, the vocabulary that fronts it is stageable.
-- **Rollback-manager service and UI** ([§12](../spec.md#12-system-servers-contained-outside-the-tcb), [§9](../spec.md#9-boot--root-of-trust), [§10](../spec.md#10-storage--state), [§11](../spec.md#11-updates), [§16](../spec.md#16-reliability)): untrusted and non-TCB, but required, and carrying a constraint no application has.
-  It is also the payload of the boot-selected recovery generation ([§9](../spec.md#9-boot--root-of-trust)), so it must build and run inside a minimal signed image with no desktop beneath it.
-- **Object fabric** ([§12](../spec.md#12-system-servers-contained-outside-the-tcb)): the contained control-plane service joining Plan 9's private namespace and plumber to BeOS's typed attributes and translators, resolving intents over a signed composition-time handler graph while minting nothing.
-  Authored: there is no runtime handler registration, launcher, or content sniffing to port from.
-- **Media and translator graph** ([§12](../spec.md#12-system-servers-contained-outside-the-tcb)): the one-shot conversion chains and the streaming media templates, including the audio path (raw PCM/PDM from the front-ends, with filtering, echo cancellation, beamforming, and any Opus or AAC coding all host software, [§15](../spec.md#15-hardware-platform)).
-  This is the sharpest constraint in this half, and the reason the decoder story cannot live on the roster below: [§12](../spec.md#12-system-servers-contained-outside-the-tcb) makes **every content format such a node parses attacker-facing wire**, so image, font, archive, and media decoders are [§5](../spec.md#5-languages--verification) Narcissus obligations enumerated in the wire-format inventory, not safe-Rust crates lifted intact.
-  `image`, `symphonia`, and the pure-Rust font stack are references for the algorithms and the geometry; the parsers are re-derived.
-  Video is the heaviest instance and it splits exactly where [§15](../spec.md#15-hardware-platform) splits the pipeline: the bitstream syntax layer is re-derived through Narcissus like every other grammar in this half, the pixel stages are RVV kernels for which the open AV1 decoders (`dav1d`'s RVV work and the safe-Rust `rav1d` lineage) are algorithm and conformance references rather than lifts, and the conformance corpus with its per-frame digests comes across intact, being test data rather than code.
-  What does not come across at all is the entropy stage's tuned assembly, which is both the largest share of decode time and the one stage the ISA answers directly ([§15](../spec.md#15-hardware-platform), `rcstep`); and the server this all runs in is required userland rather than roster, its capacity declared at composition against the [§15](../spec.md#15-hardware-platform) decode ceiling.
-- **Filesystem, block, and storage servers** ([§12](../spec.md#12-system-servers-contained-outside-the-tcb), [§10](../spec.md#10-storage--state)): the four-layer verified stack is a [§18](../spec.md#18-realization) verification workstream rather than a port, while the availability-layer services below the [§10](../spec.md#10-storage--state) integrity line (replication, erasure coding, tiering, allocator and copygc, and the host-side FTL) are ordinary Tier-1 safe Rust.
-- **Drivers** ([§12](../spec.md#12-system-servers-contained-outside-the-tcb), [§15](../spec.md#15-hardware-platform)): one compartment per device, and under the sensor-front-end doctrine each carries the host-side DSP a commodity system hides inside device firmware (touch, audio, IMU, image, fingerprint), alongside the USB stack, the NIC path, and scanout.
-  These are the net-new co-design booked in [§17](../spec.md#17-residual-risks-the-honest-ceiling), not re-targets: the firmware-free part does not exist to port from.
-- **Radio L2/L3 servers** ([§12](../spec.md#12-system-servers-contained-outside-the-tcb), [§15](../spec.md#15-hardware-platform)): the software half of the dissolved-radio thesis, the 802.11 MLME element grammars and the cellular RRC/NAS ASN.1 UPER path, which [§5](../spec.md#5-languages--verification) names as the most-attacked remote parse surfaces in consumer computing and holds to the Narcissus discipline, with the protocol state machines beside them as Lustre/Vélus control planes ([§5](../spec.md#5-languages--verification), [§12](../spec.md#12-system-servers-contained-outside-the-tcb)).
-  Authored by necessity, since the firmware-free implementation is precisely what does not exist, which is the thesis: srsRAN/srsUE, OpenAirInterface, and openwifi are the feasibility existence proofs [§18](../spec.md#18-realization) names rather than lifts, and asn1scc and the Wireshark dissectors are differential oracles that enter no trust base ([§5](../spec.md#5-languages--verification)).
-  The first release is a laptop whose radio roster is 802.11 alone ([§18](../spec.md#18-realization)), so the 802.11 half is required userland on the critical path and the cellular RRC/NAS half moves with the handset instantiation [§2](../spec.md#2-non-goals-deliberate) scopes, specified and deferred rather than dropped.
-- **Time service** ([§12](../spec.md#12-system-servers-contained-outside-the-tcb), [§9](../spec.md#9-boot--root-of-trust)): one wall clock disciplined from three graded authenticated sources (Roughtime, then NTS, then secure PTP over the hardware timestamp unit), with precision itself a capability ([§8](../spec.md#8-authority-model)).
-  `roughenough` appears below as a start-from for one source; the service that cross-checks all three, and holds the monotonic floor across a cold boot on a machine with no real-time clock, is authored.
-- **Telemetry monitor and emergency-call compartment** ([§12](../spec.md#12-system-servers-contained-outside-the-tcb)): the former permanently resident on the S-class sentinel core, the latter a zero-authority compartment reachable at Before First Unlock.
-  Both small, both authored, both required.
-
-Three [§12](../spec.md#12-system-servers-contained-outside-the-tcb) servers appear in the roster below rather than here, because unlike the rest of this half they have genuine start-froms: the network stack (smoltcp, hickory-dns, roughenough), the inference server (`burn`), and the reference display server (`cosmic-comp`).
-The split runs through COSMIC: the **compositor** is required userland, the **shell** around it is elective.
+The target analyses below include two required services with reuse candidates:
+the network stack and COSMIC's reference compositor. The COSMIC shell is
+elective, and the `burn`-based inference server is optional.
 
 ---
 
 ## Roster: the elective applications
 
-These applications can be staged after the required userland, in the order given under **Sequencing** below. Section 18 explicitly defers the browser beyond the first release. Its product floor requires capabilities rather than particular applications, so this roster remains non-normative: progress on a named port satisfies the floor only if the resulting release supplies the required capability.
+The release floor specifies capabilities. The application choices below are
+proposed ports, and the browser follows the first release.
+[Release scope and workload floor](../spec.md#r-18-004)
 
-**On the laptop these applications land in the desktop's elastic domain, which changes what a port costs.** An elastic member ([§7](../spec.md#7-kernel), [§8](../spec.md#8-authority-model)) keeps an ordinary heap behind the Rust global-allocator interface, served from its domain's pool by the platform's verified heap library, and carries a checked yield bound in place of loop-bound proofs: the toolchain places a poll site on every loop back-edge. So a port like COSMIC's shell applets or Zed no longer has to restructure its allocation into composition-sized pools or prove its event loop bounded; what it still owes is safe Rust or a memory-safety certificate, capability-scoped I/O in place of POSIX, software rendering, and every obligation of admission other than the slot-fitting WCET. The compositor (`cosmic-comp` promoted below) is not a member: it serves every label and owes a frame deadline, so it stays in the fixed tier (R-07-037f).
+Laptop desktop apps run in an elastic domain. Its verified heap library serves
+the Rust global allocator from the domain pool. Polls on loop back-edges bound
+the yield interval, so shell applets and editors can keep ordinary heaps and
+event loops. Admission still requires memory-safety evidence, capability-scoped
+I/O and a software rendering path. The compositor serves multiple labels and
+must meet a frame deadline in the fixed tier.
+[Elastic domains](../spec.md#r-07-037e) · [Fixed tier](../spec.md#r-07-037f)
 
-Q47-ii tracks qualification of an opt-in pool-backed scratch arena for one native elastic-domain workload whose temporary collection data shares a lifetime. [Scratch allocation qualification](contracts/runtime-boundary-hardening.md#pool-backed-rust-scratch-allocation)
+Q47-ii qualifies an opt-in pool-backed scratch arena for one native elastic
+workload whose temporary collections share a lifetime.
+[Scratch allocation qualification](contracts/runtime-boundary-hardening.md#pool-backed-rust-scratch-allocation)
 
 - **COSMIC Desktop**, the shell, with its `cosmic-comp` compositor promoted to the reference [§12](../spec.md#12-system-servers-contained-outside-the-tcb) display server (compositor: Tier-1; shell applets: Tier-2).
 - **Zed**, the reference editor, a software-rendered Tier-2 app: its GPU-first framework and its C parsing runtime are both bounded re-targets, it carries no language-support commitment, and it is the reference client of the editor-agent protocol the next entry uses.
@@ -79,131 +136,171 @@ Q47-ii tracks qualification of an opt-in pool-backed scratch arena for one nativ
 
 ## The porting discipline: five obstacles every target meets
 
-Independent of the application, the same five substrate mismatches are re-targeted the same way, so they are stated once here and referenced per target below:
-
-1. **`unsafe` needs the existing admission evidence.**
-   Each FFI, pointer or synchronization site is removed when unnecessary, routed through the verified HAL, or covered by the manual memory-safety proof R-13-019 permits. Source language and a safe wrapper supply no certificate for the wrapped code.
-   A C/C++ library behind an FFI is itself a sub-port. Audit the whole dependency closure, including OpenCL/HIP host adapters and libraries; familiar APIs do not bypass proof obligations.
-2. **GPU dependence becomes software compute.**
-   There is no fixed-function GPU or AMD/NVIDIA device stack ([§15](../spec.md#15-hardware-platform)). Rendering, compositing and codecs use V-class software; dense matrix work uses the admitted M-class backend. An optional immutable inference device retains its separately qualified broker and grant (R-12-085f through R-12-085n).
-   Follow the [compute compatibility plan's selected direction](compute-compatibility.md#selected-direction) for source/API reuse and its [graphics API surface](compute-compatibility.md#graphics-api-surface) for the pipeline closure, source dialects, runtime boundary and start-froms.
-   Prefer standard-facing graphics interfaces for applications, with shared compatibility frontends over the simpler native execution interface; the native dispatch is an internal implementation detail. Centralizing this translation can reduce repeated application-specific backend work, but the frontend is substantial driver engineering with its own semantic and resource obligations.
-   Ordinary Vulkan is a candidate for a named application/feature subset with a complete pre-admitted shader, specialization and pipeline closure. Existing standard calls may remain after producer/build integration; this is source/API reuse, not a stock binary/ABI promise or full Vulkan conformance. Vulkan SC is a separate standard candidate, not drop-in support for ordinary Vulkan applications.
-   Each toolkit still owes its complete shader/specialization inventory and evidence for transformations, host adapters, synchronization and resources. Arbitrary runtime-generated shaders and variants remain a concrete porting gap under the existing admission rules; neither an interpreter nor relaxed admission is selected here.
-3. **Ambient POSIX authority becomes explicit capabilities.**
-   No `fork`/`exec`, no uid/gid, no `/proc`, no CWD-relative path resolution ([§2](../spec.md#2-non-goals-deliberate), [§8](../spec.md#8-authority-model)).
-   Process trees become the service manager's static supervision tree ([§12](../spec.md#12-system-servers-contained-outside-the-tcb)); path-based file access becomes a manifest-backed private namespace ([§14](../spec.md#14-userland)); "spawn a helper" becomes a capability-delegated compartment reached over a ring ([§12](../spec.md#12-system-servers-contained-outside-the-tcb)).
-4. **New native instructions enter through a successor boot.**
-   The resident toolchain can emit native artifacts as data for successor-generation admission ([§13](../spec.md#13-packaging--supply-chain)), or Wasm bundles for same-session interpretation in a precomposed elastic host (R-14-013e). A port can edit, build and run guest applications on-device without reboot. Newly emitted native instructions still cannot run in that session: executable memory is boot-written and no path JITs. The [application-host contract](contracts/application-host.md) fixes guest identity, resource and yield bounds, replacement and native-service acceleration. A port requiring a new native helper still crosses the generation boundary.
-5. **The floating-point environment is a subset, and one C header has no implementation.**
-   The [ISA profile's exclusions](../hardware/isa-profile.md#6-exclusions) define the floating-point subset and its differences from standard RVV; the [purecap ABI's float route](contracts/purecap-abi.md#5-the-float-typed-values-route) defines call boundaries.
-   **`<fenv.h>` is unimplementable.** A closure whose correctness relies on runtime rounding-mode changes or accrued exception flags needs a source-level redesign; admission refuses that dependency until it is addressed ([§13](../spec.md#13-packaging--supply-chain)). Audit hand-written vector assembly and call stubs against the linked instruction and ABI contracts.
+1. **Unsafe operations.** Remove unnecessary FFI, pointer and synchronization
+   sites. Route remaining `unsafe` through the verified HAL or supply the
+   manual memory-safety proof R-13-019 permits. Include FFI libraries and
+   OpenCL/HIP adapters in the closure audit.
+   [Tier-2 admission](../spec.md#r-13-019)
+2. **GPU dependence.** Use V-class software for rendering, compositing and
+   codecs, and an admitted M-class backend for dense matrix work. An optional
+   immutable inference device needs a separately qualified broker and grant.
+   Prefer shared standard-facing frontends over the internal native dispatch.
+   A named ordinary Vulkan subset needs a complete pre-admitted shader,
+   specialization and pipeline closure. Vulkan SC is a distinct candidate.
+   Each toolkit needs a shader inventory and evidence for transformations, host
+   adapters, synchronization and resource use. Runtime-generated shaders and
+   variants remain open porting gaps.
+   [Inference admission](../spec.md#r-12-085f) ·
+   [Compute direction](compute-compatibility.md#selected-direction) ·
+   [Graphics compatibility](compute-compatibility.md#graphics-api-surface)
+3. **POSIX authority.** Replace process trees with static supervision,
+   path-based file access with a manifest-backed private namespace and spawned
+   helpers with capability-delegated compartments reached over rings.
+   [Platform exclusions](../spec.md#2-non-goals-deliberate) ·
+   [System services](../spec.md#12-system-servers-contained-outside-the-tcb) ·
+   [Userland](../spec.md#14-userland)
+4. **New native code.** The resident toolchain emits native artifacts for
+   successor-generation admission and Wasm bundles for same-session
+   interpretation in a precomposed elastic host. New native helpers require a
+   generation change. The host contract defines guest identity, resource and
+   yield bounds, replacement and native-service acceleration.
+   [Native admission](../spec.md#13-packaging--supply-chain) ·
+   [Wasm application host](contracts/application-host.md)
+5. **Floating-point environment.** Redesign code that depends on runtime
+   rounding modes or accumulated exception flags from `<fenv.h>`. Audit vector
+   assembly and call stubs against the ISA and ABI.
+   [ISA exclusions](../hardware/isa-profile.md#6-exclusions) ·
+   [Purecap float ABI](contracts/purecap-abi.md#5-the-float-typed-values-route)
 
 ---
 
 ## Writing for the fast paths: a source-level discipline, not a mechanism
 
-Use structure-of-arrays layouts, batching and vectorizable or matrix-shaped data to reach the RVV, systolic-GEMM and table-free-crypto paths ([§15](../spec.md#15-hardware-platform)). The crypto path accepts only non-secret operands for this use. [The estimates](../performance/performance-estimates.md#headline-total) compare these paths with a scalar baseline; the same source transformations also benefit conventional processors and establish no comparative speedup by themselves.
+Use structure-of-arrays layouts, batching and vectorizable or matrix-shaped
+data for RVV, systolic GEMM and table-free crypto with non-secret operands.
+Locality matters to the static memory planner on the cacheless machine.
+The performance estimates compare these paths with a scalar baseline.
+[Hardware](../spec.md#15-hardware-platform) · [Placement](../spec.md#r-08-012a) ·
+[Performance estimates](../performance/performance-estimates.md#headline-total)
 
-The single address space avoids translation costs ([§7](../spec.md#7-kernel)), but there is no cache to compensate for poor locality. Application data structures therefore matter to the memory plan's locality objective (R-08-012a). This guidance changes no mechanism, schedule or theorem and falls outside the [architectural recovery gate](../background/architectural-alternatives.md).
-Section 18 makes the corresponding backend behavior mandatory for both compilers: the vectorizer prices off-list indexed or strided accesses at their worst-case bound and prefers layout changes to gathers; element-varying conditions within vectorizable regions use mask predication; and dependent scalar-float chains retain values in vector registers. These are toolchain duties, while an application's choice of data structures remains authoring guidance.
-For a port, the practical consequence is to prefer structure-of-arrays layouts that reach the admitted vector fast paths. An off-list access is charged as if every element hits a single bank, even when a particular run is faster.
+Both compilers must price off-list indexed or strided vector accesses at the
+fully conflicted bound, where every element hits one bank. Prefer layouts
+that reach the admitted fast paths, predicate element-varying conditions with
+masks and keep dependent scalar-float chains in vector registers.
+[Compiler lowering duties](../spec.md#r-18-014g)
 
 ---
 
 ## The dependency closure is the unit of work
 
-Audit, re-target and admit the **entire dependency closure**. A crate's `#![forbid(unsafe_code)]` says nothing about its dependencies; the Tier-2 certificate covers the whole linked image ([§13](../spec.md#13-packaging--supply-chain)). GUI closures can contain hundreds of crates, so estimate the closure rather than the named application.
+Audit, estimate and admit the entire linked image, including dependencies of
+crates marked `#![forbid(unsafe_code)]`. Classify each dependency by the porting
+work it needs before estimating the target.
 
-Four dispositions exhaust it, and every crate in a closure takes exactly one:
+1. **Transfers.** Recompile pure safe-Rust computation without platform
+   dependencies.
+2. **Deletes with its assumption.** Remove POSIX shims, readiness-driven event
+   loops, thread-pool and processor probes, path resolvers and mapping wrappers
+   where their platform assumptions disappear. Include the whole removed subtree.
+3. **Sub-ports.** Port or replace C libraries behind `-sys` crates, including
+   tree-sitter, SpiderMonkey and zlib. Verified C under CompCert is the TCB
+   route. App-tier code still needs app-tier memory-safety evidence.
+4. **Compartments.** Give parsers of attacker-controlled input and third-party
+   libraries with capabilities beyond pure compute least-authority
+   sub-manifests. This requirement also applies after a dependency is ported or
+   replaced.
+   [Library confinement](../spec.md#r-14-006)
 
-1. **Transfers.**
-   Pure safe-Rust computation carrying no platform assumption recompiles and is done.
-   Most of a well-factored closure is this, which is the whole reason these targets are worth starting from.
-2. **Deletes with its assumption.**
-   A crate that exists only to abstract a platform this design does not have goes with the assumption that motivated it: the POSIX and libc shims, the readiness-driven event loops, the thread-pool and processor-count probes, the home-directory and path resolvers, the memory-mapping wrappers.
-   This is the subtractive case obstacles 1 through 3 describe, and it cascades, since deleting one such crate usually deletes a subtree.
-3. **Sub-ports.**
-   A `-sys` crate wrapping a C library is a port of its own, or a replacement, and there is no third option: a foreign binary never runs ([§2](../spec.md#2-non-goals-deliberate), [§14](../spec.md#14-userland)), and C inside an application image has no route to the memory-safety floor that an app-tier component can take, verified C under CompCert being the TCB's route ([§5](../spec.md#5-languages--verification)) rather than userland's.
-   tree-sitter under the editor, SpiderMonkey under the browser, and zlib under the version-control engine are the named instances below.
-4. **Compartments.**
-   A dependency that is *memory-safe and still dangerous* is the case safe Rust does not settle, and [§14](../spec.md#14-userland) makes the disposition mandatory rather than advisory: any dependency parsing attacker-controlled input (media, image, font, archive, compression, wire formats) and any third-party library handed capabilities becomes an intra-app compartment with its own least-authority sub-manifest ([§8](../spec.md#8-authority-model), [§14](../spec.md#14-userland)).
-   Memory safety does not make a decoder correct, and linked flat such a dependency runs with the app's *whole* manifest ([§14](../spec.md#14-userland)).
-
-**The closure is also the supply-chain surface, and [§13](../spec.md#13-packaging--supply-chain) already governs it, in two halves that need different answers.**
-[§3](../spec.md#3-threat-model) splits the threat: *tampering*, bytes that do not correspond to the reviewed source, is answered by the source-correspondence theorem binding the installed bytes to the **exact included source closure** ([§13](../spec.md#13-packaging--supply-chain)); *subversion*, a logic backdoor present in that source, compiling cleanly and carrying a valid certificate, is answered only by compartmentalization ([§13](../spec.md#13-packaging--supply-chain), [§14](../spec.md#14-userland)), because no proof about the artifact can catch it.
-Note what [§13](../spec.md#13-packaging--supply-chain) does *not* demand: bit-for-bit reproducibility is mandatory for the base image, and with DDC for the two checker binaries no certificate can cover ([§6](../spec.md#6-trusted-computing-base-exhaustive)), while every other binary is admitted on its checked source-correspondence theorem, so a closure is bound to its source rather than to a particular builder.
-Build scripts and procedural macros are worth naming separately: they run on the build host, so whatever they emit must itself fall inside the included source closure that theorem binds, and a build step whose output depends on the build machine rather than on that closure is precisely what it refuses.
-Most of them exist to probe a platform or to compile C, and this design deletes both.
-
-**The per-target dispositions below start a closure audit; they do not replace it.** Classify every dependency into the four lists before estimating implementation work. Include dependencies removed with an upstream platform assumption, since deleting one may remove a whole subtree.
+Source correspondence binds installed bytes to the exact included source
+closure. It must cover output from build scripts and procedural macros.
+Compartmentalization limits the authority of malicious code already present in
+that closure. Reproduce the base image bit-for-bit and apply diverse
+double-compilation to the two checker binaries.
+[Supply-chain threat model](../spec.md#3-threat-model) ·
+[Admission and reproducibility](../spec.md#13-packaging--supply-chain) ·
+[Checker trust base](../spec.md#6-trusted-computing-base-exhaustive)
 
 ---
 
 ## Targets
 
-One section per roster entry above.
-The required userland is not repeated here: having no upstream to analyze, it carries an inventory rather than a per-target disposition.
-
 ### COSMIC Desktop: the shell, and the reference compositor
 
-System76's Rust desktop, the `libcosmic`/`iced` toolkit, the `cosmic-comp` compositor on smithay, cosmic-text, assumes Wayland-over-Linux: DRM/KMS scanout, a GPU through wgpu/OpenGL, evdev/libinput.
-Re-targeted, **`cosmic-comp` becomes the reference [§12](../spec.md#12-system-servers-contained-outside-the-tcb) display server**: it already embodies the "surfaces are plain memory, input and output are mediated" model that [§12](../spec.md#12-system-servers-contained-outside-the-tcb) mandates, so Wayland's global-registry ambient objects are replaced by **per-surface and per-input capabilities** (keylogging and screen-scraping become unexpressible, [§12](../spec.md#12-system-servers-contained-outside-the-tcb)), DRM/KMS is replaced by the firmware-free scanout controller behind a static capability-bounded DMA window ([§12](../spec.md#12-system-servers-contained-outside-the-tcb), [§15](../spec.md#15-hardware-platform)), and the wgpu/OpenGL path becomes **software compositing on V-class cores** ([§12](../spec.md#12-system-servers-contained-outside-the-tcb), obstacle 2).
+Use System76's `cosmic-comp` as the Tier-1 reference compositor and
+`libcosmic`/`iced` for Tier-2 shell applets. Preserve memory-backed surfaces.
+Replace smithay's Linux backend (DRM/GBM, EGL, libinput, udev and session/seat)
+with per-surface and per-input capabilities, register-slave input drivers and
+firmware-free scanout through a static capability-bounded DMA window.
+Prove which clients can observe each surface or input.
+[Display isolation](../spec.md#r-12-075) ·
+[Hardware](../spec.md#15-hardware-platform) ·
+[Flow obligations](../spec.md#13-packaging--supply-chain)
 
-**The toolkit half of that renderer largely exists upstream.**
-`iced` is renderer-agnostic by construction and already ships two backends, `iced_wgpu` and a software `iced_tiny_skia` built on the very crate [§12](../spec.md#12-system-servers-contained-outside-the-tcb) names as the 2D start-from, so the shell and its applets reach the substrate through a seam their toolkit already has rather than through a rewrite.
-The compositor is the half that needs the work. Its renderer reaches the shared substrate through a qualified standard frontend where one covers its needs, or through its backend seam for a named gap. The admitted port must enumerate and certify its complete shader, specialization and pipeline closure ahead of admission ([§13](../spec.md#13-packaging--supply-chain), obstacle 2); a fixed shader source set alone does not establish that closure.
+Implement the control plane in typed IDL over synchronous capability
+endpoints (R-07-029, R-12-010, R-12-013). Data-plane descriptors index
+pre-delegated session tables and ring pages lack capability-store permission
+(R-12-006, R-12-007). Explicit control-plane grants replace Wayland's global
+registry and file-descriptor passing.
+[System interfaces](../spec.md#12-system-servers-contained-outside-the-tcb)
 
-Because the compositor mediates between mutually distrusting clients, many origins' and apps' surfaces and input events, it is a cross-domain **Tier-1** server carrying the [§13](../spec.md#13-packaging--supply-chain) information-flow theorems that decide which surface may observe which input; the panel, launcher, settings, and applets are ordinary **Tier-2** apps built on `libcosmic`. libinput/evdev collapse to register-slave scan drivers ([§12](../spec.md#12-system-servers-contained-outside-the-tcb)), and `fork`-spawned session helpers become supervision-tree compartments (obstacle 3).
+`iced_tiny_skia` already gives the shell a software rendering backend. Port
+the compositor to V-class software using a qualified shared frontend where
+it fits and a separate backend for recorded gaps. Certify the complete shader,
+specialization and pipeline closure before admission.
+[Graphics compatibility](compute-compatibility.md#graphics-api-surface)
 
-**The suite's login-and-lock member deletes whole, and its slot is not refilled.**
-Upstream, the desktop's credential surface is `cosmic-greeter`, a libcosmic application running as a **greetd** greeter at boot and as the session locker thereafter, its companion daemon driving PAM and leaning on logind over D-Bus, so adopting the suite pulls greetd's IPC and the PAM stack into the audited closure.
-Every layer of it takes closure disposition 2: the PAM conversation has no counterpart because the credential & unlock service *is* the authenticator ([§9](../spec.md#9-boot--root-of-trust), [§12](../spec.md#12-system-servers-contained-outside-the-tcb)), greetd's session start is the supervision tree behind the measured Before-First-Unlock → After-First-Unlock transition rather than an `exec` under a fresh uid ([§2](../spec.md#2-non-goals-deliberate), [§12](../spec.md#12-system-servers-contained-outside-the-tcb)), and locking here is not a session state at all but key eviction back to Before First Unlock ([§9](../spec.md#9-boot--root-of-trust)).
-Nothing survives, and deliberately: greetd's defining feature, an operator-replaceable unprivileged greeter, is exactly the spoofable unlock surface the trusted-path agent under the RoT secure-attention indicator exists to make unexpressible ([§9](../spec.md#9-boot--root-of-trust), [§12](../spec.md#12-system-servers-contained-outside-the-tcb)), so the ported shell draws no credential prompt and merely observes lock state, the unlock UI belonging to the consent TCB and the matching to the credential & unlock service (both above); the pattern greetd does contribute, the privilege split between the credential authority and the surface that collects the credential, is credited in [inspirations.md](../background/inspirations.md).
-
-**Disposition:** adopt `cosmic-comp` as the reference display-server seed and `libcosmic`/`iced` as the app toolkit, keeping the Wayland surface model as *vocabulary* while its enforcement moves to capabilities.
-The target does **not speak the Wayland wire protocol**. Its control plane is the fork-and-frozen typed IDL over synchronous capability endpoints (R-07-029, R-12-010, R-12-013), so a Wayland connection is not an alternate server interface. Its delegation model also differs: a descriptor names only a pre-delegated per-session table entry, with no path or ambient reference (R-12-006), and new authority crosses only the explicit control plane; capability-store permission is absent from data-plane ring pages (R-12-007), so Wayland file-descriptor passing has no target equivalent. The ambient global registry disappears under R-12-006; R-12-075 separately excludes ambient observation of surfaces and input. This target disposition leaves host-side development tools outside its scope.
-The largest work is not the renderer: it is shedding smithay's Linux backend layer (DRM and GBM, EGL, libinput, udev, session and seat), which goes with the assumption that motivated it (closure disposition 2), and re-grounding the compositor's mediation on per-surface and per-input capabilities under Tier-1 information-flow obligations no other target on this roster carries.
-`cosmic-greeter`, with greetd and PAM beneath it, goes the same way (above), the credential surface being the consent TCB's rather than the shell's.
+Remove `cosmic-greeter`, greetd, PAM and their logind/D-Bus dependencies from the
+target closure. The shell observes lock state. The trusted-path agent draws
+the prompt under RoT secure attention, and the unlock service verifies the
+credential. Measured unlock starts the supervision tree, and locking evicts
+keys back to Before First Unlock. Planned session helpers run as supervised
+compartments.
+[Boot and unlock](../spec.md#9-boot--root-of-trust) ·
+[Supervision](../spec.md#12-system-servers-contained-outside-the-tcb) ·
+[Privilege-separation precedent](../background/inspirations.md)
 
 ### Zed: the reference editor
 
-Zed Industries' Rust editor uses the GPU-first GPUI framework (Metal, `blade`, Direct3D) over a platform `unsafe` layer. It uses tree-sitter's C parsing runtime, starts language servers as subprocesses, and supports networked collaboration.
-The port replaces the renderer backend and parsing runtime. Language-server support is separate, later work.
+Port the Tier-2 editor core (rope, multi-buffer, diagnostics and Git
+integration). GPUI renders a fixed 2D primitive set with roughly a dozen
+shaders. Rectangles, glyphs and sprites suit vectorized signed-distance
+evaluation and blits. Filled paths need separate work. Its Metal, `blade`
+and Direct3D backends show the extension point. Prefer a qualified shared
+frontend, use a dedicated backend for gaps and certify the whole
+specialization and pipeline closure.
+[Graphics compatibility](compute-compatibility.md#graphics-api-surface)
 
-**The renderer is the smallest of the three GUI re-targets, not the largest.**
-GPUI is not a general graphics-API consumer but a specialized 2D scene renderer over a small fixed primitive set (rounded quads with borders and gradients, drop shadows, monochrome glyph sprites from an atlas, polychrome image sprites, underlines, filled paths, platform surfaces) drawn by on the order of a dozen hand-written shaders.
-That set is signed-distance-field and blit shaped rather than triangle-mesh shaped, which is the shape a wide vector unit suits: per-pixel evaluation over a primitive's bounding box is branch-free and parallel, and filled paths are the one awkward member.
-It also already carries a backend seam, having been implemented over Metal, over `blade`, and over Direct3D, so a fourth backend against the shared substrate is known-shaped work rather than a new framework.
-The fixed shader source set makes ahead-of-time compilation plausible, but the port still owes the complete specialization and pipeline closure before it can be certified and admitted ([§13](../spec.md#13-packaging--supply-chain), obstacle 2). Prefer a shared qualified frontend where it covers GPUI's needs; use the backend seam for a recorded gap rather than requiring every application to adopt a new public graphics API.
-The other half of that backend is the platform layer, where GPUI's `unsafe` lives. Windowing, input and frame timing become [§12](../spec.md#12-system-servers-contained-outside-the-tcb) display-server client work under per-surface and per-input capabilities; clipboard copies and same-source reads operate on the editor's own bounded snapshots, while a cross-compartment paste is the [§8.6](../requirements-register.md#86-the-powerbox) powerbox's trusted designation of one immutable item and recipient.
+Move windowing, input and frame timing to the display server under per-surface
+and per-input capabilities. Same-source clipboard operations use the editor's
+bounded snapshots. A cross-compartment paste uses a one-delivery powerbox
+grant for a specific immutable item and recipient.
+[Display contract](../spec.md#r-12-075) ·
+[Powerbox](../requirements-register.md#86-the-powerbox)
 
-**tree-sitter is a sub-port with prior art, and the tables are why it is bounded.**
-Its parsing runtime is C, so the `-sys` crate is inadmissible (closure disposition 3), but two facts keep the replacement small: the grammar *generator* is already Rust and runs at build time, exactly where compilation belongs (obstacle 4), and a generated grammar is overwhelmingly static parse tables rather than code.
-A safe-Rust runtime consuming those tables behind a Rust-native API is therefore bounded work against a stable data format.
-ast-grep's Rust rewrite of the C runtime serves as a functional reference and differential oracle, and as evidence that the rewrite is performance-positive, but it is not the artifact to adopt: it preserves the C binary interface, which is both the constraint that forces pervasive `unsafe` and a constraint nothing here needs, since no component on this platform links that library.
-The residue is the external scanners, since the grammars needing context-sensitive lexing ship hand-written C ones, so every grammar actually shipped carries a scanner rewrite with it.
-Parsing *local* source is **not** the [§5](../spec.md#5-languages--verification) attacker-facing-wire mandate, which governs remote formats, so the runtime is contained code rather than a Narcissus obligation; but source opened from a cloned repository is attacker-controlled input, so [§14](../spec.md#14-userland) makes it a mandatory intra-app compartment with its own sub-manifest (closure disposition 4) whatever language it is written in.
+Replace the tree-sitter C runtime with a safe-Rust reader for the generated
+parse tables. Use the C runtime and ast-grep's Rust rewrite as differential
+oracles. Rewrite each shipped external C scanner. Local source parsing falls
+outside the wire-format requirement. Treat source from untrusted repositories
+as attacker-controlled and confine its parser with a least-authority
+sub-manifest.
+[Wire formats](../spec.md#r-05-042) · [Library confinement](../spec.md#r-14-006)
 
-**No language support is promised, and the editor does not depend on any.**
-The LSP subprocess model has no `fork`/`exec` ([§2](../spec.md#2-non-goals-deliberate)), so a language server becomes a capability-delegated Tier-2 compartment reached over a ring and started by the supervision tree ([§12](../spec.md#12-system-servers-contained-outside-the-tcb), obstacle 3) rather than by the editor's ambient authority.
-That is the mechanism, not a roster commitment: a language server is admissible only as certified native code ([§13](../spec.md#13-packaging--supply-chain)), and most of the ones in demand are programs written for a runtime this platform does not host.
-Language support is therefore later work, taken only where it is near-free, meaning a server already written in admissible safe Rust and a grammar needing no external scanner.
-The editor is useful before any of it, and nothing else on the roster waits on it.
+Language support can follow the editor. Prioritize servers already written
+in admissible safe Rust and grammars that need no external scanner. Run each
+certified server as a supervised Tier-2 compartment reached over a ring.
+Port Zed's editor-agent client the same way. Its disabled-by-default
+filesystem and terminal requests map to powerbox grants with checked temporal
+scopes. The agent runs in its own compartment.
+[Supervision and rings](../spec.md#12-system-servers-contained-outside-the-tcb) ·
+[Grant scopes](../spec.md#8-authority-model)
 
-**Zed supplies the reference client for the editor-agent protocol.**
-Zed authored the editor-agent protocol the field is converging on: JSON-RPC, the agent running as a subprocess of the editor, the editor advertising filesystem and terminal capabilities that **default to disabled**, and every sensitive tool call returning through a permission request whose options are one-time or remembered.
-Adopting Zed therefore brings a safe-Rust implementation of the *client* side, and the re-target is obstacle 3 rather than new design: the subprocess and its pipe become a capability-delegated compartment reached over a ring, exactly as the language-server path above does.
-What is not a port is the seam underneath it, because the protocol's default-disabled capabilities and its one-time-or-remembered permission options are the shape the powerbox already has, with its own temporal scopes ([§8](../spec.md#8-authority-model)): the platform *enforces* what the protocol can only *request*.
-The agent itself is not part of this port and is not part of any editor, having its own compartment (below).
-
-**An editor here can be an integrated development environment, and the integration point is a generation rather than a process.**
-Compilation and proving are producer acts ([§5](../spec.md#5-languages--verification), [§13](../spec.md#13-packaging--supply-chain)) and the toolchain that performs them is resident ([§13](../spec.md#13-packaging--supply-chain)), so an editor on this roster can drive a build: what it cannot do is run the result in place, because nothing JITs ([§14](../spec.md#14-userland)) and a build's output is admitted as a successor generation and installed through the generation-update path ([§11](../spec.md#11-updates), [§13](../spec.md#13-packaging--supply-chain)). The inner loop is therefore edit, build, prove, admit, reboot, with the holder's consent act on the signature ([§13](../spec.md#13-packaging--supply-chain)), and no *run this binary now* step exists at any speed.
-That is a property of the platform rather than of this target, and it bounds what any editor on this roster can mean.
-Collaboration rides the [§12](../spec.md#12-system-servers-contained-outside-the-tcb) network stack; acquiring file authority and reading another compartment's clipboard snapshot use the [§8.6](../requirements-register.md#86-the-powerbox) powerbox. The paste act consumes one delivery grant and takes the panel and application touch for that designation through the existing trusted path; it creates no standing clipboard permission.
-
-**Disposition:** Tier-2, gated on the shared render substrate and on nothing else, language ecosystems included.
-Adopt the editor core (rope, multi-buffer, diagnostics, git integration) as clean safe Rust, prefer a qualified shared standard frontend for GPUI and use its backend seam for recorded gaps, certify the complete shader/pipeline closure ahead of admission, replace the tree-sitter runtime with a safe-Rust table consumer cross-checked against both the C and ast-grep implementations, rewrite one external scanner per grammar actually shipped, treat language servers as a later addition admitted only where near-free, and bind the agent panel to the agent compartment below rather than to a subprocess.
+The editor can drive the resident toolchain and run Wasm bundles in the
+current session. Native output goes through proof checking, holder-authorized
+signing and admission before a successor generation boots. Collaboration uses
+the network stack and capability-scoped file access.
+[Resident toolchain](../spec.md#r-13-027) ·
+[Application host](contracts/application-host.md) ·
+[Generation updates](../spec.md#11-updates)
 
 ### Coding agent: the editor-independent agent compartment
 
@@ -483,52 +580,50 @@ Roughtime has no verified peer in any prover, so roughenough rides the Narcissus
 
 ## Shared prerequisites
 
-Both halves of the userland gate on the same handful of net-new artifacts, so they are sequenced behind them rather than each solving them privately:
-
-- **The certifying Rust→RV64+CHERI toolchain ([§18](../spec.md#18-realization))** is the hard, no-fallback prerequisite for *building or admitting any of them*, userspace availability gates on it exactly as desktop instantiation gates on CHERI silicon ([§18](../spec.md#18-realization)).
-- **A software rendering/compositing library on V-class cores**, the substrate COSMIC's compositor, Zed's GPUI, and Servo's WebRender all collapse onto, is built once under the [§12](../spec.md#12-system-servers-contained-outside-the-tcb) display model and shared across the three GUI targets.
-  Its internal interface dispatches AOT-certified kernels over capability-scoped buffers (obstacle 2). Shared standard-facing frontends centralize graphics compatibility over that path; Q30g considers an ordinary Vulkan subset and a separate Vulkan SC candidate. The OpenCL/SPIR-V and HIP adapters also share the path where qualified. Cross-compartment submissions carry checked indices into pre-delegated per-session tables, with capability authority retained behind the interface. Bounded resources, ordering, completion and safe reuse still need their proofs even without GPU caches or a runtime shader compiler.
-  Each toolkit still owes its shader/specialization inventory and backend contract before the port can be priced or claimed compatible. The [graphics API surface](compute-compatibility.md#graphics-api-surface) owns the frontend comparison and 3D references, including the no-JIT candidates; nothing is selected, implemented or claimed conformant, and no checklist cell yet prices the renderer (R-12-083).
-  It is needed earlier than any of them: the trusted-path agent and the rollback-manager UI (above) must draw before an application exists to consent about or a generation exists to roll back.
-- **The WASI-shaped capability libc ([§14](../spec.md#14-userland))** and its manifest-backed namespace is the common on-ramp every source-level re-target compiles against.
-- **The reference display server** (COSMIC's `cosmic-comp`, above) that the other GUI apps present surfaces to under per-surface / per-input capabilities ([§12](../spec.md#12-system-servers-contained-outside-the-tcb)).
+- **Certifying Rust toolchain.** Native Rust services and apps depend on its
+  RV64+CHERI output and admission evidence.
+  [Compiler plan](../spec.md#18-realization)
+- **V-class rendering and compositing.** Build a shared software library for
+  trusted consent, recovery and, later, COSMIC, Zed and Servo. It dispatches
+  AOT-certified kernels over capability-scoped buffers. Cross-compartment
+  submissions carry checked indices into pre-delegated session tables.
+  Qualify resources, ordering, completion and safe reuse. Q30g compares
+  ordinary Vulkan and Vulkan SC frontends, and qualified OpenCL/SPIR-V and HIP
+  adapters can use the same path. The renderer still needs an estimate.
+  [Graphics API candidates](compute-compatibility.md#graphics-api-surface)
+- **Capability libc and display server.** The WASI-shaped libc supplies the
+  manifest-backed namespace. Clients of COSMIC's reference display server use
+  per-surface and per-input capabilities.
+  [Capability libc](../spec.md#14-userland) ·
+  [Display contract](../spec.md#12-system-servers-contained-outside-the-tcb)
 
 ---
 
 ## Sequencing
 
-Two gates order this work, not one.
-The **software gate** is the prerequisites above: nothing exists before the certifying toolchain, and nothing with a surface exists before the render substrate.
-The **hardware gate** is [§18](../spec.md#18-realization)'s own staging, which brings the die up class by class (C-class scalar with software rendering, then V-class, then M-class, then the FEC units), so a target cannot be *delivered* before the core class it runs on exists.
-The two gates are not the same date: the emulated system boots the whole stack at M7 of the [implementation plan](../../PLAN.md), long before any of it is deliverable, so the class order gates delivery rather than existence.
+Software work follows the toolchain and rendering prerequisites. Hardware
+delivery follows the core-class order in the specification. M7 exercises the
+full software stack in emulation before those delivery gates.
+[Realization order](../spec.md#r-18-005) · [Implementation plan](../../PLAN.md)
 
-Stages, not a schedule: within a stage nothing is serialized, and each stage presupposes only the one before it.
-
-1. **The spine**, arriving with the userland milestone (M6).
-   Service manager, filesystem, block and storage servers, drivers, the radio L2/L3 servers, the network stack, sealing and attestation, the time service, the telemetry monitor.
-   This is the minimum for a machine that boots, keeps state, knows the time, reaches a network, and can take a signed generation.
-   The update path comes first among equals: a system that cannot be updated cannot safely be iterated on, so every later stage presupposes it.
-   The radio servers arrive here for 802.11, gated on FEC-unit bring-up. The cellular half, the RRC/NAS compartments, the HARQ hard-real-time task class ([§11](../spec.md#11-updates)) and the eUICC, waits for the handset instantiation and its carrier certification, which [§18](../spec.md#18-realization) now places after the laptop's first release rather than inside it.
-2. **Consent and recovery.**
-   The render substrate, and then its first two clients: the trusted-path agent and the rollback-manager UI, with the credential and unlock service beside them.
-   The renderer's first client is the consent path, not the desktop.
-   This is the stage that makes the earlier claim operational, since no application may hold a grant before the component that mints grants exists, and it is where recovery arrives, the machine now holding state worth rolling back.
-3. **The headless applications.**
-   coreutils, findutils and diffutils first as the seed corpus, then gitoxide and NuShell, the secret-store client and its `git` credential helper arriving beside gitoxide, the first target needing a credential it must not hold in plaintext.
-   They clear obstacles 2 and 4 for free, need no surface, and exercise [§10](../spec.md#10-storage--state)'s store and [§12](../spec.md#12-system-servers-contained-outside-the-tcb)'s rings harder than any GUI target will: gitoxide's re-homing onto the CoW B-tree is the sharpest test userland gives the storage stack.
-   They are also the targets deterministic simulation testing can actually run (below).
-4. **The desktop.**
-   `cosmic-comp` as the reference display server, then the shell and applets above it, and with them the first real load on the media and translator graph: the image, font, and archive decoders a desktop cannot avoid, each a [§5](../spec.md#5-languages--verification) Narcissus obligation rather than a lifted crate.
-   An editor follows the compositor rather than preceding it, for want of a surface to draw on, and the coding agent arrives with it: the agent gates on the network stack rather than on the renderer, and would sit in stage 3 the moment a headless client for it exists.
-5. **Deferred by the specification itself.**
-   [§18](../spec.md#18-realization) defers the **browser and its web application host**, the largest porting program here and the one gated on a pure-interpreter JavaScript engine that does not yet exist. Hosted, packaged and embedded web frontends follow the [shared-engine sequence](#web-applications-one-engine-and-a-capability-scoped-host); a native backend alone cannot bring their web UI into the first release.
-   The **inference server** is optional in [§12](../spec.md#12-system-servers-contained-outside-the-tcb) and waits on M-class bring-up (M10); its *sequencing* is stageable here while its *presence* in the first release is fixed by [§18](../spec.md#18-realization)'s product floor, so what this stage defers is when it arrives and never whether.
-   These two are the whole of this stage: the laptop's radio roster is not in it, sitting in stage 1 with its delivery gated on FEC-unit bring-up, and the cellular half belongs to the handset rather than to any stage of the first release.
-
-**What would reorder this.**
-The order is a consequence of exactly two things, the prerequisite with no fallback and the class order [§18](../spec.md#18-realization) fixes, so it moves only when one of those moves.
-A target advances by shedding a gate, never by priority: an editor needing no surface would sit in stage 3 rather than stage 4, and an inference runtime targeting the V-class vector unit rather than the systolic array would not wait on M10.
-Nothing here promises dates, and nothing here is a design cut: a later stage is later, not smaller.
+1. **System spine (M6).** Bring up the service manager, storage, drivers,
+   radio and network stacks, sealing, attestation, time and telemetry. Establish
+   the signed update path first. The laptop uses radio V-cores for 802.11
+   decoding unless design-space exploration admits 802.11 LDPC to the FEC units.
+   Cellular RRC/NAS, HARQ, eUICC and carrier certification belong to the handset.
+   [Laptop staging](../spec.md#r-18-004)
+2. **Consent and recovery.** Build the shared renderer, then the trusted-path
+   agent and rollback UI alongside the credential and unlock service.
+3. **Headless apps.** Start with uutils, then gitoxide and NuShell. Bring the
+   secret-store client and credential helper with gitoxide, whose CoW index
+   exercises the storage stack without exposing plaintext credentials.
+4. **Desktop.** Bring up `cosmic-comp`, then the shell, applets and the image,
+   font and archive parsers they use. The editor needs a surface. The coding
+   agent needs the network and can start with a headless client.
+5. **Deferred and optional work.** The browser and its [shared web host](#web-applications-one-engine-and-a-capability-scoped-host)
+   follow the first release and need a pure-interpreter JavaScript engine. The
+   optional host inference server follows M-class bring-up (M10).
+   [Release scope](../spec.md#r-18-004) · [Optional inference](../spec.md#r-12-085)
 
 ---
 
