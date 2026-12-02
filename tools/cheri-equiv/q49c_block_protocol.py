@@ -15,6 +15,7 @@ import shlex
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any
 
 TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))
@@ -41,7 +42,7 @@ def digest(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def matched_sources(receipt: dict) -> dict[str, str]:
+def matched_source_count(receipt: dict[str, Any]) -> int:
     if receipt.get("passed") is not True or receipt.get("inputs_unchanged") is not True:
         raise ValueError("model build receipt must report a passing run with unchanged inputs")
     recorded = receipt["identity"]["model_inputs"]
@@ -52,16 +53,16 @@ def matched_sources(receipt: dict) -> dict[str, str]:
         source = ROOT / name
         if not source.resolve().is_relative_to(ROOT) or digest(source) != sha:
             raise ValueError(f"retained model build differs at {name}")
-    return matched
+    return len(matched)
 
 
 def fixture(output: Path) -> list[str]:
     config = jsonc.load(ROOT / socmap.COMPOSITION)
     if not isinstance(config, dict):
-        raise ValueError("expected a composed platform")
+        raise TypeError("expected a composed platform")
     platform = config["platform"]
     if not isinstance(platform, dict):
-        raise ValueError("expected a composed platform")
+        raise TypeError("expected a composed platform")
     block = platform["blkdev"]
     if not isinstance(block, dict) or block.get("supported") is not True:
         raise ValueError("expected an enabled block device")
@@ -124,7 +125,7 @@ def run(args: argparse.Namespace) -> None:
     model_receipt_path = args.model_receipt.resolve()
     receipt_bytes = model_receipt_path.read_bytes()
     receipt = json.loads(receipt_bytes)
-    model_sources = matched_sources(receipt)
+    model_source_count = matched_source_count(receipt)
     build = Path(receipt["build_root"]).resolve()
     libs = tuple(build / rel for rel in LIBRARIES)
     model = build / "c_emulator/sail_riscv_sim"
@@ -171,12 +172,11 @@ def run(args: argparse.Namespace) -> None:
         completed = subprocess.run([obj / "Vq49c_block_protocol", *fixture_args], cwd=output,
                                    capture_output=True, text=True, check=False, timeout=30)
         (output / f"{name}.log").write_text(completed.stdout + completed.stderr, encoding="utf-8")
-        if expected:
-            if completed.returncode != 1 or completed.stderr.strip() != f"FAIL Q49c {expected}":
-                raise ValueError(f"{name}: did not execute and refuse at the expected comparison")
+        if expected and (completed.returncode != 1 or completed.stderr.strip() != f"FAIL Q49c {expected}"):
+            raise ValueError(f"{name}: did not execute and refuse at the expected comparison")
         observed = sum(line.partition(" ")[0].isdigit() for line in completed.stdout.splitlines())
         if not expected:
-            passed = re.search(r"^PASS Q49c ([1-9][0-9]*) ordered", completed.stdout, re.M)
+            passed = re.search(r"^PASS Q49c ([1-9][0-9]*) ordered", completed.stdout, re.MULTILINE)
             if completed.returncode or completed.stderr or passed is None or int(passed[1]) != observed:
                 raise ValueError("baseline did not complete the comparison")
         verdicts[name] = {
@@ -196,7 +196,7 @@ def run(args: argparse.Namespace) -> None:
     report = {
         "source_revision": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
         "sources": sources,
-        "matched_model_sources": len(model_sources),
+        "matched_model_sources": model_source_count,
         "model_build_receipt_sha256": hashlib.sha256(receipt_bytes).hexdigest(),
         "historical_model_acceptance": receipt.get("full_model_acceptance"),
         "model_artifacts": {path.relative_to(build).as_posix(): sha for path, sha in model_artifacts.items()},
@@ -223,5 +223,5 @@ if __name__ == "__main__":
     parser.add_argument("--output", type=Path, required=True)
     try:
         run(parser.parse_args())
-    except (KeyError, OSError, ValueError, subprocess.SubprocessError) as error:
+    except (KeyError, OSError, TypeError, ValueError, subprocess.SubprocessError) as error:
         parser.exit(1, f"Q49c: {error}\n")
