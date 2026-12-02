@@ -820,7 +820,28 @@ The switch-side saving is `n_switch` · (`fence_t` − `d_pipe`). It is compared
 ## Dedicated fixed-function GPU and uniform graphics on every core: both declined
 
 A fixed-function GPU would provide higher raster and texture throughput per watt, but a modern GPU is a separately booted computer: command processor, firmware, shader compiler, self-mastering DMA, driver, command validator, and data-dependent SIMT scheduler.
-That is the foreign-computer and variable-timing class §[§4](../spec.md#4-organizing-principle), 11, and 15 exclude, and CHERI-per-lane remains unexplored.
+The [organizing principle](../spec.md#4-organizing-principle) and
+[hardware profile](../spec.md#r-15-115) exclude that execution path.
+
+CHERI-SIMT demonstrates native capability protection on the RV32 SIMTight
+prototype. It compresses common capability metadata across lanes and moves
+infrequent bounds operations into a shared unit. The prototype reports 14%
+register-file storage overhead after compression, with an estimated 7% if
+the compiler limits the registers carrying capabilities. It reduces the added
+capability logic area by 44% through sharing and reports 1.6% average execution
+overhead on its benchmark suite. The shared register file can stall on
+uncompressed operands and spill on occupancy. The paper evaluates spatial
+protection and leaves heap lifetime and interactions with untrusted components
+outside its analysis. [Naylor et al., ASPLOS 2026, §§3–4](https://www.cl.cam.ac.uk/~tmj32/papers/docs/naylor26-asplos.pdf)
+
+For Q8, the result motivates distinguishing address traffic, metadata cost
+and active-lane utilization when profiling graphics on the local RVV path.
+A measured bottleneck can justify evaluating a compiler-established lane
+regularity fact for an existing lowering. The result still owes per-element
+checks for gather/scatter, a fixed service bound and a model connection under
+[R-15-115](../spec.md#r-15-115). The SIMT prototype's run-time compression,
+spills and warp scheduling fall outside that contract.
+[Compute compatibility comparison](../implementation/compute-compatibility.md#prior-art-and-what-it-establishes)
 
 The opposite proposal, widening every core so graphics can run wherever cycles are free, is also declined.
 It over-provisions scalar and control classes with large vector register files and zeroization costs, and assumes dynamic cross-class migration that the statically pinned multikernel does not offer.
