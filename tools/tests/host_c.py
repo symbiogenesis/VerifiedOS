@@ -35,18 +35,31 @@ def check_c17_controls(
 ) -> None:
     """Run the two baseline builds, then require compiled mutants to fail as specified."""
     include_args = [f"-I{path}" for path in include_dirs]
-    other_sources = [str(path) for path in supporting_sources]
     clang_binary, gcc_binary = binaries
-    for compiler, flags, name, build_label, run_label in (
-        (clang, _C17_FLAGS, clang_binary, "clang strict C17", "clang"),
-        (gcc, SANITIZER_FLAGS, gcc_binary, "gcc ASan/UBSan", "gcc ASan/UBSan"),
-    ):
-        binary = scratch / name
-        built = _run([compiler, *flags, *include_args, str(source), *other_sources, "-o", str(binary)])
-        ensure(built.returncode == 0, f"{build_label} build failed: {built.stderr}")
-        ran = _run([str(binary)])
-        ensure(ran.returncode == 0 and success in ran.stdout,
-               f"{run_label} test run failed: {ran.stderr or ran.stdout}")
+    binary = scratch / clang_binary
+    built = _run([clang, *_C17_FLAGS, *include_args, str(source),
+                  *map(str, supporting_sources), "-o", str(binary)])
+    ensure(built.returncode == 0, f"clang strict C17 build failed: {built.stderr}")
+    ran = _run([str(binary)])
+    ensure(ran.returncode == 0 and success in ran.stdout,
+           f"clang test run failed: {ran.stderr or ran.stdout}")
+
+    gcc_args = [gcc, *SANITIZER_FLAGS, *include_args]
+    support_objects: list[str] = []
+    # Each mutant replaces only the primary translation unit. Compile the unchanged
+    # units with the same sanitizer flags once and keep their original link order.
+    for index, support in enumerate(supporting_sources):
+        obj = str(scratch / f"support_{index}.o")
+        built = _run([*gcc_args, "-c", str(support), "-o", obj])
+        ensure(built.returncode == 0, f"gcc ASan/UBSan build failed: {built.stderr}")
+        support_objects.append(obj)
+
+    binary = scratch / gcc_binary
+    built = _run([*gcc_args, str(source), *support_objects, "-o", str(binary)])
+    ensure(built.returncode == 0, f"gcc ASan/UBSan build failed: {built.stderr}")
+    ran = _run([str(binary)])
+    ensure(ran.returncode == 0 and success in ran.stdout,
+           f"gcc ASan/UBSan test run failed: {ran.stderr or ran.stdout}")
 
     controls = mutants(source.read_text(encoding="utf-8"))
     ensure(len(controls) >= minimum_mutants, f"expected >= {minimum_mutants} mutants, got {len(controls)}")
@@ -54,7 +67,7 @@ def check_c17_controls(
         mutant_c = scratch / f"mutant_{label}.c"
         mutant_c.write_text(mutated_source, encoding="utf-8", newline="\n")
         mutant_bin = scratch / f"mutant_{label}"
-        built = _run([gcc, *SANITIZER_FLAGS, *include_args, str(mutant_c), *other_sources, "-o", str(mutant_bin)])
+        built = _run([*gcc_args, str(mutant_c), *support_objects, "-o", str(mutant_bin)])
         ensure(built.returncode == 0, f"stillborn mutant {label}: {built.stderr}")
         ran = _run([str(mutant_bin)])
         ensure(ran.returncode != 0 and expected_diag in ran.stderr,

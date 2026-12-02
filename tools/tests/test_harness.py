@@ -11,7 +11,9 @@ import stat
 import subprocess
 import tempfile
 from pathlib import Path
+from unittest.mock import patch
 
+from tests import host_c
 from tests.harness import Case, ensure, sandbox_tree
 
 
@@ -87,6 +89,48 @@ def _ensure_raises() -> None:
     raise AssertionError("ensure(False, ...) must raise")
 
 
+def _sanitized_controls_reuse_support_objects() -> None:
+    builds: list[list[str]] = []
+    runs: list[str] = []
+
+    def run(argv: list[str]) -> subprocess.CompletedProcess[str]:
+        if len(argv) > 1:
+            builds.append(argv)
+            return subprocess.CompletedProcess(argv, 0, "", "")
+        binary = Path(argv[0]).name
+        runs.append(binary)
+        if binary.startswith("mutant_"):
+            return subprocess.CompletedProcess(argv, 1, "", binary.removeprefix("mutant_"))
+        return subprocess.CompletedProcess(argv, 0, "passed", "")
+
+    with tempfile.TemporaryDirectory(prefix="vos-c17-controls-") as temporary:
+        root = Path(temporary)
+        source = root / "source.c"
+        source.write_text("original", encoding="utf-8")
+        supports = [root / "first.c", root / "second.c"]
+        with patch.object(host_c, "_run", side_effect=run):
+            host_c.check_c17_controls(
+                root, "clang", "gcc", source=source, include_dirs=(root,),
+                supporting_sources=supports, binaries=("strict", "sanitized"), success="passed",
+                mutants=lambda text: [("first", text + " one", "first"),
+                                      ("second", text + " two", "second")], minimum_mutants=2,
+            )
+        gcc = ["gcc", *host_c.SANITIZER_FLAGS, f"-I{root}"]
+        objects = [str(root / f"support_{index}.o") for index in range(len(supports))]
+        ensure(builds[0][0] == "clang" and builds[0][-5:-2] == list(map(str, [source, *supports])),
+               "the strict C17 build must still compile the original source and support units")
+        ensure(builds[1:3] == [[*gcc, "-c", str(support), "-o", obj]
+                              for support, obj in zip(supports, objects, strict=True)],
+               "each support unit must be compiled once with the GCC sanitizer flags")
+        ensure(builds[3:] == [[*gcc, str(root / unit), *objects, "-o", str(root / binary)]
+                            for unit, binary in (("source.c", "sanitized"),
+                                                 ("mutant_first.c", "mutant_first"),
+                                                 ("mutant_second.c", "mutant_second"))],
+               "each sanitized executable must link its own primary unit and the same ordered objects")
+        ensure(runs == ["strict", "sanitized", "mutant_first", "mutant_second"],
+               "both baselines and every mutant must execute independently")
+
+
 def cases() -> list[Case]:
     return [
         Case("bytes-verbatim", _bytes_verbatim),
@@ -95,4 +139,5 @@ def cases() -> list[Case]:
         Case("administrative-directory-is-what-init-writes",
              _administrative_directory_is_what_init_writes),
         Case("ensure-raises", _ensure_raises),
+        Case("sanitized-controls-reuse-support-objects", _sanitized_controls_reuse_support_objects),
     ]
