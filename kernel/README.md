@@ -5,7 +5,7 @@ kernel instance. The Gallina statements [PartitionContext.v](../proofs/Partition
 [CyclicExecutive.v](../proofs/CyclicExecutive.v) and [KernelInstance.v](../proofs/KernelInstance.v)
 describe its behavior. The [service-authoring contract](../docs/implementation/contracts/service-authoring.md#2-single-kernel-instance)
 and [scalar ABI](../docs/implementation/contracts/purecap-abi.md) define its
-interfaces, and [M4.4](../PLAN.md#m4-kernel) tracks the remaining work.
+interfaces, and [M4.4](../PLAN.md#m4--kernel) tracks the remaining work.
 
 [M4.4a's target campaign](#finite-compiled-target) compiles the C readers, context
 image, executive and target adapter into a two-partition C-class composition.
@@ -87,8 +87,8 @@ supplies these spans after checking the read-only handoff capabilities.
 
 - **The general restore and dispatch sequence.** The scalar emitter below owns register placement, MEPCC installation, `fence.t` and `mret` for the C-class subset with no nameable CSR. General CSR writes, V/M `vmclear` and pending-state installation remain owed. The target adapter checks the compiled C layout before using its merged-register prefix and writes the separate MEPCC transfer slot explicitly.
 - **General trap entry and restart.** The two-partition campaign observes timer boundaries and dispatches each initial context once. The scalar effects and lifecycle campaigns below cover crash-only teardown and fresh entry for their declared holders. Saving and resuming arbitrary outgoing state and integrating the protected switcher frames into the full roster remain open. [Purecap call and return contract](../docs/implementation/contracts/purecap-abi.md#4-calls-and-returns)
-- **Group and elastic execution.** The scalar target composes single-partition tenants. [The host executive](src/elastic_exec.c) implements the table-permutation and swap checks, group rotation and elastic dispatch, and models the cross-application `vmclear` and CSR restore effects. M4.4b-ii-b owns the purecap lowering and target controls. [Kernel milestones](../PLAN.md#m4-kernel)
-- **Authenticated boot of the full roster.** The two-partition runner validates the firmware handoff's tags, sealing, bounds, cursor and permissions before C access. Its release runs on the host. M3.5b separately executes the finite measured boot chain on Sail and ends at a kernel-entry fixture. M7.1 joins the measured boot chain with the real roster. [Target boot chain](../docs/implementation/contracts/boot-handoff.md#9-the-target-chain) · [Full emulated-system milestone](../PLAN.md#m7-full-emulated-system)
+- **Group and elastic execution.** The scalar target composes single-partition tenants. [The host executive](src/elastic_exec.c) implements the table-permutation and swap checks, group rotation and elastic dispatch, and models the cross-application `vmclear` and CSR restore effects. M4.4b-ii-b owns the purecap lowering and target controls. [Kernel milestones](../PLAN.md#m4--kernel)
+- **Authenticated boot of the full roster.** The two-partition runner validates the firmware handoff's tags, sealing, bounds, cursor and permissions before C access. Its release runs on the host. M3.5b separately executes the finite measured boot chain on Sail and ends at a kernel-entry fixture. M7.1 joins the measured boot chain with the real roster. [Target boot chain](../docs/implementation/contracts/boot-handoff.md#9-the-target-chain) · [Full emulated-system milestone](../PLAN.md#m7--full-emulated-system)
 
 ## Bounded scalar effects and fault restart
 

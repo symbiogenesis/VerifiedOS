@@ -50,7 +50,9 @@ A property is what a boundary must hold, stated as a property and never as an at
 
 ## 3. The matrix
 
-Each row names the construction, the intended assurance mode and its governing requirements. **Absent** identifies an omitted mechanism. **Hardware-enforced** identifies a hardware check, and **admission-rejected** identifies a gate that refuses an artifact. **Proved** requires a machine-checked theorem. **Detected** requires correction or a bounded response for covered faults. **Transferred** assigns the obligation to a named party outside the platform. **Residual** records what remains exposed. The checker derives **standing** from the cited requirements' crown-jewel specifications. [Bug-class inventory](../../README.md#bug-classes-removed-by-construction) · [Residual risks](../requirements-register.md#17-residual-risks) · [Crown-jewel inventory](crown-jewels.md)
+Each row names the construction, the intended assurance mode and its governing requirements. The checker derives **standing** from the cited requirements' crown-jewel specifications. [Crown-jewel inventory](crown-jewels.md)
+
+The modes are **absent** where the design omits the enabling mechanism, **hardware-enforced** where hardware performs the check, **admission-rejected** where a gate refuses an artifact, **proved** where a machine-checked theorem is required, **detected** where covered faults trigger correction or a bounded response, **transferred** where a named party outside the platform owns the obligation, and **residual** where a risk remains exposed. [Bug-class inventory](../../README.md#bug-classes-removed-by-construction) · [Residual risks](../requirements-register.md#17-residual-risks)
 
 | Boundary | Property | Construction | Mode | Requirements | Standing |
 | --- | --- | --- | --- | --- | --- |
