@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: Apache-2.0
+set -euo pipefail
+lane=/root/build/lane-hf-packet-4784128
+pin=4784128dd8d85926c4102c57b477b56ed36cf752
+verify=/mnt/c/Users/symbi/source/repos/VerifiedOS/.worktrees/hf-packet-4784128
+mkdir -p "$lane/build-pin/holdfast-menhir-fork"
+tarball=Menhir-3f178a1fe1fb22edde7fc8333864d1dcf4997256.tar
+cp --update=none "/root/build/holdfast-menhir-fork/$tarball" "$lane/build-pin/holdfast-menhir-fork/"
+if [ ! -d "$lane/source-pin/.git" ]; then
+    git clone --no-local --single-branch --branch main --no-checkout /mnt/c/Users/symbi/source/repos/HoldFast "$lane/source-pin"
+    git -C "$lane/source-pin" checkout --detach "$pin"
+fi
+test "$(git -C "$lane/source-pin" rev-parse HEAD)" = "$pin"
+git -C "$lane/source-pin" diff --exit-code HEAD
+cd "$lane/source-pin"
+export VOS_BUILD_ROOT="$lane/build-pin"
+export VOS_BUILD_DIR=/root/build/q25b-simulator-1125/build
+export VOS_MODEL="$verify/model"
+export UV_OFFLINE=1
+compiler=/root/build/lane-hf-q25ba-85b9462-20261127/ccomp-readonly/compiler/ccomp
+python3 tools/run.py holdfast-parser first-slice --ccomp "$compiler" > "$lane/first-slice-pin.log" 2>&1
+python3 tools/run.py holdfast-parser packet-protected-entry --ccomp "$compiler" > "$lane/protected-entry-pin.log" 2>&1
+"$lane/source-pin/out/venv-linux/bin/python" "$lane/driver.py"
