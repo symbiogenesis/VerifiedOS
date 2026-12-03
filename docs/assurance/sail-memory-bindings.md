@@ -316,16 +316,17 @@ plugin populations and between stock repeats. [Pinned Sail option](https://githu
 
 ## Bound and remaining acceptance
 
-The native handoff at `1e1a709` verifies all nine HoldFast producer contracts
-against `f65ac6a`, the frozen emitter preflight for 133 Sail source files and
-both live emulator toolchain identities. HoldFast adds source-proof audit
-binding and tighter runtime-step erasure checks under the same acceptance
-clauses. The three canonical modules, 29 support modules, locked Rocq
-binaries, stdpp closure and proof readers match the private caller inputs.
-The matching inputs support reuse of the `db9179c` audit of 1,079 closed
+The native handoff at `930ab67` matches the nine HoldFast producer contracts
+and their listed boundary files against `1e1a709`. It rechecks the frozen model
+inputs, both emulator toolchain identities and the private caller inputs,
+including canonical and support modules, locked Rocq binaries, stdpp and proof
+readers. The matching inputs support reuse of the `db9179c` audit of 1,079 closed
 declarations and both recursive kernel contexts, each with 31 classified
-floating-point axioms. All 29 focused emitter and tag-outcome cases pass.
-Both the stale-pin and substituted-machine-term controls refuse.
+floating-point axioms. All 29 focused emitter and tag-outcome cases pass. Both
+the stale-pin and substituted-machine-term controls refuse.
+[Native Q35 handoff at 930ab67](../implementation/retained-evidence/holdfast-q35-930ab67-20261202/manifest.json),
+SHA256 `81a4ab8e1d9c30b3efe636138e0ca6a6806e3e21354f7aa923bbe4d9513aafca`.
+
 [Native Q35 handoff at 1e1a709](../implementation/retained-evidence/holdfast-q35-1e1a709-20261202/manifest.json),
 SHA256 `1914459097a34f9e119cdfcf99c097e1a1b4848713effcde2f80781bf4b49999`.
 
