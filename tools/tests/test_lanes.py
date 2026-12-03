@@ -20,10 +20,12 @@ The command modules are imported once in this test module's worker process. The
 runner isolates its patches and redirected streams from other test modules.
 """
 
+import hashlib
 import io
 import json
 import shlex
 import shutil
+import subprocess
 import tempfile
 from collections.abc import Callable
 from contextlib import nullcontext, redirect_stderr, redirect_stdout
@@ -51,7 +53,9 @@ from vos import (
     composer,
     composition_staged,
     copy_package_sources,
+    copy_q25bb_client,
     fixed_composition,
+    holdfast_pin,
     kernelrun,
     memory_planner,
     rtltrace,
@@ -358,6 +362,99 @@ def _vector_artifacts(scratch: Path) -> list[str]:
     return []
 
 
+def _holdfast_pin_fixture(action: str, scratch: Path) -> list[str]:
+    """Build a hermetic HoldFast pin owner, retained bundles, docs, and Git repo in scratch."""
+    pin_dir = scratch / "holdfast-pin-fixture"
+    pin_dir.mkdir(parents=True, exist_ok=True)
+    hf_repo = pin_dir / "HoldFast"
+    if not (hf_repo / ".git").exists():
+        hf_repo.mkdir(parents=True, exist_ok=True)
+        subprocess.run(["git", "-C", str(hf_repo), "init", "-q"], check=True, timeout=30)
+        subprocess.run(["git", "-C", str(hf_repo), "config", "user.email", "test@example.com"], check=True, timeout=30)
+        subprocess.run(["git", "-C", str(hf_repo), "config", "user.name", "Test"], check=True, timeout=30)
+        (hf_repo / "REUSE.toml").write_text("version = 1\n", encoding="utf-8")
+        (hf_repo / "LICENSES").mkdir(exist_ok=True)
+        (hf_repo / "LICENSES/Apache-2.0.txt").write_text("Apache-2.0\n", encoding="utf-8")
+        (hf_repo / "tools/toolchain").mkdir(parents=True, exist_ok=True)
+        menhir_rev = "3" * 40
+        (hf_repo / "tools/toolchain/menhir_fork.py").write_text(
+            f'SOURCE_REVISION = "{menhir_rev}"\n', encoding="utf-8",
+        )
+        subprocess.run(["git", "-C", str(hf_repo), "add", "."], check=True, timeout=30)
+        subprocess.run(["git", "-C", str(hf_repo), "commit", "-q", "-m", "init"], check=True, timeout=30)
+    rev = subprocess.check_output(["git", "-C", str(hf_repo), "rev-parse", "HEAD"], text=True, timeout=30).strip()
+    reuse_sha = hashlib.sha256((hf_repo / "REUSE.toml").read_bytes()).hexdigest()
+    lic_tree = subprocess.check_output(["git", "-C", str(hf_repo), "rev-parse", "HEAD:LICENSES"], text=True, timeout=30).strip()
+
+    vos_root = pin_dir / "VerifiedOS"
+    ev_root = vos_root / holdfast_pin.EVIDENCE_REL
+    replays: dict[str, dict[str, str]] = {}
+    for kind, bdir, member, payload in (
+        ("q25ba", "holdfast-q25ba-test", "comparison.json", {"producer_revision": rev}),
+        ("q25bb", "holdfast-q25bb-test", "comparison.json", {
+            "holdfast_revision": rev, **copy_q25bb_client.NON_ACCEPTANCE_FLAGS,
+        }),
+        ("q35", "holdfast-q35-test", "report.json", {"holdfast": {"revision": rev}}),
+    ):
+        d = ev_root / bdir
+        d.mkdir(parents=True, exist_ok=True)
+        raw = (json.dumps(payload, indent=2, sort_keys=True) + "\n").encode("utf-8")
+        (d / member).write_bytes(raw)
+        manifest = json.dumps({
+            "files": {member: {"path": member, "encoding": "identity", "bytes": len(raw),
+                               "sha256": hashlib.sha256(raw).hexdigest()}}
+        }, indent=2, sort_keys=True) + "\n"
+        mpath = d / "manifest.json"
+        mpath.write_text(manifest, encoding="utf-8")
+        replays[kind] = {
+            "path": f"{bdir}/manifest.json",
+            "sha256": hashlib.sha256(mpath.read_bytes()).hexdigest(),
+        }
+
+    url = "https://github.com/symbiogenesis/VelaLang"
+    doc_texts = {
+        "PLAN.md": (
+            f"at revision `{rev}` as the first HoldFast consumer "
+            f"[{replays['q25ba']['path']}]({holdfast_pin.EVIDENCE_REL}/{replays['q25ba']['path']}) "
+            f"SHA256 `{replays['q25ba']['sha256']}` "
+            f"[{replays['q25bb']['path']}]({holdfast_pin.EVIDENCE_REL}/{replays['q25bb']['path']}) "
+            f"SHA256 `{replays['q25bb']['sha256']}` "
+            f"[Q25ba]({url}/blob/{rev}/PLAN.md#q25ba)\n"
+        ),
+        "THIRD-PARTY.md": f"[REUSE]({url}/blob/{rev}/REUSE.toml)\n",
+        "docs/assurance/sail-memory-bindings.md": (
+            f"[Q35](../implementation/retained-evidence/{replays['q35']['path']}) "
+            f"SHA256 `{replays['q35']['sha256']}`\n"
+        ),
+        "docs/implementation/comparisons/resident-backend-distribution.md": (
+            f"revision [`{rev[:7]}`]({url}/tree/{rev})\n"
+        ),
+    }
+    for rel, content in doc_texts.items():
+        p = vos_root / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(content, encoding="utf-8")
+
+    (vos_root / "tools").mkdir(parents=True, exist_ok=True)
+    holdfast_pin.write_pin(vos_root, {
+        "schema": holdfast_pin.SCHEMA,
+        "repository_url": url,
+        "revision": rev,
+        "previous_revision": rev,
+        "reuse_toml_sha256": reuse_sha,
+        "licenses_tree_oid": lic_tree,
+        "menhir_fork_revision": "3" * 40,
+        "pinned_documents": list(doc_texts),
+        "replays": replays,
+        "historical_replays": [],
+    })
+    if action == "status":
+        return ["--holdfast", str(hf_repo)]
+    if action == "sync":
+        return ["--dry-run"]
+    return []
+
+
 _RUNS: dict[tuple[str, str], Argv] = {
     ("prepare", "python"): _python_preparation,
     ("vector-bitcount", "emit"): _vector_artifacts,
@@ -400,6 +497,9 @@ _RUNS: dict[tuple[str, str], Argv] = {
     ("boot", "roster"): lambda _: [],
     ("boot", "prepare-fixed-fixture"): _fixed_boot_fixture,
     ("copy-service", "prepare-package"): _copy_package_fixture,
+    ("holdfast-pin", "status"): partial(_holdfast_pin_fixture, "status"),
+    ("holdfast-pin", "check"): partial(_holdfast_pin_fixture, "check"),
+    ("holdfast-pin", "sync"): partial(_holdfast_pin_fixture, "sync"),
     ("composer", "compose"): _composition_fixture,
     ("composer", "package-store"): lambda scratch: [_fixed_store(scratch)],
     ("composer", "compose-fixed"): lambda scratch: [_fixed_recipe(scratch), "--output", "out/fixed-image.elf"],
@@ -478,6 +578,8 @@ def _declared_subcommands_answer_on_this_lane() -> None:
                 isolated = patch.object(_MODULES[name], "corpus", SimpleNamespace(find_root=lambda: scratch))
             elif name in {"vector-bitcount", "copy-service"}:
                 isolated = patch.object(_MODULES[name], "find_root", lambda: scratch)
+            elif name == "holdfast-pin":
+                isolated = patch.object(_MODULES[name], "find_root", lambda: scratch / "holdfast-pin-fixture/VerifiedOS")
             elif name in {"composer", "admission"}:
                 (scratch / "proofs").mkdir(exist_ok=True)
                 for relative in (composer.REFERENCE, admission.SOURCE):

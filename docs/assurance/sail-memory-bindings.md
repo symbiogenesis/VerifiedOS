@@ -326,21 +326,8 @@ floating-point axioms. All 29 focused emitter and tag-outcome cases pass. Both
 the stale-pin and substituted-machine-term controls refuse.
 [Native Q35 handoff at 930ab67](../implementation/retained-evidence/holdfast-q35-930ab67-20261202/manifest.json),
 SHA256 `81a4ab8e1d9c30b3efe636138e0ca6a6806e3e21354f7aa923bbe4d9513aafca`.
-
-[Native Q35 handoff at 1e1a709](../implementation/retained-evidence/holdfast-q35-1e1a709-20261202/manifest.json),
-SHA256 `1914459097a34f9e119cdfcf99c097e1a1b4848713effcde2f80781bf4b49999`.
-
-[Native Q35 baseline at f65ac6a](../implementation/retained-evidence/holdfast-q35-f65ac6a-native-20261202/manifest.json),
-SHA256 `7149e4cc5373e061a16ac2b0545f71b661ca043db391cf790357473b8d9e704e`.
-[Pin-bound Q35 checkout replay at f65ac6a](../implementation/retained-evidence/holdfast-q35-f65ac6a-20261202/manifest.json),
-SHA256 `c6a8c9b3467be629a6607f7a9319630b9c34a8113a040d42e5b2b7d6a72f8c6c`.
-
-[Pin-bound Q35 handoff at c078c2c](../implementation/retained-evidence/holdfast-q35-c078c2c-20261202/manifest.json),
-SHA256 `9cd59b0a7e6488bd23346e0acb0082dd55463d315c751b6eda7bfe60da345649`.
-[Pin-bound Q35 handoff at e44420e](../implementation/retained-evidence/holdfast-q35-e44420e-20261202/manifest.json),
-SHA256 `b00a4d41cdc55198fc854477e65b57131be378fd8cf9e526caa3cd604784abc8`.
-[Private caller compilation at db9179c](../implementation/retained-evidence/holdfast-q35-db9179c-20261202/manifest.json),
-SHA256 `b21a457291162450c68d167ff49738b271ab6bb3e697d1a72d737a1729eaee21`.
+Superseded per-pin Q35 handoff baselines are bound in
+[the HoldFast pin manifest](../../tools/holdfast-pin.json).
 
 HoldFast's packet layout proof derives framing and field readability from
 abstract entry premises. The deployed caller must establish those premises,

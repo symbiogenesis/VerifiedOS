@@ -1,0 +1,1939 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Parameterized native Q35, Q25ba, and Q25bb replay engine for HoldFast pin updates."""
+
+import gzip
+import hashlib
+import importlib
+import json
+import os
+import re
+import shutil
+import subprocess
+from collections.abc import Callable, Mapping
+from copy import deepcopy
+from pathlib import Path
+from typing import Any, Final, cast
+
+from filelock import FileLock
+
+from ci import sail_emitter_qualification as emitter
+from vos import (
+    asm,
+    compiler_diff,
+    composer,
+    copy_envelope,
+    copy_package,
+    copy_q25bb_client,
+    copy_target,
+    holdfast_packet_entry,
+    holdfast_pin,
+    holdfast_q25ba,
+    image,
+    python_dependencies,
+    receipts,
+    retained_evidence,
+    rocqterm,
+    trace,
+)
+
+DEFAULT_COMPILER: Final = Path("/root/build/lane-hf-q25ba-85b9462-20261127/ccomp-readonly/compiler/ccomp")
+DEFAULT_SIMULATOR_BUILD: Final = Path("/root/build/q25b-simulator-1125/build")
+DEFAULT_SIMULATOR: Final = DEFAULT_SIMULATOR_BUILD / "c_emulator/sail_riscv_sim"
+DEFAULT_MENHIR_CACHE: Final = Path("/root/build/holdfast-menhir-fork")
+DEFAULT_AARCH64_CC: Final = "/usr/bin/aarch64-linux-gnu-gcc-15"
+DEFAULT_LANE: Final = Path("/root/build/holdfast-pin-update")
+
+_Q35_CALLER_BUNDLE: Final = "holdfast-q35-db9179c-20261202"
+_Q35_CALLER_MANIFEST_SHA: Final = "b21a457291162450c68d167ff49738b271ab6bb3e697d1a72d737a1729eaee21"
+_Q35_EMULATOR_BUNDLE: Final = "holdfast-q35-9cdf5ce-20261129"
+_Q35_EMULATOR_MANIFEST_SHA: Final = "1d22a1a2382f7ee6a0b9e697473ace5eefcd495a496e65d4de02c59baa39c1fa"
+_Q35_PAIR_BUNDLE: Final = "q35p-holdfast-emulator-refresh-20261125"
+_Q25BB_PLACEMENT_BUNDLE: Final = "holdfast-q25bb-pin-74753bf-20261130"
+_Q25BB_PLACEMENT_MANIFEST_SHA: Final = "4e92dbfde6a3c1c9ccfb752a48d59839b3927b4d0d2ccdaefb488848b9e71152"
+_PRIOR_ADAPTER_PIN: Final = "f65ac6a68a285860348d764c4d5be7198b7bccea"
+
+_Q35_DEPENDENCIES: Final[tuple[str, ...]] = (
+    "q25am",
+    "q25an",
+    "q25ao",
+    "q25ap",
+    "q25aq",
+    "q25ar",
+    "q25as",
+    "q25at",
+    "q25ba",
+)
+_Q35_CLAUSES: Final[tuple[bytes, ...]] = (
+    b"  - **Owner** ",
+    b"  - **Start** ",
+    b"  - **Check** ",
+)
+_Q25BA_FOCUSED_MODULES: Final[tuple[str, ...]] = (
+    "test_holdfast_bindings",
+    "test_holdfast_elaborate",
+    "test_holdfast_first_slice",
+    "test_holdfast_packet",
+    "test_holdfast_parser_cache",
+    "test_holdfast_core_soundness",
+    "test_holdfast_frontend_correspondence",
+    "test_holdfast_verifiedos",
+    "test_holdfast_runtime_bindings",
+    "test_holdfast_trace_runtime",
+)
+_Q25BB_CLIENT_CLOSURE: Final[tuple[str, ...]] = (
+    copy_q25bb_client.HOLDFAST_CLIENT_C,
+    copy_q25bb_client.HOLDFAST_CLIENT_H,
+    "tools/toolchain/__init__.py",
+    "tools/toolchain/cli/__init__.py",
+    "tools/toolchain/cli/holdfast_copy_trial.py",
+    "tools/toolchain/hashing.py",
+)
+_FOOTPRINT_HARNESS: Final = """\
+#include "adapter.h"
+
+int copy_footprint(vos_copy_ring *ring, uint8_t *arena)
+{
+    uint8_t *const source = arena;
+    uint8_t *const destination = arena + 8;
+    uint32_t signal = 17u;
+    uint32_t request = 19u;
+    size_t length = 23u;
+    for (size_t i = 0u; i < 4u; ++i) {
+        source[i] = (uint8_t)(i + 1u);
+        destination[i] = (uint8_t)(i + 5u);
+    }
+    if (vos_copy_init_generation(ring, 1u) != 1) return 1;
+    if (vos_copy_take(ring, destination, 4u, &length, &request) != 0) return 2;
+    if (vos_copy_submit(ring, 2u, 7u, 0u, source, 4u, 3u, &signal) != 0) return 3;
+    if (vos_copy_submit(ring, 1u, 7u, 0u, source, 2u, 3u, &signal) != 0) return 4;
+    if (vos_copy_submit(ring, 1u, 7u, 2u, source, 4u, 3u, &signal) != 0) return 5;
+    if (signal != 17u || length != 23u || request != 19u) return 6;
+    if (vos_copy_submit(ring, 1u, 7u, 0u, source, 4u, 3u, &signal) != 1) return 7;
+    if (vos_copy_submit(ring, 1u, 7u, 0u, source, 4u, 3u, &signal) != 0) return 8;
+    if (vos_copy_take(ring, destination, 2u, &length, &request) != 0) return 9;
+    if (length != 23u || request != 19u) return 10;
+    for (size_t i = 0u; i < 4u; ++i) {
+        if (destination[i] != (uint8_t)(i + 5u)) return 11;
+    }
+    if (vos_copy_take(ring, destination, 4u, &length, &request) != 1) return 12;
+    if (length != 3u || request != 7u) return 13;
+    for (size_t i = 0u; i < 3u; ++i) {
+        if (destination[i] != source[i]) return 14;
+    }
+    if (destination[3] != 8u) return 15;
+    return 0;
+}
+"""
+_FOOTPRINT_OPERATIONS: Final[tuple[tuple[str, str, list[list[object]]], ...]] = (
+    ("empty-take", "vos_copy_take", []),
+    ("stale-submit", "vos_copy_submit", []),
+    ("short-source-submit", "vos_copy_submit", []),
+    ("invalid-operation-submit", "vos_copy_submit", []),
+    ("accepted-submit", "vos_copy_submit", [["R", i, 1] for i in range(3)]),
+    ("duplicate-submit", "vos_copy_submit", []),
+    ("short-destination-take", "vos_copy_take", []),
+    ("accepted-take", "vos_copy_take", [["W", i, 1] for i in range(8, 11)]),
+)
+
+
+def _require(condition: bool, message: str) -> None:
+    if not condition:
+        raise ValueError(message)
+
+
+def _sha256(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def _sha256_file(path: Path) -> str:
+    return _sha256(path.read_bytes())
+
+
+def _json_digest(value: object) -> str:
+    return _sha256(composer.canonical_bytes(value))
+
+
+def _write_json(path: Path, payload: object) -> bytes:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    text = json.dumps(payload, indent=2, sort_keys=True) + "\n"
+    raw = text.encode("utf-8")
+    path.write_bytes(raw)
+    return raw
+
+
+def _without(mapping: Mapping[str, Any], *keys: str) -> dict[str, Any]:
+    return {key: value for key, value in mapping.items() if key not in keys}
+
+
+def _git(repo: Path, *args: str) -> bytes:
+    resolved = str(repo.resolve())
+    return subprocess.check_output(
+        [
+            "git",
+            "--no-lazy-fetch",
+            "--no-replace-objects",
+            "-c",
+            f"safe.directory={resolved}",
+            "-C",
+            resolved,
+            *args,
+        ],
+        timeout=60,
+    )
+
+
+def _load_bound_json(path: Path, expected_sha256: str) -> dict[str, Any]:
+    raw = path.read_bytes()
+    _require(_sha256(raw) == expected_sha256, f"retained file digest changed: {path}")
+    parsed = json.loads(raw.decode("utf-8"))
+    _require(isinstance(parsed, dict), f"expected JSON object in {path}")
+    return cast(dict[str, Any], parsed)
+
+
+def _bundle_member_bytes(bundle_dir: Path, manifest: Mapping[str, Any], name: str) -> bytes:
+    files = cast(Mapping[str, Any], manifest["files"])
+    _require(name in files, f"missing bundle member {name} in {bundle_dir}")
+    entry = cast(Mapping[str, Any], files[name])
+    stored = (bundle_dir / str(entry.get("path", name))).read_bytes()
+    encoding = entry.get("encoding", "identity")
+    if encoding == "gzip":
+        _require(
+            len(stored) == entry["stored_bytes"] and _sha256(stored) == entry["stored_sha256"],
+            f"retained gzip member differs: {bundle_dir / name}",
+        )
+        decoded = gzip.decompress(stored)
+    else:
+        _require(encoding == "identity", f"unexpected encoding {encoding!r} for {name}")
+        decoded = stored
+    _require(
+        len(decoded) == entry["bytes"] and _sha256(decoded) == entry["sha256"],
+        f"retained decoded member differs: {bundle_dir / name}",
+    )
+    return decoded
+
+
+def _bundle_member_json(bundle_dir: Path, manifest: Mapping[str, Any], name: str) -> dict[str, Any]:
+    parsed = json.loads(_bundle_member_bytes(bundle_dir, manifest, name).decode("utf-8"))
+    _require(isinstance(parsed, dict), f"expected JSON object in {bundle_dir / name}")
+    return cast(dict[str, Any], parsed)
+
+
+def _run_control(call: Callable[[], object], expected_message: str) -> dict[str, str]:
+    try:
+        call()
+    except ValueError as error:
+        if expected_message in str(error):
+            return {"verdict": "refused", "diagnostic": str(error)}
+        raise
+    raise ValueError(f"negative control passed unexpectedly: {expected_message}")
+
+
+def _holdfast_env(
+    lane: Path,
+    *,
+    build_root: Path | None = None,
+    simulator_build_dir: Path | None = None,
+    model_dir: Path | None = None,
+    include_vos_vars: bool = True,
+) -> dict[str, str]:
+    env = dict(os.environ)
+    env["UV_OFFLINE"] = "1"
+    env["PYTHONPYCACHEPREFIX"] = str(lane / "pycache")
+    if include_vos_vars:
+        if build_root is not None:
+            env["VOS_BUILD_ROOT"] = str(build_root)
+        if simulator_build_dir is not None:
+            env["VOS_BUILD_DIR"] = str(simulator_build_dir)
+        if model_dir is not None:
+            env["VOS_MODEL"] = str(model_dir)
+    else:
+        for key in ("VOS_BUILD_ROOT", "VOS_BUILD_DIR", "VOS_MODEL"):
+            env.pop(key, None)
+    return env
+
+
+def _run_holdfast_cli(
+    source: Path,
+    argv: list[str],
+    *,
+    env: Mapping[str, str],
+    timeout: int = 600,
+) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        ["python3", "tools/run.py", *argv],
+        cwd=source,
+        env=dict(env),
+        capture_output=True,
+        text=True,
+        timeout=timeout,
+        check=False,
+    )
+
+
+def _run_holdfast_probe(
+    source: Path,
+    script: str,
+    args: list[str],
+    *,
+    env: Mapping[str, str],
+    extra_pythonpath: list[Path] | None = None,
+) -> dict[str, Any]:
+    python_bin = source / "out/venv-linux/bin/python"
+    _require(python_bin.is_file(), f"HoldFast venv Python missing at {python_bin}")
+    probe_env = dict(env)
+    paths = [str(source / "tools")]
+    if extra_pythonpath is not None:
+        paths.extend(str(item) for item in extra_pythonpath)
+    probe_env["PYTHONPATH"] = ":".join(paths)
+    completed = subprocess.run(
+        [str(python_bin), "-B", "-c", script, *args],
+        cwd=source,
+        env=probe_env,
+        capture_output=True,
+        text=True,
+        timeout=300,
+        check=False,
+    )
+    if completed.returncode != 0:
+        raise ValueError(
+            f"HoldFast probe failed ({completed.returncode}): {completed.stdout}\n{completed.stderr}"
+        )
+    parsed = json.loads(completed.stdout)
+    _require(isinstance(parsed, dict), "HoldFast probe must print JSON object")
+    return cast(dict[str, Any], parsed)
+
+
+def prepare_holdfast_clone(
+    holdfast_repo: Path,
+    revision: str,
+    lane: Path,
+    menhir_cache: Path,
+    menhir_fork_rev: str,
+) -> tuple[Path, Path]:
+    """Create or verify an isolated detached HoldFast clone at `revision` and stage Menhir cache."""
+    lane.mkdir(parents=True, exist_ok=True)
+    source = lane / "source"
+    build_root = lane / "build"
+    menhir_dir = build_root / "holdfast-menhir-fork"
+    menhir_dir.mkdir(parents=True, exist_ok=True)
+
+    archive_name = f"Menhir-{menhir_fork_rev}.tar"
+    cached_tar = menhir_cache / archive_name
+    staged_tar = menhir_dir / archive_name
+    if cached_tar.is_file() and not staged_tar.exists():
+        shutil.copyfile(cached_tar, staged_tar)
+
+    if not (source / ".git").exists():
+        subprocess.run(
+            [
+                "git",
+                "-c",
+                f"safe.directory={holdfast_repo.resolve()}",
+                "clone",
+                "--no-local",
+                "--no-checkout",
+                str(holdfast_repo.resolve()),
+                str(source),
+            ],
+            check=True,
+            timeout=120,
+        )
+    subprocess.run(
+        [
+            "git",
+            "-c",
+            f"safe.directory={source.resolve()}",
+            "-C",
+            str(source),
+            "fetch",
+            "--no-tags",
+            str(holdfast_repo.resolve()),
+            revision,
+        ],
+        capture_output=True,
+        check=False,
+        timeout=60,
+    )
+    _git(source, "checkout", "--detach", revision)
+    head = _git(source, "rev-parse", "HEAD").decode("utf-8").strip()
+    _require(head == revision, f"HoldFast clone HEAD {head} != {revision}")
+    status = _git(source, "status", "--porcelain").decode("utf-8").strip()
+    _require(not status, f"HoldFast clone is dirty:\n{status}")
+    return source, build_root
+
+
+def _plan_section(plan: bytes, item: str) -> bytes:
+    marker = f'<a id="{item}"></a>\n\n'.encode()
+    _require(plan.count(marker) == 1, f"ambiguous HoldFast section: {item}")
+    return plan.split(marker)[1].split(b"\n\n", 1)[0]
+
+
+def _item_title_stem(line: bytes) -> bytes:
+    return line.split(b" \xc2\xb7 ", 1)[0]
+
+
+def _read_q35_contracts(
+    before_plan: bytes,
+    after_plan: bytes,
+    previous_report: Mapping[str, Any],
+) -> dict[str, dict[str, Any]]:
+    results: dict[str, dict[str, Any]] = {}
+    prior_contracts = cast(Mapping[str, Mapping[str, Any]], previous_report["holdfast"]["producer_contracts"])
+    for item in _Q35_DEPENDENCIES:
+        before = _plan_section(before_plan, item)
+        after = _plan_section(after_plan, item)
+        before_lines = before.splitlines()
+        after_lines = after.splitlines()
+        before_clauses = tuple(line for line in before_lines if line.startswith(_Q35_CLAUSES))
+        after_clauses = tuple(line for line in after_lines if line.startswith(_Q35_CLAUSES))
+        _require(
+            _item_title_stem(before_lines[0]) == _item_title_stem(after_lines[0])
+            and len(before_clauses) == len(_Q35_CLAUSES)
+            and before_clauses == after_clauses,
+            f"HoldFast producer contract changed: {item}",
+        )
+        result = {
+            "before_sha256": _sha256(before),
+            "after_sha256": _sha256(after),
+            "producer_clauses_sha256": _sha256(b"\n".join(after_clauses)),
+            "non_contract_changed": before != after,
+        }
+        prior = prior_contracts[item]
+        _require(
+            result["before_sha256"] == prior["after_sha256"]
+            and result["producer_clauses_sha256"] == prior["producer_clauses_sha256"],
+            f"HoldFast producer contract continuity changed: {item}",
+        )
+        results[item] = result
+    return results
+
+
+def _verify_q35_recorded_inputs(
+    root: Path,
+    caller_dir: Path,
+    caller_manifest: Mapping[str, Any],
+    caller_report: Mapping[str, Any],
+) -> dict[str, Any]:
+    closure = importlib.import_module("sail-tag-outcomes.canonical_closure")
+    recorded = _bundle_member_json(caller_dir, caller_manifest, "inputs.json.gz")
+    recipe = json.loads((root / "tools/sail-tag-outcomes/candidate.json").read_text(encoding="utf-8"))
+    baseline = recipe["frozen_canonical_conservativity_manifest"]
+    bound_files = {
+        "driver_sha256": "tools/sail-tag-outcomes/canonical_closure.py",
+        "candidate_recipe_sha256": "tools/sail-tag-outcomes/candidate.json",
+        "support_recipe_sha256": "tools/opam/sail-support-qualification.json",
+        "canonical_diagnostic_manifest_sha256": closure.CANONICAL_DIAGNOSTIC_MANIFEST_REL,
+        "canonical_callers_manifest_sha256": closure.CANONICAL_CALLERS_MANIFEST_REL,
+        "frozen_canonical_conservativity_manifest_sha256": baseline["path"],
+        "tag_interpreter_source_sha256": "tools/sail-tag-outcomes/TagInterpreter.v",
+        "tag_conservativity_source_sha256": "tools/sail-tag-outcomes/TagConservativity.v",
+        "canonical_bridge_source_sha256": closure.CANONICAL_BRIDGE_REL,
+        "canonical_tag_conservativity_source_sha256":
+            "tools/sail-tag-outcomes/CanonicalTagConservativity.v",
+    }
+    checked = {path: str(recorded[key]) for key, path in bound_files.items()}
+    checked.update(cast(Mapping[str, str], caller_report["private_replay"]["verifiedos_producer_lock_sha256"]))
+    for path, expected in checked.items():
+        closure.require_sha(root / path, expected)
+    reader_sources = python_dependencies.sources(root, ("tools/vos/proofaudit.py",))
+    _require(
+        {name: receipts.digest(root / name) for name in reader_sources} == recorded["reading_sources_sha256"],
+        "Rocq reading implementation changed",
+    )
+    assumptions = _bundle_member_json(caller_dir, caller_manifest, "assumptions.json.gz")
+    kernel = _bundle_member_json(caller_dir, caller_manifest, "kernel-check.json")
+    installed = _bundle_member_json(caller_dir, caller_manifest, "installed-comparison.json")
+    closure.verify_frozen_canonical_closure(
+        root / baseline["path"], baseline["sha256"], assumptions, kernel, installed,
+    )
+    return {
+        "bound_input_inventory": caller_manifest["files"]["inputs.json.gz"]["sha256"],
+        "checkout_sha256": checked,
+        "reader_sources_sha256": recorded["reading_sources_sha256"],
+        "historical_closed_declarations": assumptions["total_declarations"],
+        "historical_recursive_kernel_targets": kernel["target_modules"],
+        "historical_recursive_kernel_axioms": kernel["expected_axioms"],
+    }
+
+
+def _verify_q35_private_replay(
+    root: Path,
+    caller_dir: Path,
+    caller_manifest: Mapping[str, Any],
+) -> dict[str, Any]:
+    closure = importlib.import_module("sail-tag-outcomes.canonical_closure")
+    common = importlib.import_module("sail-tag-outcomes._common")
+    recorded = _bundle_member_json(caller_dir, caller_manifest, "inputs.json.gz")
+    recipe_path = root / "tools/sail-tag-outcomes/candidate.json"
+    recipe = json.loads(recipe_path.read_text(encoding="utf-8"))
+    support_path = root / "tools/opam/sail-support-qualification.json"
+    diag = root / closure.CANONICAL_DIAGNOSTIC_MANIFEST_REL
+    baseline = recipe["frozen_canonical_conservativity_manifest"]
+    bound_files = {
+        "driver_sha256": root / "tools/sail-tag-outcomes/canonical_closure.py",
+        "candidate_recipe_sha256": recipe_path,
+        "support_recipe_sha256": support_path,
+        "canonical_diagnostic_manifest_sha256": diag,
+        "canonical_callers_manifest_sha256": root / closure.CANONICAL_CALLERS_MANIFEST_REL,
+        "frozen_canonical_conservativity_manifest_sha256": root / baseline["path"],
+        "tag_interpreter_source_sha256": root / "tools/sail-tag-outcomes/TagInterpreter.v",
+        "tag_conservativity_source_sha256": root / "tools/sail-tag-outcomes/TagConservativity.v",
+        "canonical_bridge_source_sha256": root / closure.CANONICAL_BRIDGE_REL,
+        "canonical_tag_conservativity_source_sha256":
+            root / "tools/sail-tag-outcomes/CanonicalTagConservativity.v",
+        "rocq_sha256": Path(closure.DEFAULT_ROCQ_PREFIX) / "bin/rocq",
+        "rocqchk_sha256": Path(closure.DEFAULT_ROCQ_PREFIX) / "bin/rocqchk",
+    }
+    for key, path in bound_files.items():
+        closure.require_sha(path, recorded[key])
+    reading_sources = python_dependencies.sources(root, ("tools/vos/proofaudit.py",))
+    _require(
+        {name: receipts.digest(root / name) for name in reading_sources} == recorded["reading_sources_sha256"],
+        "Rocq reading implementation changed",
+    )
+    support_cfg = json.loads(support_path.read_text(encoding="utf-8"))
+    whole_term = closure.verify_whole_term_inputs(
+        Path(closure.DEFAULT_WHOLE_TERM_DIR), diag.parent / "compile-result.json",
+    )
+    support = closure.verify_canonical_support_inputs(
+        Path(closure.DEFAULT_CANONICAL_SUPPORT), diag.parent / "closure-reading.json",
+        support_cfg["support_modules"],
+    )
+    _require(whole_term == recorded["whole_term_files"], "private whole term changed")
+    _require(support == recorded["canonical_support_modules"], "private support changed")
+    stdpp = common.tree_sha(Path(closure.DEFAULT_STDPP))
+    _require(stdpp == recorded["stdpp_sha256"], "private stdpp closure changed")
+    assumptions = _bundle_member_json(caller_dir, caller_manifest, "assumptions.json.gz")
+    kernel = _bundle_member_json(caller_dir, caller_manifest, "kernel-check.json")
+    installed = _bundle_member_json(caller_dir, caller_manifest, "installed-comparison.json")
+    closure.verify_frozen_canonical_closure(
+        root / baseline["path"], baseline["sha256"], assumptions, kernel, installed,
+    )
+    return {
+        "status": "reused",
+        "bound_input_inventory": caller_manifest["files"]["inputs.json.gz"]["sha256"],
+        "whole_term_module_count": len(whole_term),
+        "support_module_count": len(support),
+        "stdpp_file_count": len(stdpp),
+        "reader_source_count": len(reading_sources),
+        "closed_declaration_count": assumptions["total_declarations"],
+        "kernel_targets": kernel["target_modules"],
+        "recursive_kernel_axioms": kernel["expected_axioms"],
+    }
+
+
+def _verify_q35_emitter(root: Path, previous_report: Mapping[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
+    evidence = root / holdfast_pin.EVIDENCE_REL
+    preflight = emitter.preflight_checkout(root)
+    _require(
+        _without(preflight, "checkout") == _without(previous_report["emitter_preflight"], "checkout"),
+        "frozen emitter preflight changed",
+    )
+    raw_dir = evidence / _Q35_EMULATOR_BUNDLE
+    raw_manifest = _load_bound_json(raw_dir / "manifest.json", _Q35_EMULATOR_MANIFEST_SHA)
+    prior = _bundle_member_json(raw_dir, raw_manifest, "emulator-identity.json")
+    pair_dir = evidence / _Q35_PAIR_BUNDLE
+    pair_manifest = _load_bound_json(pair_dir / "manifest.json", prior["retained_manifest_sha256"])
+    model_inputs = cast(Mapping[str, Any], preflight["model_inputs"])
+    for current, previous in (
+        ("sources_aggregate", "retained_source_aggregate"),
+        ("configuration_sha256", "retained_configuration_sha256"),
+        ("project_file_sha256", "retained_project_sha256"),
+    ):
+        _require(
+            model_inputs[current] == prior[previous],
+            f"model input {current} differs from the paired emulator receipt",
+        )
+    for label, entry in prior["populations"].items():
+        name = entry["flags_source"]
+        _require(
+            pair_manifest["files"][name]["sha256"] == entry["retained_receipt_sha256"],
+            f"retained emulator identity differs: {name}",
+        )
+        receipt = _bundle_member_json(pair_dir, pair_manifest, name)
+        selected = receipt["toolchain"]
+        old_override = os.environ.get("SAIL_PLUGIN_DIR")
+        try:
+            os.environ["SAIL_PLUGIN_DIR"] = ":".join(selected["plugin_directories"])
+            live = rocqterm.toolchain(selected["sail"]["path"], selected["z3"]["path"])
+        finally:
+            if old_override is None:
+                os.environ.pop("SAIL_PLUGIN_DIR", None)
+            else:
+                os.environ["SAIL_PLUGIN_DIR"] = old_override
+        _require(live == selected, f"live {label} Sail toolchain differs from the retained pair")
+    _require(prior["populations"] == previous_report["emulator_pair"], "live emulator pair changed")
+    return preflight, prior["populations"]
+
+
+def rebind_q35(
+    root: Path,
+    source: Path,
+    pin_doc: Mapping[str, Any],
+    target_revision: str,
+    lane: Path,
+) -> tuple[dict[str, Any], list[retained_evidence.Member]]:
+    """Run the Q35 native handoff verification against `source` at `target_revision`."""
+    evidence = root / holdfast_pin.EVIDENCE_REL
+    q35_entry = cast(Mapping[str, str], pin_doc["replays"]["q35"])
+    prev_manifest_path = evidence / q35_entry["path"]
+    prev_manifest = _load_bound_json(prev_manifest_path, q35_entry["sha256"])
+    previous = _bundle_member_json(prev_manifest_path.parent, prev_manifest, "report.json")
+    previous_rev = str(pin_doc["revision"])
+    _require(
+        previous["holdfast"]["revision"] == previous_rev
+        and previous["scope"] == "checkout and native inputs",
+        "preceding Q35 report lacks expected pin and native inputs",
+    )
+
+    def read_holdfast(requested_pin: str) -> tuple[dict[str, Any], dict[str, str]]:
+        _require(requested_pin == target_revision, f"expected current HoldFast pin {target_revision}")
+        _require(
+            _git(source, "rev-parse", "HEAD").decode("utf-8").strip() == target_revision,
+            "HoldFast checkout differs from target pin",
+        )
+        _require(
+            _git(source, "merge-base", previous_rev, target_revision).decode("utf-8").strip() == previous_rev,
+            "HoldFast pin does not descend from predecessor",
+        )
+        before_plan = _git(source, "show", f"{previous_rev}:PLAN.md")
+        after_plan = _git(source, "show", f"{target_revision}:PLAN.md")
+        contracts = _read_q35_contracts(before_plan, after_plan, previous)
+        marker = b"  - **Start** Use the canonical Sail term"
+        _require(after_plan.count(marker) == 1, "Q25am control marker is ambiguous")
+        substituted = after_plan.replace(marker, b"  - **Start** Use a substituted Sail term", 1)
+        clause_control = _run_control(
+            lambda: _read_q35_contracts(before_plan, substituted, previous),
+            "HoldFast producer contract changed: q25am",
+        )
+        changed = _git(source, "diff", "--name-only", "-z", "--no-renames", previous_rev, target_revision)
+        changed_paths = {item for item in changed.decode("utf-8").split("\0") if item}
+        producer_paths = set(holdfast_pin.Q35_SOURCE_PRODUCERS)
+        files: dict[str, dict[str, str | None]] = {}
+        for path in sorted(changed_paths | producer_paths):
+            row: dict[str, str | None] = {}
+            for label, rev in (("before", previous_rev), ("after", target_revision)):
+                present = _git(source, "ls-tree", "-z", rev, "--", path)
+                row[label] = (
+                    _git(source, "rev-parse", f"{rev}:{path}").decode("utf-8").strip()
+                    if present else None
+                )
+            files[path] = row
+            if path in producer_paths:
+                _require(
+                    row["before"] == previous["holdfast"]["consumer_files"][path]["after"],
+                    f"preceding consumer source object differs: {path}",
+                )
+        return {
+            "previous_revision": previous_rev,
+            "revision": target_revision,
+            "producer_contracts": contracts,
+            "consumer_files": files,
+            "changed_producer_files": sorted(changed_paths & producer_paths),
+        }, clause_control
+
+    holdfast_section, clause_control = read_holdfast(target_revision)
+    caller_dir = evidence / _Q35_CALLER_BUNDLE
+    caller_manifest = _load_bound_json(caller_dir / "manifest.json", _Q35_CALLER_MANIFEST_SHA)
+    caller_report = _bundle_member_json(caller_dir, caller_manifest, "report.json")
+    retained = _verify_q35_recorded_inputs(root, caller_dir, caller_manifest, caller_report)
+    _require(retained == previous["retained_caller_replay"], "retained caller reading changed")
+    private = _verify_q35_private_replay(root, caller_dir, caller_manifest)
+    _require(private == previous["private_replay"], "private caller inputs changed")
+    preflight, emulator_pair = _verify_q35_emitter(root, previous)
+
+    out_dir = lane / "q35"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    vos_env = _holdfast_env(lane, include_vos_vars=False)
+    verdicts: dict[str, dict[str, Any]] = {}
+    logs: list[tuple[str, Path]] = []
+    for test_mod, log_name in (
+        ("test_sail_emitter_qualification", "emitter-tests.log"),
+        ("test_sail_tag_outcomes", "tag-outcomes-tests.log"),
+    ):
+        proc = subprocess.run(
+            ["python3", "tools/run.py", "test", "--only", test_mod],
+            cwd=root,
+            env=vos_env,
+            capture_output=True,
+            text=True,
+            timeout=300,
+            check=False,
+        )
+        combined = proc.stdout + proc.stderr
+        _require(proc.returncode == 0, f"VerifiedOS {test_mod} failed:\n{combined}")
+        matches = [
+            match
+            for line in combined.splitlines()
+            if (match := re.fullmatch(rf"ok {test_mod}: ([1-9]\d*) case\(s\)", line))
+        ]
+        _require(len(matches) == 1, f"missing focused test verdict for {test_mod}")
+        log_path = out_dir / log_name
+        log_bytes = combined.encode("utf-8")
+        log_path.write_bytes(log_bytes)
+        verdicts[test_mod] = {"cases": int(matches[0][1]), "sha256": _sha256(log_bytes)}
+        logs.append((log_name, log_path))
+
+    report = {
+        "schema": "verifiedos-holdfast-q35-rebind/14",
+        "scope": "checkout and native inputs",
+        "driver_path": "tools/vos/holdfast_pin_replay.py",
+        "driver_sha256": _sha256_file(root / "tools/vos/holdfast_pin_replay.py"),
+        "verifiedos_revision": _git(root, "rev-parse", "HEAD").decode("utf-8").strip(),
+        "previous_handoff_manifest_sha256": q35_entry["sha256"],
+        "caller_replay_manifest_sha256": _Q35_CALLER_MANIFEST_SHA,
+        "holdfast": holdfast_section,
+        "emitter_preflight": preflight,
+        "emulator_pair": emulator_pair,
+        "retained_caller_replay": retained,
+        "private_replay": private,
+        "focused_tests": verdicts,
+        "controls": {
+            "stale_pin": _run_control(
+                lambda: read_holdfast(previous_rev),
+                f"expected current HoldFast pin {target_revision}",
+            ),
+            "changed_producer_clause": clause_control,
+        },
+        "q25am_start": previous["q25am_start"],
+        "q25ao_start": previous["q25ao_start"],
+        "q35p_next_input": previous["q35p_next_input"],
+    }
+    report_path = out_dir / "report.json"
+    _write_json(report_path, report)
+    members = [
+        retained_evidence.Member(report_path, "report.json"),
+        *[retained_evidence.Member(path, name) for name, path in logs],
+    ]
+    return report, members
+
+
+def _relative_elf_hashes(receipt: Mapping[str, Any]) -> dict[str, str]:
+    directory = Path(str(receipt["directory"]))
+    hashes = cast(Mapping[str, str], receipt["artifacts_sha256"])
+    return {
+        str(Path(name).relative_to(directory)): value
+        for name, value in hashes.items()
+        if name.endswith(".elf")
+    }
+
+
+def _check_q25ba_refusals(
+    source: Path,
+    handoff: Mapping[str, Any],
+    previous_rev: str,
+    lane: Path,
+    env: Mapping[str, str],
+) -> dict[str, Any]:
+    variants: dict[str, tuple[tuple[str, ...], object, str]] = {
+        "core-replay-omitted": (
+            ("local_producers", "Q25as", "live_check", "rocq_verified"),
+            False,
+            "Q25as has inconsistent Rocq replay status",
+        ),
+        "wrong-core-outcome": (
+            ("local_producers", "Q25as", "live_check", "packet_outcomes", "bad_magic_or_flags"),
+            "LengthOutOfBounds",
+            "live_check packet_outcomes differs from packet core coverage",
+        ),
+        "omitted-core-case": (
+            ("local_producers", "Q25as", "live_check", "positive_cases"),
+            ["framing_short"],
+            "live_check positive_cases differs from packet core coverage",
+        ),
+        "omitted-core-proof-unit": (
+            ("local_producers", "Q25as", "live_check", "rocq_units"),
+            ["sync_core"],
+            "live_check rocq_units differs from packet core coverage",
+        ),
+        "frontend-replay-omitted": (
+            ("local_producers", "Q25at", "live_check", "rocq_verified"),
+            False,
+            "Q25at has inconsistent Rocq replay status",
+        ),
+        "frontend-stale-example": (
+            ("local_producers", "Q25at", "live_check", "example_sources", "examples/first_slice.hf"),
+            "0" * 64,
+            "live_check example_sources differs from frontend coverage",
+        ),
+        "frontend-omitted-equivalence": (
+            ("local_producers", "Q25at", "live_check", "equivalence_pairs"),
+            ["width_boundaries_and_range"],
+            "live_check equivalence_pairs differs from frontend coverage",
+        ),
+        "frontend-omitted-operators": (
+            ("local_producers", "Q25at", "live_check", "partial_word_operators"),
+            [],
+            "live_check partial_word_operators differs from frontend coverage",
+        ),
+        "frontend-erasure-mismatch": (
+            ("local_producers", "Q25at", "live_check", "proof_erasure_verified"),
+            False,
+            "live_check proof_erasure_verified differs from frontend coverage",
+        ),
+        "frontend-omitted-control": (
+            ("local_producers", "Q25at", "live_check", "negative_controls"),
+            [],
+            "live_check negative_controls differs from frontend coverage",
+        ),
+        "frontend-omitted-theorem": (
+            ("local_producers", "Q25at", "live_check", "rocq_theorems"),
+            [],
+            "live_check rocq_theorems differs from frontend coverage",
+        ),
+        "frontend-unexpected-axiom": (
+            ("local_producers", "Q25at", "live_check", "axioms"),
+            ["unexpected"],
+            "live_check axioms differs from frontend coverage",
+        ),
+        "stale-pin": (("git_revision",), previous_rev, "is stale for checkout"),
+        "omitted-parser-input": (
+            ("source_closure", "tools/toolchain/parser.py"),
+            None,
+            "source_closure digests do not match checkout",
+        ),
+        "changed-compiler": (
+            ("verifiedos_tools", "ccomp", "sha256"),
+            "0" * 64,
+            "recorded VerifiedOS ccomp SHA-256 changed",
+        ),
+        "changed-packet-receipt": (
+            ("packet_replay", "receipt_sha256"),
+            "0" * 64,
+            "packet replay receipt or tool identity changed",
+        ),
+        "omitted-source-proof-audit": (
+            ("packet_replay", "source_proof_audit"),
+            None,
+            "packet replay identity is malformed",
+        ),
+        "changed-export-count": (
+            ("packet_replay", "source_proof_audit", "assumption_exports_count"),
+            0,
+            "packet replay source proof audit changed",
+        ),
+        "boolean-solver-trust-count": (
+            ("packet_replay", "source_proof_audit", "solver_trusted_count"),
+            False,
+            "packet replay source proof audit changed",
+        ),
+        "omitted-classifier-theorem": (
+            ("packet_replay", "source_proof_audit", "packet_source_correspondence", "theorems"),
+            [],
+            "packet replay source proof audit changed",
+        ),
+        "changed-layout-statement-digest": (
+            ("packet_replay", "source_proof_audit", "packet_span_layout", "statements_sha256"),
+            "0" * 64,
+            "packet replay source proof audit changed",
+        ),
+        "wrong-carrier-law-count": (
+            ("local_producers", "Q25ba", "live_check", "carrier_laws_count"),
+            0,
+            "Q25ba live_check carrier_laws_count differs from the foundation inventory",
+        ),
+        "omitted-deployed-claims": (
+            ("local_producers", "Q25ba", "live_check", "missing_deployed_claims"),
+            [],
+            "Q25ba live_check missing_deployed_claims differs from the foundation inventory",
+        ),
+        "changed-protected-report": (
+            ("protected_entry", "report_sha256"),
+            "0" * 64,
+            "protected entry report identity changed",
+        ),
+        "unqualified-descriptor-claim": (
+            ("deployed_claims", "Q25ba", "entry_descriptor_validity"),
+            True,
+            "substitutes or alters unqualified deployed claims",
+        ),
+    }
+    controls_dir = lane / "controls"
+    controls_dir.mkdir(parents=True, exist_ok=True)
+    results: dict[str, Any] = {}
+    for name, (keys, value, expected) in variants.items():
+        candidate = deepcopy(dict(handoff))
+        target: Any = candidate
+        for key in keys[:-1]:
+            target = target[key]
+        if value is None:
+            del target[keys[-1]]
+        else:
+            target[keys[-1]] = value
+        candidate["manifest_sha256"] = _json_digest(_without(candidate, "manifest_sha256"))
+        path = controls_dir / f"handoff-{name}.json"
+        raw = _write_json(path, candidate)
+        proc = _run_holdfast_cli(
+            source,
+            ["holdfast-parser", "verifiedos-handoff", "--verify", str(path)],
+            env=env,
+            timeout=180,
+        )
+        combined = proc.stdout + proc.stderr
+        _require(
+            proc.returncode != 0 and expected in combined,
+            f"handoff control {name} failed expectations: rc={proc.returncode} output={combined}",
+        )
+        results[name] = {
+            "input_sha256": _sha256(raw),
+            "exit_code": proc.returncode,
+            "stdout": proc.stdout,
+            "stderr": proc.stderr,
+        }
+    return results
+
+
+def replay_q25ba(
+    root: Path,
+    source: Path,
+    build_root: Path,
+    pin_doc: Mapping[str, Any],
+    target_revision: str,
+    lane: Path,
+    compiler: Path,
+    simulator_build_dir: Path,
+    *,
+    allow_gallina_change: bool = False,
+) -> tuple[dict[str, Any], list[retained_evidence.Member]]:
+    """Run HoldFast Q25ba packet-validator and protected-entry development replay."""
+    evidence = root / holdfast_pin.EVIDENCE_REL
+    q25ba_entry = cast(Mapping[str, str], pin_doc["replays"]["q25ba"])
+    prev_manifest_path = evidence / q25ba_entry["path"]
+    prev_manifest = _load_bound_json(prev_manifest_path, q25ba_entry["sha256"])
+    prev_dir = prev_manifest_path.parent
+    previous_receipt = _bundle_member_json(prev_dir, prev_manifest, "qualification.json.gz")
+    previous_protected = _bundle_member_json(prev_dir, prev_manifest, "protected-entry-report.json")
+    previous_rev = str(pin_doc["revision"])
+
+    q_lane = lane / "q25ba"
+    out_dir = q_lane / "evidence"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    env = _holdfast_env(
+        q_lane,
+        build_root=build_root,
+        simulator_build_dir=simulator_build_dir,
+        model_dir=root / "model",
+    )
+
+    first_slice_proc = _run_holdfast_cli(
+        source, ["holdfast-parser", "first-slice", "--ccomp", str(compiler)], env=env, timeout=1800,
+    )
+    _require(first_slice_proc.returncode == 0, f"first-slice failed:\n{first_slice_proc.stdout}\n{first_slice_proc.stderr}")
+
+    protected_proc = _run_holdfast_cli(
+        source, ["holdfast-parser", "packet-protected-entry", "--ccomp", str(compiler)], env=env, timeout=600,
+    )
+    _require(protected_proc.returncode == 0, f"packet-protected-entry failed:\n{protected_proc.stdout}\n{protected_proc.stderr}")
+    protected_meta = json.loads(protected_proc.stdout)
+    protected_report_path = Path(str(protected_meta["directory"])) / "report.json"
+
+    receipt_path = build_root / "holdfast-first-slice/qualification.json"
+    receipt_raw = receipt_path.read_bytes()
+    receipt = json.loads(receipt_raw.decode("utf-8"))
+    handoff_path = q_lane / "verifiedos-handoff.json"
+    handoff_proc = _run_holdfast_cli(
+        source,
+        [
+            "holdfast-parser",
+            "verifiedos-handoff",
+            "--live",
+            "--ccomp",
+            str(compiler),
+            "--packet-receipt",
+            str(receipt_path),
+            "--protected-entry-report",
+            str(protected_report_path),
+            "--output",
+            str(handoff_path),
+        ],
+        env=env,
+        timeout=900,
+    )
+    _require(handoff_proc.returncode == 0, f"verifiedos-handoff --live failed:\n{handoff_proc.stdout}\n{handoff_proc.stderr}")
+
+    handoff_raw = handoff_path.read_bytes()
+    handoff = json.loads(handoff_raw.decode("utf-8"))
+
+    verify_proc = _run_holdfast_cli(
+        source, ["holdfast-parser", "verifiedos-handoff", "--verify", str(handoff_path)], env=env,
+    )
+    _require(verify_proc.returncode == 0, f"verifiedos-handoff --verify failed:\n{verify_proc.stdout}\n{verify_proc.stderr}")
+    verified = json.loads(verify_proc.stdout)
+
+    portable_summary: dict[str, Any] | None = None
+    help_proc = _run_holdfast_cli(source, ["holdfast-parser", "verifiedos-handoff", "--help"], env=env, timeout=60)
+    if "--export-bundle" in help_proc.stdout:
+        portable_dir = q_lane / "portable-handoff"
+        if portable_dir.exists():
+            shutil.rmtree(portable_dir)
+        export_proc = _run_holdfast_cli(
+            source,
+            [
+                "holdfast-parser",
+                "verifiedos-handoff",
+                "--verify",
+                str(handoff_path),
+                "--export-bundle",
+                str(portable_dir),
+            ],
+            env=env,
+        )
+        _require(export_proc.returncode == 0, f"portable handoff export failed:\n{export_proc.stdout}\n{export_proc.stderr}")
+        portable_check = _run_holdfast_cli(
+            source,
+            [
+                "holdfast-parser",
+                "verifiedos-handoff",
+                "--verify",
+                str(portable_dir),
+                "--ccomp",
+                str(compiler),
+            ],
+            env=env,
+        )
+        _require(portable_check.returncode == 0, f"portable handoff verify failed:\n{portable_check.stdout}\n{portable_check.stderr}")
+        portable_doc = json.loads(portable_check.stdout)
+        _require(
+            portable_doc.get("status") == "matched"
+            and portable_doc.get("git_revision") == target_revision
+            and portable_doc.get("artifact_accepted") is False
+            and portable_doc.get("production_admission") is False,
+            f"unexpected portable handoff verification result: {portable_doc}",
+        )
+        portable_summary = {
+            "status": portable_doc["status"],
+            "git_revision": portable_doc["git_revision"],
+            "proof_replayed": portable_doc["packet_replay"]["proof_replayed"],
+            "receipt_sha256": portable_doc["packet_replay"]["receipt_sha256"],
+        }
+
+    bindings_proc = _run_holdfast_cli(
+        source, ["holdfast-parser", "first-slice-bindings", str(receipt_path)], env=env,
+    )
+    _require(bindings_proc.returncode == 0, f"first-slice-bindings failed:\n{bindings_proc.stdout}\n{bindings_proc.stderr}")
+    bindings_raw = bindings_proc.stdout.encode("utf-8")
+    bindings = json.loads(bindings_proc.stdout)
+
+    core_proc = _run_holdfast_cli(
+        source, ["holdfast-parser", "check-core-soundness", "--packet-validator"], env=env,
+    )
+    _require(core_proc.returncode == 0, f"check-core-soundness failed:\n{core_proc.stdout}\n{core_proc.stderr}")
+    core = json.loads(core_proc.stdout)
+
+    frontend_proc = _run_holdfast_cli(
+        source, ["holdfast-parser", "check-frontend-correspondence", "--ccomp", str(compiler)], env=env,
+    )
+    _require(frontend_proc.returncode == 0, f"check-frontend-correspondence failed:\n{frontend_proc.stdout}\n{frontend_proc.stderr}")
+    frontend = json.loads(frontend_proc.stdout)
+
+    # Run HoldFast focused tests + release-maintenance + VerifiedOS holdfast tests.
+    focused_sections: list[str] = []
+    focused_cases: dict[str, int] = {}
+    case_re = re.compile(r"^(\d+) case\(s\) run; 0 slow case\(s\) skipped; 0 case\(s\) skipped for unavailable lanes\.$", re.MULTILINE)
+    for mod in _Q25BA_FOCUSED_MODULES:
+        t_proc = _run_holdfast_cli(source, ["test", "--jobs", "1", "--only", mod], env=env, timeout=600)
+        log = t_proc.stdout + t_proc.stderr
+        _require(
+            t_proc.returncode == 0 and "the tools behave as their tests hold them to." in log,
+            f"HoldFast focused test {mod} failed:\n{log}",
+        )
+        match = case_re.search(log)
+        _require(match is not None, f"{mod}: missing clean case summary in log:\n{log}")
+        focused_cases[mod] = int(cast(re.Match[str], match).group(1))
+        focused_sections.append(f"{mod}\n{log}")
+
+    rel_proc = _run_holdfast_cli(
+        source, ["test", "--jobs", "1", "--require-toolchain", "--only", "test_holdfast_release_maintenance"],
+        env=env, timeout=600,
+    )
+    rel_log = rel_proc.stdout + rel_proc.stderr
+    _require(
+        rel_proc.returncode == 0 and "the tools behave as their tests hold them to." in rel_log,
+        f"test_holdfast_release_maintenance failed:\n{rel_log}",
+    )
+
+    vos_env = _holdfast_env(q_lane, include_vos_vars=False)
+    vos_proc = subprocess.run(
+        ["python3", "tools/run.py", "test", "--jobs", "1", "--only", "holdfast"],
+        cwd=root, env=vos_env, capture_output=True, text=True, timeout=300, check=False,
+    )
+    vos_log = vos_proc.stdout + vos_proc.stderr
+    _require(
+        vos_proc.returncode == 0 and "the tools behave as their tests hold them to." in vos_log,
+        f"VerifiedOS holdfast tests failed:\n{vos_log}",
+    )
+    counts = dict(re.findall(r"^ok (test_\w+): (\d+) case\(s\)$", vos_log, re.MULTILINE))
+    _require(
+        {"test_holdfast_packet_entry", "test_holdfast_q25ba"} <= set(counts),
+        f"missing VerifiedOS holdfast test modules: {counts}",
+    )
+    focused_cases["verifiedos-holdfast"] = sum(int(v) for v in counts.values())
+    focused_sections.append(f"verifiedos-holdfast\n{vos_log}")
+
+    # Validate bindings, proof honesty, and receipt continuity.
+    _require(bindings.get("status") == "matched" and bindings.get("receipt_sha256") == _sha256(receipt_raw), "bindings mismatch")
+    holdfast_q25ba.validate_missing_deployed_evidence(bindings, receipt)
+    holdfast_q25ba._validate_proof_honesty(receipt, "current first slice")
+    _require(
+        previous_receipt["producer_revision"] == previous_rev and receipt["producer_revision"] == target_revision,
+        "first-slice producer revision mismatch",
+    )
+    for field in (
+        "source_sha256",
+        "lowered_c_sha256",
+        "statements_sha256",
+        "assumption_exports_count",
+        "negative_controls_count",
+    ):
+        _require(receipt[field] == previous_receipt[field], f"first-slice {field} drifted")
+
+    if receipt["gallina_sha256"] != previous_receipt["gallina_sha256"] and not allow_gallina_change:
+        raise ValueError(
+            "FirstSlice.v gallina_sha256 changed; pass --allow-gallina-change if expected"
+        )
+
+    parser_out = cast(Mapping[str, str], receipt["parser_outputs"])
+    old_parser_out = cast(Mapping[str, str], previous_receipt["parser_outputs"])
+    gen_parser = _without(parser_out, "holdfast-parser")
+    _require(gen_parser == _without(old_parser_out, "holdfast-parser"), "generated parser outputs drifted")
+    _require(set(gen_parser) == {"lexer.ml", "parser.ml", "parser.mli"}, "unexpected generated parser files")
+    parser_bin = Path(str(receipt["parser"]["directory"])) / "holdfast-parser"
+    _require(_sha256_file(parser_bin) == parser_out["holdfast-parser"], "parser binary digest mismatch")
+
+    layout = receipt["packet_span_layout"]
+    _require(len(layout["theorems"]) == 19, "expected 19 layout theorems")
+    for field in ("theorems", "statements_sha256"):
+        _require(layout[field] == previous_receipt["packet_span_layout"][field], f"layout {field} drifted")
+
+    classifier = receipt["packet_source_correspondence"]
+    _require(
+        classifier["theorems"] == [
+            "validator_exit_matches_classifier",
+            "framing_refusal_preserves_destination",
+            "protocol_rejection_zeroes_work_area",
+            "destination_suffix_is_preserved",
+            "accepted_view_has_read_only_extent",
+            "accepted_destination_bytes",
+        ],
+        f"unexpected classifier theorems: {classifier['theorems']}",
+    )
+
+    # Probe HoldFast toolchain once to verify PACKET_SOURCE_PROOF, rocqchk context, and Rocq binaries.
+    probe = _run_holdfast_probe(
+        source,
+        """
+import json, sys
+from hashlib import sha256
+from pathlib import Path
+from toolchain import first_slice, proofenv, solver_ledger
+receipt = json.loads(Path(sys.argv[1]).read_bytes())
+source = Path(sys.argv[2])
+directory = Path(receipt["directory"])
+proof = first_slice.PACKET_SOURCE_PROOF
+step, = (s for s in receipt["steps"] if Path(s["log"]).name == "PacketSourceCorrespondence.assumptions.log")
+ev = proof.evidence(
+    first_slice._read_retained_stdout(step).decode("utf-8"),
+    (directory / "PacketSourceCorrespondence.kernel.log").read_text(encoding="utf-8"),
+    allowed_axioms=(),
+)
+assert ev == receipt["packet_source_correspondence"]
+assert (directory / "packet_source_correspondence.v").read_bytes() == (source / proof.source).read_bytes()
+assert (directory / "PacketSourceCorrespondenceAssumptions.v").read_bytes() == proof.audit().encode("utf-8")
+solver_ledger.audit_rocqchk_context((directory / "FirstSlice.kernel.log").read_text(encoding="utf-8"), allowed_axioms=())
+tools = {"rocq": proofenv.rocq_command(), "rocqchk": proofenv.rocqchk_command()}
+print(json.dumps({
+    "lock_sha256": sha256((source / "tools/opam/rocq.lock").read_bytes()).hexdigest(),
+    "tool_identities": {k: {"command": c, "sha256": sha256(Path(c[0]).read_bytes()).hexdigest()} for k, c in tools.items()},
+}))
+""",
+        [str(receipt_path), str(source)],
+        env=env,
+    )
+
+    target_cs, old_cs = receipt["compcert_sail"], previous_receipt["compcert_sail"]
+    for field in (
+        "available", "interp_exit_code", "sail_verdict", "sail_cap_roundtrip",
+        "clight_sha256", "asm_sha256", "sail_records", "sail_trace_digest", "perturbed_controls",
+    ):
+        _require(target_cs[field] == old_cs[field], f"compcert_sail.{field} drifted")
+    _require(
+        target_cs["available"] and target_cs["interp_exit_code"] == 0 and target_cs["sail_verdict"] == "pass",
+        "compcert_sail target check failed",
+    )
+
+    _require(
+        {k: _without(v, "process") for k, v in receipt["purecap_cheri_runs"].items()}
+        == {k: _without(v, "process") for k, v in previous_receipt["purecap_cheri_runs"].items()},
+        "purecap_cheri_runs drifted",
+    )
+    _require(
+        {k: v["sha256"] for k, v in receipt["execution_inputs"]["files"].items()}
+        == {k: v["sha256"] for k, v in previous_receipt["execution_inputs"]["files"].items()},
+        "execution_inputs drifted",
+    )
+    calls = {k: v["calls"] for k, v in receipt["target_entry_observations"].items()}
+    prior_calls = {k: v["calls"] for k, v in previous_receipt["target_entry_observations"].items()}
+    _require(calls == prior_calls, "target_entry_observations calls drifted")
+
+    elf_digests = _relative_elf_hashes(receipt)
+    _require(len(elf_digests) == 14 and elf_digests == _relative_elf_hashes(previous_receipt), "ELF digests drifted")
+    receipt_dir = Path(str(receipt["directory"]))
+    for rel_elf, expected_sha in elf_digests.items():
+        _require(_sha256_file(receipt_dir / rel_elf) == expected_sha, f"ELF digest mismatch: {rel_elf}")
+
+    matching_logs: dict[str, str] = {}
+    for stem in ("FirstSlice", "PacketSourceCorrespondence", "PacketSpanLayout"):
+        fname = f"{stem}.assumptions.log"
+        cur_bytes = (receipt_dir / fname).read_bytes()
+        prev_bytes = _bundle_member_bytes(prev_dir, prev_manifest, f"{fname}.gz")
+        _require(cur_bytes == prev_bytes, f"assumption log drifted: {fname}")
+        matching_logs[fname] = _sha256(cur_bytes)
+
+    # Check handoff & source closure & live Q25as / Q25at producers.
+    for flag in ("artifact_accepted", "production_admission", "full_machine_refinement_closed"):
+        _require(verified[flag] is False, f"verified handoff {flag} must be False")
+    _require(
+        verified["status"] == "matched"
+        and verified["git_revision"] == target_revision
+        and verified["source_closure_count"] == len(handoff["source_closure"])
+        and verified["local_producer_count"] == len(handoff["local_producers"])
+        and verified["blocking_dependencies_count"] == len(handoff["blocking_dependencies"])
+        and verified["packet_replay"] == handoff["packet_replay"]
+        and verified["packet_replay"]["receipt_sha256"] == _sha256(receipt_raw)
+        and verified["packet_replay"]["proof_replayed"] is False,
+        "handoff verification invariants failed",
+    )
+    tracked_hf = set(_git(source, "ls-files", "-z").decode("utf-8").split("\0")[:-1])
+    _require(set(handoff["source_closure"]) == tracked_hf, "handoff source_closure disagrees with git ls-files")
+    for rel_path, expected_sha in handoff["source_closure"].items():
+        _require(_sha256_file(source / rel_path) == expected_sha, f"source_closure digest mismatch: {rel_path}")
+
+    protected_raw = protected_report_path.read_bytes()
+    protected = json.loads(protected_raw.decode("utf-8"))
+    inventory = receipt["inventory"]
+    _require(
+        handoff["local_producers"]["Q25ba"]["live_check"] == {
+            "ran": True,
+            "accepted": False,
+            "check": "foundation-inventory",
+            "carrier_laws_count": len(inventory["carrier_laws"]),
+            "missing_deployed_claims": sorted(inventory["missing_deployed_evidence"]),
+        },
+        "Q25ba foundation-inventory live_check mismatch",
+    )
+    _require(
+        all(val is False for client in verified["deployed_claims"].values() for val in client.values())
+        and {"Q39", "M7.1"} <= handoff["blocking_dependencies"].keys()
+        and set(verified["verifiedos_tools"]) == {"ccomp", "simulator", "profile"}
+        and bindings["protected_component_sha256"] == protected["component_sha256"]
+        and verified["protected_entry"] == handoff["protected_entry"]
+        and verified["protected_entry"]["report_sha256"] == _sha256(protected_raw)
+        and _json_digest(verified["packet_replay"]["source_proof_audit"]) == _json_digest(bindings["source_proof_audit"]),
+        "handoff deployed_claims, tools, or protected_entry binding mismatch",
+    )
+    _require(
+        protected["producer_revision"] == target_revision
+        and previous_protected["producer_revision"] == previous_rev,
+        "protected entry revision mismatch",
+    )
+    independent_protected = holdfast_packet_entry.replay(
+        protected_report_path, verified["protected_entry"]["report_sha256"], target_revision,
+    )
+    _require(
+        verified["protected_entry_scope"] == dict(protected["execution_scope"], validation="retained-trace-replay"),
+        "protected_entry_scope mismatch",
+    )
+    protected_matches: dict[str, dict[str, str]] = {}
+    gzip_members: list[tuple[str, bytes, str]] = []
+    independent_cases = cast(Mapping[str, Mapping[str, Any]], independent_protected["cases"])
+    for case_name, cur_case in protected["cases"].items():
+        fields = ("assembly_sha256", "elf_sha256", "normalized_trace_digest")
+        protected_matches[case_name] = {f: cur_case[f] for f in fields}
+        _require(
+            independent_cases[case_name]["outcome"] == cur_case["outcome"],
+            f"protected case {case_name} outcome mismatch",
+        )
+        for f in fields:
+            _require(cur_case[f] == previous_protected["cases"][case_name][f], f"protected {case_name}.{f} drifted")
+        trace_raw = protected_report_path.with_name(f"{case_name}.sail.log").read_bytes()
+        _require(_sha256(trace_raw) == cur_case["log_sha256"], f"{case_name} sail log digest mismatch")
+        gzip_members.append((f"{case_name}.sail.log.gz", gzip.compress(trace_raw, mtime=0), "gzip"))
+
+    _require(core["accepted"] is True and core["rocq_verified"] is True and core["proof_erasure_verified"] is True, "core soundness failed")
+    _require(frontend["item"] == "Q25at" and frontend["accepted"] is True and frontend["rocq_verified"] is True and frontend["axioms"] == [], "frontend correspondence failed")
+
+    controls = _check_q25ba_refusals(source, handoff, previous_rev, q_lane, env)
+
+    comparison: dict[str, Any] = {
+        "scope": "pinned HoldFast packet-validator and protected-entry development replay",
+        "driver_path": "tools/vos/holdfast_pin_replay.py",
+        "driver_sha256": _sha256_file(root / "tools/vos/holdfast_pin_replay.py"),
+        "producer_revision": target_revision,
+        "previous_revision": previous_rev,
+        "previous_manifest_sha256": q25ba_entry["sha256"],
+        "verifiedos_base_revision": _git(root, "rev-parse", "HEAD").decode("utf-8").strip(),
+        "verifiedos_reader_sha256": _sha256_file(root / "tools/vos/holdfast_packet_entry.py"),
+        "qualification_sha256": _sha256(receipt_raw),
+        "gallina_sha256": receipt["gallina_sha256"],
+        "gallina_unchanged": receipt["gallina_sha256"] == previous_receipt["gallina_sha256"],
+        "source_closure_count": verified["source_closure_count"],
+        "local_producer_count": verified["local_producer_count"],
+        "source_proof_audit": verified["packet_replay"]["source_proof_audit"],
+        "packet_foundation_inventory": handoff["local_producers"]["Q25ba"]["live_check"],
+        "matching_protected_entry_fields": protected_matches,
+        "bound_missing_deployed_evidence": receipt["inventory"]["missing_deployed_evidence"],
+        "focused_test_cases": focused_cases,
+        "focused_test_findings": {},
+        "release_closure_test_log_sha256": _sha256(rel_log.encode("utf-8")),
+        "proof_toolchain": probe,
+        "matching_assumption_logs": matching_logs,
+        "first_slice_proof_exports": receipt["assumption_exports_count"],
+        "solver_trusted_axioms": receipt["solver_trusted_axioms"],
+        "layout_and_guard_theorems": layout["theorems"],
+        "source_classifier": classifier,
+        "matched_codegen_sha256": {f: receipt[f] for f in ("source_sha256", "lowered_c_sha256", "statements_sha256")},
+        "matching_generated_parser_sha256": gen_parser,
+        "parser_executable_sha256": {"baseline": old_parser_out["holdfast-parser"], "current": parser_out["holdfast-parser"]},
+        "matching_compcert_assembly_sha256": target_cs["asm_sha256"],
+        "matching_compcert_clight_sha256": target_cs["clight_sha256"],
+        "matching_sail_trace_digest": target_cs["sail_trace_digest"],
+        "matching_elf_sha256": elf_digests,
+        "matched_base_target_calls": len(calls["first_slice"]),
+        "matched_perturbed_target_calls": sum(len(rows) for name, rows in calls.items() if name != "first_slice"),
+        "portable_handoff_verification": portable_summary,
+        "live_producers": {
+            "Q25as": dict(handoff["local_producers"]["Q25as"]["live_check"], report_sha256=_sha256(core_proc.stdout.encode("utf-8"))),
+            "Q25at": dict(
+                handoff["local_producers"]["Q25at"]["live_check"],
+                report_sha256=_sha256(frontend_proc.stdout.encode("utf-8")),
+                theorems=frontend["theorems"],
+                axioms=frontend["axioms"],
+                pending_external_producers=frontend["pending_external_producers"],
+            ),
+        },
+        "artifact_accepted": False,
+        "production_admission": False,
+        "full_machine_refinement_closed": False,
+    }
+
+    files_to_write: list[tuple[str, bytes, str]] = [
+        ("bindings.json", bindings_raw, "identity"),
+        ("comparison.json", _write_json(out_dir / "comparison.json", comparison), "identity"),
+        ("core.json", core_proc.stdout.encode("utf-8"), "identity"),
+        ("focused-tests.txt", ("\n".join(focused_sections)).encode("utf-8"), "identity"),
+        ("frontend.json", frontend_proc.stdout.encode("utf-8"), "identity"),
+        ("handoff-controls.json", _write_json(out_dir / "handoff-controls.json", controls), "identity"),
+        ("handoff-verify.json", verify_proc.stdout.encode("utf-8"), "identity"),
+        ("protected-entry-replay.json", _write_json(out_dir / "protected-entry-replay.json", independent_protected), "identity"),
+        ("protected-entry-report.json", protected_raw, "identity"),
+        ("release-closure-focused.txt", rel_log.encode("utf-8"), "identity"),
+        *gzip_members,
+        ("qualification.json.gz", gzip.compress(receipt_raw, mtime=0), "gzip"),
+        ("verifiedos-handoff.json.gz", gzip.compress(handoff_raw, mtime=0), "gzip"),
+    ]
+    for log_name in (
+        "FirstSlice.assumptions.log",
+        "FirstSlice.kernel.log",
+        "PacketSpanLayout.assumptions.log",
+        "PacketSpanLayout.compile.log",
+        "PacketSpanLayout.kernel.log",
+        "PacketSourceCorrespondence.assumptions.log",
+        "PacketSourceCorrespondence.compile.log",
+        "PacketSourceCorrespondence.kernel.log",
+    ):
+        raw_log = (receipt_dir / log_name).read_bytes()
+        _require(_sha256(raw_log) == receipt["artifacts_sha256"][str(receipt_dir / log_name)], f"log hash mismatch: {log_name}")
+        files_to_write.append((f"{log_name}.gz", gzip.compress(raw_log, mtime=0), "gzip"))
+
+    members: list[retained_evidence.Member] = []
+    for member_name, data, encoding in files_to_write:
+        dest = out_dir / member_name
+        dest.write_bytes(data)
+        members.append(retained_evidence.Member(dest, member_name, encoding))
+    return comparison, members
+
+
+def _footprint_observe(elf: Path, log: Path, symbols: Mapping[str, Any]) -> dict[str, Any]:
+    text = copy_envelope.read_elf(elf.read_bytes())
+    start = int(symbols["q25bb_arena"][1])
+    entries = {int(symbols[name][1]): name for _, name, _ in _FOOTPRINT_OPERATIONS}
+    records = trace.iter_commit(log.read_text(encoding="utf-8").splitlines())
+    active: dict[str, Any] | None = None
+    return_pc: int | None = None
+    previous_pc: int | None = None
+    previous_word: int | None = None
+    observations: list[dict[str, Any]] = []
+    retired = 0
+    terminal: list[tuple[str, int, int, int]] = []
+    htif = int(symbols["tohost"][1])
+    for record in records:
+        kind, *parts = record.split()
+        if kind == "I":
+            pc, word = (int(part, 16) for part in parts)
+            offset = pc - text.text_base
+            _require(0 <= offset <= len(text.text) - 4 and offset % 4 == 0, "PC outside .text")
+            _require(int.from_bytes(text.text[offset:offset + 4], "little") == word, "trace word mismatch")
+            _require(bool(retired) or pc == text.entry, "unexpected first instruction PC")
+            retired += 1
+            if pc == return_pc:
+                _require(
+                    previous_word is not None and copy_envelope._is_return_insn(previous_word),
+                    "return PC reached without return instruction",
+                )
+                _require(active is not None, "missing active operation")
+                observations.append(cast(dict[str, Any], active))
+                active, return_pc = None, None
+            if pc in entries:
+                _require(active is None and previous_pc is not None, "nested or missing caller PC")
+                _require(
+                    previous_word is not None and copy_envelope._is_call_insn(previous_word),
+                    "entry reached without call instruction",
+                )
+                active = {"entry": entries[pc], "caller_arena_accesses": [], "retired": 0}
+                return_pc = cast(int, previous_pc) + 4
+            if active is not None:
+                active["retired"] += 1
+            previous_pc, previous_word = pc, word
+        elif kind in ("W", "R"):
+            address, width, tag, value = int(parts[0], 16), int(parts[1]), int(parts[2]), int(parts[3], 16)
+            if active is not None and address < start + 16 and address + width > start:
+                active["caller_arena_accesses"].append([kind, address - start, width])
+            if address == htif:
+                terminal.append((kind, width, tag, value))
+        else:
+            _require(kind != "T", f"unexpected trap in footprint replay: {record}")
+    _require(active is None and terminal == [("W", 8, 0, 1)], f"unexpected terminal HTIF: {terminal}")
+    _require(len(observations) == len(_FOOTPRINT_OPERATIONS), "operation count mismatch")
+    differences: list[str] = []
+    for observation, (label, entry, accesses) in zip(observations, _FOOTPRINT_OPERATIONS, strict=True):
+        _require(observation["entry"] == entry, f"entry mismatch for {label}")
+        observation["case"] = label
+        if observation["caller_arena_accesses"] != accesses:
+            differences.append(label)
+    return {"operations": observations, "retired": retired, "caller_footprint_differences": differences}
+
+
+def _replay_adapter_footprint(
+    root: Path,
+    source: Path,
+    revision: str,
+    compiler: Path,
+    simulator: Path,
+    out_dir: Path,
+    env: Mapping[str, str],
+) -> dict[str, Any]:
+    out_dir.mkdir(parents=True, exist_ok=True)
+    probe = _run_holdfast_probe(
+        source,
+        """
+import json, runpy, subprocess, sys
+from hashlib import sha256
+from pathlib import Path
+from toolchain import copy_service_trial, elaborate, parser, sync_lowering
+source, prior_pin, scratch = Path(sys.argv[1]), sys.argv[2], Path(sys.argv[3])
+example = copy_service_trial.COPY_SERVICE_EXAMPLE
+data = (source / example).read_bytes()
+with parser.cached_build(source) as pbin:
+    parsed = parser.parse_source(pbin, data, surface=True)
+lowered = sync_lowering.lower_module(data, parsed, checked=elaborate.elaborate(data, parsed))
+adapter = copy_service_trial._render_vos_copy_service_header(lowered.c_source)
+prior_py = scratch / "prior_copy_service_trial.py"
+prior_py.write_bytes(subprocess.check_output(["git", "-C", str(source), "show", f"{prior_pin}:tools/toolchain/copy_service_trial.py"], timeout=30))
+prior = runpy.run_path(str(prior_py))["_render_vos_copy_service_header"](lowered.c_source)
+assert adapter != prior
+print(json.dumps({
+    "example_sha256": sha256(data).hexdigest(),
+    "producer_sha256": sha256((source / "tools/toolchain/copy_service_trial.py").read_bytes()).hexdigest(),
+    "prior_producer_sha256": sha256(prior_py.read_bytes()).hexdigest(),
+    "lowered_c_sha256": sha256(lowered.c_source.encode("utf-8")).hexdigest(),
+    "adapter": adapter,
+    "prior_adapter": prior,
+}))
+""",
+        [str(source), _PRIOR_ADAPTER_PIN, str(out_dir)],
+        env=env,
+    )
+    wrapper = copy_q25bb_client.entry_wrapper(16).replace(
+        "    call vos_copy_target_layout\n    li x5, 1\n    bne x10, x5, q25bb_layout_fail\n",
+        "",
+    ).replace("call holdfast_copy_trial", "call copy_footprint")
+    c_path = out_dir / "footprint.c"
+    c_path.write_text(_FOOTPRINT_HARNESS, encoding="utf-8")
+    profile = root / "model/config/verifiedos.json"
+    conf = compiler.with_name("compcert.ini")
+    adapter = str(probe["adapter"])
+    prior = str(probe["prior_adapter"])
+    definitions = (
+        ("baseline", adapter, []),
+        ("previous-adapter", prior, [name for name, _, _ in _FOOTPRINT_OPERATIONS]),
+        ("read-source-extent", adapter.replace("i < length; ++i", "i < extent; ++i", 1), ["accepted-submit"]),
+    )
+    observations: dict[str, Any] = {}
+    for name, body, expected_diffs in definitions:
+        _require(name == "baseline" or body != adapter, f"control {name} did not alter adapter")
+        header = out_dir / "adapter.h"
+        header.write_text(body, encoding="utf-8")
+        assembly, elf = out_dir / f"{name}.s", out_dir / f"{name}.elf"
+        subprocess.run(
+            [
+                str(compiler), "-conf", str(conf), "-S", "-fverifiedos-typed", "-O0",
+                "-Wp,-ffreestanding", c_path.name, "-o", str(assembly),
+            ],
+            cwd=out_dir, check=True, timeout=180,
+        )
+        normalized = compiler_diff.normalize(assembly.read_text(encoding="utf-8"))
+        stream = normalized + wrapper
+        refusals = compiler_diff.refusals(stream)
+        _require(not refusals, f"{name} assembly refusals: {refusals[:12]}")
+        assembler = asm.Assembler(compiler_diff.compose(stream), name, data_base=copy_q25bb_client.DATA_BASE)
+        sections, symbols, entry = assembler.assemble()
+        image.write_elf(elf, sections, symbols, entry)
+        sim = copy_target.execute(simulator, profile, elf, timeout=60)
+        _require((sim["verdict"], sim["code"]) == ("pass", 0), f"footprint run failed: {sim}")
+        log = Path(str(sim["log"]))
+        obs = _footprint_observe(elf, log, symbols)
+        _require(obs["caller_footprint_differences"] == expected_diffs, f"{name} diffs mismatch: {obs}")
+        obs.update({
+            "elf_sha256": _sha256_file(elf),
+            "assembly_sha256": _sha256_file(assembly),
+            "raw_trace_sha256": _sha256_file(log),
+            "normalized_trace_sha256": sim["trace_sha256"],
+            "adapter_sha256": _sha256_file(header),
+            "htif_code": sim["code"],
+            "text_bytes": sum(len(sec.data) for sec in sections if sec.name == ".text"),
+        })
+        observations[name] = obs
+    report = {
+        "schema": "verifiedos-holdfast-copy-adapter-footprint/1",
+        "holdfast_revision": revision,
+        "previous_holdfast_revision": _PRIOR_ADAPTER_PIN,
+        "previous_adapter_producer_sha256": probe["prior_producer_sha256"],
+        "holdfast_example_sha256": probe["example_sha256"],
+        "holdfast_adapter_producer_sha256": probe["producer_sha256"],
+        "lowered_c_sha256": probe["lowered_c_sha256"],
+        "compiler_sha256": _sha256_file(compiler),
+        "compiler_config_sha256": _sha256_file(conf),
+        "simulator_sha256": _sha256_file(simulator),
+        "profile_sha256": _sha256_file(profile),
+        "harness_sha256": _sha256_file(c_path),
+        "observations": observations,
+        **copy_q25bb_client.NON_ACCEPTANCE_FLAGS,
+    }
+    _write_json(out_dir / "report.json", report)
+    return report
+
+
+def _replay_provider_locks(source: Path, revision: str, work: Path, env: Mapping[str, str]) -> dict[str, str]:
+    original = _git(source, "show", f"{revision}:examples/copy_service.hf")
+    old_layout = b"u32 Generation,\n    u32 Produced,\n    u32 Consumed);"
+    new_layout = b"u32 Consumed,\n    u32 Produced,\n    u32 Generation);"
+    _require(original.count(old_layout) == 1, "provider layout marker not unique")
+    reordered = original.replace(old_layout, new_layout)
+    workspace = work / "provider-workspace"
+    for variant, provider in (("original", original), ("reordered", reordered)):
+        pkg = workspace / "copy-service" / variant
+        pkg.mkdir(parents=True, exist_ok=True)
+        (pkg / "holdfast-package.toml").write_text(
+            'name = "copy-service"\n'
+            f'revision = "{variant}"\n'
+            'edition = "math-2"\n'
+            'target = "rocq-gallina"\n'
+            'inputs = ["target.cfg"]\n'
+            '[modules]\n'
+            '"Examples.CopyService" = "CopyService.hf"\n'
+            '[dependencies]\n',
+            encoding="utf-8",
+        )
+        (pkg / "target.cfg").write_bytes(b"q25bb-copy-service-trial")
+        (pkg / "CopyService.hf").write_bytes(provider)
+        lock = work / f"{variant}.lock"
+        proc = _run_holdfast_cli(
+            source,
+            ["holdfast-parser", "lock-package", str(workspace), "copy-service", variant, "--output", str(lock)],
+            env=env,
+            timeout=180,
+        )
+        _require(proc.returncode == 0, f"lock-package {variant} failed:\n{proc.stdout}\n{proc.stderr}")
+
+    orig_src = workspace / "copy-service/original/CopyService.hf"
+    try:
+        orig_src.write_bytes(reordered)
+        refusal = _run_holdfast_cli(
+            source,
+            ["holdfast-parser", "build-package", str(workspace), str(work / "original.lock")],
+            env=env,
+            timeout=180,
+        )
+        expected = "stale package lock: inputs for copy-service@original changed"
+        _require(refusal.returncode != 0 and expected in refusal.stderr, f"stale lock not refused: {refusal.stderr}")
+        (work / "stale-provider-lock.log").write_text(refusal.stderr, encoding="utf-8")
+    finally:
+        orig_src.write_bytes(original)
+    return {
+        "original": _sha256_file(work / "original.lock"),
+        "reordered": _sha256_file(work / "reordered.lock"),
+    }
+
+
+def _policy_slice(repo: Path, revision: str) -> bytes:
+    raw = _git(repo, "show", f"{revision}:docs/assurance/workflow-contract.md")
+    marker = b"## Accounting and decision thresholds\n"
+    _, heading, rest = raw.partition(marker)
+    _require(bool(heading), f"{revision} lacks accounting and decision thresholds section")
+    return heading + rest.split(b"\n## ", 1)[0]
+
+
+def replay_q25bb(
+    root: Path,
+    source: Path,
+    build_root: Path,
+    pin_doc: Mapping[str, Any],
+    target_revision: str,
+    lane: Path,
+    compiler: Path,
+    simulator: Path,
+    cc: str,
+) -> tuple[dict[str, Any], list[retained_evidence.Member]]:
+    """Run HoldFast Q25bb copy-service trial, purecap footprint, and provider-lock replay."""
+    evidence = root / holdfast_pin.EVIDENCE_REL
+    q25bb_entry = cast(Mapping[str, str], pin_doc["replays"]["q25bb"])
+    prev_manifest_path = evidence / q25bb_entry["path"]
+    prev_manifest = _load_bound_json(prev_manifest_path, q25bb_entry["sha256"])
+    prev_dir = prev_manifest_path.parent
+    previous_rev = str(pin_doc["revision"])
+    previous_comp = _bundle_member_json(prev_dir, prev_manifest, "comparison.json")
+    _require(previous_comp["holdfast_revision"] == previous_rev, "previous q25bb revision mismatch")
+
+    placement_dir = evidence / _Q25BB_PLACEMENT_BUNDLE
+    placement_manifest = _load_bound_json(placement_dir / "manifest.json", _Q25BB_PLACEMENT_MANIFEST_SHA)
+
+    q_lane = lane / "q25bb"
+    work = q_lane / "work"
+    target_dir = work / "target"
+    footprint_dir = q_lane / "footprint"
+    work.mkdir(parents=True, exist_ok=True)
+
+    vos_env = _holdfast_env(q_lane, include_vos_vars=False)
+    guest_focused_logs: list[str] = []
+    for mod in ("test_copy_q25bb_client", "test_copy_envelope"):
+        proc = subprocess.run(
+            ["python3", "tools/run.py", "test", "--only", mod],
+            cwd=root, env=vos_env, capture_output=True, text=True, timeout=300, check=False,
+        )
+        combined = proc.stdout + proc.stderr
+        _require(proc.returncode == 0, f"VerifiedOS {mod} failed:\n{combined}")
+        guest_focused_logs.append(combined)
+    (work / "guest-focused-tests.log").write_text("".join(guest_focused_logs), encoding="utf-8")
+
+    copy_q25bb_client.run(
+        root, source, compiler, simulator, target_dir, cc=cc, expected_revision=target_revision,
+    )
+
+    hf_env = _holdfast_env(q_lane, build_root=build_root, include_vos_vars=True)
+    for sub_args, out_name in (
+        (["holdfast-parser", "qualify-copy-service", "--ccomp", str(compiler)], "holdfast-qualification.json"),
+        (["holdfast-parser", "qualify-retained-native-caller"], "retained-native-caller.json"),
+        (["holdfast-parser", "test-package", "examples/copy_service.cases.toml"], "package-cases.json"),
+    ):
+        proc = _run_holdfast_cli(source, sub_args, env=hf_env, timeout=600)
+        _require(proc.returncode == 0, f"{sub_args} failed:\n{proc.stdout}\n{proc.stderr}")
+        (work / out_name).write_text(proc.stdout, encoding="utf-8")
+
+    pkg_test = _run_holdfast_cli(
+        source, ["test", "--only", "test_holdfast_copy_service_trial"], env=hf_env, timeout=600,
+    )
+    pkg_test_log = pkg_test.stdout + pkg_test.stderr
+    _require(
+        pkg_test.returncode == 0 and "the tools behave as their tests hold them to." in pkg_test_log,
+        f"test_holdfast_copy_service_trial failed:\n{pkg_test_log}",
+    )
+    (work / "guest-package-tests.log").write_text(pkg_test_log, encoding="utf-8")
+
+    footprint = _replay_adapter_footprint(root, source, target_revision, compiler, simulator, footprint_dir, hf_env)
+    _replay_provider_locks(source, target_revision, work, hf_env)
+
+    # Validate client closure & accounting policy thresholds.
+    closure = {path: _sha256(_git(source, "show", f"{target_revision}:{path}")) for path in _Q25BB_CLIENT_CLOSURE}
+    prior_closure = {
+        **previous_comp["unchanged_holdfast_client_closure_sha256"],
+        **{p: c["current_sha256"] for p, c in previous_comp.get("holdfast_client_closure_changes", {}).items()},
+    }
+    _require(closure == prior_closure, "HoldFast Q25bb client closure changed")
+    policy = _policy_slice(source, target_revision)
+    _require(_sha256(policy) == previous_comp["unchanged_accounting_threshold_section_sha256"], "accounting thresholds drifted")
+
+    prior_report, prior_env, prior_ctrls = copy_q25bb_client.validate_bundle_dir(prev_dir, expected_revision=previous_rev)
+    report, envelope, controls = copy_q25bb_client.validate_bundle_dir(target_dir, expected_revision=target_revision)
+    norm_report = (
+        "holdfast_revision", "raw_log_sha256", "prepared_source_sha256",
+        "envelope_sha256", "controls_sha256", "native_parity_sha256",
+    )
+    _require(_without(report, *norm_report) == _without(prior_report, *norm_report), "target report drifted")
+    _require(_without(envelope, "raw_log_sha256", "prepared_source_sha256") == _without(prior_env, "raw_log_sha256", "prepared_source_sha256"), "envelope drifted")
+    current_cases = cast(Mapping[str, Any], controls["controls"])
+    _require(_without(controls, "controls") == _without(prior_ctrls, "controls"), "controls header drifted")
+    for cname, cval in current_cases.items():
+        _require(_without(cval, "raw_log_sha256") == _without(prior_ctrls["controls"][cname], "raw_log_sha256"), f"control {cname} drifted")
+
+    parity = json.loads((target_dir / "native-parity.json").read_text(encoding="utf-8"))
+    prior_parity = _bundle_member_json(prev_dir, prev_manifest, "native-parity.json")
+    _require(_without(parity, "holdfast_revision") == _without(prior_parity, "holdfast_revision"), "native parity drifted")
+    stale_refusal = _run_control(
+        lambda: copy_q25bb_client.validate_bundle_dir(target_dir, expected_revision=previous_rev),
+        "report: HoldFast revision differs from requested pin",
+    )["diagnostic"]
+
+    # Standalone source-preparation and C17 syntax checks.
+    recorded = target_dir / "prepared" / copy_package.RECORD
+    record = json.loads(recorded.read_text(encoding="utf-8"))
+    old_record = _bundle_member_json(prev_dir, prev_manifest, "source-record.json")
+    _require(_without(record, "sources") == _without(old_record, "sources"), "prepared record metadata drifted")
+    _require(record["outputs"] == copy_q25bb_client.FROZEN_PREPARED_OUTPUTS, "prepared outputs drifted")
+    syntax = copy_package.check_syntax(root, recorded.parent, work / "syntax")
+    _require(syntax["returncode"] == 0 and syntax["source_record_sha256"] == report["prepared_source_sha256"], "C17 syntax check failed")
+    _write_json(work / "syntax.json", syntax)
+
+    # Fixed placement check against 74753bf baseline.
+    fixed_prior = _bundle_member_json(placement_dir, placement_manifest, "fixed-development-join.json")
+    elf_bytes = (target_dir / "q25bb-client.elf").read_bytes()
+    _require(_sha256(elf_bytes) == report["elf_sha256"] == fixed_prior["candidate_elf_sha256"], "fixed ELF mismatch")
+    base = int(envelope["static_footprint"]["members"]["compiled C"]["start"], 16)
+    size = int(envelope["static_footprint"]["service_text_bytes"])
+    loaded = copy_envelope.read_elf(elf_bytes)
+    start_off = base - loaded.text_base
+    code = loaded.text[start_off:start_off + size]
+    entries = {name: int(entry["entry_pc"], 16) - base for name, entry in envelope["operations"].items()}
+    _require(
+        len(code) == size == fixed_prior["copy_bytes"]
+        and _sha256(code) == fixed_prior["copy_rx_sha256"]
+        and entries == fixed_prior["public_abi_offsets"],
+        "fixed placement join mismatch",
+    )
+
+    # Validate local HoldFast qualification, package cases, and retained native caller.
+    qual_raw = (work / "holdfast-qualification.json").read_bytes()
+    qual = json.loads(qual_raw.decode("utf-8"))
+    prior_qual = _bundle_member_json(prev_dir, prev_manifest, "holdfast-qualification.json")
+    _require(
+        qual["item"] == "Q25bb" and qual["accepted"] is True
+        and qual["rocq_laws_verified"] is True and qual["rocq_laws_axioms"] == []
+        and len(qual["rocq_laws_theorems"]) == 12
+        and qual["rocq_laws_theorems"] == prior_qual["rocq_laws_theorems"]
+        and qual["source_example"]["gallina_sha256"] == prior_qual["source_example"]["gallina_sha256"]
+        and qual["frozen_c_client"]["compcert"]["assembly_sha256"] == prior_qual["frozen_c_client"]["compcert"]["assembly_sha256"]
+        and qual["frozen_c_client"]["adapter_sha256"] == prior_qual["frozen_c_client"]["adapter_sha256"],
+        "Q25bb local qualification invariants failed",
+    )
+
+    pkg_cases_raw = (work / "package-cases.json").read_bytes()
+    pkg_cases = json.loads(pkg_cases_raw.decode("utf-8"))
+    prior_pkg_cases = _bundle_member_json(prev_dir, prev_manifest, "package-cases.json")
+    _require(
+        pkg_cases["cases"][1] == prior_pkg_cases["cases"][1]
+        and pkg_cases["cases"][0]["observations"] == prior_pkg_cases["cases"][0]["observations"]
+        and pkg_cases["cases"][1]["checked_claims"] == 111
+        and pkg_cases["cases"][1]["kernel_assumptions"] == [],
+        "Q25bb package cases drifted",
+    )
+
+    caller_raw = (work / "retained-native-caller.json").read_bytes()
+    caller = json.loads(caller_raw.decode("utf-8"))
+    for variant, prov in caller["providers"].items():
+        lock_bytes = (work / f"{variant}.lock").read_bytes()
+        _require(_sha256(lock_bytes) == prov["lock_sha256"], f"provider lock {variant} digest mismatch")
+
+    cur_fp = footprint["observations"]["baseline"]
+    prev_fp = footprint["observations"]["previous-adapter"]
+    comparison: dict[str, Any] = {
+        "schema": previous_comp["schema"],
+        "driver_path": "tools/vos/holdfast_pin_replay.py",
+        "driver_sha256": _sha256_file(root / "tools/vos/holdfast_pin_replay.py"),
+        "holdfast_revision": target_revision,
+        "previous_holdfast_revision": previous_rev,
+        "previous_manifest": {"path": str(prev_manifest_path.relative_to(root).as_posix()), "sha256": q25bb_entry["sha256"]},
+        "verifiedos_validation_revision": _git(root, "rev-parse", "HEAD").decode("utf-8").strip(),
+        "holdfast_toolchain_tree": _git(source, "rev-parse", f"{target_revision}:tools/toolchain").decode("utf-8").strip(),
+        "unchanged_holdfast_client_closure_sha256": closure,
+        "unchanged_accounting_threshold_section_sha256": _sha256(policy),
+        "frozen_source_revision": copy_q25bb_client.FROZEN_SOURCE_REVISION,
+        "prepared_outputs_matched": len(record["outputs"]),
+        "standalone_c17_syntax_exit": syntax["returncode"],
+        "matching_target_elfs_and_normalized_traces": 1 + len(current_cases),
+        "matching_native_exit_comparisons": len(parity["parity_checks"]),
+        "stale_pin_refusal": stale_refusal,
+        "fixed_development_join": {
+            "service_rx_bytes": size,
+            "service_rx_sha256": _sha256(code),
+            "public_abi_offsets": entries,
+        },
+        "holdfast_local_qualification": {
+            "receipt_sha256": _sha256(qual_raw),
+            "laws_source_sha256": _sha256(_git(source, "show", f"{target_revision}:tools/rocq/copy_service_laws.v")),
+            "theorems": len(qual["rocq_laws_theorems"]),
+            "axioms": qual["rocq_laws_axioms"],
+            "matching_gallina_sha256": qual["source_example"]["gallina_sha256"],
+            "compcert_assembly_sha256": qual["frozen_c_client"]["compcert"]["assembly_sha256"],
+            "holdfast_adapter_sha256": qual["frozen_c_client"]["adapter_sha256"],
+            "purecap_footprint": {
+                "receipt_sha256": _sha256_file(footprint_dir / "report.json"),
+                "current_text_bytes": cur_fp["text_bytes"],
+                "previous_text_bytes": prev_fp["text_bytes"],
+                "current_retired": cur_fp["retired"],
+                "previous_retired": prev_fp["retired"],
+            },
+            "fault_controls": sorted(qual["fault_controls"]),
+        },
+        "holdfast_package_cases": {
+            "receipt_sha256": _sha256(pkg_cases_raw),
+            "checked_claims": pkg_cases["cases"][1]["checked_claims"],
+            "kernel_assumptions": pkg_cases["cases"][1]["kernel_assumptions"],
+        },
+        "holdfast_retained_native_caller": {
+            "receipt_sha256": _sha256(caller_raw),
+            "independent_stale_provider_lock_log_sha256": _sha256_file(work / "stale-provider-lock.log"),
+            "caller_object_sha256": caller["caller_object_sha256"],
+            "abi_sha256": caller["abi_sha256"],
+            "provider_lock_sha256": {v: p["lock_sha256"] for v, p in caller["providers"].items()},
+        },
+        **copy_q25bb_client.NON_ACCEPTANCE_FLAGS,
+    }
+    _write_json(work / "comparison.json", comparison)
+
+    member_sources: list[tuple[str, Path]] = [
+        ("adapter-footprint.json", footprint_dir / "report.json"),
+        ("comparison.json", work / "comparison.json"),
+        ("controls.json", target_dir / "controls.json"),
+        ("envelope.json", target_dir / "envelope.json"),
+        ("guest-focused-tests.log", work / "guest-focused-tests.log"),
+        ("guest-package-tests.log", work / "guest-package-tests.log"),
+        ("holdfast-qualification.json", work / "holdfast-qualification.json"),
+        ("native-parity.json", target_dir / "native-parity.json"),
+        ("original.lock", work / "original.lock"),
+        ("package-cases.json", work / "package-cases.json"),
+        ("reordered.lock", work / "reordered.lock"),
+        ("report.json", target_dir / "report.json"),
+        ("retained-native-caller.json", work / "retained-native-caller.json"),
+        ("source-record.json", recorded),
+        ("stale-provider-lock.log", work / "stale-provider-lock.log"),
+        ("syntax.json", work / "syntax.json"),
+    ]
+    members = [retained_evidence.Member(src, name) for name, src in member_sources]
+    return comparison, members
+
+
+def run_update(
+    root: Path,
+    holdfast_repo: Path,
+    *,
+    target_revision: str | None = None,
+    only: tuple[str, ...] | None = None,
+    date_stamp: str,
+    lane: Path = DEFAULT_LANE,
+    compiler: Path = DEFAULT_COMPILER,
+    simulator_build_dir: Path = DEFAULT_SIMULATOR_BUILD,
+    menhir_cache: Path = DEFAULT_MENHIR_CACHE,
+    cc: str = DEFAULT_AARCH64_CC,
+    retain: bool = True,
+    acknowledge_license_change: bool = False,
+    allow_gallina_change: bool = False,
+) -> dict[str, Any]:
+    """Run all selected HoldFast pin replays, retain new bundles, and sync pin metadata/docs."""
+    pin_doc = holdfast_pin.load_pin(root)
+    inspection = holdfast_pin.inspect_holdfast(holdfast_repo, pin_doc, target_revision)
+    resolved = str(inspection["target_revision"])
+    _require(not inspection["already_current"], f"HoldFast is already pinned at {resolved}")
+    if (inspection["reuse_toml_changed"] or inspection["licenses_tree_changed"]) and not acknowledge_license_change:
+        raise ValueError(
+            "HoldFast REUSE.toml or LICENSES changed; inspect licensing and pass --acknowledge-license-change"
+        )
+    if inspection["menhir_fork_changed"] and not acknowledge_license_change:
+        raise ValueError(
+            "HoldFast Menhir fork pin changed; inspect licensing and pass --acknowledge-license-change"
+        )
+
+    scopes = only or holdfast_pin.REPLAY_KINDS
+    for scope in scopes:
+        _require(scope in holdfast_pin.REPLAY_KINDS, f"unknown replay scope: {scope!r}")
+
+    simulator = simulator_build_dir / "c_emulator/sail_riscv_sim"
+    for binary in (compiler, simulator, Path(cc)):
+        _require(binary.is_file(), f"required native toolchain executable missing: {binary}")
+
+    with FileLock(lane.with_suffix(".lock")):
+        source, build_root = prepare_holdfast_clone(
+            holdfast_repo, resolved, lane, menhir_cache, str(inspection["menhir_fork_revision"]),
+        )
+        short = resolved[:7]
+        results: dict[str, Any] = {}
+        new_replays: dict[str, dict[str, str]] = {}
+
+        if "q35" in scopes:
+            q35_report, q35_members = rebind_q35(root, source, pin_doc, resolved, lane)
+            results["q35"] = {"focused_tests": q35_report["focused_tests"]}
+            if retain:
+                bundle_name = f"holdfast-q35-{short}-{date_stamp}"
+                bundle = retained_evidence.produce(
+                    root, bundle_name, q35_members,
+                    note=root / "docs/assurance/sail-memory-bindings.md",
+                    label=f"Native Q35 handoff at {short}",
+                )
+                new_replays["q35"] = {"path": f"{bundle_name}/manifest.json", "sha256": bundle.sha256}
+                results["q35"]["manifest"] = new_replays["q35"]
+
+        if "q25ba" in scopes:
+            q25ba_comp, q25ba_members = replay_q25ba(
+                root, source, build_root, pin_doc, resolved, lane, compiler, simulator_build_dir,
+                allow_gallina_change=allow_gallina_change,
+            )
+            results["q25ba"] = {
+                "focused_test_cases": q25ba_comp["focused_test_cases"],
+                "portable_handoff_verification": q25ba_comp["portable_handoff_verification"],
+            }
+            if retain:
+                bundle_name = f"holdfast-q25ba-{short}-{date_stamp}"
+                bundle = retained_evidence.produce(
+                    root, bundle_name, q25ba_members,
+                    note=root / "PLAN.md",
+                    label=f"Packet-validator development replay at `{short}`",
+                )
+                new_replays["q25ba"] = {"path": f"{bundle_name}/manifest.json", "sha256": bundle.sha256}
+                results["q25ba"]["manifest"] = new_replays["q25ba"]
+
+        if "q25bb" in scopes:
+            q25bb_comp, q25bb_members = replay_q25bb(
+                root, source, build_root, pin_doc, resolved, lane, compiler, simulator, cc,
+            )
+            results["q25bb"] = {
+                "matching_target_elfs": q25bb_comp["matching_target_elfs_and_normalized_traces"],
+                "matching_native_exits": q25bb_comp["matching_native_exit_comparisons"],
+            }
+            if retain:
+                bundle_name = f"holdfast-q25bb-pin-{short}-{date_stamp}"
+                bundle = retained_evidence.produce(
+                    root, bundle_name, q25bb_members,
+                    note=root / "PLAN.md",
+                    label=f"Copy-service development replay at `{short}`",
+                )
+                new_replays["q25bb"] = {"path": f"{bundle_name}/manifest.json", "sha256": bundle.sha256}
+                results["q25bb"]["manifest"] = new_replays["q25bb"]
+
+        sync_result: dict[str, list[str]] | None = None
+        if retain and new_replays:
+            updated_pin = holdfast_pin.advance_pin_record(
+                pin_doc,
+                resolved,
+                new_replays,
+                reuse_toml_sha256=str(inspection["reuse_toml_sha256"]),
+                licenses_tree_oid=str(inspection["licenses_tree_oid"]),
+                menhir_fork_revision=str(inspection["menhir_fork_revision"]),
+            )
+            holdfast_pin.write_pin(root, updated_pin)
+            sync_result = holdfast_pin.sync_documents(root, updated_pin)
+
+    return {
+        "previous_revision": inspection["current_revision"],
+        "target_revision": resolved,
+        "retained": retain,
+        "replays": results,
+        "synced_documents": sync_result,
+    }
