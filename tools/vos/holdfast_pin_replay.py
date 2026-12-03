@@ -135,6 +135,10 @@ _Q25BA_OPTIONAL_FOCUSED_MODULES: Final[tuple[str, ...]] = (
     "test_holdfast_packet_source_core",
     "test_holdfast_smt_trial",
     "test_holdfast_fixed_width_inline_arith",
+    "test_holdfast_secret_tag",
+    "test_holdfast_arena_trial",
+    "test_holdfast_opaque_loans",
+    "test_holdfast_native_ir",
 )
 _Q25BB_CLIENT_CLOSURE: Final[tuple[str, ...]] = (
     copy_q25bb_client.HOLDFAST_CLIENT_C,
@@ -2436,6 +2440,7 @@ def replay_q25bb(
     simulator: Path,
     cc: str,
     *,
+    allow_gallina_change: bool = False,
     fresh: bool = False,
     reuse_ctx: Mapping[str, Any] | None = None,
 ) -> tuple[dict[str, Any], list[retained_evidence.Member]]:
@@ -2662,7 +2667,7 @@ def replay_q25bb(
         and qual["rocq_laws_verified"] is True and qual["rocq_laws_axioms"] == []
         and len(qual["rocq_laws_theorems"]) == 12
         and qual["rocq_laws_theorems"] == prior_qual["rocq_laws_theorems"]
-        and qual["source_example"]["gallina_sha256"] == prior_qual["source_example"]["gallina_sha256"]
+        and (allow_gallina_change or qual["source_example"]["gallina_sha256"] == prior_qual["source_example"]["gallina_sha256"])
         and qual["frozen_c_client"]["compcert"]["assembly_sha256"] == prior_qual["frozen_c_client"]["compcert"]["assembly_sha256"]
         and qual["frozen_c_client"]["adapter_sha256"] == prior_qual["frozen_c_client"]["adapter_sha256"],
         "Q25bb local qualification invariants failed",
@@ -2671,8 +2676,13 @@ def replay_q25bb(
     pkg_cases_raw = (work / "package-cases.json").read_bytes()
     pkg_cases = json.loads(pkg_cases_raw.decode("utf-8"))
     prior_pkg_cases = _bundle_member_json(prev_dir, prev_manifest, "package-cases.json")
+    pkg_case_match = (
+        _without(pkg_cases["cases"][1], "gallina_sha256") == _without(prior_pkg_cases["cases"][1], "gallina_sha256")
+        if allow_gallina_change
+        else pkg_cases["cases"][1] == prior_pkg_cases["cases"][1]
+    )
     _require(
-        pkg_cases["cases"][1] == prior_pkg_cases["cases"][1]
+        pkg_case_match
         and pkg_cases["cases"][0]["observations"] == prior_pkg_cases["cases"][0]["observations"]
         and pkg_cases["cases"][1]["checked_claims"] == 111
         and pkg_cases["cases"][1]["kernel_assumptions"] == [],
@@ -2871,7 +2881,7 @@ def stage_replay(
         )
         q25bb_reuse = (
             _q25bb_reuse_check(root, source, pin_doc, resolved, compiler, simulator, fresh=fresh)
-            if "q25bb" in scopes and not fresh
+            if "q25bb" in scopes and not fresh and not allow_gallina_change
             else None
         )
         need_warmup = ("q25ba" in scopes and q25ba_reuse is None) or ("q25bb" in scopes and q25bb_reuse is None)
@@ -2917,6 +2927,7 @@ def stage_replay(
             _log(f"running Q25bb copy-service replay at {short}")
             q25bb_comp, q25bb_members = replay_q25bb(
                 root, source, build_root, pin_doc, resolved, lane, compiler, simulator, cc,
+                allow_gallina_change=allow_gallina_change,
                 fresh=fresh,
                 reuse_ctx=q25bb_reuse,
             )
