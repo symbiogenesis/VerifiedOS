@@ -316,19 +316,21 @@ plugin populations and between stock repeats. [Pinned Sail option](https://githu
 
 ## Bound and remaining acceptance
 
-The native handoff at `f65ac6a` verifies all nine HoldFast producer contracts
-against `c078c2c`, the frozen emitter preflight for 133 Sail source files and
-both live emulator toolchain identities. The three canonical modules, 29
-support modules, locked Rocq binaries, stdpp closure and proof readers match
-the private caller inputs. This supports reuse of the `db9179c` replay
-of 1,079 closed declarations and both recursive kernel contexts, each with
-the same 31 classified floating-point axioms. All 29 focused emitter and
-tag-outcome cases pass, and the stale-pin and changed-contract controls refuse.
-[Native Q35 handoff at f65ac6a](../implementation/retained-evidence/holdfast-q35-f65ac6a-native-20261202/manifest.json),
-SHA256 `7149e4cc5373e061a16ac2b0545f71b661ca043db391cf790357473b8d9e704e`.
+The native handoff at `1e1a709` verifies all nine HoldFast producer contracts
+against `f65ac6a`, the frozen emitter preflight for 133 Sail source files and
+both live emulator toolchain identities. HoldFast adds source-proof audit
+binding and tighter runtime-step erasure checks under the same acceptance
+clauses. The three canonical modules, 29 support modules, locked Rocq
+binaries, stdpp closure and proof readers match the private caller inputs.
+The matching inputs support reuse of the `db9179c` audit of 1,079 closed
+declarations and both recursive kernel contexts, each with 31 classified
+floating-point axioms. All 29 focused emitter and tag-outcome cases pass.
+Both the stale-pin and substituted-machine-term controls refuse.
+[Native Q35 handoff at 1e1a709](../implementation/retained-evidence/holdfast-q35-1e1a709-20261202/manifest.json),
+SHA256 `1914459097a34f9e119cdfcf99c097e1a1b4848713effcde2f80781bf4b49999`.
 
-The Windows checkout replay checks the source, archived proof and producer
-lock bindings and retains the driver used by the native handoff.
+[Native Q35 baseline at f65ac6a](../implementation/retained-evidence/holdfast-q35-f65ac6a-native-20261202/manifest.json),
+SHA256 `7149e4cc5373e061a16ac2b0545f71b661ca043db391cf790357473b8d9e704e`.
 [Pin-bound Q35 checkout replay at f65ac6a](../implementation/retained-evidence/holdfast-q35-f65ac6a-20261202/manifest.json),
 SHA256 `c6a8c9b3467be629a6607f7a9319630b9c34a8113a040d42e5b2b7d6a72f8c6c`.
 
