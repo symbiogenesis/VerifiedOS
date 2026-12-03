@@ -423,9 +423,11 @@ def _boot_cases_gate_their_runs() -> None:
     inputs = _inputs(f)
     campaign = _campaign(f, inputs)
     cold = bc.plan(f, bc.SPECS["cold-boot"], inputs)
+    r1_capture = _satisfy(bc.boot_capture(f, cold), _RELEASED)
+    r2_capture = bytes(bc.service_capture(f, cold).data)
     script: Script = {
-        "r1": (target.Ending("release", retired=9), _satisfy(bc.boot_capture(f, cold), _RELEASED)),
-        "r2": (target.Ending("success", 0), bytes(bc.service_capture(f, cold).data)),
+        "r1": (target.Ending("release", retired=9), r1_capture),
+        "r2": (target.Ending("success", 0), r2_capture),
         "r3": (target.Ending("success", 0), bytes(bc.main_capture(f, cold).data))}
     with (tempfile.TemporaryDirectory() as name,
           patch.object(bc, "configuration_variant", return_value={"file": "rot-config.json"})):
@@ -439,9 +441,15 @@ def _boot_cases_gate_their_runs() -> None:
                "cold-boot's R1 capture and R2 response are not identified")
         lying = dict(script, r1=(target.Ending("release", retired=9), _satisfy(
             bc.boot_capture(f, cold), {**_RELEASED, "released": 0})))
-        for changed, unrun in ((dict(script, r1=(target.Ending("no-verdict", reason="late"), None)),
-                                ["r2", "r3"]), (lying, ["r2", "r3"]),
-                               (dict(script, r2=(target.Ending("failure", 3), None)), ["r3"])):
+        stale_state = dict(script, r1=(script["r1"][0], bc.flip(r1_capture, f["CHAIN_CAPTURE_STATE_AT"])))
+        stale_response = dict(script, r2=(script["r2"][0], bc.flip(r2_capture, f["CHAIN_CAPTURE_RESPONSE_AT"])))
+        for changed, unrun in (
+            (dict(script, r1=(target.Ending("no-verdict", reason="late"), None)), ["r2", "r3"]),
+            (lying, ["r2", "r3"]),
+            (stale_state, ["r2", "r3"]),
+            (dict(script, r2=(target.Ending("failure", 3), None)), ["r3"]),
+            (stale_response, ["r3"]),
+        ):
             with patch.object(target, "emulate", _emulating(changed)):
                 row = target.joined_case(campaign, bc.SPECS["cold-boot"], directory)
             ensure(row["passed"] is False and row["unexecuted_runs"] == unrun,
@@ -457,6 +465,46 @@ def _boot_cases_gate_their_runs() -> None:
         with patch.object(target, "emulate", _emulating(refusal)):
             row = target.joined_case(campaign, bc.SPECS["entropy-halt"], directory)
         ensure(row["passed"] is False and not row["runs"], "a case the table and oracle disagree on ran")
+
+
+def _joined_boot_transports_captured_inputs() -> None:
+    f = bc.facts(ROOT)
+    inputs = _inputs(f)
+    campaign = _campaign(f, inputs)
+    spec = bc.SPECS["cold-boot"]
+    cold = bc.plan(f, spec, inputs)
+    runtime = cold.runtime
+    if runtime is None or cold.service_state is None or cold.response is None:
+        raise AssertionError("cold-boot does not produce handoff bytes")
+    expected_r1 = bc.boot_capture(f, cold)
+    expected_r3 = bc.main_capture(f, cold)
+    script: Script = {
+        "r1": (target.Ending("release", retired=9), _satisfy(expected_r1, _RELEASED)),
+        "r2": (target.Ending("success", 0), bytes(bc.service_capture(f, cold).data)),
+        "r3": (target.Ending("success", 0), bytes(expected_r3.data)),
+    }
+    decoys = dataclasses.replace(
+        cold, service_state=bc.flip(cold.service_state, 0),
+        runtime=dataclasses.replace(runtime, record=bc.flip(runtime.record, 0),
+                                    window=bc.flip(runtime.window, 0)),
+        response=bc.flip(cold.response, 0),
+    )
+    with (tempfile.TemporaryDirectory() as name,
+          patch.object(bc, "configuration_variant", return_value={"file": "rot-config.json"}),
+          patch.object(bc, "plan", return_value=decoys),
+          patch.object(bc, "boot_capture", return_value=expected_r1),
+          patch.object(bc, "main_capture", return_value=expected_r3),
+          patch.object(target, "emulate", _emulating(script)),
+          patch.object(campaign.rot, "compose_service", wraps=campaign.rot.compose_service) as service,
+          patch.object(campaign.mmode, "compose_main", wraps=campaign.mmode.compose_main) as main):
+        row = target.joined_case(campaign, spec, Path(name))
+    ensure(row["passed"] is True, f"the verified captures did not pass: {row}")
+    service.assert_called_once_with(ROOT, inputs.images["stage0"][f["BOOT_HEADER_BYTES"]:],
+                                    cold.service_state, cold.request)
+    mailbox = bytearray(f["CHAIN_MAILBOX_BYTES"])
+    at = f["CHAIN_MAILBOX_RESPONSE_AT"]
+    mailbox[at:at + f["CHAIN_RESPONSE_BYTES"]] = cold.response
+    main.assert_called_once_with(ROOT, runtime.window, runtime.record, bytes(mailbox), cold.kernel_image)
 
 
 def _main_die_takes_cold_boot() -> None:
@@ -1227,6 +1275,7 @@ def cases() -> list[Case]:
             Case("endings are section 9.2's and nothing else", _endings_are_section_9_2s),
             Case("runs decide their captures and programs", _runs_decide_their_captures),
             Case("boot cases gate their runs", _boot_cases_gate_their_runs),
+            Case("joined boot transports captured inputs", _joined_boot_transports_captured_inputs),
             Case("main-die cases take cold-boot's outputs", _main_die_takes_cold_boot),
             Case("watchdog cases read the bite's ticks", _watchdog_cases_read_the_bite),
             Case("staging writes what the staged check accepts", _staging_writes_what_staged_accepts),
