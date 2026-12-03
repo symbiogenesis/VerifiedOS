@@ -513,3 +513,50 @@ required before closing Q39 or Q43.
 - **Budget:** At most 3 candidate edits or 30 active minutes for the repair and
   frozen-reading/extraction verification under the
   [portable proof workflow](../assurance/proof-assistance.md#bounded-repair-workflow).
+
+### Approved classification-matcher repair in private test/verifiedos-q39
+
+- **Diagnostic basis:** Qualification 1 (`qual-1`) on private revision
+  `fed311f12316792afa3928f9a6ca720519f0c85d` passed all 7 clean compilation
+  stages (`proof` `236.02 s`, `extraction` `7.57 s`, `ccomp` `7.04 s`), Make
+  enumeration (`215` roots), Program-obligation metadata queries
+  (`compcert.cheririscV.CapAsmgen`, `compcert.cheririscV.CapGlobalenvs`,
+  `compcert.cheririscV.CapMemory`, `compcert.security.Backtranslation`), and
+  full 215-root `coqchk -o -bytecode-compiler yes` (`exit 0` in `573.72 s`),
+  reporting `<none>` for type-in-type, unsafe (co)fixpoints, and assumed
+  positivity, `ec_public_first_order` absent, and `171` `* Axioms:` entries,
+  then failed closed in `audit.environment(...)` (`passed: false`,
+  `cache/index.json` untouched).
+- **Identified lexical-matcher gaps:** Three gaps in private `audit.py`
+  (`61c8f0f67c1975b3f4a1b73828dd40b9e2562c1ac8656f066fb692b5e1502138`):
+  1. Nested `Stdlib` module resolution
+     (`Stdlib.Logic.Eqdep.Eq_rect_eq.eq_rect_eq` declared inside
+     `Stdlib/Logic/Eqdep.v` rather than `Stdlib/Logic/Eqdep/Eq_rect_eq.v`).
+  2. Rocq proof-structuring braces and bullets immediately preceding
+     `Admitted.` / `Qed.` / `Defined.` / `Abort.`
+     (`compcert.security.BtBasics.genv_def_to_ident` and
+     `compcert.security.BtInfoAsm.match_mem_external_call_establish1`,
+     bringing `admitted_count` from `60` to `62`).
+  3. Opaque-sealed functor instantiations (`52` interface members across
+     `compcert.backend.Allocation.DS`, `compcert.backend.Deadcode.DS`,
+     `compcert.backend.Liveness.DS`, `compcert.backend.CSE.Solver`, and
+     `compcert.backend.Tunneling.U`, instantiated from opaque-sealed
+     `compcert.lib.UnionFind.UF : UNIONFIND`,
+     `compcert.backend.Kildall.Backward_Dataflow_Solver : BACKWARD_DATAFLOW_SOLVER`,
+     and `compcert.backend.Kildall.BBlock_solver : BBLOCK_SOLVER`).
+- **Authorized bounded scope:** Edit only private
+  `test/verifiedos-q39/{audit.py,reuse.py,test_audit.py,test_reuse.py,test_relocation.py}`
+  with zero compiler or proof source changes from
+  `fed311f12316792afa3928f9a6ca720519f0c85d`; preserve `HISTORICAL` `seal/1`
+  and `seal/2` `audit.py` digests at
+  `61c8f0f67c1975b3f4a1b73828dd40b9e2562c1ac8656f066fb692b5e1502138` while
+  updating `AUDIT_SHA`; classify opaque-sealed functor members explicitly as
+  `SealedFunctorInterface` (binding both instantiation and functor/module-type
+  source sites, refusing unknown or ambiguous functors/module types and
+  refusing any `Admitted`/`Axiom`/`Parameter` inside sealed functor bodies,
+  while keeping `admitted_census` and `admitted_count` strictly `Admitted`);
+  pass all private unit/refusal controls and the `qual-1` 171/171 dry-run
+  classification; then run the two fresh sealed Q39 qualifications and Q43
+  default-index reuse.
+- **Budget:** At most 3 candidate edits or 30 active minutes for the matcher
+  repair and unit/refusal controls.
