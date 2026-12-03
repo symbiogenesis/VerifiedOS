@@ -57,8 +57,8 @@ def _real_products() -> None:
             "independent actual compiled product identities")
         ensure(result["final_target_acceptance"] is False and result["production_admission"] is False,
                "historical inspection cannot qualify compiler or generation")
-        ensure("historical incomplete" in str(result["compiler_provenance_status"]),
-               "actual checked-in compiler lacks current locked provenance")
+        ensure(result["compiler_provenance_status"] == "complete compiler provenance",
+               "staged manifest carries complete locked compiler provenance")
         selected = {member["id"] for member in candidate["members"]
                     if member["producer"] == "historical-boot-chain"}
         ensure(selected == {"rot-firmware", "mmode-firmware"},
@@ -168,8 +168,26 @@ def _cli_roundtrip() -> None:
         ensure(c.load(root, OUTPUT)["graph"] is None, "candidate keeps unresolved handler vocabulary")
 
 
+def _historical_provenance_retained() -> None:
+    with _staged_sandbox() as root:
+        for manifest_path in (root / boot_chain.MANIFEST, root / "firmware/crypto/target/manifest.json"):
+            raw = json.loads(manifest_path.read_bytes())
+            prov = raw["compiler_provenance"]
+            raw["compiler_provenance"] = {
+                "revision": prov["revision"],
+                "kind": prov["kind"],
+                "compiler_sha256": prov["compiler_sha256"],
+                "source_count": prov["source_count"],
+            }
+            manifest_path.write_bytes(composer.canonical_bytes(raw))
+        result = staged.bind_boot_chain(root, c.EXAMPLE, OUTPUT)
+        ensure("historical incomplete" in str(result["compiler_provenance_status"]),
+               "historical four-field provenance remains inspectable")
+
+
 def cases() -> list[Case]:
     return [Case("real-retained-boot-products", _real_products),
+            Case("historical-provenance-inspection", _historical_provenance_retained),
             Case("predeclared-normal-product-sources", _predeclared_products),
             Case("stale-and-missing-staged-population", _stale_population),
             Case("cross-manifest-compiler-substitution", _compiler_substitution),
