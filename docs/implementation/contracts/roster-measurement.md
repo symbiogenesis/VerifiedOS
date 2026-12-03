@@ -231,6 +231,16 @@ drains. Its focused controls include changed instruction words and changed
 index reads with recomputed raw trace digests, shifted entries, and code, data
 and device placement refusals.
 
+For a timed drain, the layout supplies the composition clock's aligned 64-bit
+MMIO address and names the drain checkpoint at the clock load instruction.
+Each visit to that instruction must produce exactly one untagged read from the
+clock word. Observed ticks must strictly increase across drain checkpoints.
+The report keeps both the clock reading and the instruction order, along with
+the queue and notification observations for each checkpoint. A layout without
+a configured clock reports instruction order only. The full producer still
+needs the installed scheduling and workload boundaries, clock frequency, and
+per-request charges to emit a ring-parameter capture.
+
 The submit argument layout enables per-request accounting on the scalar path.
 The reader follows the submit adapter from entry to epilogue and reads its
 generation, request ID, operation number and payload length at the named ABI

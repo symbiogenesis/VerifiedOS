@@ -32,6 +32,7 @@ class CopyRingLayout:
     request_output: int
     drain_checkpoint: int
     submit_sites: CopySubmitSites | None = None
+    drain_clock_address: int | None = None
 
 
 @dataclass(frozen=True)
@@ -69,6 +70,7 @@ class DrainObservation:
     queue_high_water: int
     takes: tuple[TakeObservation, ...]
     notification_orders: tuple[int, ...]
+    clock_tick: int | None = None
 
     @property
     def notification_stores(self) -> int:
@@ -142,7 +144,6 @@ def observe_bound_copy_ring(elf_bytes: bytes, raw_trace: bytes,
             or any(send < segment.address + len(segment.data) and segment.address < send + 8
                    for segment in elf.segments)):
         raise ValueError("copy notification word requires aligned MMIO outside loaded extents")
-
     return _observe_copy_ring(raw_trace.decode("utf-8").splitlines(), layout,
                               capacity=expected.capacity, span=expected.span, elf=elf)
 
@@ -162,6 +163,8 @@ def observe_copy_ring(lines: Iterable[str], layout: CopyRingLayout, *, capacity:
     the adapter's two index loads and is checked against the preceding stores.
     An instrumented submit records its ABI argument stores and binds the
     published arguments to the subsequent take in FIFO order.
+    When the checkpoint loads the composition's clock, each drain also
+    records the exact tick read by that instruction.
     Takes, occupancy and sends after the final checkpoint remain visible
     through the terminal write.
     """
@@ -183,8 +186,17 @@ def _observe_copy_ring(lines: Iterable[str], layout: CopyRingLayout, *, capacity
             or any(left >= right for left, right in pairwise((layout.submit.start, *submit_stores, head_store)))):
         raise ValueError("copy submit argument stores require ordered sites within the adapter")
     output_widths = {layout.length_output: 8, layout.request_output: 4}
-    extents = sorted([(layout.ring_base, 2), (layout.send_address, 8), (layout.tohost, 8),
-                      (layout.length_output, 8), (layout.request_output, 4)])
+    extents = [(layout.ring_base, 2), (layout.send_address, 8), (layout.tohost, 8),
+               (layout.length_output, 8), (layout.request_output, 4)]
+    clock = layout.drain_clock_address
+    if clock is not None:
+        if type(clock) is not int or clock % 8 or not 0 <= clock <= (1 << 64) - 8:
+            raise ValueError("copy drain clock requires an aligned 64-bit MMIO word")
+        if elf is not None and any(clock < segment.address + len(segment.data) and segment.address < clock + 8
+                                   for segment in elf.segments):
+            raise ValueError("copy drain clock word overlaps loaded extents")
+        extents.append((clock, 8))
+    extents.sort()
     if any(base + width > following for (base, width), (following, _) in pairwise(extents)):
         raise ValueError("overlapping copy observation addresses")
 
@@ -205,7 +217,19 @@ def _observe_copy_ring(lines: Iterable[str], layout: CopyRingLayout, *, capacity
     initialized = head = tail = high_water = 0
     take_entry: int | None = None
     completion: CompletedTake | None = None
+    drain_tick: int | None = None
     terminal = False
+
+    def close_drain(tick: int | None) -> None:
+        nonlocal high_water
+        previous = drains[-1].clock_tick if drains else None
+        if tick is not None and previous is not None and tick <= previous:
+            raise ValueError("copy drain clock ticks do not strictly increase")
+        drains.append(DrainObservation(order, high_water, tuple(takes), tuple(notification_orders), tick))
+        takes.clear()
+        notification_orders.clear()
+        high_water = (head - tail) % span
+
     for raw in lines:
         text = raw.rstrip()
         if not trace.COMMIT_RE.fullmatch(text):
@@ -218,6 +242,11 @@ def _observe_copy_ring(lines: Iterable[str], layout: CopyRingLayout, *, capacity
         digest.add(record)
         kind, fields = parse_record(record)
         if kind == "I":
+            if clock is not None and pc == layout.drain_checkpoint:
+                if drain_tick is None:
+                    raise ValueError("copy drain checkpoint lacks its clock read")
+                close_drain(drain_tick)
+                drain_tick = None
             if pc == head_store and not published_submit:
                 raise ValueError("copy submit head store instruction lacks its ring write")
             next_order = int(text.split(maxsplit=2)[1])
@@ -265,15 +294,18 @@ def _observe_copy_ring(lines: Iterable[str], layout: CopyRingLayout, *, capacity
             if pc == layout.drain_checkpoint:
                 if initialized != 2 or take_entry is not None or submit_arguments is not None:
                     raise ValueError("drain outside an initialized, quiescent take boundary")
-                drains.append(DrainObservation(order, high_water, tuple(takes), tuple(notification_orders)))
-                takes.clear()
-                notification_orders.clear()
-                high_water = (head - tail) % span
+                if clock is None:
+                    close_drain(None)
             continue
         if order < 0 or kind == "T":
             raise ValueError("effects before an instruction or trap in scalar trace")
         if kind in ("R", "W") and (fields[1] <= 0 or len(text.rsplit(" ", 1)[1]) != 2 * fields[1]):
             raise ValueError("invalid scalar memory effect width")
+        if clock is not None and pc == layout.drain_checkpoint and kind in ("R", "W"):
+            if kind != "R" or fields[:3] != (clock, 8, 0) or drain_tick is not None:
+                raise ValueError("copy drain checkpoint requires one exact untagged clock read")
+            drain_tick = fields[3]
+            continue
         if kind == "R" and pc in layout.take_index_loads:
             index = int(pc == tail_load)
             expected = layout.ring_base + index, 1, 0, (head, tail)[index]
