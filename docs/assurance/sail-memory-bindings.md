@@ -337,7 +337,7 @@ SHA256 `b21a457291162450c68d167ff49738b271ab6bb3e697d1a72d737a1729eaee21`.
 HoldFast's packet layout proof derives framing and field readability from
 abstract entry premises. The deployed caller must establish those premises,
 including live capabilities and initialized fields before the first metadata
-read. [HoldFast foreign entry](https://github.com/symbiogenesis/VelaLang/blob/c078c2c6997ff17366e5cd113e51e7e141122314/docs/language/first-release.md#foreign-entry)
+read. [HoldFast foreign entry](https://github.com/symbiogenesis/VelaLang/blob/f65ac6a68a285860348d764c4d5be7198b7bccea/docs/language/first-release.md#foreign-entry)
 
 The current replay uses the [`37f7925` emitter driver](../implementation/retained-evidence/holdfast-q35-37f7925-20261129/rebind.py.txt),
 SHA256 `6775ec7dbeb336579f221cf34fba4e5cc53b2e65c32a687cf20180350f212f24`.
