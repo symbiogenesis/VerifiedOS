@@ -1,0 +1,54 @@
+{
+  "files": {
+    "inventory-verification.json": {
+      "bytes": 826,
+      "encoding": "identity",
+      "path": "inventory-verification.json",
+      "sha256": "c25a817719452d6138f1c237bd66ef453f7b3a233071de83f7ec7aaff3012276"
+    },
+    "inventory.json.gz": {
+      "bytes": 95730,
+      "encoding": "gzip",
+      "path": "inventory.json.gz",
+      "sha256": "456e3af03e588ac62b95da9f31bc33fe84fbf93bcc3b2db972dc35ae4bc5c749",
+      "stored_bytes": 36692,
+      "stored_sha256": "82d10e59f9357dc68ba8c7f600ebf2b5ae468ecf402e009ee7648d31c480be2d"
+    },
+    "test_holdfast_first_slice_receipts.log": {
+      "bytes": 191,
+      "encoding": "identity",
+      "path": "test_holdfast_first_slice_receipts.log",
+      "sha256": "db84b4e4a4662d20f7289171b886b8c984b6f27e45f591065e20918d3b9e5d2b"
+    },
+    "test_holdfast_runtime_bindings.log": {
+      "bytes": 249,
+      "encoding": "identity",
+      "path": "test_holdfast_runtime_bindings.log",
+      "sha256": "e4467fe906509803006b5dea2dc604a730632e46789df4f9e1cc200d1d1c8f43"
+    },
+    "test_holdfast_trace_runtime.log": {
+      "bytes": 246,
+      "encoding": "identity",
+      "path": "test_holdfast_trace_runtime.log",
+      "sha256": "9d9ccbdf455d741ce42029fb92b726bdd36adb60ce7c6e6af8265a55f4ac0bdf"
+    },
+    "test_holdfast_verifiedos.log": {
+      "bytes": 368,
+      "encoding": "identity",
+      "path": "test_holdfast_verifiedos.log",
+      "sha256": "2d90548a530cc6ffd00e113dd632f0cdb26140c4c2b768ee70788c2ed298b983"
+    },
+    "verifiedos-host-tests.log": {
+      "bytes": 135,
+      "encoding": "identity",
+      "path": "verifiedos-host-tests.log",
+      "sha256": "df3035536f83d4f2b56fddd7cd3670a27adf569e2dc5416366073313f3db3ba3"
+    },
+    "verify_inventory.py.txt": {
+      "bytes": 1075,
+      "encoding": "identity",
+      "path": "verify_inventory.py.txt",
+      "sha256": "528d946e220a1bc141ddba86403d066b6937705e0dabcfc548ca2b18b439386d"
+    }
+  }
+}
