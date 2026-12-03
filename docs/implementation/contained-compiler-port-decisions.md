@@ -449,3 +449,39 @@ that stop. A further diagnosis needs a bounded question about the work done
 during body inference and evidence that can answer it. Q39 and Q43 retain
 their complete qualification and reuse predicates.
 [Debugger controls](contracts/contained-checker-observation.md#bounded-debugger-worker-count-comparison) · [Matched Parser stop](contracts/contained-checker-observation.md#matched-stop-and-phase-decision)
+
+## Bounded MenhirLib Validator_complete proof-script repair replan
+
+Based on the [static root-cause diagnosis](contracts/contained-checker-observation.md#static-root-cause-diagnosis-of-the-parser-argument-stall),
+this bounded Q39 replan commissions a proof-script-only repair in
+`MenhirLib/Validator_complete.v` inside `is_validator_forall_items`:
+
+- **Authorized edit:** Keep `im` abstract in `is_validator_forall_items` using
+  `intros Him` + `rewrite -Him in Hlookahead` + `clear Him` instead of
+  `intros ->` (and update `items_map ()` references inside that proof script
+  to `im`). Preserve every statement, definition, transparency/opacity setting,
+  hypothesis, admission, compiler flag, and extracted OCaml output.
+- **Bounded repair budget:** At most 3 proof-script candidate edits or 30 active
+  minutes for the repair and frozen-reading/extraction verification, under the
+  [portable proof workflow](../assurance/proof-assistance.md#bounded-repair-workflow).
+  Stop immediately on any frozen-reading difference, extraction difference, or
+  unexpected kernel failure.
+- **Required gates:**
+  1. Exact `Set Printing All` and `Set Printing Universes` frozen-reading
+     comparison in the same locked Rocq 9.3.0 switch across generic
+     `Validator_complete.Make A`, generic `Interpreter_complete.Make A`, and
+     concrete `compcert.cparser.Parser`, with zero differences.
+  2. Byte-for-byte identical extracted `.ml` and `.mli` files across all
+     `extraction/` outputs.
+  3. Two fresh sealed Q39 qualifications on the resulting private revision
+     against [contained-compiler.lock](../../tools/opam/contained-compiler.lock)
+     (SHA-256 `982f22ed4165415d83b9fc73fd0337b6c49e9db732dd930c00e1d53726506cdf`,
+     OCaml 4.14.4, Dune 3.24.2, Rocq 9.3.0, Menhir 20260209, `-ignore-coq-version`,
+     `-bytecode-compiler yes` VM profile) across two independently lock-imported
+     switches.
+  4. Genuine unchanged Q43 complete-tier default-index reuse (zero compilation,
+     query, or kernel execution) and read-only status verification.
+
+Consumer campaigns, HELLO reproduction/refusal controls, 270-argument
+typed/untyped target replay, manifest restaging, and hosted validation remain
+required before closing Q39 or Q43.
