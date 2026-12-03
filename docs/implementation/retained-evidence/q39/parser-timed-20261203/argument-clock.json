@@ -1,0 +1,15 @@
+{
+  "armed_until_ns": 6324204492204,
+  "hertz": 100,
+  "launched_at_ns": 6311483287390,
+  "process": {
+    "device": [
+      8,
+      64
+    ],
+    "executable": "/root/build/lane-checklist-20261010-c/q39/opam-root/q39-port/bin/coqchk",
+    "inode": 3354848,
+    "pid": 524,
+    "start_ticks": 631148
+  }
+}

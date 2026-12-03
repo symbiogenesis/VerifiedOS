@@ -1,0 +1,13 @@
+{
+  "outcome": "long_argument",
+  "intervals": [
+    {
+      "application": 1,
+      "index": 0,
+      "lower_ns": 240000000,
+      "upper_ns": 260000000,
+      "complete": false,
+      "returned": false
+    }
+  ]
+}

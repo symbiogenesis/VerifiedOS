@@ -1,0 +1,21 @@
+{
+  "outcome": "successive_short_arguments",
+  "intervals": [
+    {
+      "application": 1,
+      "index": 0,
+      "lower_ns": 0,
+      "upper_ns": 10000000,
+      "complete": true,
+      "returned": true
+    },
+    {
+      "application": 1,
+      "index": 1,
+      "lower_ns": 0,
+      "upper_ns": 10000000,
+      "complete": true,
+      "returned": true
+    }
+  ]
+}
