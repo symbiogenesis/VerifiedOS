@@ -206,6 +206,42 @@ def _trailing_interval() -> None:
     ensure(result.trailing_queue_high_water == 1, "the checkpoint occupancy did not carry into the quiet tail")
 
 
+def _drain_clock() -> None:
+    layout = replace(LAYOUT, drain_clock_address=0x5000)
+    checkpoint = layout.drain_checkpoint
+    terminal = (0x84, _store(layout.tohost, 1, 8))
+    zero = "R 0000000000005000 8 0 0000000000000000"
+    later = "R 0000000000005000 8 0 0000000000000017"
+    effects = [*_reset(), (checkpoint, zero), (0x20, _store(layout.ring_base, 1)),
+               *_take(1, 0, 8, 6), (checkpoint, later), terminal]
+    result = observe_copy_ring(_trace(effects), layout, capacity=2, span=4)
+    ensure(tuple(drain.clock_tick for drain in result.drains) == (0, 23),
+           "clock samples must retain their exact values independently of trace order")
+    ensure(tuple(drain.drained_requests for drain in result.drains) == (0, 1),
+           "clock samples must retain each drain's queue accounting")
+
+    controls = [
+        ([(checkpoint, "")], "lacks its clock read"),
+        ([(checkpoint + 4, later), (checkpoint, "")], "lacks its clock read"),
+        ([(checkpoint, later.replace("5000", "5008"))], "requires one exact untagged clock read"),
+        ([(checkpoint, "R 0000000000005000 4 0 00000017")], "requires one exact untagged clock read"),
+        ([(checkpoint, later.replace(" 0 ", " 1 "))], "requires one exact untagged clock read"),
+        ([(checkpoint, _store(0x5000, 23, 8))], "requires one exact untagged clock read"),
+        ([(checkpoint, later), (checkpoint, later)], "do not strictly increase"),
+        ([(checkpoint, later), (checkpoint, zero)], "do not strictly increase"),
+    ]
+    records = _trace([*_reset(), (checkpoint, later), terminal])
+    controls_by_trace = [(_trace([*_reset(), *samples, terminal]), refusal) for samples, refusal in controls]
+    controls_by_trace.append(([*records[:-2], later, *records[-2:]], "requires one exact untagged clock read"))
+    for candidate, refusal in controls_by_trace:
+        try:
+            observe_copy_ring(candidate, layout, capacity=2, span=4)
+        except ValueError as error:
+            ensure(refusal in str(error), f"unexpected drain clock refusal {error}")
+            continue
+        raise AssertionError(f"invalid drain clock sample accepted: {refusal}")
+
+
 def _bound_inputs() -> None:
     layout = replace(SUBMIT_LAYOUT, send_address=0x5000)
     sections, symbols, entry = asm.Assembler(".text\n" + "nop\n" * 40 + ".data\n.space 0x3010\n",
@@ -259,6 +295,10 @@ def _bound_inputs() -> None:
          "aligned loaded writable extents"),
         (elf, raw, replace(expected, layout=replace(layout, send_address=0x2000)),
          "MMIO outside loaded extents"),
+        (elf, raw, replace(expected, layout=replace(layout, drain_clock_address=0x2000)),
+         "clock word overlaps loaded extents"),
+        (elf, raw, replace(expected, layout=replace(layout, drain_clock_address=0x5000)),
+         "overlapping copy observation addresses"),
     ]
     for candidate_elf, candidate_trace, descriptor, refusal in controls:
         try:
@@ -488,6 +528,7 @@ def cases() -> list[Case]:
             Case("missing, mixed-frame and reordered submit and take effects are refused", _submission_refusals),
             Case("incomplete and invalid ring traces are refused", _refusals),
             Case("trailing peak, sends and takes remain visible after the last drain", _trailing_interval),
+            Case("drain ticks require one exact committed clock read at each checkpoint", _drain_clock),
             Case("malformed effects and partial device writes are refused", _malformed_effects),
             Case("successful takes require a pair of scoped request and length stores", _take_output_refusals),
             Case("take snapshots require ordered and exact adapter index reads", _take_snapshot_refusals),
