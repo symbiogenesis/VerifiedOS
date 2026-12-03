@@ -7,7 +7,8 @@ import gzip
 import hashlib
 import itertools
 import json
-from collections.abc import Mapping
+import struct
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Final, cast
@@ -201,10 +202,8 @@ def validate_member_ranges(
     return extents, entry_to_name
 
 
-def _locate_htif(elf: ElfImage, lines: list[str]) -> int:
-    htif_lines = [line for line in lines if line.startswith("HTIF located at ")]
-    _require(len(htif_lines) == 1, "trace must locate the HTIF word exactly once")
-    htif = _parse_int(htif_lines[0].split()[-1], "HTIF address")
+def _validate_htif_line(elf: ElfImage, line: str) -> int:
+    htif = _parse_int(line.rsplit(maxsplit=1)[-1], "HTIF address")
     _require(
         htif % 8 == 0 and elf.data_base <= htif <= elf.data_base + len(elf.data) - 8,
         "trace HTIF address is outside the loaded writable segment",
@@ -212,56 +211,89 @@ def _locate_htif(elf: ElfImage, lines: list[str]) -> int:
     return htif
 
 
-def _origin_role(pc: int, extents: dict[str, MemberExtent]) -> str:
-    for label, ext in extents.items():
-        if ext.start <= pc < ext.end_exclusive:
-            return label
-    return "harness"
-
-
-def _innermost_public(call_stack: list[_CallFrame]) -> str | None:
-    for frame in reversed(call_stack):
-        if frame.entry_name is not None:
-            return frame.entry_name
-    return None
+def _innermost_public(public_frames: list[_CallFrame]) -> str | None:
+    return public_frames[-1].entry_name if public_frames else None
 
 
 def analyze_trace(
     elf: ElfImage,
     extents: dict[str, MemberExtent],
     entry_to_name: dict[int, str],
-    raw_lines: list[str],
+    raw_lines: Iterable[str],
+    *,
+    non_commit_tail: collections.deque[str] | None = None,
 ) -> dict[str, object]:
     """Verify commit records against `elf` and compute per-entry execution envelopes."""
-    htif = _locate_htif(elf, raw_lines)
     digest = trace.CommitDigest()
-    last_record = None
+    last_record: str | None = None
+    last_line: str | None = None
 
-    origin_counts: collections.Counter[str] = collections.Counter()
+    origin_counts: dict[str, int] = dict.fromkeys((*MEMBER_GROUPS, "harness"), 0)
+    origin_ranges = tuple((ext.start, ext.end_exclusive, label) for label, ext in extents.items())
+    text_base = elf.text_base
+    text_len = len(elf.text)
+    text_words = (
+        struct.unpack(f"<{text_len // 4}I", elf.text)
+        if text_len % 4 == 0
+        else None
+    )
+    text_bytes = elf.text
+
+    htif: int | None = None
+    htif_count = 0
+    pending_writes: list[tuple[int, int, int, int]] = []
+
     retired = 0
     memory_reads = 0
     memory_writes = 0
     htif_writes: list[tuple[int, int, int]] = []
     call_stack: list[_CallFrame] = []
+    public_frames: list[_CallFrame] = []
     completed: list[_CompletedCall] = []
     current_sp: int | None = None
     prev_pc: int | None = None
     prev_insn: int | None = None
 
-    for record in trace.iter_commit(raw_lines):
-        digest.add(record)
+    normalize_record = trace.normalize_record
+    digest_add = digest.add
+
+    for raw in raw_lines:
+        record = normalize_record(raw)
+        if record is None:
+            stripped = raw.strip()
+            if stripped:
+                last_line = stripped
+            if non_commit_tail is not None:
+                non_commit_tail.append(raw.rstrip("\r\n"))
+            if raw.startswith("HTIF located at "):
+                htif_count += 1
+                _require(htif_count == 1, "trace must locate the HTIF word exactly once")
+                htif = _validate_htif_line(elf, raw)
+                if pending_writes:
+                    for w_addr, w_width, w_tag, w_val in pending_writes:
+                        if w_addr == htif:
+                            htif_writes.append((w_width, w_tag, w_val))
+                    pending_writes.clear()
+            continue
+
+        last_line = record
+        digest_add(record)
         last_record = record
         kind = record[0]
         if kind == "I":
             _, pc_hex, word_hex = record.split()
             pc = int(pc_hex, 16)
             word = int(word_hex, 16)
-            offset = pc - elf.text_base
+            offset = pc - text_base
             _require(
-                0 <= offset <= len(elf.text) - 4 and offset % 4 == 0,
+                0 <= offset <= text_len - 4 and (offset & 3) == 0,
                 f"retired PC {pc:#x} is outside aligned ELF text",
             )
-            expected_word = int.from_bytes(elf.text[offset : offset + 4], "little")
+            expected_word = (
+                text_words[offset >> 2]
+                if text_words is not None
+                else int.from_bytes(text_bytes[offset : offset + 4], "little")
+            )
             _require(
                 expected_word == word,
                 f"retired word {word:#010x} at {pc:#x} differs from ELF word {expected_word:#010x}",
@@ -272,6 +304,7 @@ def analyze_trace(
             if call_stack and pc == call_stack[-1].return_pc and prev_insn is not None and _is_return_insn(prev_insn):
                 frame = call_stack.pop()
                 if frame.entry_name is not None:
+                    public_frames.pop()
                     if frame.entry_sp is not None and current_sp is not None and current_sp != frame.entry_sp:
                         raise ValueError(
                             f"unbalanced stack on return from {frame.entry_name}: "
@@ -292,50 +325,60 @@ def analyze_trace(
                     )
 
             if prev_pc is not None and prev_insn is not None and _is_call_insn(prev_insn):
-                call_stack.append(
-                    _CallFrame(
-                        return_pc=prev_pc + 4,
-                        caller_pc=prev_pc,
-                        entry_name=entry_to_name.get(pc),
-                        entry_sp=current_sp,
-                        min_sp=current_sp,
-                    )
+                entry_name = entry_to_name.get(pc)
+                new_frame = _CallFrame(
+                    return_pc=prev_pc + 4,
+                    caller_pc=prev_pc,
+                    entry_name=entry_name,
+                    entry_sp=current_sp,
+                    min_sp=current_sp,
                 )
+                call_stack.append(new_frame)
+                if entry_name is not None:
+                    public_frames.append(new_frame)
 
             retired += 1
-            origin_counts[_origin_role(pc, extents)] += 1
-            for frame in call_stack:
-                if frame.entry_name is not None:
-                    frame.insns += 1
+            origin = "harness"
+            for start, end_exclusive, label in origin_ranges:
+                if start <= pc < end_exclusive:
+                    origin = label
+                    break
+            origin_counts[origin] += 1
+            for frame in public_frames:
+                frame.insns += 1
             prev_pc = pc
             prev_insn = word
         elif kind == "W":
             _, addr_hex, width_s, tag_s, value_hex = record.split()
             memory_writes += 1
-            for frame in call_stack:
-                if frame.entry_name is not None:
-                    frame.writes += 1
-            if int(addr_hex, 16) == htif:
+            for frame in public_frames:
+                frame.writes += 1
+            addr_val = int(addr_hex, 16)
+            if htif is None:
+                pending_writes.append((addr_val, int(width_s), int(tag_s), int(value_hex, 16)))
+            elif addr_val == htif:
                 htif_writes.append((int(width_s), int(tag_s), int(value_hex, 16)))
         elif kind == "R":
             memory_reads += 1
         elif kind == "X":
             _, reg_s, _, value_hex = record.split()
-            if int(reg_s) == 2:
+            if reg_s == "2":
                 sp = int(value_hex, 16) & CAP_ADDR_MASK
                 current_sp = sp
-                for frame in call_stack:
-                    if frame.entry_name is not None and (frame.min_sp is None or sp < frame.min_sp):
+                for frame in public_frames:
+                    if frame.min_sp is None or sp < frame.min_sp:
                         frame.min_sp = sp
         elif kind == "T":
             _, irq_s, cause_s = record.split()
-            active = _innermost_public(call_stack)
+            active = _innermost_public(public_frames)
             pc_note = f"{prev_pc:#x}" if prev_pc is not None else "unknown"
             where = f"inside {active}" if active is not None else "outside service entries"
             raise ValueError(
                 f"unexpected trap {where} at {pc_note} (interrupt={irq_s}, cause={cause_s})"
             )
 
+    if htif_count != 1 or htif is None:
+        raise ValueError("trace must locate the HTIF word exactly once")
     _require(digest.records > 0, "trace contains no commit records")
     _require(retired > 0, "trace retired zero instructions")
     if call_stack:
@@ -344,7 +387,6 @@ def analyze_trace(
         )
         raise ValueError(f"unbalanced call without return: {unclosed}")
 
-    last_line = next((line for raw in reversed(raw_lines) if (line := raw.strip())), None)
     expected_htif_record = f"W {htif:016X} 8 0 0000000000000001"
     _require(
         htif_writes == [(8, 0, 1)]
@@ -402,23 +444,20 @@ def analyze_trace(
     }
 
 
-def observe(
+def _build_report(
     elf_bytes: bytes,
-    raw_log: bytes,
-    member_ranges: Mapping[str, object],
+    raw_log_sha256: str,
+    elf: ElfImage,
+    extents: dict[str, MemberExtent],
+    analyzed: dict[str, object],
 ) -> dict[str, object]:
-    """Validate an ELF image, its assembled member ranges, and its Sail commit trace."""
-    elf = read_elf(elf_bytes)
-    extents, entry_to_name = validate_member_ranges(elf, member_ranges)
-    lines = raw_log.decode("utf-8").splitlines()
-    analyzed = analyze_trace(elf, extents, entry_to_name, lines)
     compiled_c = extents["compiled C"]
     atomic = extents["src/atomic_target.s"]
     notification = extents["src/notification_target.s"]
     service_text_bytes = compiled_c.size + atomic.size + notification.size
     return {
         "elf_sha256": _sha256(elf_bytes),
-        "raw_log_sha256": _sha256(raw_log),
+        "raw_log_sha256": raw_log_sha256,
         "load_segments": [
             {
                 "address": hex(seg.address),
@@ -447,6 +486,43 @@ def observe(
         },
         **analyzed,
     }
+
+
+def observe(
+    elf_bytes: bytes,
+    raw_log: bytes,
+    member_ranges: Mapping[str, object],
+) -> dict[str, object]:
+    """Validate an ELF image, its assembled member ranges, and its Sail commit trace."""
+    elf = read_elf(elf_bytes)
+    extents, entry_to_name = validate_member_ranges(elf, member_ranges)
+    lines = raw_log.decode("utf-8").splitlines()
+    analyzed = analyze_trace(elf, extents, entry_to_name, lines)
+    return _build_report(elf_bytes, _sha256(raw_log), elf, extents, analyzed)
+
+
+def observe_file(
+    elf_bytes: bytes,
+    log_path: Path,
+    member_ranges: Mapping[str, object],
+    *,
+    non_commit_tail: collections.deque[str] | None = None,
+) -> dict[str, object]:
+    """Stream a commit-trace file, hashing raw bytes while analyzing the execution envelope."""
+    elf = read_elf(elf_bytes)
+    extents, entry_to_name = validate_member_ranges(elf, member_ranges)
+    raw_hash = hashlib.sha256()
+
+    def _iter_lines() -> Iterable[str]:
+        with log_path.open("rb") as handle:
+            for raw_line in handle:
+                raw_hash.update(raw_line)
+                yield raw_line.decode("utf-8")
+
+    analyzed = analyze_trace(
+        elf, extents, entry_to_name, _iter_lines(), non_commit_tail=non_commit_tail,
+    )
+    return _build_report(elf_bytes, raw_hash.hexdigest(), elf, extents, analyzed)
 
 
 def _load_trace(path: Path) -> bytes:

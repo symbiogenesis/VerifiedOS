@@ -193,7 +193,9 @@ def prepare(root: Path, output: Path) -> dict[str, object]:
     return record
 
 
-def _checked_sources(root: Path, output: Path) -> tuple[dict[str, object], dict[str, bytes]]:
+def _checked_sources_detail(
+    root: Path, output: Path,
+) -> tuple[dict[str, bytes], dict[str, Path], dict[str, object], dict[str, bytes]]:
     root, output = root.resolve(), output.absolute()
     captured = _capture(root)
     names = {*C_FILES, *ADAPTERS, "include/copy_service_config.h", RECORD}
@@ -210,6 +212,11 @@ def _checked_sources(root: Path, output: Path) -> tuple[dict[str, object], dict[
     _stable(root, captured, verify_closure=True)
     if paths[RECORD].read_bytes() != raw:
         raise PackageError("prepared copy package record changed during checking")
+    return captured, paths, expected, outputs
+
+
+def _checked_sources(root: Path, output: Path) -> tuple[dict[str, object], dict[str, bytes]]:
+    _, _, expected, outputs = _checked_sources_detail(root, output)
     return expected, outputs
 
 
@@ -221,7 +228,7 @@ def check(root: Path, output: Path) -> dict[str, object]:
 
 def check_syntax(root: Path, prepared: Path, work: Path) -> dict[str, object]:
     """Check the verified C unit on a private native snapshot and bind the result."""
-    record, outputs = _checked_sources(root, prepared)
+    captured, paths, record, outputs = _checked_sources_detail(root, prepared)
     work = work.resolve()
     if work.is_relative_to(prepared.resolve()):
         raise PackageError("native syntax scratch directory is inside the prepared package")
@@ -247,8 +254,14 @@ def check_syntax(root: Path, prepared: Path, work: Path) -> dict[str, object]:
         for relative, raw in outputs.items():
             if (staged / relative).read_bytes() != raw:
                 raise PackageError(f"native syntax source changed during compilation: {relative}")
-    if digest(compiler) != compiler_sha or check(root, prepared) != record:
+    if digest(compiler) != compiler_sha:
         raise PackageError("native syntax compiler or prepared package changed during compilation")
+    for name, blob in outputs.items():
+        if not paths[name].is_file() or digest(paths[name]) != hashlib.sha256(blob).hexdigest():
+            raise PackageError(f"prepared copy package output differs: {name}")
+    if not paths[RECORD].is_file() or paths[RECORD].read_bytes() != _encoded(record):
+        raise PackageError("prepared copy package record changed during checking")
+    _stable(root, captured, verify_closure=True)
     return {
         "format": "verifiedos-copy-package-native-syntax-control-1",
         "scope": "strict native C syntax only",

@@ -9,6 +9,7 @@ import hashlib
 import re
 from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass
+from typing import Final
 
 # Commit-trace record formats emitted by `model/c_emulator/riscv_callbacks_commit.cpp`:
 #   I <order> <pc> <insn>            retired instruction
@@ -25,6 +26,17 @@ COMMIT_RE = re.compile(r"^(?:I \d+ [0-9A-F]{16} [0-9A-F]{8}"
                        r"|[RW] [0-9A-F]+ \d+ [01] [0-9A-F]+"
                        r"|T [01] \d+)$")
 
+_RE_BY_KIND: Final[dict[str, re.Pattern[str]]] = {
+    "I": re.compile(r"^I \d+ [0-9A-F]{16} [0-9A-F]{8}$"),
+    "X": re.compile(r"^X \d+ [01] [0-9A-F]{16}$"),
+    "S": re.compile(r"^S \d+ [01] [0-9A-F]{16}$"),
+    "C": re.compile(r"^C [0-9A-F]{3} [0-9A-F]{16}$"),
+    "R": re.compile(r"^R [0-9A-F]+ \d+ [01] [0-9A-F]+$"),
+    "W": re.compile(r"^W [0-9A-F]+ \d+ [01] [0-9A-F]+$"),
+    "T": re.compile(r"^T [01] \d+$"),
+}
+_FLUSH_BATCH: Final = 4096
+
 # Strip the retire sequence number (`I <order> `) before comparing or hashing traces.
 ORDER_RE = re.compile(r"^I \d+ ")
 _SEPARATOR = "\n"
@@ -33,7 +45,10 @@ _SEPARATOR = "\n"
 def normalize_record(raw: str) -> str | None:
     """Normalize one commit record, or return None for other output."""
     line = raw.rstrip()
-    if COMMIT_RE.match(line) is None:
+    if not line:
+        return None
+    pattern = _RE_BY_KIND.get(line[0])
+    if pattern is None or pattern.match(line) is None:
         return None
     if line.startswith("I "):
         return "I " + line[line.index(" ", 2) + 1:]
@@ -73,13 +88,26 @@ class CommitDigest:
 
     def __init__(self, records: Sequence[str] = ()) -> None:
         self._sha256 = hashlib.sha256(_SEPARATOR.join(records).encode())
-        self.records = len(records)
+        self._hashed = len(records)
+        self._buf: list[str] = []
+        self.records = self._hashed
+
+    def _flush(self) -> None:
+        if not self._buf:
+            return
+        prefix = _SEPARATOR if self._hashed else ""
+        self._sha256.update((prefix + _SEPARATOR.join(self._buf)).encode())
+        self._hashed += len(self._buf)
+        self._buf.clear()
 
     def add(self, record: str) -> None:
-        self._sha256.update(((_SEPARATOR if self.records else "") + record).encode())
+        self._buf.append(record)
         self.records += 1
+        if len(self._buf) >= _FLUSH_BATCH:
+            self._flush()
 
     def hexdigest(self) -> str:
+        self._flush()
         return self._sha256.hexdigest()
 
     def short_digest(self) -> str:

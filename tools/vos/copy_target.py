@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Accepted scalar C stages joined to the actual fenced ring adapter."""
 
+import hashlib
 import itertools
 import json
 import subprocess
@@ -99,8 +100,8 @@ def adapter(root: Path) -> str:
             + (root / "components/copy-service/src/atomic_target.s").read_text(encoding="utf-8"))
 
 
-def execute(simulator: Path, profile: Path, elf: Path, timeout: int) -> dict[str, object]:
-    """Retain the actual trace on native storage without keeping it all in RAM."""
+def run_simulator(simulator: Path, profile: Path, elf: Path, timeout: int) -> tuple[int, Path, list[str]]:
+    """Run Sail on `elf` writing its commit trace to `.log`, returning `(returncode, log, argv)`."""
     log = elf.with_suffix(".log")
     terminal = elf.with_suffix(".term")
     terminal.unlink(missing_ok=True)
@@ -109,20 +110,56 @@ def execute(simulator: Path, profile: Path, elf: Path, timeout: int) -> dict[str
     with log.open("w", encoding="utf-8") as output:
         done = subprocess.run(argv, cwd=elf.parent, stdout=output, stderr=subprocess.STDOUT,
                               timeout=timeout, check=False)
+    return done.returncode, log, argv
+
+
+def _scan_trace_file(log: Path, returncode: int, argv: list[str], *, with_details: bool) -> dict[str, object]:
     digest = trace.CommitDigest()
     messages: deque[str] = deque(maxlen=64)
-    with log.open(encoding="utf-8") as output:
-        for line in output:
-            record = trace.normalize_record(line)
+    raw_hash = hashlib.sha256() if with_details else None
+    trap_causes: list[int] = []
+    normalize_record = trace.normalize_record
+    digest_add = digest.add
+    with log.open("rb") as output:
+        for raw_line in output:
+            if raw_hash is not None:
+                raw_hash.update(raw_line)
+            line = raw_line.decode("utf-8")
+            record = normalize_record(line)
             if record is None:
                 messages.append(line)
             else:
-                digest.add(record)
-    verdict, code, detail = cd.htif_verdict("".join(messages), done.returncode)
+                digest_add(record)
+                if with_details and record.startswith("T "):
+                    trap_causes.append(int(record.split()[2]))
+    verdict, code, detail = cd.htif_verdict("".join(messages), returncode)
     if verdict == "pass" and digest.records == 0:
         raise ValueError("target success has no commit trace")
-    return {"verdict": verdict, "code": code, "detail": detail, "records": digest.records,
-            "trace_sha256": digest.hexdigest(), "log": str(log), "argv": argv}
+    result: dict[str, object] = {
+        "verdict": verdict,
+        "code": code,
+        "detail": detail,
+        "records": digest.records,
+        "trace_sha256": digest.hexdigest(),
+        "log": str(log),
+        "argv": argv,
+    }
+    if raw_hash is not None:
+        result["raw_log_sha256"] = raw_hash.hexdigest()
+        result["trap_causes"] = trap_causes
+    return result
+
+
+def execute(simulator: Path, profile: Path, elf: Path, timeout: int) -> dict[str, object]:
+    """Retain the actual trace on native storage without keeping it all in RAM."""
+    returncode, log, argv = run_simulator(simulator, profile, elf, timeout)
+    return _scan_trace_file(log, returncode, argv, with_details=False)
+
+
+def execute_with_details(simulator: Path, profile: Path, elf: Path, timeout: int) -> dict[str, object]:
+    """Execute `elf` and compute trace digest, raw SHA-256, and trap causes in a single pass."""
+    returncode, log, argv = run_simulator(simulator, profile, elf, timeout)
+    return _scan_trace_file(log, returncode, argv, with_details=True)
 
 
 def reference_rows(root: Path, reference: Path) -> tuple[list[list[int]], dict[str, object]]:

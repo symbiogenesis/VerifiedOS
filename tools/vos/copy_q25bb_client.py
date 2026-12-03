@@ -4,12 +4,15 @@
 import argparse
 import hashlib
 import json
+import os
 import re
 import shutil
 import subprocess
 import sys
 import tempfile
+from collections import deque
 from collections.abc import Mapping
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any, Final, cast
 
@@ -796,47 +799,64 @@ def _replay(
     atomic_s = (prepared / "src/atomic_target.s").read_text(encoding="utf-8")
     notification_s = (prepared / "src/notification_target.s").read_text(encoding="utf-8")
 
-    positive_package_s = _compile_package_unit(
-        compiler, config_path, prepared, recipe, output / "package_unit.s"
-    )
-    positive_client_s = _compile_client_unit(
-        compiler, config_path, prepared, recipe, client_c, client_h, output / "client-build"
-    )
-
-    positive_elf = output / "q25bb-client.elf"
-    positive_elf_bytes, members = _assemble_and_check_extents(
-        positive_package_s,
-        atomic_s,
-        notification_s,
-        positive_client_s,
-        entry_wrapper(arena_bytes),
-        "q25bb-client",
-        positive_elf,
-        verify_frozen_extents=True,
-    )
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        f_pkg = pool.submit(
+            _compile_package_unit, compiler, config_path, prepared, recipe, output / "package_unit.s",
+        )
+        f_client = pool.submit(
+            _compile_client_unit, compiler, config_path, prepared, recipe, client_c, client_h, output / "client-build",
+        )
+        f_native = pool.submit(
+            run_native_parity,
+            root,
+            holdfast_sources,
+            prepared / "include/copy_service_config.h",
+            cc=cc,
+            timeout=timeout,
+        )
+        positive_package_s = f_pkg.result()
+        positive_client_s = f_client.result()
 
     profile = root / "model/config/verifiedos.json"
-    sim_run = copy_target.execute(simulator, profile, positive_elf, timeout=timeout)
-    _require(
-        sim_run["verdict"] == "pass" and sim_run["code"] == TRIAL_PASS,
-        f"purecap HoldFast client failed on Sail: {sim_run}",
-    )
-    raw_log = Path(str(sim_run["log"])).read_bytes()
-
-    envelope = copy_envelope.observe(positive_elf_bytes, raw_log, members)
-    envelope.update({
-        "scope": "Q25bb purecap HoldFast client execution envelope against frozen 498127d6 copy-service",
-        "frozen_source_revision": FROZEN_SOURCE_REVISION,
-        "prepared_source_sha256": prepared_source_sha256,
-        "runtime_verdict": sim_run["verdict"],
-        "runtime_code": sim_run["code"],
-        **NON_ACCEPTANCE_FLAGS,
-    })
-
-    controls_out: dict[str, object] = {}
     controls_dir = output / "controls"
     controls_dir.mkdir(parents=True, exist_ok=True)
-    for control_name, (exp_verdict, exp_codes, kind) in NEGATIVE_CONTROL_SPECS.items():
+    positive_wrapper_s = entry_wrapper(arena_bytes)
+
+    def _run_positive() -> tuple[dict[str, object], int]:
+        positive_elf = output / "q25bb-client.elf"
+        positive_elf_bytes, members = _assemble_and_check_extents(
+            positive_package_s,
+            atomic_s,
+            notification_s,
+            positive_client_s,
+            positive_wrapper_s,
+            "q25bb-client",
+            positive_elf,
+            verify_frozen_extents=True,
+        )
+        sim_rc, sim_log, _ = copy_target.run_simulator(simulator, profile, positive_elf, timeout=timeout)
+        tail: deque[str] = deque(maxlen=64)
+        env_doc = copy_envelope.observe_file(
+            positive_elf_bytes, sim_log, members, non_commit_tail=tail,
+        )
+        verdict, code, detail = compiler_diff.htif_verdict("\n".join(tail), sim_rc)
+        _require(
+            verdict == "pass" and code == TRIAL_PASS,
+            f"purecap HoldFast client failed on Sail: {verdict} ({code}): {detail}",
+        )
+        env_doc.update({
+            "scope": "Q25bb purecap HoldFast client execution envelope against frozen 498127d6 copy-service",
+            "frozen_source_revision": FROZEN_SOURCE_REVISION,
+            "prepared_source_sha256": prepared_source_sha256,
+            "runtime_verdict": verdict,
+            "runtime_code": code,
+            **NON_ACCEPTANCE_FLAGS,
+        })
+        return env_doc, cast(int, code)
+
+    def _run_control_item(
+        control_name: str, exp_verdict: str, exp_codes: tuple[int, ...], kind: str,
+    ) -> tuple[str, dict[str, object]]:
         if kind == "c-mutation":
             with tempfile.TemporaryDirectory(prefix=f"{control_name}-", dir=controls_dir) as td:
                 scratch = Path(td)
@@ -844,10 +864,10 @@ def _replay(
                 shutil.copytree(prepared, mutated_prepared)
                 _apply_c_mutation(mutated_prepared, control_name)
                 ctrl_package_s = _compile_package_unit(
-                    compiler, config_path, mutated_prepared, recipe, scratch / "package_unit.s"
+                    compiler, config_path, mutated_prepared, recipe, scratch / "package_unit.s",
                 )
             ctrl_client_s = positive_client_s
-            ctrl_wrapper_s = entry_wrapper(arena_bytes)
+            ctrl_wrapper_s = positive_wrapper_s
         elif kind == "client-mutation":
             with tempfile.TemporaryDirectory(prefix=f"{control_name}-", dir=controls_dir) as td:
                 ctrl_client_s = _compile_client_unit(
@@ -861,7 +881,7 @@ def _replay(
                     overlap_views=True,
                 )
             ctrl_package_s = positive_package_s
-            ctrl_wrapper_s = entry_wrapper(arena_bytes)
+            ctrl_wrapper_s = positive_wrapper_s
         elif kind in _WRAPPER_MUTATION_KWARGS:
             ctrl_package_s = positive_package_s
             ctrl_client_s = positive_client_s
@@ -880,9 +900,12 @@ def _replay(
             ctrl_elf,
             verify_frozen_extents=(kind != "c-mutation"),
         )
-        ctrl_run = copy_target.execute(simulator, profile, ctrl_elf, timeout=timeout)
-        ctrl_log = Path(str(ctrl_run["log"])).read_bytes()
-        ctrl_records, ctrl_trace_sha, trap_causes = _trace_details(ctrl_log)
+        ctrl_run = copy_target.execute_with_details(simulator, profile, ctrl_elf, timeout=timeout)
+        ctrl_records = cast(int, ctrl_run["records"])
+        _require(ctrl_records > 0, "trace contains zero commit records")
+        ctrl_trace_sha = cast(str, ctrl_run["trace_sha256"])
+        raw_log_sha = cast(str, ctrl_run["raw_log_sha256"])
+        trap_causes = cast(list[int], ctrl_run["trap_causes"])
         verdict = str(ctrl_run["verdict"])
         code = ctrl_run["code"]
         _require(
@@ -894,7 +917,7 @@ def _replay(
                 CHERI_CAP_CAUSE in trap_causes,
                 f"negative control {control_name} missing CHERI cause {CHERI_CAP_CAUSE}: {trap_causes}",
             )
-        controls_out[control_name] = {
+        return control_name, {
             "name": control_name,
             "kind": kind,
             "expected_verdict": exp_verdict,
@@ -905,10 +928,27 @@ def _replay(
             "elf_sha256": _sha256(ctrl_elf_bytes),
             "records": ctrl_records,
             "trace_sha256": ctrl_trace_sha,
-            "raw_log_sha256": _sha256(ctrl_log),
+            "raw_log_sha256": raw_log_sha,
             "trap_cause": trap_causes[-1] if trap_causes else None,
             "passed": True,
         }
+
+    # Schedule longest-running Sail simulations first so tail latency is minimized.
+    heavy_order = ("mutated-payload-limit", "mutated-full-ring", "mutated-overlapping-views")
+    ordered_specs = [
+        *((name, NEGATIVE_CONTROL_SPECS[name]) for name in heavy_order if name in NEGATIVE_CONTROL_SPECS),
+        *((name, spec) for name, spec in NEGATIVE_CONTROL_SPECS.items() if name not in heavy_order),
+    ]
+    workers = min(16, os.cpu_count() or 4)
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        f_positive = pool.submit(_run_positive)
+        control_futures = {
+            name: pool.submit(_run_control_item, name, exp_verdict, exp_codes, kind)
+            for name, (exp_verdict, exp_codes, kind) in ordered_specs
+        }
+        envelope, positive_code = f_positive.result()
+        raw_controls = {name: fut.result()[1] for name, fut in control_futures.items()}
+    controls_out: dict[str, object] = {name: raw_controls[name] for name in NEGATIVE_CONTROL_SPECS}
 
     controls_doc: dict[str, object] = {
         "scope": "Q25bb purecap HoldFast client target-side negative controls",
@@ -917,17 +957,11 @@ def _replay(
         **NON_ACCEPTANCE_FLAGS,
     }
 
-    native_report = run_native_parity(
-        root,
-        holdfast_sources,
-        prepared / "include/copy_service_config.h",
-        cc=cc,
-        timeout=timeout,
-    )
+    native_report = f_native.result()
     native_parity_doc = build_native_parity_report(
         holdfast_rev,
         native_report,
-        cast(int, sim_run["code"]),
+        positive_code,
         controls_out,
     )
 
@@ -957,8 +991,8 @@ def _replay(
             for label, (size, digest) in FROZEN_MEMBERS.items()
         },
         "elf_sha256": envelope["elf_sha256"],
-        "verdict": sim_run["verdict"],
-        "code": sim_run["code"],
+        "verdict": "pass",
+        "code": positive_code,
         "trace_records": trace_summary["records"],
         "trace_sha256": trace_summary["trace_sha256"],
         "raw_log_sha256": envelope["raw_log_sha256"],

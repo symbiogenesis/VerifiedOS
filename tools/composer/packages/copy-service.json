@@ -152,7 +152,7 @@
     },
     {
       "path": "tools/vos/copy_package.py",
-      "sha256": "ec20ea98ae2ede0f5da6c4dc330541ff6d7a3196c452d0223f23aea7e6065fc1"
+      "sha256": "1d14239bace1ef0a9b1b2eee0d1985c51e6907649ee5d02db114a39718406c54"
     },
     {
       "path": "tools/vos/copy_package_sources.py",
@@ -168,7 +168,7 @@
     },
     {
       "path": "tools/vos/copy_target.py",
-      "sha256": "2313ae9ec7db2235a20d5c9e7a2d9836eb05b11cfd73e72c10a56661470e19b3"
+      "sha256": "64aa8c61d4bbdada3e4034e7a4fcbfc9d07abdcbcf2402a7b09ad090904771c2"
     },
     {
       "path": "tools/vos/corpus.py",
@@ -304,7 +304,7 @@
     },
     {
       "path": "tools/vos/trace.py",
-      "sha256": "b345dd9a28d08938023367d01811f9bb5ac28811d94e290dcab3109721afe195"
+      "sha256": "f7988f6fa9c6340d21e45acc787deaa6d1bd96dc984e5adb932e6beb389c568a"
     }
   ],
   "interfaces": [

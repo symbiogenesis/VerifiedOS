@@ -205,6 +205,25 @@ def _incremental_digest() -> None:
            "batch input and subsequent streaming use the same framing")
 
 
+def _batched_digest() -> None:
+    sample = [f"I {idx:016X} 00000013" for idx in range(5005)]
+    expected = hashlib.sha256("\n".join(sample).encode()).hexdigest()
+    running = trace.CommitDigest()
+    for idx, record in enumerate(sample):
+        running.add(record)
+        if idx in (0, 4095, 4096, 4097):
+            mid = hashlib.sha256("\n".join(sample[:idx + 1]).encode()).hexdigest()
+            ensure(running.records == idx + 1 and running.hexdigest() == mid,
+                   f"mid-stream digest differs at index {idx}")
+    ensure(running.records == len(sample) and running.hexdigest() == expected,
+           "batched CommitDigest differs from reference SHA-256")
+    seeded = trace.CommitDigest(sample[:4096])
+    for record in sample[4096:]:
+        seeded.add(record)
+    ensure(seeded.records == len(sample) and seeded.hexdigest() == expected,
+           "seeded batched CommitDigest differs from reference SHA-256")
+
+
 def cases() -> list[Case]:
     return [
         Case("commit-shapes", _commit_shapes),
@@ -218,4 +237,5 @@ def cases() -> list[Case]:
         Case("shorter-stream-not-divergence", _shorter_stream_not_divergence),
         Case("digest", _digest),
         Case("incremental-digest", _incremental_digest),
+        Case("batched-digest", _batched_digest),
     ]
