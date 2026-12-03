@@ -310,6 +310,32 @@ Complete-tier priming and unchanged all-phase default reuse still need a newly
 qualified Q39 pair. Native retained basis paths and the two exact index/controller
 metadata paths in the bundle remain part of the reproducibility boundary.
 
+### Complete-tier default reuse checkpoint
+
+Following Q39's dual fresh qualifications (`qual-v2-1` and `qual-v2-2`),
+read-only default `status` checks `q43-status-1` and `q43-status-2` both exited
+`0` with `effective_policy: "complete-reuse"` and all four phases (`compile`,
+`queries`, `kernel`, `classification`) reported `reused`, `passed`, and
+`seconds: 0`, creating no output directories and leaving `qual-v2-1` and
+`qual-v2-2` unchanged. Default-index `build` run `q43-default-reuse-1` then
+exited `0` (`operation_seconds: 14.581`, `controller_operation_seconds: 14.659`,
+`validation_seconds: 14.581`) with `status: "passed"`, `outcome: "complete"`,
+`effective_policy: "complete-reuse"`, `controller_policy: "default"`,
+`inputs_stable: true`, all four phases `reused`/`passed`/`seconds: 0` with
+`original_seconds` preserved (`610.834` compile, `91.663` queries, `350.469`
+kernel, `7.878` classification), and `basis.receipt_sha256` matching
+`qual-v2-1`'s `qualified_build_result_sha256`
+(`fb6da50bc59e521d9266e23edd58f2c192845bb7cd2e609d99c67148257cb56f`). Only
+`build-reuse-result.json` (SHA-256
+`59f058ec6a8e98a1cc001e662a757aab1becf7940a9694e619faf02efcd7d6bb`) and
+`controller-result.json` (SHA-256
+`2b432665b31420551ef0d1b6161beed7a246001a3ffe1b2f4d7bd4d6032e47c3`) were
+written (cache index SHA-256
+`43d7389ed28c03c2e02cdbdbb0d77519e76b54784e68338d263c2a07838fe8f4`), and
+`qual-v2-1` receipts, seals, and binary remained byte-identical afterward.
+[validator-repair-qualification-20261203/manifest.json](../retained-evidence/q39/validator-repair-qualification-20261203/manifest.json), SHA256 `11c6b271505f330f6ab3576c557edc8acacf8e8ed222c32b1a9c259f9ef016e9`.
+Q43 remains open pending user-owned Host CI and cold Guest CI acceptance.
+
 ## Bounded relocated-compilation status connection
 
 Q39's next increment connects the explicit helper/lock mapping to the private
