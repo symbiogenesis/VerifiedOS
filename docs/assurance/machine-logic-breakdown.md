@@ -149,7 +149,9 @@ complete input inventory; every local consumer cites that owner or its own fresh
 generation receipt.
 This item does not regenerate that term, measure its compile, remove its axioms
 or assign it an accepted closure. Q35b still owns the support-library carriage,
-strict compile and exact closure; F-477's other-hart/composition question remains.
+strict compile and exact closure; F-477's other-composition question is closed
+by `R-05-019b` (one emitted term per distinct shipped composition), while
+separate composition identities remain unrecorded here.
 
 The machine step used by every theory must invoke the emitted `try_step`,
 including its trapping/exception branches. Its per-step entry is used rather

@@ -151,8 +151,10 @@ at 1,779,688 KiB. The recursive kernel check took 80.45 seconds and matched the
 31 floating-point axioms by name against both emissions and the
 [classified list](canonical-machine-term.md#the-31-the-emission-declares).
 Its context also records `rv64d_types.Interface.outcome` among the inductives
-elaborated under the checker's default indices policy. F-480 retains the
-R-05-164 decision on the floating-point axioms.
+elaborated under the checker's default indices policy. F-480's 31 floating-point
+axioms are admitted by name for the emitted canonical term under `R-06-011` and
+`R-05-164`, while hosted Q35o emitter qualification, hosted Q35q/Q35n support
+carriage, and Q35b consumer closure on qualified support remain open.
 
 ## Canonical main frozen comparison
 

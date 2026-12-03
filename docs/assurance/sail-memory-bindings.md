@@ -343,11 +343,11 @@ November inputs, and the canonical hart-0 closure replay extends native
 `Print Assumptions` (`1,079` closed declarations in
 `q35p-canonical-tag-effects-20261127`)
 and un-admitted recursive `rocqchk -silent -o` (`31` classified floating-point
-axioms, `F-480`) to `TagInterpreter`, `TagConservativity`,
+axioms admitted by `R-06-011` / `R-05-164`, `F-480` closed) to `TagInterpreter`, `TagConservativity`,
 `CanonicalPhysicalCallerBridge`, and `CanonicalTagConservativity`. Q35p remains open for the
 Q35q hosted support declaration census, the Q35o hosted emitter verdict, Q35n
 cold production carriage, Q35b whole-term replay and closure with qualified
-support, F-480 disposition of the `31` floating-point axioms, and repeating the
+support, and repeating the
 sequential emulator isolation check if qualification inputs differ from the
 retained pair.
 The [validation handoff](../../AGENTS.md#tool-execution-and-validation)

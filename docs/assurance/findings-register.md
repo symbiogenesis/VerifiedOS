@@ -964,9 +964,9 @@ A defect this repository's own work introduced and the same item closed is a `me
 · Raised: Q35a
 · Disposition: open, M6.1b-ii's complete producer recording which Vélus theorem, if any, and in which mode, covers the Clight AST it generates and that the printed, normalized text the accepted compiler parses stays outside every theorem
 
-**F-477** owed-act: the emitted machine term fixes its composition's configuration, hart identity included, so the frozen profile's primary, V and root-of-trust compositions emit three terms, and R-05-019b's one term does not say whether it admits one per composition
+**F-477** owed-act: the emitted machine term fixes its composition's configuration, hart identity included, so the frozen profile's primary, V and root-of-trust compositions emit three terms, and R-05-019b's one term did not say whether it admits one per composition
 · Raised: Q35b
-· Disposition: open, a register question at the review gate, the canonical-term record identifying the primary composition's hart-0 term only
+· Disposition: closed by Tier-A amendment to [R-05-019b](../requirements-register.md#5-languages--verification), admitting one canonical emitted term per distinct shipped composition from the shared frozen Sail model sources and locked toolchain; the canonical-term record currently identifies the primary composition's hart-0 term
 
 **F-478** owed-act: the model's `generated_rocq_rv64d` target emits at the configuration CMake generates rather than the frozen profile, 19 of 254 configuration leaves differing, so its term describes another machine
 · Raised: Q35b
@@ -978,7 +978,7 @@ A defect this repository's own work introduced and the same item closed is a `me
 
 **F-480** owed-act: 31 floating-point operations the adopted instructions call have no definition at the pinned toolchain and are irremovable without a new IEEE 754 semantics, the eight called comparisons joining them if their SoftFloat agreement fails
 · Raised: Q35b
-· Disposition: open, a review-gate act under R-05-164 admitting them by name or commissioning a semantics with its agreement to SoftFloat 3e shown; after Q35f these 31 are the term's whole axiom list
+· Disposition: closed by Tier-A amendment to [R-06-011](../requirements-register.md#6-trusted-computing-base) under `R-05-164`, admitting all 31 named SoftFloat 3e and `Zvfbfmin` bfloat16 axioms solely for the emitted canonical Sail machine term (`R-05-019b`) and proofs loading it; after Q35f these 31 are the term's whole axiom list
 
 **F-481** upstream-defect: `rocq-sail-stdpp` 0.20.2 and 0.20.3 require Stdlib's Reals and `Eqdep` in the modules the canonical term loads, loading five Stdlib axioms the term does not use, outside R-05-164's empty declared set
 · Raised: Q35b
