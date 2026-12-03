@@ -364,7 +364,7 @@ def _vector_artifacts(scratch: Path) -> list[str]:
 
 def _holdfast_pin_fixture(action: str, scratch: Path) -> list[str]:
     """Build a hermetic HoldFast pin owner, retained bundles, docs, and Git repo in scratch."""
-    pin_dir = scratch / "holdfast-pin-fixture"
+    pin_dir = scratch / f"holdfast-pin-{action}"
     pin_dir.mkdir(parents=True, exist_ok=True)
     hf_repo = pin_dir / "HoldFast"
     if not (hf_repo / ".git").exists():
@@ -448,6 +448,39 @@ def _holdfast_pin_fixture(action: str, scratch: Path) -> list[str]:
         "replays": replays,
         "historical_replays": [],
     })
+    if action in {"publish", "update"}:
+        next_rev = "4" * 40
+        staging = pin_dir / "staging"
+        bundle_dir = staging / "holdfast-q35-next"
+        bundle_dir.mkdir(parents=True, exist_ok=True)
+        (bundle_dir / "report.json").write_text(
+            json.dumps({"holdfast": {"revision": next_rev}}, indent=2) + "\n",
+            encoding="utf-8",
+        )
+        staging_manifest = staging / "staging.json"
+        staging_manifest.write_text(
+            json.dumps({
+                "schema": "verifiedos-holdfast-pin-staging/1",
+                "previous_revision": rev,
+                "target_revision": next_rev,
+                "reuse_toml_sha256": reuse_sha,
+                "licenses_tree_oid": lic_tree,
+                "menhir_fork_revision": "3" * 40,
+                "results": {},
+                "bundles": {
+                    "q35": {
+                        "bundle_name": "holdfast-q35-next",
+                        "note_rel": "docs/assurance/sail-memory-bindings.md",
+                        "label": "Native Q35 handoff",
+                        "members": [
+                            {"source_rel": "holdfast-q35-next/report.json", "path": "report.json", "encoding": "identity"},
+                        ],
+                    },
+                },
+            }, indent=2) + "\n",
+            encoding="utf-8",
+        )
+        return ["--staging" if action == "publish" else "--from-staging", str(staging_manifest)]
     if action == "status":
         return ["--holdfast", str(hf_repo)]
     if action == "sync":
@@ -500,6 +533,8 @@ _RUNS: dict[tuple[str, str], Argv] = {
     ("holdfast-pin", "status"): partial(_holdfast_pin_fixture, "status"),
     ("holdfast-pin", "check"): partial(_holdfast_pin_fixture, "check"),
     ("holdfast-pin", "sync"): partial(_holdfast_pin_fixture, "sync"),
+    ("holdfast-pin", "publish"): partial(_holdfast_pin_fixture, "publish"),
+    ("holdfast-pin", "update"): partial(_holdfast_pin_fixture, "update"),
     ("composer", "compose"): _composition_fixture,
     ("composer", "package-store"): lambda scratch: [_fixed_store(scratch)],
     ("composer", "compose-fixed"): lambda scratch: [_fixed_recipe(scratch), "--output", "out/fixed-image.elf"],
@@ -579,7 +614,7 @@ def _declared_subcommands_answer_on_this_lane() -> None:
             elif name in {"vector-bitcount", "copy-service"}:
                 isolated = patch.object(_MODULES[name], "find_root", lambda: scratch)
             elif name == "holdfast-pin":
-                isolated = patch.object(_MODULES[name], "find_root", lambda: scratch / "holdfast-pin-fixture/VerifiedOS")
+                isolated = patch.object(_MODULES[name], "find_root", lambda sub=sub: scratch / f"holdfast-pin-{sub}/VerifiedOS")
             elif name in {"composer", "admission"}:
                 (scratch / "proofs").mkdir(exist_ok=True)
                 for relative in (composer.REFERENCE, admission.SOURCE):

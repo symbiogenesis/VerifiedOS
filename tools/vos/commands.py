@@ -118,7 +118,7 @@ COMMANDS: tuple[Command, ...] = (
             host_ok=frozenset({"prepare-package"})),
     Command("holdfast-pin", "vos.cli.holdfast_pin",
             "inspect, sync and replay the pinned HoldFast pilot revision", lane="guest",
-            host_ok=frozenset({"status", "check", "sync"})),
+            host_ok=frozenset({"status", "check", "sync", "publish", "update"})),
     Command("witness", "vos.cli.witness",
             "bounded witness quorum, recovery and policy-transition cases"),
     Command("session-binding", "vos.cli.session_binding",

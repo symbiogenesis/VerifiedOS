@@ -1821,23 +1821,42 @@ def replay_q25bb(
     return comparison, members
 
 
-def run_update(
+def _stage_bundle_members(
+    staging_dir: Path,
+    bundle_name: str,
+    members: list[retained_evidence.Member],
+) -> list[dict[str, str]]:
+    staged: list[dict[str, str]] = []
+    bundle_stage = staging_dir / bundle_name
+    for member in members:
+        dest = bundle_stage / member.path
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(member.source, dest)
+        staged.append({
+            "source_rel": f"{bundle_name}/{member.path}",
+            "path": member.path,
+            "encoding": member.encoding,
+        })
+    return staged
+
+
+def stage_replay(
     root: Path,
     holdfast_repo: Path,
     *,
     target_revision: str | None = None,
     only: tuple[str, ...] | None = None,
     date_stamp: str,
+    staging_dir: Path,
     lane: Path = DEFAULT_LANE,
     compiler: Path = DEFAULT_COMPILER,
     simulator_build_dir: Path = DEFAULT_SIMULATOR_BUILD,
     menhir_cache: Path = DEFAULT_MENHIR_CACHE,
     cc: str = DEFAULT_AARCH64_CC,
-    retain: bool = True,
     acknowledge_license_change: bool = False,
     allow_gallina_change: bool = False,
 ) -> dict[str, Any]:
-    """Run all selected HoldFast pin replays, retain new bundles, and sync pin metadata/docs."""
+    """Run selected HoldFast replays in WSL and stage bundle members under `staging_dir`."""
     pin_doc = holdfast_pin.load_pin(root)
     inspection = holdfast_pin.inspect_holdfast(holdfast_repo, pin_doc, target_revision)
     resolved = str(inspection["target_revision"])
@@ -1859,26 +1878,25 @@ def run_update(
     for binary in (compiler, simulator, Path(cc)):
         _require(binary.is_file(), f"required native toolchain executable missing: {binary}")
 
+    staging_dir.mkdir(parents=True, exist_ok=True)
     with FileLock(lane.with_suffix(".lock")):
         source, build_root = prepare_holdfast_clone(
             holdfast_repo, resolved, lane, menhir_cache, str(inspection["menhir_fork_revision"]),
         )
         short = resolved[:7]
         results: dict[str, Any] = {}
-        new_replays: dict[str, dict[str, str]] = {}
+        bundles: dict[str, dict[str, Any]] = {}
 
         if "q35" in scopes:
             q35_report, q35_members = rebind_q35(root, source, pin_doc, resolved, lane)
             results["q35"] = {"focused_tests": q35_report["focused_tests"]}
-            if retain:
-                bundle_name = f"holdfast-q35-{short}-{date_stamp}"
-                bundle = retained_evidence.produce(
-                    root, bundle_name, q35_members,
-                    note=root / "docs/assurance/sail-memory-bindings.md",
-                    label=f"Native Q35 handoff at {short}",
-                )
-                new_replays["q35"] = {"path": f"{bundle_name}/manifest.json", "sha256": bundle.sha256}
-                results["q35"]["manifest"] = new_replays["q35"]
+            bundle_name = f"holdfast-q35-{short}-{date_stamp}"
+            bundles["q35"] = {
+                "bundle_name": bundle_name,
+                "note_rel": "docs/assurance/sail-memory-bindings.md",
+                "label": f"Native Q35 handoff at {short}",
+                "members": _stage_bundle_members(staging_dir, bundle_name, q35_members),
+            }
 
         if "q25ba" in scopes:
             q25ba_comp, q25ba_members = replay_q25ba(
@@ -1889,15 +1907,13 @@ def run_update(
                 "focused_test_cases": q25ba_comp["focused_test_cases"],
                 "portable_handoff_verification": q25ba_comp["portable_handoff_verification"],
             }
-            if retain:
-                bundle_name = f"holdfast-q25ba-{short}-{date_stamp}"
-                bundle = retained_evidence.produce(
-                    root, bundle_name, q25ba_members,
-                    note=root / "PLAN.md",
-                    label=f"Packet-validator development replay at `{short}`",
-                )
-                new_replays["q25ba"] = {"path": f"{bundle_name}/manifest.json", "sha256": bundle.sha256}
-                results["q25ba"]["manifest"] = new_replays["q25ba"]
+            bundle_name = f"holdfast-q25ba-{short}-{date_stamp}"
+            bundles["q25ba"] = {
+                "bundle_name": bundle_name,
+                "note_rel": "PLAN.md",
+                "label": f"Packet-validator development replay at `{short}`",
+                "members": _stage_bundle_members(staging_dir, bundle_name, q25ba_members),
+            }
 
         if "q25bb" in scopes:
             q25bb_comp, q25bb_members = replay_q25bb(
@@ -1907,33 +1923,128 @@ def run_update(
                 "matching_target_elfs": q25bb_comp["matching_target_elfs_and_normalized_traces"],
                 "matching_native_exits": q25bb_comp["matching_native_exit_comparisons"],
             }
-            if retain:
-                bundle_name = f"holdfast-q25bb-pin-{short}-{date_stamp}"
-                bundle = retained_evidence.produce(
-                    root, bundle_name, q25bb_members,
-                    note=root / "PLAN.md",
-                    label=f"Copy-service development replay at `{short}`",
-                )
-                new_replays["q25bb"] = {"path": f"{bundle_name}/manifest.json", "sha256": bundle.sha256}
-                results["q25bb"]["manifest"] = new_replays["q25bb"]
+            bundle_name = f"holdfast-q25bb-pin-{short}-{date_stamp}"
+            bundles["q25bb"] = {
+                "bundle_name": bundle_name,
+                "note_rel": "PLAN.md",
+                "label": f"Copy-service development replay at `{short}`",
+                "members": _stage_bundle_members(staging_dir, bundle_name, q25bb_members),
+            }
 
-        sync_result: dict[str, list[str]] | None = None
-        if retain and new_replays:
-            updated_pin = holdfast_pin.advance_pin_record(
-                pin_doc,
-                resolved,
-                new_replays,
-                reuse_toml_sha256=str(inspection["reuse_toml_sha256"]),
-                licenses_tree_oid=str(inspection["licenses_tree_oid"]),
-                menhir_fork_revision=str(inspection["menhir_fork_revision"]),
-            )
-            holdfast_pin.write_pin(root, updated_pin)
-            sync_result = holdfast_pin.sync_documents(root, updated_pin)
-
-    return {
+    staging_doc = {
+        "schema": "verifiedos-holdfast-pin-staging/1",
         "previous_revision": inspection["current_revision"],
         "target_revision": resolved,
-        "retained": retain,
+        "reuse_toml_sha256": inspection["reuse_toml_sha256"],
+        "licenses_tree_oid": inspection["licenses_tree_oid"],
+        "menhir_fork_revision": inspection["menhir_fork_revision"],
+        "results": results,
+        "bundles": bundles,
+    }
+    _write_json(staging_dir / "staging.json", staging_doc)
+    return staging_doc
+
+
+def publish_staged(root: Path, staging_path: Path) -> dict[str, Any]:
+    """Publish staged HoldFast replay bundles on the host, advance `tools/holdfast-pin.json`, and sync docs."""
+    staging_file = staging_path.resolve(strict=True)
+    staging_dir = staging_file.parent
+    staging_doc = json.loads(staging_file.read_text(encoding="utf-8"))
+    _require(
+        isinstance(staging_doc, dict) and staging_doc.get("schema") == "verifiedos-holdfast-pin-staging/1",
+        f"invalid staging manifest: {staging_file}",
+    )
+
+    pin_doc = holdfast_pin.load_pin(root)
+    resolved = str(staging_doc["target_revision"])
+    results = cast(dict[str, Any], json.loads(json.dumps(staging_doc.get("results", {}))))
+    new_replays: dict[str, dict[str, str]] = {}
+
+    bundles = cast(Mapping[str, Mapping[str, Any]], staging_doc["bundles"])
+    for kind, spec in bundles.items():
+        _require(kind in holdfast_pin.REPLAY_KINDS, f"unknown replay kind in staging: {kind!r}")
+        bundle_name = str(spec["bundle_name"])
+        note_rel = str(spec["note_rel"])
+        label = str(spec["label"])
+        raw_members = cast(list[Mapping[str, str]], spec["members"])
+        members: list[retained_evidence.Member] = []
+        for entry in raw_members:
+            source = (staging_dir / entry["source_rel"]).resolve(strict=True)
+            _require(source.is_relative_to(staging_dir), f"escaping staged source path: {entry['source_rel']}")
+            members.append(retained_evidence.Member(source, entry["path"], entry.get("encoding", "identity")))
+        bundle = retained_evidence.produce(
+            root,
+            bundle_name,
+            members,
+            note=root / note_rel,
+            label=label,
+        )
+        new_replays[kind] = {"path": f"{bundle_name}/manifest.json", "sha256": bundle.sha256}
+        results.setdefault(kind, {})["manifest"] = new_replays[kind]
+
+    sync_result: dict[str, list[str]] | None = None
+    if new_replays:
+        updated_pin = holdfast_pin.advance_pin_record(
+            pin_doc,
+            resolved,
+            new_replays,
+            reuse_toml_sha256=str(staging_doc["reuse_toml_sha256"]),
+            licenses_tree_oid=str(staging_doc["licenses_tree_oid"]),
+            menhir_fork_revision=str(staging_doc["menhir_fork_revision"]),
+        )
+        holdfast_pin.write_pin(root, updated_pin)
+        sync_result = holdfast_pin.sync_documents(root, updated_pin)
+
+    return {
+        "previous_revision": staging_doc["previous_revision"],
+        "target_revision": resolved,
+        "retained": True,
         "replays": results,
         "synced_documents": sync_result,
     }
+
+
+def run_update(
+    root: Path,
+    holdfast_repo: Path,
+    *,
+    target_revision: str | None = None,
+    only: tuple[str, ...] | None = None,
+    date_stamp: str,
+    staging_dir: Path | None = None,
+    lane: Path = DEFAULT_LANE,
+    compiler: Path = DEFAULT_COMPILER,
+    simulator_build_dir: Path = DEFAULT_SIMULATOR_BUILD,
+    menhir_cache: Path = DEFAULT_MENHIR_CACHE,
+    cc: str = DEFAULT_AARCH64_CC,
+    retain: bool = True,
+    acknowledge_license_change: bool = False,
+    allow_gallina_change: bool = False,
+) -> dict[str, Any]:
+    """Run all selected HoldFast pin replays, retain new bundles, and sync pin metadata/docs."""
+    effective_staging = staging_dir or (root / "out/holdfast-pin-staging")
+    staged = stage_replay(
+        root,
+        holdfast_repo,
+        target_revision=target_revision,
+        only=only,
+        date_stamp=date_stamp,
+        staging_dir=effective_staging,
+        lane=lane,
+        compiler=compiler,
+        simulator_build_dir=simulator_build_dir,
+        menhir_cache=menhir_cache,
+        cc=cc,
+        acknowledge_license_change=acknowledge_license_change,
+        allow_gallina_change=allow_gallina_change,
+    )
+    if not retain:
+        return {
+            "previous_revision": staged["previous_revision"],
+            "target_revision": staged["target_revision"],
+            "retained": False,
+            "staging_manifest": str(effective_staging / "staging.json"),
+            "replays": staged["results"],
+            "synced_documents": None,
+        }
+    return publish_staged(root, effective_staging / "staging.json")
