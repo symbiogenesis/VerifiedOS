@@ -1,0 +1,373 @@
+{
+  "axioms": [],
+  "cases": {
+    "misaligned_base": {
+      "elf_sha256": "2a838b71dc4b4c9b3758ea7828cddcd2b4decb2779fde335b54df5099a8d385f",
+      "expect_raw": false,
+      "expected_return": 1,
+      "fault_kind": "base mod 8 <> 0",
+      "guard_verified": true,
+      "sail": {
+        "observed": {
+          "frame_address": 2147532736,
+          "guard_memory_events": 0,
+          "guard_pc": 2147484096,
+          "guard_steps_executed": 59,
+          "raw_reached": false,
+          "refusal_pc": 2147484368,
+          "resume_pc": 2147484064,
+          "return_code": 1
+        },
+        "returncode": 0,
+        "trace_digest": "9f02276b5b053702"
+      },
+      "scalar_profile_words": 186,
+      "symtab": {
+        "guard_bind": "STB_GLOBAL",
+        "guard_pc": 2147484096,
+        "guard_symbol": "__holdfast_packet_checked_entry",
+        "raw_bind": "STB_LOCAL",
+        "raw_pc": 2147484376,
+        "raw_symbol": "__holdfast_packet_raw_entry"
+      },
+      "theorem_ref": "guard_refuses_shifted_or_misaligned"
+    },
+    "overlap": {
+      "elf_sha256": "99f6e1298f759d7785134d3a402a94bc049fc00a20f2b545d67a19f24e9d86d3",
+      "expect_raw": true,
+      "expected_return": 0,
+      "fault_kind": "none",
+      "guard_verified": true,
+      "sail": {
+        "observed": {
+          "body_pc": 2147484428,
+          "guard_memory_events": 0,
+          "guard_pc": 2147484148,
+          "outcome": "FramingShort",
+          "packet_capability_length": 40,
+          "refusal_pc": null,
+          "result_address": 2147532872,
+          "resume_pc": 2147484104
+        },
+        "returncode": 0,
+        "trace_digest": "263c116af263f128"
+      },
+      "scalar_profile_words": 199,
+      "symtab": {
+        "guard_bind": "STB_GLOBAL",
+        "guard_pc": 2147484148,
+        "guard_symbol": "__holdfast_packet_checked_entry",
+        "raw_bind": "STB_LOCAL",
+        "raw_pc": 2147484428,
+        "raw_symbol": "__holdfast_packet_raw_entry"
+      },
+      "theorem_ref": "valid_short_or_overlap_reaches_raw"
+    },
+    "overlapping_arg_objects": {
+      "elf_sha256": "36cd4cbbf6a55e5af13092fcdbe7a8c03cbcf5914a5a0470dce3cdfabf495891",
+      "expect_raw": false,
+      "expected_return": 1,
+      "fault_kind": "base_{i+1} < base_i + size_i",
+      "guard_verified": true,
+      "sail": {
+        "observed": {
+          "frame_address": 2147532736,
+          "guard_memory_events": 0,
+          "guard_pc": 2147484096,
+          "guard_steps_executed": 66,
+          "raw_reached": false,
+          "refusal_pc": 2147484368,
+          "resume_pc": 2147484064,
+          "return_code": 1
+        },
+        "returncode": 0,
+        "trace_digest": "0bb43c70a1169867"
+      },
+      "scalar_profile_words": 186,
+      "symtab": {
+        "guard_bind": "STB_GLOBAL",
+        "guard_pc": 2147484096,
+        "guard_symbol": "__holdfast_packet_checked_entry",
+        "raw_bind": "STB_LOCAL",
+        "raw_pc": 2147484376,
+        "raw_symbol": "__holdfast_packet_raw_entry"
+      },
+      "theorem_ref": "guard_refuses_overlapping_arguments"
+    },
+    "sealed_packet": {
+      "elf_sha256": "8e135ce206c83f95b7ef1bd56a17b5867c8999869d3f93cbbb8329376f23d69a",
+      "expect_raw": false,
+      "expected_return": 1,
+      "fault_kind": "sealed <> 0",
+      "guard_verified": true,
+      "sail": {
+        "observed": {
+          "frame_address": 2147532736,
+          "guard_memory_events": 0,
+          "guard_pc": 2147484100,
+          "guard_steps_executed": 54,
+          "raw_reached": false,
+          "refusal_pc": 2147484372,
+          "resume_pc": 2147484068,
+          "return_code": 1
+        },
+        "returncode": 0,
+        "trace_digest": "5710ca856761210f"
+      },
+      "scalar_profile_words": 187,
+      "symtab": {
+        "guard_bind": "STB_GLOBAL",
+        "guard_pc": 2147484100,
+        "guard_symbol": "__holdfast_packet_checked_entry",
+        "raw_bind": "STB_LOCAL",
+        "raw_pc": 2147484380,
+        "raw_symbol": "__holdfast_packet_raw_entry"
+      },
+      "theorem_ref": "guard_refuses_untagged_or_sealed"
+    },
+    "shifted_cursor": {
+      "elf_sha256": "35ff66cb66077c14b2c6844dc8afe00e3130d727a7f632ef8c9bc163c37c8f97",
+      "expect_raw": false,
+      "expected_return": 1,
+      "fault_kind": "addr <> base",
+      "guard_verified": true,
+      "sail": {
+        "observed": {
+          "frame_address": 2147532736,
+          "guard_memory_events": 0,
+          "guard_pc": 2147484100,
+          "guard_steps_executed": 57,
+          "raw_reached": false,
+          "refusal_pc": 2147484372,
+          "resume_pc": 2147484068,
+          "return_code": 1
+        },
+        "returncode": 0,
+        "trace_digest": "ce4dca0e5d069433"
+      },
+      "scalar_profile_words": 187,
+      "symtab": {
+        "guard_bind": "STB_GLOBAL",
+        "guard_pc": 2147484100,
+        "guard_symbol": "__holdfast_packet_checked_entry",
+        "raw_bind": "STB_LOCAL",
+        "raw_pc": 2147484380,
+        "raw_symbol": "__holdfast_packet_raw_entry"
+      },
+      "theorem_ref": "guard_refuses_shifted_or_misaligned"
+    },
+    "short": {
+      "elf_sha256": "0290b617e69141261bc4ad771d7dccdd35efd4d53d3397f64d2e1aa90140fd45",
+      "expect_raw": true,
+      "expected_return": 0,
+      "fault_kind": "none",
+      "guard_verified": true,
+      "sail": {
+        "observed": {
+          "body_pc": 2147484388,
+          "guard_memory_events": 0,
+          "guard_pc": 2147484108,
+          "outcome": "FramingShort",
+          "packet_capability_length": 40,
+          "refusal_pc": null,
+          "result_address": 2147532872,
+          "resume_pc": 2147484064
+        },
+        "returncode": 0,
+        "trace_digest": "7e72d5886d3a1417"
+      },
+      "scalar_profile_words": 189,
+      "symtab": {
+        "guard_bind": "STB_GLOBAL",
+        "guard_pc": 2147484108,
+        "guard_symbol": "__holdfast_packet_checked_entry",
+        "raw_bind": "STB_LOCAL",
+        "raw_pc": 2147484388,
+        "raw_symbol": "__holdfast_packet_raw_entry"
+      },
+      "theorem_ref": "valid_short_or_overlap_reaches_raw"
+    },
+    "truncated_packet": {
+      "elf_sha256": "605a43cc57ca44304f81092d36a8ace75fe8275059935ef05fef443c1dd04585",
+      "expect_raw": false,
+      "expected_return": 1,
+      "fault_kind": "len <> 40",
+      "guard_verified": true,
+      "sail": {
+        "observed": {
+          "frame_address": 2147532736,
+          "guard_memory_events": 0,
+          "guard_pc": 2147484096,
+          "guard_steps_executed": 62,
+          "raw_reached": false,
+          "refusal_pc": 2147484368,
+          "resume_pc": 2147484064,
+          "return_code": 1
+        },
+        "returncode": 0,
+        "trace_digest": "a46cd0115397c4ef"
+      },
+      "scalar_profile_words": 186,
+      "symtab": {
+        "guard_bind": "STB_GLOBAL",
+        "guard_pc": 2147484096,
+        "guard_symbol": "__holdfast_packet_checked_entry",
+        "raw_bind": "STB_LOCAL",
+        "raw_pc": 2147484376,
+        "raw_symbol": "__holdfast_packet_raw_entry"
+      },
+      "theorem_ref": "guard_refuses_truncated_packet_or_result"
+    },
+    "truncated_result": {
+      "elf_sha256": "5938987be9d1fabe7f3f056659dd345db7ce78fddfee484541e1615506119cf0",
+      "expect_raw": false,
+      "expected_return": 1,
+      "fault_kind": "len <> 56",
+      "guard_verified": true,
+      "sail": {
+        "observed": {
+          "frame_address": 2147532736,
+          "guard_memory_events": 0,
+          "guard_pc": 2147484096,
+          "guard_steps_executed": 28,
+          "raw_reached": false,
+          "refusal_pc": 2147484368,
+          "resume_pc": 2147484064,
+          "return_code": 1
+        },
+        "returncode": 0,
+        "trace_digest": "c440e030ce90321a"
+      },
+      "scalar_profile_words": 186,
+      "symtab": {
+        "guard_bind": "STB_GLOBAL",
+        "guard_pc": 2147484096,
+        "guard_symbol": "__holdfast_packet_checked_entry",
+        "raw_bind": "STB_LOCAL",
+        "raw_pc": 2147484376,
+        "raw_symbol": "__holdfast_packet_raw_entry"
+      },
+      "theorem_ref": "guard_refuses_truncated_packet_or_result"
+    },
+    "untagged_arena": {
+      "elf_sha256": "0b22656020d3eeb7841a1ab3a18b9e6d89488383427c42ee827443cabcb01d93",
+      "expect_raw": false,
+      "expected_return": 1,
+      "fault_kind": "tag = 0",
+      "guard_verified": true,
+      "sail": {
+        "observed": {
+          "frame_address": 2147532736,
+          "guard_memory_events": 0,
+          "guard_pc": 2147484080,
+          "guard_steps_executed": 2,
+          "raw_reached": false,
+          "refusal_pc": 2147484352,
+          "resume_pc": 2147484048,
+          "return_code": 1
+        },
+        "returncode": 0,
+        "trace_digest": "90901e1140546c95"
+      },
+      "scalar_profile_words": 182,
+      "symtab": {
+        "guard_bind": "STB_GLOBAL",
+        "guard_pc": 2147484080,
+        "guard_symbol": "__holdfast_packet_checked_entry",
+        "raw_bind": "STB_LOCAL",
+        "raw_pc": 2147484360,
+        "raw_symbol": "__holdfast_packet_raw_entry"
+      },
+      "theorem_ref": "guard_refuses_untagged_or_sealed"
+    },
+    "writable_packet_perm": {
+      "elf_sha256": "95c6d09add0b933a04ae9cc85cad53d35c5581699e7539c2d47b1a04ef95882d",
+      "expect_raw": false,
+      "expected_return": 1,
+      "fault_kind": "perm <> LOAD",
+      "guard_verified": true,
+      "sail": {
+        "observed": {
+          "frame_address": 2147532736,
+          "guard_memory_events": 0,
+          "guard_pc": 2147484096,
+          "guard_steps_executed": 65,
+          "raw_reached": false,
+          "refusal_pc": 2147484368,
+          "resume_pc": 2147484064,
+          "return_code": 1
+        },
+        "returncode": 0,
+        "trace_digest": "d65d66c390c56473"
+      },
+      "scalar_profile_words": 186,
+      "symtab": {
+        "guard_bind": "STB_GLOBAL",
+        "guard_pc": 2147484096,
+        "guard_symbol": "__holdfast_packet_checked_entry",
+        "raw_bind": "STB_LOCAL",
+        "raw_pc": 2147484376,
+        "raw_symbol": "__holdfast_packet_raw_entry"
+      },
+      "theorem_ref": "guard_refuses_writable_packet_descriptor"
+    }
+  },
+  "ccomp_used": false,
+  "cold_branch_control": {
+    "pc": 2147484380,
+    "pc_hex": "0x800002dc",
+    "sail_passing_trace_matches": true,
+    "scanner_error": "protected-entry instruction 0x022180d7 at PC 0x800002dc is outside the scalar instruction profile",
+    "scanner_refused": true,
+    "word": 35750103,
+    "word_hex": "0x022180d7"
+  },
+  "item": "Q25ap",
+  "open_blockers": {
+    "Q25am": "Machine-logic operational adequacy on qualified canonical Sail remains open",
+    "Q25an": "Compiler simulation preservation remains open",
+    "Q25ao": "Compilation preservation remains open",
+    "Q25ap": "Contextual security preservation at the installed purecap service endpoint remains open",
+    "Q25aq": "Independently checked TAL and exact-image admission receipt remains open",
+    "Q35*": "VerifiedOS kernel and capability obligations remain external and open",
+    "Q39": "VerifiedOS integration obligations remain external and open",
+    "deployed_installation": "Protected-entry service and toolchain are not installed on a deployed target"
+  },
+  "production_admission": false,
+  "raw_entry_exclusion": {
+    "guard_binding": "STB_GLOBAL",
+    "negative_control": {
+      "reason": "raw_entry_exported: __holdfast_packet_raw_entry has binding 1 (STB_GLOBAL), expected STB_LOCAL",
+      "refused": true
+    },
+    "raw_binding": "STB_LOCAL"
+  },
+  "related_items": [
+    "Q25ap",
+    "Q25aq"
+  ],
+  "rocq_verified": true,
+  "sail_executed": true,
+  "sail_producers": {
+    "profile": {
+      "path": "/mnt/c/Users/symbi/source/repos/VerifiedOS/model/config/verifiedos.json",
+      "sha256": "7ff6f9dec6fbe0c164d52eea4862cc2cd29fd5d73fe59f498ca6011a1b6f88c2"
+    },
+    "simulator": {
+      "path": "/root/build/q25b-simulator-1125/build/c_emulator/sail_riscv_sim",
+      "sha256": "dae7008727781fe22368c8a1dbaa7c387e33af10a3e2613ef6c23fcbec11560f"
+    }
+  },
+  "schema": 1,
+  "theorems": [
+    "sealed_sentry_excludes_raw_entry",
+    "exported_raw_symbol_allows_bypass",
+    "guard_refuses_untagged_or_sealed",
+    "guard_refuses_shifted_or_misaligned",
+    "guard_refuses_truncated_packet_or_result",
+    "guard_refuses_writable_packet_descriptor",
+    "guard_refuses_overlapping_arguments",
+    "valid_short_or_overlap_reaches_raw",
+    "cold_branch_out_of_profile_detected"
+  ]
+}

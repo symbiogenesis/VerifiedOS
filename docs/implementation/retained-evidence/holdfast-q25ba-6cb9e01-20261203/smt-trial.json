@@ -1,0 +1,1870 @@
+{
+  "bitblast_comparison": {
+    "bitblast_rup": {
+      "certificate_bytes": 445,
+      "clause_count": 62,
+      "cold_replay_seconds": 14.937691,
+      "obligation_id": "first_slice.framing_payload_bitblast_u8",
+      "var_count": 26,
+      "warm_replay_seconds": 0.006498
+    },
+    "equivalent_bound": "payload_len : u8 <= 4 -> 4 + payload_len <= 8",
+    "farkas_lia": {
+      "certificate_bytes": 39,
+      "cold_replay_seconds": 15.885871,
+      "obligation_id": "first_slice.framing_payload_bound",
+      "warm_replay_seconds": 0.003256
+    }
+  },
+  "checker_unit": "tools/rocq/smt_reflect.v",
+  "checker_unit_sha256": "06a4af898e282283d80e17817c151af24253e6d7307a0ec1c2434e1122452006",
+  "counts": {
+    "discharged_in_fragment": 9,
+    "negative_controls_refused": 6,
+    "out_of_fragment": 2
+  },
+  "decision": "pending-external-solver-pin",
+  "external_blockers": [
+    "Pin upstream GPL-free BSD-3-Clause cvc5 executable (CLN/GLPK disabled)",
+    "Pin upstream Apache-2.0 Carcara Alethe elaborator/checker binary",
+    "Pin upstream BSD-3-Clause Ethos CPC checker binary"
+  ],
+  "external_solvers": {
+    "carcara": {
+      "available": false,
+      "path": null,
+      "solver": "carcara",
+      "status": "unavailable",
+      "version": null
+    },
+    "cvc5": {
+      "available": false,
+      "path": null,
+      "solver": "cvc5",
+      "status": "unavailable",
+      "version": null
+    },
+    "ethos": {
+      "available": false,
+      "path": null,
+      "solver": "ethos",
+      "status": "unavailable",
+      "version": null
+    },
+    "z3": {
+      "available": false,
+      "path": null,
+      "solver": "z3",
+      "status": "unavailable",
+      "version": null
+    }
+  },
+  "license_metadata": {
+    "checker": "HoldFast SmtReflect",
+    "license": "Apache-2.0",
+    "optional_deps": []
+  },
+  "license_policy": {
+    "checker": "HoldFast SmtReflect",
+    "checker_license": "Apache-2.0",
+    "excluded_closures": [
+      "SMTCoq (CeCILL-C)",
+      "CLN (GPL)",
+      "GLPK (GPL)"
+    ],
+    "host_driver_license": "Apache-2.0",
+    "planned_upstream_pins": [
+      "cvc5 (BSD-3-Clause, CLN/GLPK disabled)",
+      "Carcara (Apache-2.0)",
+      "Ethos (BSD-3-Clause)"
+    ]
+  },
+  "negative_controls": {
+    "altered_bound_or_width": {
+      "obligation_id": "first_slice.framing_payload_bound",
+      "obligation_open": true,
+      "reasons": [
+        "altered width range for W_u16",
+        "encoding_sha256 mismatch"
+      ],
+      "refused": true
+    },
+    "changed_dependency_same_goal_text": {
+      "obligation_id": "first_slice.framing_payload_bound",
+      "obligation_open": true,
+      "reasons": [
+        "dependency_sha256 mismatch"
+      ],
+      "refused": true
+    },
+    "false_neighbor_goal": {
+      "obligation_id": "first_slice.framing_payload_bound",
+      "obligation_open": true,
+      "reason": "satisfiable_false_neighbor_goal",
+      "refused": true
+    },
+    "prohibited_license_metadata": {
+      "gpl_findings": [
+        "prohibited license or excluded dependency token: gpl",
+        "prohibited license or excluded dependency token: cln",
+        "prohibited license or excluded dependency token: glpk"
+      ],
+      "obligation_open": true,
+      "refused": true,
+      "smtcoq_findings": [
+        "prohibited license or excluded dependency token: cecill-c",
+        "prohibited license or excluded dependency token: cecill",
+        "prohibited license or excluded dependency token: smtcoq"
+      ]
+    },
+    "timed_out_search": {
+      "obligation_id": "first_slice.framing_payload_bound",
+      "obligation_open": true,
+      "refused": true,
+      "status": "timed_out"
+    },
+    "unsupported_rule_or_hole": {
+      "admitted_rejected": true,
+      "obligation_id": "first_slice.framing_payload_bound",
+      "obligation_open": true,
+      "reasons": [
+        "unsupported certificate rule/kind: 'CertMagicOracle'",
+        "certificate_bytes mismatch"
+      ],
+      "refused": true
+    }
+  },
+  "obligations": [
+    {
+      "certificate": {
+        "kind": "CertFarkas",
+        "weights": [
+          1,
+          0,
+          1
+        ]
+      },
+      "certificate_bytes": 39,
+      "checker_unit_sha256": "06a4af898e282283d80e17817c151af24253e6d7307a0ec1c2434e1122452006",
+      "dependency_sha256": "003f2532b05f7ba7704fd42e836e791344ca29702b6651690e1fb868529ccf30",
+      "encoding_sha256": "08c324adc5d8601d0f0946b166f473a1beaa244aac01ef626edf84b9daee0533",
+      "obligation": {
+        "goal": {
+          "const": -4,
+          "terms": [
+            [
+              0,
+              1
+            ]
+          ]
+        },
+        "kind": "QFLIA",
+        "premises": [
+          {
+            "const": -4,
+            "terms": [
+              [
+                0,
+                1
+              ]
+            ]
+          },
+          {
+            "const": 0,
+            "terms": [
+              [
+                0,
+                -1
+              ]
+            ]
+          }
+        ]
+      },
+      "obligation_id": "first_slice.framing_payload_bound",
+      "schema": 1,
+      "source_line": 253,
+      "source_path": "examples/first_slice.hf",
+      "source_sha256": "f8e20690842d98237d97faea8d0e1cce1a24e4019c17489f28eb3848dcf12d3f",
+      "summary": "payload_len <= 4 -> 4 + payload_len <= 8",
+      "width_bounds": [
+        {
+          "hi": 255,
+          "lo": 0,
+          "name": "payload_len",
+          "var": 0,
+          "width": "W_u8"
+        }
+      ]
+    },
+    {
+      "certificate": {
+        "kind": "CertFarkas",
+        "weights": [
+          1,
+          0,
+          1,
+          1
+        ]
+      },
+      "certificate_bytes": 41,
+      "checker_unit_sha256": "06a4af898e282283d80e17817c151af24253e6d7307a0ec1c2434e1122452006",
+      "dependency_sha256": "003f2532b05f7ba7704fd42e836e791344ca29702b6651690e1fb868529ccf30",
+      "encoding_sha256": "acac78bc5a9a09a797c08f2766fce7ef8cc07e1ce6a7142c06b684833fb7578b",
+      "obligation": {
+        "goal": {
+          "const": 4,
+          "terms": [
+            [
+              2,
+              1
+            ],
+            [
+              0,
+              -1
+            ]
+          ]
+        },
+        "kind": "QFLIA",
+        "premises": [
+          {
+            "const": 8,
+            "terms": [
+              [
+                0,
+                -1
+              ]
+            ]
+          },
+          {
+            "const": 4,
+            "terms": [
+              [
+                1,
+                -1
+              ]
+            ]
+          },
+          {
+            "const": -4,
+            "terms": [
+              [
+                2,
+                1
+              ]
+            ]
+          }
+        ]
+      },
+      "obligation_id": "first_slice.framing_dst_bound",
+      "schema": 1,
+      "source_line": 299,
+      "source_path": "examples/first_slice.hf",
+      "source_sha256": "f8e20690842d98237d97faea8d0e1cce1a24e4019c17489f28eb3848dcf12d3f",
+      "summary": "dst_len >= 8, pkt_len >= 4, payload_len <= 4 -> 4 + payload_len <= 8 <= dst_len",
+      "width_bounds": [
+        {
+          "hi": 18446744073709551615,
+          "lo": 0,
+          "name": "dst_len",
+          "var": 0,
+          "width": "W_usize"
+        },
+        {
+          "hi": 18446744073709551615,
+          "lo": 0,
+          "name": "pkt_len",
+          "var": 1,
+          "width": "W_usize"
+        },
+        {
+          "hi": 18446744073709551615,
+          "lo": 0,
+          "name": "payload_len",
+          "var": 2,
+          "width": "W_usize"
+        }
+      ]
+    },
+    {
+      "certificate": {
+        "kind": "CertFarkas",
+        "weights": [
+          1,
+          1,
+          1
+        ]
+      },
+      "certificate_bytes": 39,
+      "checker_unit_sha256": "06a4af898e282283d80e17817c151af24253e6d7307a0ec1c2434e1122452006",
+      "dependency_sha256": "003f2532b05f7ba7704fd42e836e791344ca29702b6651690e1fb868529ccf30",
+      "encoding_sha256": "b44bc50f197fb8b555579a0f13241f34a1f8276bf5dc02db05bc5df49db20f02",
+      "obligation": {
+        "goal": {
+          "const": 4,
+          "terms": [
+            [
+              0,
+              -1
+            ]
+          ]
+        },
+        "kind": "QFLIA",
+        "premises": [
+          {
+            "const": 0,
+            "terms": [
+              [
+                1,
+                -1
+              ]
+            ]
+          },
+          {
+            "const": 4,
+            "terms": [
+              [
+                1,
+                1
+              ],
+              [
+                0,
+                -1
+              ]
+            ]
+          }
+        ]
+      },
+      "obligation_id": "first_slice.framing_pkt_ge_4",
+      "schema": 1,
+      "source_line": 295,
+      "source_path": "examples/first_slice.hf",
+      "source_sha256": "f8e20690842d98237d97faea8d0e1cce1a24e4019c17489f28eb3848dcf12d3f",
+      "summary": "0 <= payload_len, 4 + payload_len <= pkt_len -> pkt_len >= 4",
+      "width_bounds": [
+        {
+          "hi": 18446744073709551615,
+          "lo": 0,
+          "name": "pkt_len",
+          "var": 0,
+          "width": "W_usize"
+        },
+        {
+          "hi": 18446744073709551615,
+          "lo": 0,
+          "name": "payload_len",
+          "var": 1,
+          "width": "W_usize"
+        }
+      ]
+    },
+    {
+      "certificate": {
+        "kind": "CertFarkas",
+        "weights": [
+          0,
+          1,
+          1
+        ]
+      },
+      "certificate_bytes": 39,
+      "checker_unit_sha256": "06a4af898e282283d80e17817c151af24253e6d7307a0ec1c2434e1122452006",
+      "dependency_sha256": "a1cf5e2c601bc8b7c80f45b5f5837bbc8435922dd933c66484def844b19e7625",
+      "encoding_sha256": "41317c657c5c62a97de36a1fcbba6220740050768c755c2e596d8f60c5034ee9",
+      "obligation": {
+        "goal": {
+          "const": -64,
+          "terms": [
+            [
+              0,
+              1
+            ]
+          ]
+        },
+        "kind": "QFLIA",
+        "premises": [
+          {
+            "const": 0,
+            "terms": [
+              [
+                0,
+                -1
+              ]
+            ]
+          },
+          {
+            "const": -63,
+            "terms": [
+              [
+                0,
+                1
+              ]
+            ]
+          }
+        ]
+      },
+      "obligation_id": "copy_service.ring_occupancy_capacity",
+      "schema": 1,
+      "source_line": 282,
+      "source_path": "examples/copy_service.hf",
+      "source_sha256": "450d978c1cbcb25ac9f9997fed9e85a34c1c2ca7ba88b0010c0680602371d740",
+      "summary": "0 <= occ < 64 -> occ + 1 <= 64 (and 0 <= occ <= 64)",
+      "width_bounds": [
+        {
+          "hi": 4294967295,
+          "lo": 0,
+          "name": "occ",
+          "var": 0,
+          "width": "W_u32"
+        }
+      ]
+    },
+    {
+      "certificate": {
+        "kind": "CertFarkas",
+        "weights": [
+          0,
+          16,
+          1
+        ]
+      },
+      "certificate_bytes": 40,
+      "checker_unit_sha256": "06a4af898e282283d80e17817c151af24253e6d7307a0ec1c2434e1122452006",
+      "dependency_sha256": "a1cf5e2c601bc8b7c80f45b5f5837bbc8435922dd933c66484def844b19e7625",
+      "encoding_sha256": "a4f9b11c3a230a0786f027772a2023c75cedee421c6c16177d46ee25568ac400",
+      "obligation": {
+        "goal": {
+          "const": -1008,
+          "terms": [
+            [
+              0,
+              16
+            ]
+          ]
+        },
+        "kind": "QFLIA",
+        "premises": [
+          {
+            "const": 0,
+            "terms": [
+              [
+                0,
+                -1
+              ]
+            ]
+          },
+          {
+            "const": -63,
+            "terms": [
+              [
+                0,
+                1
+              ]
+            ]
+          }
+        ]
+      },
+      "obligation_id": "copy_service.slot_meta_bounds",
+      "schema": 1,
+      "source_line": 245,
+      "source_path": "examples/copy_service.hf",
+      "source_sha256": "450d978c1cbcb25ac9f9997fed9e85a34c1c2ca7ba88b0010c0680602371d740",
+      "summary": "0 <= slot_idx < 64 -> slot_idx * 16 + 16 <= 1024",
+      "width_bounds": [
+        {
+          "hi": 4294967295,
+          "lo": 0,
+          "name": "slot_idx",
+          "var": 0,
+          "width": "W_u32"
+        }
+      ]
+    },
+    {
+      "certificate": {
+        "kind": "CertFarkas",
+        "weights": [
+          0,
+          1,
+          1,
+          1
+        ]
+      },
+      "certificate_bytes": 41,
+      "checker_unit_sha256": "06a4af898e282283d80e17817c151af24253e6d7307a0ec1c2434e1122452006",
+      "dependency_sha256": "a1cf5e2c601bc8b7c80f45b5f5837bbc8435922dd933c66484def844b19e7625",
+      "encoding_sha256": "c69727ba124e5e577d2ba68c2c4e94d058a908b0400a2b93b1d4f21bf9ba64f5",
+      "obligation": {
+        "goal": {
+          "const": -4096,
+          "terms": [
+            [
+              0,
+              1
+            ]
+          ]
+        },
+        "kind": "QFLIA",
+        "premises": [
+          {
+            "const": 0,
+            "terms": [
+              [
+                0,
+                -1
+              ]
+            ]
+          },
+          {
+            "const": 0,
+            "terms": [
+              [
+                0,
+                1
+              ],
+              [
+                1,
+                -1
+              ]
+            ]
+          },
+          {
+            "const": -4096,
+            "terms": [
+              [
+                1,
+                1
+              ]
+            ]
+          }
+        ]
+      },
+      "obligation_id": "copy_service.payload_len_bound",
+      "schema": 1,
+      "source_line": 319,
+      "source_path": "examples/copy_service.hf",
+      "source_sha256": "450d978c1cbcb25ac9f9997fed9e85a34c1c2ca7ba88b0010c0680602371d740",
+      "summary": "0 <= len <= limit <= 4096 -> len <= 4096",
+      "width_bounds": [
+        {
+          "hi": 18446744073709551615,
+          "lo": 0,
+          "name": "len",
+          "var": 0,
+          "width": "W_usize"
+        },
+        {
+          "hi": 18446744073709551615,
+          "lo": 0,
+          "name": "limit",
+          "var": 1,
+          "width": "W_usize"
+        }
+      ]
+    },
+    {
+      "certificate": {
+        "kind": "CertCongruence",
+        "proof": {
+          "c1": {
+            "c1": {
+              "fn": 0,
+              "kind": "CCongr",
+              "subs": [
+                {
+                  "kind": "CRefl",
+                  "term": {
+                    "id": 0,
+                    "kind": "EVar"
+                  }
+                },
+                {
+                  "kind": "CSymm",
+                  "sub": {
+                    "idx": 0,
+                    "kind": "CAssump"
+                  }
+                }
+              ]
+            },
+            "c2": {
+              "idx": 1,
+              "kind": "CAssump"
+            },
+            "kind": "CTrans"
+          },
+          "c2": {
+            "fn": 0,
+            "kind": "CCongr",
+            "subs": [
+              {
+                "kind": "CRefl",
+                "term": {
+                  "id": 1,
+                  "kind": "EVar"
+                }
+              },
+              {
+                "idx": 0,
+                "kind": "CAssump"
+              }
+            ]
+          },
+          "kind": "CTrans"
+        }
+      },
+      "certificate_bytes": 355,
+      "checker_unit_sha256": "06a4af898e282283d80e17817c151af24253e6d7307a0ec1c2434e1122452006",
+      "dependency_sha256": "003f2532b05f7ba7704fd42e836e791344ca29702b6651690e1fb868529ccf30",
+      "encoding_sha256": "d44048083b6a7582631222b45375dc6acf048a34046c9414dfdfe15380c592a9",
+      "obligation": {
+        "goal": {
+          "lhs": {
+            "args": [
+              {
+                "id": 0,
+                "kind": "EVar"
+              },
+              {
+                "id": 3,
+                "kind": "EVar"
+              }
+            ],
+            "fn": 0,
+            "kind": "EApp"
+          },
+          "rhs": {
+            "args": [
+              {
+                "id": 1,
+                "kind": "EVar"
+              },
+              {
+                "id": 3,
+                "kind": "EVar"
+              }
+            ],
+            "fn": 0,
+            "kind": "EApp"
+          }
+        },
+        "kind": "QFEUF",
+        "premises": [
+          {
+            "lhs": {
+              "id": 2,
+              "kind": "EVar"
+            },
+            "rhs": {
+              "id": 3,
+              "kind": "EVar"
+            }
+          },
+          {
+            "lhs": {
+              "args": [
+                {
+                  "id": 0,
+                  "kind": "EVar"
+                },
+                {
+                  "id": 2,
+                  "kind": "EVar"
+                }
+              ],
+              "fn": 0,
+              "kind": "EApp"
+            },
+            "rhs": {
+              "args": [
+                {
+                  "id": 1,
+                  "kind": "EVar"
+                },
+                {
+                  "id": 2,
+                  "kind": "EVar"
+                }
+              ],
+              "fn": 0,
+              "kind": "EApp"
+            }
+          }
+        ]
+      },
+      "obligation_id": "first_slice.frame_preservation_congruence",
+      "schema": 1,
+      "source_line": 189,
+      "source_path": "examples/first_slice.hf",
+      "source_sha256": "f8e20690842d98237d97faea8d0e1cce1a24e4019c17489f28eb3848dcf12d3f",
+      "summary": "frameIdx1 = frameIdx2, read(dst, frameIdx1) = read(old_dst, frameIdx1) -> read(dst, frameIdx2) = read(old_dst, frameIdx2)",
+      "width_bounds": [
+        {
+          "hi": 18446744073709551615,
+          "lo": 0,
+          "name": "frameIdx1",
+          "var": 2,
+          "width": "W_usize"
+        },
+        {
+          "hi": 18446744073709551615,
+          "lo": 0,
+          "name": "frameIdx2",
+          "var": 3,
+          "width": "W_usize"
+        }
+      ]
+    },
+    {
+      "certificate": {
+        "kind": "CertCongruence",
+        "proof": {
+          "c1": {
+            "c1": {
+              "fn": 0,
+              "kind": "CCongr",
+              "subs": [
+                {
+                  "kind": "CRefl",
+                  "term": {
+                    "id": 0,
+                    "kind": "EVar"
+                  }
+                },
+                {
+                  "fn": 1,
+                  "kind": "CCongr",
+                  "subs": [
+                    {
+                      "kind": "CSymm",
+                      "sub": {
+                        "idx": 0,
+                        "kind": "CAssump"
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            "c2": {
+              "idx": 1,
+              "kind": "CAssump"
+            },
+            "kind": "CTrans"
+          },
+          "c2": {
+            "fn": 0,
+            "kind": "CCongr",
+            "subs": [
+              {
+                "kind": "CRefl",
+                "term": {
+                  "id": 1,
+                  "kind": "EVar"
+                }
+              },
+              {
+                "fn": 1,
+                "kind": "CCongr",
+                "subs": [
+                  {
+                    "idx": 0,
+                    "kind": "CAssump"
+                  }
+                ]
+              }
+            ]
+          },
+          "kind": "CTrans"
+        }
+      },
+      "certificate_bytes": 423,
+      "checker_unit_sha256": "06a4af898e282283d80e17817c151af24253e6d7307a0ec1c2434e1122452006",
+      "dependency_sha256": "a1cf5e2c601bc8b7c80f45b5f5837bbc8435922dd933c66484def844b19e7625",
+      "encoding_sha256": "5e18a33a65f02c6d9e3e6f5a54cd99108d3d144cb009e4ae7e5f6b9b9dfb3e05",
+      "obligation": {
+        "goal": {
+          "lhs": {
+            "args": [
+              {
+                "id": 0,
+                "kind": "EVar"
+              },
+              {
+                "args": [
+                  {
+                    "id": 3,
+                    "kind": "EVar"
+                  }
+                ],
+                "fn": 1,
+                "kind": "EApp"
+              }
+            ],
+            "fn": 0,
+            "kind": "EApp"
+          },
+          "rhs": {
+            "args": [
+              {
+                "id": 1,
+                "kind": "EVar"
+              },
+              {
+                "args": [
+                  {
+                    "id": 3,
+                    "kind": "EVar"
+                  }
+                ],
+                "fn": 1,
+                "kind": "EApp"
+              }
+            ],
+            "fn": 0,
+            "kind": "EApp"
+          }
+        },
+        "kind": "QFEUF",
+        "premises": [
+          {
+            "lhs": {
+              "id": 2,
+              "kind": "EVar"
+            },
+            "rhs": {
+              "id": 3,
+              "kind": "EVar"
+            }
+          },
+          {
+            "lhs": {
+              "args": [
+                {
+                  "id": 0,
+                  "kind": "EVar"
+                },
+                {
+                  "args": [
+                    {
+                      "id": 2,
+                      "kind": "EVar"
+                    }
+                  ],
+                  "fn": 1,
+                  "kind": "EApp"
+                }
+              ],
+              "fn": 0,
+              "kind": "EApp"
+            },
+            "rhs": {
+              "args": [
+                {
+                  "id": 1,
+                  "kind": "EVar"
+                },
+                {
+                  "args": [
+                    {
+                      "id": 2,
+                      "kind": "EVar"
+                    }
+                  ],
+                  "fn": 1,
+                  "kind": "EApp"
+                }
+              ],
+              "fn": 0,
+              "kind": "EApp"
+            }
+          }
+        ]
+      },
+      "obligation_id": "copy_service.staged_frame_congruence",
+      "schema": 1,
+      "source_line": 505,
+      "source_path": "examples/copy_service.hf",
+      "source_sha256": "450d978c1cbcb25ac9f9997fed9e85a34c1c2ca7ba88b0010c0680602371d740",
+      "summary": "frameIdx1 = frameIdx2 -> read(dst, slot_off(frameIdx2)) = read(old_dst, slot_off(frameIdx2))",
+      "width_bounds": [
+        {
+          "hi": 18446744073709551615,
+          "lo": 0,
+          "name": "frameIdx1",
+          "var": 2,
+          "width": "W_usize"
+        },
+        {
+          "hi": 18446744073709551615,
+          "lo": 0,
+          "name": "frameIdx2",
+          "var": 3,
+          "width": "W_usize"
+        }
+      ]
+    },
+    {
+      "certificate": {
+        "kind": "CertRup",
+        "steps": [
+          {
+            "clause": [
+              [
+                0,
+                false
+              ]
+            ],
+            "hints": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              7,
+              9,
+              13,
+              14,
+              17,
+              20,
+              24,
+              27,
+              31,
+              34,
+              38,
+              41,
+              45,
+              48,
+              51,
+              53,
+              56,
+              59,
+              62
+            ],
+            "id": 63
+          },
+          {
+            "clause": [
+              [
+                0,
+                true
+              ],
+              [
+                1,
+                false
+              ]
+            ],
+            "hints": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              8,
+              11,
+              13,
+              14,
+              17,
+              20,
+              24,
+              27,
+              31,
+              34,
+              38,
+              41,
+              45,
+              48,
+              51,
+              53,
+              56,
+              59,
+              62
+            ],
+            "id": 64
+          },
+          {
+            "clause": [
+              [
+                0,
+                true
+              ]
+            ],
+            "hints": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              8,
+              20,
+              24,
+              27,
+              31,
+              34,
+              38,
+              41,
+              45,
+              48,
+              51,
+              60,
+              64,
+              10,
+              57,
+              62,
+              53,
+              54,
+              12,
+              14,
+              17
+            ],
+            "id": 65
+          },
+          {
+            "clause": [],
+            "hints": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              20,
+              24,
+              27,
+              31,
+              34,
+              38,
+              41,
+              45,
+              48,
+              51,
+              63,
+              64,
+              65
+            ],
+            "id": 66
+          }
+        ]
+      },
+      "certificate_bytes": 445,
+      "checker_unit_sha256": "06a4af898e282283d80e17817c151af24253e6d7307a0ec1c2434e1122452006",
+      "dependency_sha256": "003f2532b05f7ba7704fd42e836e791344ca29702b6651690e1fb868529ccf30",
+      "encoding_sha256": "e28c9265fce40ea3389d69ab22bd2ed0a0fd146c04402d4f4aa9bba95148a3c6",
+      "obligation": {
+        "cnf": [
+          [
+            [
+              7,
+              false
+            ]
+          ],
+          [
+            [
+              6,
+              false
+            ]
+          ],
+          [
+            [
+              5,
+              false
+            ]
+          ],
+          [
+            [
+              4,
+              false
+            ]
+          ],
+          [
+            [
+              3,
+              false
+            ]
+          ],
+          [
+            [
+              2,
+              false
+            ],
+            [
+              1,
+              false
+            ]
+          ],
+          [
+            [
+              2,
+              false
+            ],
+            [
+              0,
+              false
+            ]
+          ],
+          [
+            [
+              8,
+              false
+            ],
+            [
+              0,
+              true
+            ]
+          ],
+          [
+            [
+              8,
+              true
+            ],
+            [
+              0,
+              false
+            ]
+          ],
+          [
+            [
+              9,
+              false
+            ],
+            [
+              1,
+              true
+            ]
+          ],
+          [
+            [
+              9,
+              true
+            ],
+            [
+              1,
+              false
+            ]
+          ],
+          [
+            [
+              10,
+              false
+            ],
+            [
+              2,
+              false
+            ]
+          ],
+          [
+            [
+              10,
+              true
+            ],
+            [
+              2,
+              true
+            ]
+          ],
+          [
+            [
+              17,
+              false
+            ],
+            [
+              2,
+              true
+            ]
+          ],
+          [
+            [
+              17,
+              true
+            ],
+            [
+              2,
+              false
+            ]
+          ],
+          [
+            [
+              11,
+              false
+            ],
+            [
+              3,
+              false
+            ],
+            [
+              17,
+              false
+            ]
+          ],
+          [
+            [
+              11,
+              false
+            ],
+            [
+              3,
+              true
+            ],
+            [
+              17,
+              true
+            ]
+          ],
+          [
+            [
+              11,
+              true
+            ],
+            [
+              3,
+              false
+            ],
+            [
+              17,
+              true
+            ]
+          ],
+          [
+            [
+              11,
+              true
+            ],
+            [
+              3,
+              true
+            ],
+            [
+              17,
+              false
+            ]
+          ],
+          [
+            [
+              18,
+              false
+            ],
+            [
+              3,
+              true
+            ]
+          ],
+          [
+            [
+              18,
+              false
+            ],
+            [
+              17,
+              true
+            ]
+          ],
+          [
+            [
+              18,
+              true
+            ],
+            [
+              3,
+              false
+            ],
+            [
+              17,
+              false
+            ]
+          ],
+          [
+            [
+              12,
+              false
+            ],
+            [
+              4,
+              false
+            ],
+            [
+              18,
+              false
+            ]
+          ],
+          [
+            [
+              12,
+              false
+            ],
+            [
+              4,
+              true
+            ],
+            [
+              18,
+              true
+            ]
+          ],
+          [
+            [
+              12,
+              true
+            ],
+            [
+              4,
+              false
+            ],
+            [
+              18,
+              true
+            ]
+          ],
+          [
+            [
+              12,
+              true
+            ],
+            [
+              4,
+              true
+            ],
+            [
+              18,
+              false
+            ]
+          ],
+          [
+            [
+              19,
+              false
+            ],
+            [
+              4,
+              true
+            ]
+          ],
+          [
+            [
+              19,
+              false
+            ],
+            [
+              18,
+              true
+            ]
+          ],
+          [
+            [
+              19,
+              true
+            ],
+            [
+              4,
+              false
+            ],
+            [
+              18,
+              false
+            ]
+          ],
+          [
+            [
+              13,
+              false
+            ],
+            [
+              5,
+              false
+            ],
+            [
+              19,
+              false
+            ]
+          ],
+          [
+            [
+              13,
+              false
+            ],
+            [
+              5,
+              true
+            ],
+            [
+              19,
+              true
+            ]
+          ],
+          [
+            [
+              13,
+              true
+            ],
+            [
+              5,
+              false
+            ],
+            [
+              19,
+              true
+            ]
+          ],
+          [
+            [
+              13,
+              true
+            ],
+            [
+              5,
+              true
+            ],
+            [
+              19,
+              false
+            ]
+          ],
+          [
+            [
+              20,
+              false
+            ],
+            [
+              5,
+              true
+            ]
+          ],
+          [
+            [
+              20,
+              false
+            ],
+            [
+              19,
+              true
+            ]
+          ],
+          [
+            [
+              20,
+              true
+            ],
+            [
+              5,
+              false
+            ],
+            [
+              19,
+              false
+            ]
+          ],
+          [
+            [
+              14,
+              false
+            ],
+            [
+              6,
+              false
+            ],
+            [
+              20,
+              false
+            ]
+          ],
+          [
+            [
+              14,
+              false
+            ],
+            [
+              6,
+              true
+            ],
+            [
+              20,
+              true
+            ]
+          ],
+          [
+            [
+              14,
+              true
+            ],
+            [
+              6,
+              false
+            ],
+            [
+              20,
+              true
+            ]
+          ],
+          [
+            [
+              14,
+              true
+            ],
+            [
+              6,
+              true
+            ],
+            [
+              20,
+              false
+            ]
+          ],
+          [
+            [
+              21,
+              false
+            ],
+            [
+              6,
+              true
+            ]
+          ],
+          [
+            [
+              21,
+              false
+            ],
+            [
+              20,
+              true
+            ]
+          ],
+          [
+            [
+              21,
+              true
+            ],
+            [
+              6,
+              false
+            ],
+            [
+              20,
+              false
+            ]
+          ],
+          [
+            [
+              15,
+              false
+            ],
+            [
+              7,
+              false
+            ],
+            [
+              21,
+              false
+            ]
+          ],
+          [
+            [
+              15,
+              false
+            ],
+            [
+              7,
+              true
+            ],
+            [
+              21,
+              true
+            ]
+          ],
+          [
+            [
+              15,
+              true
+            ],
+            [
+              7,
+              false
+            ],
+            [
+              21,
+              true
+            ]
+          ],
+          [
+            [
+              15,
+              true
+            ],
+            [
+              7,
+              true
+            ],
+            [
+              21,
+              false
+            ]
+          ],
+          [
+            [
+              22,
+              false
+            ],
+            [
+              7,
+              true
+            ]
+          ],
+          [
+            [
+              22,
+              false
+            ],
+            [
+              21,
+              true
+            ]
+          ],
+          [
+            [
+              22,
+              true
+            ],
+            [
+              7,
+              false
+            ],
+            [
+              21,
+              false
+            ]
+          ],
+          [
+            [
+              16,
+              false
+            ],
+            [
+              22,
+              true
+            ]
+          ],
+          [
+            [
+              16,
+              true
+            ],
+            [
+              22,
+              false
+            ]
+          ],
+          [
+            [
+              23,
+              false
+            ],
+            [
+              11,
+              true
+            ]
+          ],
+          [
+            [
+              23,
+              false
+            ],
+            [
+              10,
+              true
+            ]
+          ],
+          [
+            [
+              23,
+              true
+            ],
+            [
+              11,
+              false
+            ],
+            [
+              10,
+              false
+            ]
+          ],
+          [
+            [
+              24,
+              false
+            ],
+            [
+              11,
+              true
+            ]
+          ],
+          [
+            [
+              24,
+              false
+            ],
+            [
+              9,
+              true
+            ]
+          ],
+          [
+            [
+              24,
+              true
+            ],
+            [
+              11,
+              false
+            ],
+            [
+              9,
+              false
+            ]
+          ],
+          [
+            [
+              25,
+              false
+            ],
+            [
+              11,
+              true
+            ]
+          ],
+          [
+            [
+              25,
+              false
+            ],
+            [
+              8,
+              true
+            ]
+          ],
+          [
+            [
+              25,
+              true
+            ],
+            [
+              11,
+              false
+            ],
+            [
+              8,
+              false
+            ]
+          ],
+          [
+            [
+              16,
+              true
+            ],
+            [
+              15,
+              true
+            ],
+            [
+              14,
+              true
+            ],
+            [
+              13,
+              true
+            ],
+            [
+              12,
+              true
+            ],
+            [
+              23,
+              true
+            ],
+            [
+              24,
+              true
+            ],
+            [
+              25,
+              true
+            ]
+          ]
+        ],
+        "kind": "QFSAT"
+      },
+      "obligation_id": "first_slice.framing_payload_bitblast_u8",
+      "schema": 1,
+      "source_line": 253,
+      "source_path": "examples/first_slice.hf",
+      "source_sha256": "f8e20690842d98237d97faea8d0e1cce1a24e4019c17489f28eb3848dcf12d3f",
+      "summary": "bit-blasted u8 residual: payload_len <= 4 -> 4 + payload_len <= 8",
+      "width_bounds": [
+        {
+          "hi": 255,
+          "lo": 0,
+          "name": "payload_len",
+          "var": 0,
+          "width": "W_u8"
+        }
+      ]
+    }
+  ],
+  "out_of_fragment": [
+    {
+      "obligation_id": "first_slice.quantified_frame_forall",
+      "out_of_fragment_reason": "quantified_universal_span_invariant",
+      "source_line": 340,
+      "source_path": "examples/first_slice.hf",
+      "source_sha256": "f8e20690842d98237d97faea8d0e1cce1a24e4019c17489f28eb3848dcf12d3f",
+      "status": "out_of_fragment"
+    },
+    {
+      "obligation_id": "copy_service.wrapping_stride_arithmetic",
+      "out_of_fragment_reason": "nonlinear_multiplication_and_bitwise_wrapping",
+      "source_line": 42,
+      "source_path": "examples/copy_service.hf",
+      "source_sha256": "450d978c1cbcb25ac9f9997fed9e85a34c1c2ca7ba88b0010c0680602371d740",
+      "status": "out_of_fragment"
+    }
+  ],
+  "production_admission": false,
+  "rocq_replay": {
+    "audited_replay_theorems": [
+      "replay_first_slice_framing_payload_bound",
+      "replay_qf_first_slice_framing_payload_bound",
+      "replay_first_slice_framing_dst_bound",
+      "replay_qf_first_slice_framing_dst_bound",
+      "replay_first_slice_framing_pkt_ge_4",
+      "replay_qf_first_slice_framing_pkt_ge_4",
+      "replay_copy_service_ring_occupancy_capacity",
+      "replay_qf_copy_service_ring_occupancy_capacity",
+      "replay_copy_service_slot_meta_bounds",
+      "replay_qf_copy_service_slot_meta_bounds",
+      "replay_copy_service_payload_len_bound",
+      "replay_qf_copy_service_payload_len_bound",
+      "replay_first_slice_frame_preservation_congruence",
+      "replay_qf_first_slice_frame_preservation_congruence",
+      "replay_copy_service_staged_frame_congruence",
+      "replay_qf_copy_service_staged_frame_congruence",
+      "replay_first_slice_framing_payload_bitblast_u8",
+      "replay_qf_first_slice_framing_payload_bitblast_u8"
+    ],
+    "audited_smt_reflect_theorems": [
+      "width_bounds_sound",
+      "width_bounds_lin_sound",
+      "check_farkas_cert_sound",
+      "farkas_refuses_satisfiable_goal",
+      "check_congruence_cert_sound",
+      "check_rup_cert_sound",
+      "rup_refuses_satisfiable_cnf",
+      "check_qf_cert_sound"
+    ],
+    "cold_replay_seconds": 28.037333,
+    "replay_gallina_bytes": 14704,
+    "replayed": true,
+    "reported_axioms": [],
+    "search_disabled": true,
+    "warm_replay_seconds": 0.005485,
+    "zero_axioms": true
+  },
+  "schema": 1,
+  "trial": "Q25fe"
+}
