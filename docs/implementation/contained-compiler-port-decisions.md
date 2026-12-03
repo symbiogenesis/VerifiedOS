@@ -485,3 +485,31 @@ this bounded Q39 replan commissions a proof-script-only repair in
 Consumer campaigns, HELLO reproduction/refusal controls, 270-argument
 typed/untyped target replay, manifest restaging, and hosted validation remain
 required before closing Q39 or Q43.
+
+### Approved extension to MenhirLib.Main.Make.parse_complete
+
+- **Diagnostic basis:** With `Validator_complete.is_validator_forall_items`
+  repaired, `coqchk -o -bytecode-compiler yes -norec compcert.cparser.Parser`
+  passes all of `Complete.*` in `2.71 s`, checks `MenhirLibParser.parse`
+  (`53.34 s`) and `MenhirLibParser.parse_correct` (`57.79 s`), and reaches
+  `MenhirLibParser.parse_complete`, where `Complete.Valid.complete_is_validator H`
+  triggers `coqchk`'s `l2r = false` right-hand unfolding of
+  `Complete.Valid.is_complete ()`.
+- **Authorized edit:** Keep `Definition parse`, `safe_validator`,
+  `complete_validator`, and `parse_correct` byte-for-byte untouched, and apply a
+  proof-script-only repair in opaque `Qed` theorem
+  `MenhirLib.Main.Make.parse_complete` using
+  `@eq_ind (unit -> bool) Complete.Valid.is_complete (fun f => f () = true -> Complete.Valid.is_complete () = true) (fun x => x) complete_validator (eq_refl Complete.Valid.is_complete) Hcomp`.
+- **Extended gates:** Gate 1 additionally compares exact `Set Printing All` and
+  `Set Printing Universes` frozen readings across generic `MenhirLib.Main.Make A`
+  and concrete
+  `Parser.MenhirLibParser.{complete_validator,safe_validator,parse,parse_correct,parse_complete,unambiguity}`
+  and
+  `Parser.{safe,complete,translation_unit_file,translation_unit_file_correct,translation_unit_file_complete}`;
+  Gate 2 compares all files under `extraction/` (334 `.ml`/`.mli` files; 337
+  files total); Gates 3 and 4 remain two fresh sealed Q39 qualifications across
+  the two independently lock-imported switches and genuine unchanged Q43
+  complete-tier default-index reuse plus read-only status.
+- **Budget:** At most 3 candidate edits or 30 active minutes for the repair and
+  frozen-reading/extraction verification under the
+  [portable proof workflow](../assurance/proof-assistance.md#bounded-repair-workflow).
