@@ -17,6 +17,15 @@ After workers commit their handoffs and stop using their lanes, start with a cle
 `main` checkout and run these commands there. Use `python3` on Linux.
 
 ```console
+python tools/run.py fanout complete batch-name --worktree <absolute-worker-path>
+```
+
+Use `complete` for the standard one-shot pass (initialize, integrate, repair,
+run scoped preparation, freeze CI scope and retire). If conflicts, co-reads or
+findings stop `complete`, resolve them on `main` and resume with `finish`.
+Stepped subcommands remain available when integrating incrementally:
+
+```console
 python tools/run.py fanout init batch-name --worktree <absolute-worker-path>
 python tools/run.py fanout integrate batch-name
 python tools/run.py fanout finish batch-name
@@ -41,22 +50,28 @@ retains. Omit both for an integrator-only batch.
 available, its latest unmerged non-merge commit's subject. Resolve conflicts on
 `main` and complete the merge before resuming.
 
-`finish` integrates remaining handoffs, runs `check --fix` and requires a clean
-tree. It freezes [CI selection](ci/README.md#change-selection) against the locally
+`finish` integrates remaining handoffs, runs `check --fix` (skipping redundant
+repair when resuming an unchanged `"retiring"` batch without `--path`) and
+requires a clean tree. It freezes [CI selection](ci/README.md#change-selection) against the locally
 stored `refs/remotes/<remote>/main`, including changes committed before `init`.
 The ref can be stale. Missing comparison history or a legacy journal without a
 full-validation policy selects full validation. Cold runs and proof readings
 keep the path-based Host CI selection. An unchanged resume uses the frozen
 decision.
 
-If the selection calls for full Host CI, `finish` runs `typecheck`,
-`test --only test_lanes` and `test --only test_retained_evidence`, each with a
-five-minute limit. A finding, crash, timeout or change to the checkout or
+If the selection calls for full Host CI, `finish` runs only the applicable
+local preparation checks concurrently (each with a five-minute limit) and
+prints any omitted unchanged checks as not required: `typecheck` when `tools/`
+changed, `test --only test_lanes` when code, hardware, proof or contract
+surfaces changed, and `test --only test_retained_evidence` when `tools/`,
+retained evidence, Markdown or JSON files changed (`--full-ci` or unavailable
+history runs all three). A finding, crash, timeout or change to the checkout or
 revision stops retirement.
 
-To commit integrator edits through `finish`, start with an empty staging area
-and pass a checkout-relative `--path <file>` for each file and
-`--message <message>`. The command shows status and diffs, new UTF-8 contents
+To commit integrator edits through `finish` (or an integrator-only `complete`),
+start with an empty staging area and pass a checkout-relative `--path <file>`
+for each file and `--message <message>`. `complete` refuses `--path` together
+with worker lanes so clean merges precede explicit integrator commits. The command shows status and diffs, new UTF-8 contents
 and new binary sizes and SHA-256 digests. It stages the named files for the
 checker, then commits their contents after repair. Resolve findings and
 co-reads, commit any other generated changes and record separate acceptance
@@ -89,11 +104,12 @@ rerunning preparation or retirement. Initialize a new batch for another revision
 
 ## Acceptance
 
-Use real temporary Git repositories to test offline initialization, integration
+Use real temporary Git repositories to test offline initialization, one-shot
+`complete`, integration
 and retirement with unchanged remote refs, no network, credential or CI calls,
 and refusal of the old wait option. Cover repeat completion, pending and completed
 legacy journals, changed inputs, partial retirement, local tracking comparisons,
-missing history and full, cold and reading overrides. Check that preparation
+missing history, scoped parallel preparation and full, cold and reading overrides. Check that preparation
 findings, timeouts and concurrent input changes block retirement. Retain controls
 for dirty paths, containment, branch identity, ancestry, outputs and host ownership.
 

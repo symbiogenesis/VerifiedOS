@@ -144,11 +144,11 @@ operations with independent handler fixtures and compare help with usage output.
 | `markdown` | host | Checks indexed authored Markdown table syntax with the locked MD055 and MD056 implementation, outside semantic-rule mutation replay. |
 | `prepare` | host for `python`; guest for `model` | `python --path FILE` fixes import ordering with the locked Ruff edition; `--check` reports without rewriting. `model --path FILE` runs the pinned model hooks on selected authored files. Repeat `--path` for each file and review the diff. This prepares inputs without builds, shared hooks or acceptance claims. |
 | `test` | host | Runs the tools' own behavioral tests, one module per subject under [tests/](tests/). |
-| `worktree` | host | Lists registered checkouts, creates a fresh branch at an explicit base under the primary checkout's `.worktrees/`, and verifies assigned worktrees, including host-provisioned locations. `--json` produces handoff data, including each lane's name and `lane_root`, the guest directory its outputs land in. |
+| `worktree` | host | Lists registered checkouts, creates one or more fresh branches (`create lane1 lane2 ...`) at an explicit base under the primary checkout's `.worktrees/`, and verifies assigned worktrees, including host-provisioned locations. `--json` produces handoff data, including each lane's name and `lane_root`, the guest directory its outputs land in. |
 | `retain` | host | Publishes explicitly mapped files into a new contained retained bundle and prints its hash-bound citation. See [retained evidence](../docs/implementation/retained-evidence/README.md) for the command and controls. It neither stages files nor edits the owning note. |
 | `release` | host | Generates and checks a CycloneDX SBOM and release manifest bound to the staged payload and proof artifacts. See [release assembly](#release-assembly-and-dependency-advisories). |
 | `dependency-audit` | host | Produces an exact-lock dependency inventory and can query OSV for advisory IDs. See [advisory coverage](#release-assembly-and-dependency-advisories). |
-| `fanout` | host | Records explicit worker handoffs, merges their commits into local `main`, repairs derived facts, records recommended CI scope and retires integrated batch-owned lanes. Never pushes, contacts remote Git or CI, or waits for hosted validation; the user owns publication and CI. See the [completion contract and usage](fanout.md). |
+| `fanout` | host | `complete` integrates worker handoffs onto local `main`, repairs derived facts, runs scoped parallel precompletion checks, freezes recommended CI scope and retires eligible batch-owned lanes in one pass (`init`, `integrate`, `finish` and `status` support stepped runs and conflict/finding resumes). Never pushes, contacts remote Git or CI, or waits for hosted validation; the user owns publication and CI. See the [completion contract and usage](fanout.md). |
 | `instrument-ci` | host | `dispatch` records its intent with a nonce before sending one request to [the instrument switch route](ci/README.md#instrument-switch-route). The hosted plan validates the supplied inputs; `--resume NONCE` recovers an interrupted dispatch by that nonce without posting again. `read --run ID` follows each artifact's redirect without credentials, extracts it under `out/instrument-ci/<run id>/`, holds its members to the staging allowlist and its inputs to the run, re-joins the run's verdict and says whether the run is closing evidence for a `--closing` commit. `dispatch --revision-from HEAD` resolves and journals a canonical local commit SHA; raw `--revision` remains available for hosted refusal qualification. `fanout` never runs it. |
 | `proof-search` | host | Retrieves current local proof examples and named Ltac definitions by query words, body tokens or authored requirement references, with bounded excerpts, source locations and SHA-256 identities. `--json` follows the tracked [JSON Schema](proof-search.schema.json). Results are advisory; the [portable workflow](../docs/assurance/proof-assistance.md) defines bounded tactic reuse, repair and the unchanged fresh proof gate. |
 | `rocq-census` | wsl / host help | Runs the [native metadata or census producer](rocq-census/README.md) against an explicit locked switch and copied precompiled inputs in a fresh native lane. Census mode binds native Search requests and emits field classifications and implementation provenance for adapter replay. Hosted exact assumptions, native controls and recursive kernel qualification remain separate acceptance joins. |
@@ -911,21 +911,27 @@ identity, and artifact hashes retain the actual built bytes and version stamp.
 
 ## Worktree isolation during fan-out
 
-The parent creates a dedicated worktree for each worker, including nested
-workers and scouts. Any host or guest Git that opens the repository must be
+The parent creates a dedicated worktree for each **writing** worker and any
+worker running builds or mutating tools (including nested writers). Read-only
+scouts and reviewers can inspect a clean, quiescent checkout (such as clean
+`main` before integration edits begin, or a committed, stopped worker checkout)
+without creating a worktree, provided they write nothing and run no gates or
+builds; provision a dedicated worktree for a reader only if its target checkout
+is concurrently mutated. Any host or guest Git that opens the repository must be
 2.48 or newer. The command finds the primary checkout with
 `git worktree list --porcelain -z`, creates lanes under its `.worktrees/` and
 uses `--relative-paths` with
 `extensions.relativeWorktrees` so Windows lanes work through WSL.
 [Ownership](../AGENTS.md#worktree-isolation-and-ownership) · [Worktree command](vos/cli/worktree.py) · [Git worktree](https://git-scm.com/docs/git-worktree/2.48.0)
 
-Create lanes serially at the intended committed base before dispatch. Land
+Create lanes serially (or in one pre-validated `worktree create` batch) at the
+intended committed base before dispatch. Land
 required uncommitted inputs first or record their explicit transfer.
 [Filesystem placement](#where-a-file-lives-and-which-lane-touches-it)
 
 ```console
 $ python tools/run.py worktree list --json
-$ python tools/run.py worktree create review-20260909-a --base HEAD --json
+$ python tools/run.py worktree create review-20260909-a review-20260909-b --base HEAD --json
 $ python tools/run.py worktree verify <absolute-worktree> --base <revision> --exact --json
 ```
 
@@ -959,17 +965,21 @@ eligible lanes. [Fan-out usage](fanout.md#usage) · [Retirement](fanout.md#requi
 
 ## Check scheduling during fan-out
 
-Assign focused and deferred checks before dispatch. Workers check coherent
-edits when results can guide changes. Scouts inspect without running gates.
+Assign narrow authoring checks before dispatch and verify once. Workers run
+only targeted checks needed to guide their own edit, skipping whole-corpus
+sweeps (`check`, `check --fix`, whole-repo `typecheck`, `markdown`, bare
+`run.py`, full-corpus `proofs`) unless debugging a failure that requires them.
+Scouts inspect without running gates. Skip redundant pre-merge vetting loops on
+unmerged worker branches unless a merge-blocking design question requires them.
 [Worktree handoff](#worktree-isolation-during-fan-out)
 
 | Changed surface | Feedback during lane work |
 | --- | --- |
-| Documents and cross-artifact facts | `python tools/run.py check` (or `python tools/check.py`) after a coherent edit batch. It checks the whole corpus; there is no file or rule filter. |
+| Documents and cross-artifact facts | Leave whole-corpus `python tools/run.py check` to integration (`fanout complete` / `fanout finish`), running it in a worker only when diagnosing a rule interaction. |
 | A checker rule | `python tools/run.py selftest --rule K-110`, substituting the changed rule, once the whole checker baseline is clean. This supplies only the selected rule's mutation evidence. |
 | Tool behavior | `python tools/run.py test --only gate`, substituting a module-name substring for the affected tests. |
-| Python sources or checker configuration | `python tools/run.py typecheck` after a coherent batch when feedback is needed before integration. It checks all tools; there is no path filter. |
-| Model, RTL or proofs | Use focused candidate checks when needed for debugging. Record the affected Guest CI lanes for the user under the [change-selection policy](ci/README.md#change-selection); retain separate checks for requirements outside its contract. |
+| Python sources or checker configuration | `python tools/run.py prepare python --path FILE` on edited files during authoring; leave full `typecheck` to `fanout complete` unless diagnosing cross-module type errors. |
+| Model, RTL or proofs | Use targeted single-file or local checks only when needed for debugging (`model typecheck`, single `.v` compile, etc.); do not run full `proofs` / `model` / `rtl` sweeps in worker lanes and again on `main`. Record the affected Guest CI lanes for the user under the [change-selection policy](ci/README.md#change-selection); retain separate checks for requirements outside its contract. |
 
 Before checks, use `python tools/run.py prepare python --path FILE` for
 locked import ordering or `prepare model --path FILE` for pinned hooks on
@@ -986,18 +996,23 @@ Run independent checks concurrently only with stable inputs and sufficient
 CPU and memory. Cap workers with `selftest --jobs N` and `test --jobs N`.
 Keep selftest sandboxes private and respect build, proof and oracle locks.
 
-The integrator closes the batch in this order.
+The integrator closes the batch in one pass:
 
-1. Merge lanes, resolve shared edits and record co-reads. Inspect
-   `git status --short --untracked-files=all` and intended diffs, then track
-   deliverables by path. Keep the checkout stable for checks.
-2. Use `python tools/run.py check --fix` for arithmetic repair while editing
-   or co-reading remains. Repair after authored inputs settle and repeat if
-   inputs change or new findings arise. Run intermediate checks when the
-   result can change an integration decision.
-3. Record focused verdicts and complete the handoff, including acceptance checks
-   outside Guest CI. Reuse evidence for unchanged inputs and refresh it for
-   changed inputs. Selected-rule selftest covers only its selected mutants.
+1. Run `python tools/run.py fanout complete <batch> --worktree <path> ...` from
+   clean `main` to initialize, merge committed lanes, run `check --fix`, run
+   changed-surface precompletion checks in parallel, freeze recommended CI scope,
+   and retire eligible lanes.
+2. If conflicts, shared edits, co-reads, or findings stop `complete`, resolve
+   them in **one post-merge vetting and `coread` pass** on `main`, inspect
+   `git status --short --untracked-files=all` and intended diffs, track new
+   deliverables by path, and resume with `python tools/run.py fanout finish <batch>`
+   (passing `--path` / `--message` for explicit integrator commits). Repeat
+   `check --fix` only if authored inputs change again.
+3. Do not re-run a worker's disjoint focused unit test on `main` when the merge
+   was clean and no other lane or integrator edit touched its inputs. Re-run a
+   focused check on `main` only when lanes overlapped, a conflict was resolved,
+   or acceptance requires a local joined check outside Host/Guest CI. Complete
+   the handoff for unchanged or refreshed inputs.
    [Validation handoff](../AGENTS.md#tool-execution-and-validation) · [Guest CI](ci/README.md)
 
 Follow the item's acceptance predicate and landing tier. Reserve the checkout
