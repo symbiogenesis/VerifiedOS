@@ -20,7 +20,6 @@ from ci import sail_emitter_qualification as emitter
 from vos import (
     asm,
     compiler_diff,
-    composer,
     copy_envelope,
     copy_package,
     copy_q25bb_client,
@@ -150,7 +149,10 @@ def _sha256_file(path: Path) -> str:
 
 
 def _json_digest(value: object) -> str:
-    return _sha256(composer.canonical_bytes(value))
+    encoded = json.dumps(
+        value, sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False,
+    ).encode("ascii")
+    return _sha256(encoded)
 
 
 def _write_json(path: Path, payload: object) -> bytes:
