@@ -8,7 +8,7 @@ import sys
 from datetime import datetime
 from pathlib import Path, PureWindowsPath
 
-from vos import holdfast_pin
+from vos import holdfast_pin, holdfast_readiness
 from vos.corpus import find_root
 
 
@@ -61,6 +61,28 @@ def _cmd_check(root: Path) -> int:
         f"{len(pin_doc['pinned_documents'])} document(s) and "
         f"{len(pin_doc['replays'])} active replay bundle(s)"
     )
+    return 0
+
+
+def _cmd_readiness(root: Path, args: argparse.Namespace) -> int:
+    scorecard = holdfast_readiness.verify_active_pin(root)
+    if args.portable_bundle:
+        scorecard["portable_bundle"] = holdfast_readiness.verify_portable_bundle(
+            Path(args.portable_bundle),
+            expected_revision=scorecard["revision"],
+        )
+    if args.json:
+        print(json.dumps(scorecard, indent=2, sort_keys=True))
+    else:
+        print(
+            f"ok holdfast readiness: {scorecard['revision'][:7]} "
+            f"(toolchain consistent={scorecard['cross_bundle_toolchain_consistent']}, "
+            f"primetime_ready={scorecard['primetime_ready']})"
+        )
+        print(f"  ready locally: {', '.join(scorecard['ready_locally'])}")
+        print(f"  pending hosted CI: {', '.join(scorecard['pending_verifiedos_hosted_ci'])}")
+        print(f"  pending VerifiedOS: {', '.join(scorecard['pending_verifiedos_producers'])}")
+        print(f"  pending HoldFast: {', '.join(scorecard['pending_holdfast_producers'])}")
     return 0
 
 
@@ -243,6 +265,16 @@ def main(argv: list[str] | None = None) -> int:
 
     sub.add_parser("check", help="validate tools/holdfast-pin.json, retained bundles, and pinned docs")
 
+    p_readiness = sub.add_parser(
+        "readiness",
+        help="independently verify cross-bundle toolchain consistency and open primetime gates",
+    )
+    p_readiness.add_argument("--json", action="store_true", help="emit JSON readiness scorecard")
+    p_readiness.add_argument(
+        "--portable-bundle",
+        help="also verify an exported HoldFast portable handoff bundle directory offline",
+    )
+
     p_sync = sub.add_parser("sync", help="rewrite pinned HoldFast URLs and pin lines in pinned docs")
     p_sync.add_argument("--revision", help="override target HoldFast commit/ref")
     p_sync.add_argument("--holdfast", help="path to HoldFast repository when checking --revision")
@@ -273,6 +305,8 @@ def main(argv: list[str] | None = None) -> int:
             return _cmd_status(root, args)
         if args.subcommand == "check":
             return _cmd_check(root)
+        if args.subcommand == "readiness":
+            return _cmd_readiness(root, args)
         if args.subcommand == "sync":
             return _cmd_sync(root, args)
         if args.subcommand == "replay":

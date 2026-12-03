@@ -1,0 +1,419 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Standalone fixed-package exporter and raw-entry-exclusion gate for HoldFast packet code."""
+
+import hashlib
+import json
+from collections.abc import Mapping, Sequence
+from pathlib import Path
+from typing import Any, Final, cast
+
+from vos import asm, copy_envelope, dialect, fixed_boot, package_artifacts, schema
+from vos.jsonutil import unique_object
+
+SCHEMA: Final = "verifiedos-holdfast-packet-package/1"
+PACKAGE_ID: Final = "holdfast-packet-validator"
+EXPORT_NAME: Final = "holdfast_packet_checked_entry"
+
+CHECKED_ENTRY_SYMBOL: Final = "__holdfast_packet_checked_entry"
+BOUND_CHECK_SYMBOL: Final = "__holdfast_packet_descriptor_bound_check"
+REFUSAL_SYMBOL: Final = "__holdfast_packet_entry_refused"
+RAW_ENTRY_SYMBOL: Final = "__holdfast_packet_raw_entry"
+BODY_ENTRY_SYMBOL: Final = "PrepareAndValidatePacket"
+
+_REQUIRED_SYMBOLS: Final[tuple[str, ...]] = (
+    CHECKED_ENTRY_SYMBOL,
+    BOUND_CHECK_SYMBOL,
+    REFUSAL_SYMBOL,
+    RAW_ENTRY_SYMBOL,
+    BODY_ENTRY_SYMBOL,
+)
+
+_FORBIDDEN_EXPORT_NAMES: Final[frozenset[str]] = frozenset({
+    RAW_ENTRY_SYMBOL,
+    REFUSAL_SYMBOL,
+    BOUND_CHECK_SYMBOL,
+    BODY_ENTRY_SYMBOL,
+    "holdfast_packet_raw_entry",
+    "holdfast_packet_entry_refused",
+})
+
+# ABI argument checks: (cap_reg, expected_bytes, expected_perm, is_first, has_bound_check_label)
+_GUARD_SPECS: Final[tuple[tuple[int, int, int, bool, bool], ...]] = (
+    (10, 136, 6, True, False),
+    (11, 56, 6, False, False),
+    (12, 40, 6, False, False),
+    (13, 40, 2, False, True),
+)
+
+_SOURCE_MARKER: Final = "# source-profile:"
+
+
+class PacketPackageError(ValueError):
+    """Raised when protected packet assembly, placement, or export violates package contracts."""
+
+
+def _sha256_bytes(raw: bytes) -> str:
+    return hashlib.sha256(raw).hexdigest()
+
+
+def _load_json_object(path: Path) -> dict[str, Any]:
+    if not path.is_file():
+        raise PacketPackageError(f"missing required report: {path}")
+    try:
+        loaded = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique_object)
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError, ValueError) as exc:
+        raise PacketPackageError(f"cannot read JSON object from {path}: {exc}") from exc
+    if not isinstance(loaded, dict):
+        raise PacketPackageError(f"expected JSON object in {path}")
+    return cast(dict[str, Any], loaded)
+
+
+def extract_protected_stream(
+    protected_dir: Path,
+    *,
+    expected_revision: str | None = None,
+) -> tuple[str, dict[str, Any]]:
+    """Extract and bind the standalone protected packet assembly stream from a protected-entry directory."""
+    report = _load_json_object(protected_dir / "report.json")
+    rev = report.get("producer_revision")
+    if not isinstance(rev, str) or len(rev) != 40:
+        raise PacketPackageError(f"invalid producer_revision in {protected_dir / 'report.json'}")
+    if expected_revision is not None and rev != expected_revision:
+        raise PacketPackageError(f"protected report revision {rev} differs from expected {expected_revision}")
+
+    cases = report.get("cases")
+    if not isinstance(cases, dict):
+        raise PacketPackageError("protected report missing cases object")
+    for case_name in ("overlap", "short", "truncated"):
+        case = cases.get(case_name)
+        if not isinstance(case, dict):
+            raise PacketPackageError(f"protected report missing case {case_name}")
+        if case.get("guard_memory_events") is not False and case.get("guard_memory_events") != 0:
+            raise PacketPackageError(f"protected case {case_name} recorded guard memory events")
+        if case.get("guard_memory_events") is False:
+            raise PacketPackageError(f"protected case {case_name} guard_memory_events must be integer 0")
+
+    for rel, key in (
+        ("packet_component.c", "component_sha256"),
+        ("compiler/packet_component.i", "preprocessed_sha256"),
+        ("compiler/packet_component.s", "component_assembly_sha256"),
+    ):
+        target = protected_dir / rel
+        if not target.is_file():
+            raise PacketPackageError(f"missing protected input: {target}")
+        expected_sha = report.get(key)
+        actual_sha = _sha256_bytes(target.read_bytes())
+        if actual_sha != expected_sha:
+            raise PacketPackageError(f"{rel} SHA-256 {actual_sha} differs from report {expected_sha}")
+
+    comp_s = (protected_dir / "compiler" / "packet_component.s").read_text(encoding="utf-8")
+    short_path = protected_dir / "short.s"
+    if not short_path.is_file():
+        raise PacketPackageError(f"missing protected assembly fixture: {short_path}")
+    short_s = short_path.read_text(encoding="utf-8")
+    guard_marker = f"{CHECKED_ENTRY_SYMBOL}:"
+    if guard_marker not in short_s or _SOURCE_MARKER not in short_s:
+        raise PacketPackageError(f"{short_path} missing guard or source-profile markers")
+    start = short_s.index(guard_marker)
+    comp_idx = short_s.index(_SOURCE_MARKER, start)
+    guard_block = short_s[start:comp_idx]
+    body_block = short_s[comp_idx:]
+    if body_block.strip() != comp_s.strip():
+        raise PacketPackageError("short.s packet component body differs from compiler/packet_component.s")
+
+    for sibling in ("overlap.s", "truncated.s"):
+        sib_path = protected_dir / sibling
+        if not sib_path.is_file():
+            continue
+        sib_text = sib_path.read_text(encoding="utf-8")
+        if guard_marker not in sib_text or _SOURCE_MARKER not in sib_text:
+            raise PacketPackageError(f"{sib_path} missing guard or source-profile markers")
+        s_idx = sib_text.index(guard_marker)
+        b_idx = sib_text.index(_SOURCE_MARKER, s_idx)
+        if sib_text[s_idx:b_idx] != guard_block or sib_text[b_idx:].strip() != comp_s.strip():
+            raise PacketPackageError(f"{sibling} differs from short.s protected component or guard")
+
+    # vos.asm splits mnemonics on spaces, whereas CompCert emits tabs before operands.
+    stream = (".text\n" + guard_block + "\n" + comp_s).replace("\t", " ")
+    return stream, report
+
+
+def _expected_guard_words(
+    text_base: int,
+    bound_check_addr: int,
+    refusal_addr: int,
+    raw_entry_addr: int,
+) -> list[int]:
+    insns: list[tuple[str, list[int]]] = []
+    observed_bound_pc: int | None = None
+    for cap_reg, expected_bytes, expected_perm, is_first, has_bound_label in _GUARD_SPECS:
+        insns.extend([
+            ("cgettag", [5, cap_reg]),
+            ("beq", [5, 0, refusal_addr]),
+            ("cgetsealed", [5, cap_reg]),
+            ("bne", [5, 0, refusal_addr]),
+            ("cgetbase", [6, cap_reg]),
+            ("cgetaddr", [5, cap_reg]),
+            ("bne", [5, 6, refusal_addr]),
+            ("andi", [5, 6, 7]),
+            ("bne", [5, 0, refusal_addr]),
+            ("cgetlen", [5, cap_reg]),
+            ("addiw", [7, 0, expected_bytes]),
+        ])
+        if has_bound_label:
+            observed_bound_pc = text_base + 4 * len(insns)
+        insns.extend([
+            ("bne", [5, 7, refusal_addr]),
+            ("cgetperm", [5, cap_reg]),
+            ("addiw", [7, 0, expected_perm]),
+            ("bne", [5, 7, refusal_addr]),
+        ])
+        if not is_first:
+            insns.append(("bltu", [6, 28, refusal_addr]))
+        insns.append(("addi", [28, 6, expected_bytes]))
+
+    insns.append(("cjal", [0, raw_entry_addr]))
+    expected_refusal_addr = text_base + 4 * len(insns)
+    if observed_bound_pc != bound_check_addr:
+        raise PacketPackageError(
+            f"{BOUND_CHECK_SYMBOL} at {bound_check_addr:#x} differs from expected {observed_bound_pc}"
+        )
+    if expected_refusal_addr != refusal_addr:
+        raise PacketPackageError(
+            f"{REFUSAL_SYMBOL} at {refusal_addr:#x} differs from expected {expected_refusal_addr:#x}"
+        )
+    insns.extend([
+        ("addiw", [10, 0, 1]),
+        ("cjalr", [0, 1, 0]),
+    ])
+    return [dialect.encode(op, ops, text_base + 4 * idx) for idx, (op, ops) in enumerate(insns)]
+
+
+def verify_guard_machine_code(
+    rx: bytes,
+    symbols: Mapping[str, tuple[str, int]],
+    text_base: int,
+) -> dict[str, int]:
+    """Decode and verify the protected entry guard and refusal stub machine words."""
+    addrs: dict[str, int] = {}
+    for sym in _REQUIRED_SYMBOLS:
+        if sym not in symbols:
+            raise PacketPackageError(f"missing required packet symbol: {sym}")
+        section, address = symbols[sym]
+        if section != ".text":
+            raise PacketPackageError(f"packet symbol {sym} must reside in .text, found {section}")
+        addrs[sym] = address
+
+    checked_addr = addrs[CHECKED_ENTRY_SYMBOL]
+    bound_addr = addrs[BOUND_CHECK_SYMBOL]
+    refusal_addr = addrs[REFUSAL_SYMBOL]
+    raw_addr = addrs[RAW_ENTRY_SYMBOL]
+
+    if checked_addr != text_base:
+        raise PacketPackageError(
+            f"{CHECKED_ENTRY_SYMBOL} must be at offset 0 ({text_base:#x}), found {checked_addr:#x}"
+        )
+    if not checked_addr < bound_addr < refusal_addr < raw_addr:
+        raise PacketPackageError("packet guard symbols are not in checked < bound < refusal < raw order")
+
+    expected_words = _expected_guard_words(text_base, bound_addr, refusal_addr, raw_addr)
+    guard_bytes = 4 * len(expected_words)
+    if len(rx) < guard_bytes:
+        raise PacketPackageError("assembled RX bytes shorter than expected guard prologue")
+
+    for idx, expected_word in enumerate(expected_words):
+        actual_word = int.from_bytes(rx[4 * idx : 4 * (idx + 1)], "little")
+        if actual_word != expected_word:
+            raise PacketPackageError(
+                f"guard instruction word mismatch at offset {4 * idx:#x}: "
+                f"{actual_word:#010x} != {expected_word:#010x}"
+            )
+
+    return {sym: addr - text_base for sym, addr in addrs.items()}
+
+
+def _check_first_class_placements(
+    bases: Sequence[int],
+    rx_len: int,
+    configuration_path: Path | None,
+) -> None:
+    if len(set(bases)) != len(bases):
+        raise PacketPackageError("checked placements must be distinct")
+    for base in bases:
+        if type(base) is not int or base < 0 or base % 4 or base + rx_len > package_artifacts.ADDRESS_LIMIT:
+            raise PacketPackageError(
+                f"packet placement {base:#x} must be 4-byte aligned inside 36-bit physical space"
+            )
+    if configuration_path is None:
+        return
+    try:
+        memory = fixed_boot._memory(configuration_path.read_bytes())
+    except (OSError, ValueError) as exc:
+        raise PacketPackageError(f"cannot read target memory configuration {configuration_path}: {exc}") from exc
+    first_class_exec = [region for region in memory if region.memory_class == 0 and region.executable]
+    if not first_class_exec:
+        raise PacketPackageError("target configuration has no executable FirstClass memory region")
+    for base in bases:
+        end = base + rx_len
+        if not any(region.base <= base and end <= region.base + region.size for region in first_class_exec):
+            raise PacketPackageError(
+                f"packet placement {base:#x}..{end:#x} falls outside executable FirstClass MainMemory"
+            )
+
+
+def assemble_standalone(
+    stream: str,
+    *,
+    base: int = 0x80000000,
+    check_placements: Sequence[int] = (0x80100000, 0x80200000),
+    configuration_path: Path | None = None,
+    elf_checks: Sequence[tuple[Path, int]] = (),
+) -> dict[str, Any]:
+    """Assemble standalone protected packet component and verify zero data and placement invariance."""
+    try:
+        (text, data), symbols, _ = asm.Assembler(stream, PACKAGE_ID, text_base=base).assemble()
+    except (asm.AsmError, ValueError) as exc:
+        raise PacketPackageError(f"failed to assemble standalone packet component: {exc}") from exc
+
+    rx = bytes(text.data)
+    if not rx:
+        raise PacketPackageError("packet component produced empty .text")
+    if data.data:
+        raise PacketPackageError(f"packet component must not emit .data bytes (got {len(data.data)})")
+    if any(section != ".text" for section, _ in symbols.values()):
+        raise PacketPackageError("packet component symbols must reside exclusively in .text")
+
+    offsets = verify_guard_machine_code(rx, symbols, base)
+    all_bases = [base, *check_placements]
+    _check_first_class_placements(all_bases, len(rx), configuration_path)
+
+    for placed_base in check_placements:
+        try:
+            (p_text, p_data), p_symbols, _ = asm.Assembler(
+                stream, f"{PACKAGE_ID}@{placed_base:#x}", text_base=placed_base
+            ).assemble()
+        except (asm.AsmError, ValueError) as exc:
+            raise PacketPackageError(f"failed placement assembly at {placed_base:#x}: {exc}") from exc
+        if bytes(p_text.data) != rx or p_data.data:
+            raise PacketPackageError(f"packet placement at {placed_base:#x} changed RX bytes or emitted .data")
+        expected_symbols = {
+            name: (sec, placed_base + addr - base) for name, (sec, addr) in symbols.items()
+        }
+        if p_symbols != expected_symbols:
+            raise PacketPackageError(f"packet placement at {placed_base:#x} altered relative symbol offsets")
+
+    for elf_path, guard_pc in elf_checks:
+        if not elf_path.is_file():
+            raise PacketPackageError(f"missing ELF check target: {elf_path}")
+        elf_img = copy_envelope.read_elf(elf_path.read_bytes())
+        start = guard_pc - elf_img.text_base
+        if start < 0 or start + len(rx) > len(elf_img.text):
+            raise PacketPackageError(f"guard_pc {guard_pc:#x} out of .text range in {elf_path}")
+        if elf_img.text[start : start + len(rx)] != rx:
+            raise PacketPackageError(f"standalone packet RX bytes differ from ELF {elf_path} at {guard_pc:#x}")
+
+    return {
+        "rx": rx,
+        "rx_bytes": len(rx),
+        "rx_sha256": _sha256_bytes(rx),
+        "base": base,
+        "checked_code_bases": all_bases,
+        "offsets": offsets,
+        "symbols": symbols,
+    }
+
+
+def export_fixed_package(
+    assembled: Mapping[str, Any],
+    *,
+    report: Mapping[str, Any],
+    context: Mapping[str, str],
+    source_closure_bytes: bytes,
+    contract_bytes: bytes,
+    proofs: Mapping[str, Any],
+    entry_offset: int | None = None,
+    exports: Sequence[Mapping[str, Any]] | None = None,
+    production_admission: bool = False,
+) -> dict[str, Any]:
+    """Build and schema-validate a fixed-package manifest excluding raw-entry exports."""
+    if production_admission is not False:
+        raise PacketPackageError("production_admission cannot be set True before installed wiring and admission")
+
+    offsets = cast(dict[str, int], assembled["offsets"])
+    checked_offset = offsets[CHECKED_ENTRY_SYMBOL]
+    raw_offset = offsets[RAW_ENTRY_SYMBOL]
+    refusal_offset = offsets[REFUSAL_SYMBOL]
+    bound_offset = offsets[BOUND_CHECK_SYMBOL]
+
+    chosen_entry = checked_offset if entry_offset is None else entry_offset
+    if type(chosen_entry) is not int or chosen_entry != checked_offset:
+        raise PacketPackageError(
+            f"fixed-package entry offset {chosen_entry!r} must equal {CHECKED_ENTRY_SYMBOL} ({checked_offset})"
+        )
+
+    export_list: list[dict[str, Any]] = (
+        [{"name": EXPORT_NAME, "offset": checked_offset}]
+        if exports is None
+        else [dict(item) for item in exports]
+    )
+    for item in export_list:
+        name = item.get("name")
+        off = item.get("offset")
+        if name in _FORBIDDEN_EXPORT_NAMES or off in (raw_offset, refusal_offset, bound_offset):
+            raise PacketPackageError(f"forbidden internal/raw packet symbol exported: {item!r}")
+    if len(export_list) != 1 or export_list[0].get("name") != EXPORT_NAME:
+        raise PacketPackageError(
+            f"fixed-package exports must contain only {EXPORT_NAME!r}; got {export_list!r}"
+        )
+    export_offset = export_list[0].get("offset")
+    if type(export_offset) is not int or export_offset != checked_offset:
+        raise PacketPackageError(
+            f"{EXPORT_NAME} export offset {export_offset!r} must equal {checked_offset}"
+        )
+
+    rx_bytes = cast(int, assembled["rx_bytes"])
+    rx_sha = cast(str, assembled["rx_sha256"])
+
+    fixed_package: dict[str, Any] = {
+        "schema_version": 1,
+        "package_id": PACKAGE_ID,
+        "context": dict(context),
+        "source_closure": {"sha256": _sha256_bytes(source_closure_bytes), "bytes": len(source_closure_bytes)},
+        "contract": {"sha256": _sha256_bytes(contract_bytes), "bytes": len(contract_bytes)},
+        "span": rx_bytes,
+        "alignment": 4,
+        "regions": [
+            {
+                "name": "text",
+                "kind": "code",
+                "offset": 0,
+                "alignment": 4,
+                "memory_class": 0,
+                "object": {"sha256": rx_sha, "bytes": rx_bytes},
+            }
+        ],
+        "entry": chosen_entry,
+        "exports": export_list,
+        "proofs": dict(proofs),
+    }
+
+    try:
+        schema.validate(package_artifacts.SCHEMA, fixed_package)
+    except ValueError as exc:
+        raise PacketPackageError(f"fixed-package schema validation failed: {exc}") from exc
+
+    package_canonical = package_artifacts.canonical(fixed_package)
+    return {
+        "schema": SCHEMA,
+        "producer_revision": report.get("producer_revision"),
+        "component_assembly_sha256": report.get("component_assembly_sha256"),
+        "fixed_package": fixed_package,
+        "fixed_package_sha256": _sha256_bytes(package_canonical),
+        "rx_bytes": rx_bytes,
+        "rx_sha256": rx_sha,
+        "checked_code_bases": list(cast(Sequence[int], assembled["checked_code_bases"])),
+        "raw_entry_excluded_from_exports": True,
+        "raw_entry_internal_offset": raw_offset,
+        "production_admission": False,
+        "installed_wiring": "pending-import-sentry-and-caller-derivation",
+    }

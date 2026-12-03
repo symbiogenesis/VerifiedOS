@@ -1,0 +1,385 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Independent offline readiness verification across pinned HoldFast handoff bundles."""
+
+import gzip
+import hashlib
+import json
+import re
+from collections.abc import Mapping
+from pathlib import Path
+from typing import Any, Final, cast
+
+from vos import copy_q25bb_client, holdfast_pin
+from vos.jsonutil import unique_object
+
+SCHEMA: Final = "verifiedos-holdfast-readiness/1"
+
+_SHA256_RE: Final = re.compile(r"[0-9a-f]{64}")
+_REVISION_RE: Final = re.compile(r"[0-9a-f]{40}")
+
+_EXPECTED_DEPLOYED_CLAIMS: Final[dict[str, tuple[str, ...]]] = {
+    "Q25ba": (
+        "entry_descriptor_validity",
+        "packet_functional_result",
+        "returned_view_authority",
+    ),
+    "Q25bb": (
+        "copy_service_exact_image_admission",
+        "copy_service_installed_wiring",
+        "copy_service_target_envelopes",
+    ),
+}
+
+_NON_ACCEPTANCE_TOP_FLAGS: Final[tuple[str, ...]] = (
+    "artifact_accepted",
+    "production_admission",
+    "full_machine_refinement_closed",
+)
+
+
+class ReadinessError(ValueError):
+    """Raised when a HoldFast handoff, bundle, or live pin fails readiness checks."""
+
+
+def _sha256_bytes(raw: bytes) -> str:
+    return hashlib.sha256(raw).hexdigest()
+
+
+def _sha256_file(path: Path) -> str:
+    if not path.is_file():
+        raise ReadinessError(f"missing required file: {path}")
+    return _sha256_bytes(path.read_bytes())
+
+
+def _load_json_object(path: Path, *, gzipped: bool = False) -> dict[str, Any]:
+    if not path.is_file():
+        raise ReadinessError(f"missing required JSON file: {path}")
+    try:
+        raw = path.read_bytes()
+        text = (gzip.decompress(raw) if gzipped else raw).decode("utf-8")
+        loaded = json.loads(text, object_pairs_hook=unique_object)
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError, ValueError) as exc:
+        raise ReadinessError(f"cannot read JSON object from {path}: {exc}") from exc
+    if not isinstance(loaded, dict):
+        raise ReadinessError(f"expected JSON object in {path}")
+    return cast(dict[str, Any], loaded)
+
+
+def _as_dict(value: object, label: str) -> dict[str, Any]:
+    if not isinstance(value, dict):
+        raise ReadinessError(f"{label}: expected JSON object")
+    return cast(dict[str, Any], value)
+
+
+def _require_hex(value: object, pattern: re.Pattern[str], label: str) -> str:
+    if not isinstance(value, str) or pattern.fullmatch(value) is None:
+        raise ReadinessError(f"{label}: expected matching hex digest, got {value!r}")
+    return value
+
+
+def _require_sha256(value: object, label: str) -> str:
+    return _require_hex(value, _SHA256_RE, label)
+
+
+def _require_revision(value: object, label: str, expected: str | None = None) -> str:
+    revision = _require_hex(value, _REVISION_RE, label)
+    if expected is not None and revision != expected:
+        raise ReadinessError(f"{label}: expected revision {expected}, got {revision}")
+    return revision
+
+
+def canonical_handoff_digest(payload: Mapping[str, Any]) -> str:
+    """Compute the compact canonical SHA-256 used by HoldFast handoff manifests."""
+    copy = dict(payload)
+    copy.pop("manifest_sha256", None)
+    encoded = json.dumps(
+        copy,
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=True,
+        allow_nan=False,
+    ).encode("ascii")
+    return hashlib.sha256(encoded).hexdigest()
+
+
+def _verify_protected_entry_cases(report: Mapping[str, Any], expected_revision: str, label: str) -> None:
+    _require_revision(report.get("producer_revision"), f"{label}.producer_revision", expected_revision)
+    cases = _as_dict(report.get("cases"), f"{label}.cases")
+    for case_name in ("overlap", "short", "truncated"):
+        case = _as_dict(cases.get(case_name), f"{label}.cases.{case_name}")
+        if case.get("guard_memory_events") is not False and case.get("guard_memory_events") != 0:
+            raise ReadinessError(f"{label}.cases.{case_name}: expected guard_memory_events == 0")
+        if case.get("guard_memory_events") is False:
+            raise ReadinessError(f"{label}.cases.{case_name}: guard_memory_events must be integer 0")
+        if case_name in ("overlap", "short"):
+            if case.get("outcome") != "FramingShort":
+                raise ReadinessError(f"{label}.cases.{case_name}: expected outcome FramingShort")
+        else:
+            if case.get("refusal_pc") is None or isinstance(case.get("refusal_pc"), bool):
+                raise ReadinessError(f"{label}.cases.truncated: expected non-null refusal_pc")
+
+
+def verify_handoff_payload(payload: dict[str, Any], *, expected_revision: str | None = None) -> dict[str, Any]:
+    """Verify integrity, revision binding, non-acceptance flags, and toolchain IDs of a handoff JSON."""
+    if type(payload.get("schema")) is not int or payload.get("schema") != 1:
+        raise ReadinessError(f"handoff.schema: expected integer 1, got {payload.get('schema')!r}")
+
+    claimed_digest = _require_sha256(payload.get("manifest_sha256"), "handoff.manifest_sha256")
+    computed_digest = canonical_handoff_digest(payload)
+    if claimed_digest != computed_digest:
+        raise ReadinessError(
+            f"handoff.manifest_sha256 mismatch: claimed {claimed_digest}, computed {computed_digest}"
+        )
+
+    revision = _require_revision(payload.get("git_revision"), "handoff.git_revision", expected_revision)
+
+    for flag in _NON_ACCEPTANCE_TOP_FLAGS:
+        if payload.get(flag) is not False:
+            raise ReadinessError(f"handoff.{flag}: premature acceptance {payload.get(flag)!r}; expected False")
+
+    deployed_raw = _as_dict(payload.get("deployed_claims"), "handoff.deployed_claims")
+    normalized_claims: dict[str, dict[str, bool]] = {}
+    for suite, fields in _EXPECTED_DEPLOYED_CLAIMS.items():
+        suite_obj = _as_dict(deployed_raw.get(suite), f"handoff.deployed_claims.{suite}")
+        normalized_claims[suite] = {}
+        for field in fields:
+            val = suite_obj.get(field)
+            if val is not False:
+                raise ReadinessError(
+                    f"handoff.deployed_claims.{suite}.{field}: premature claim {val!r}; expected False"
+                )
+            normalized_claims[suite][field] = False
+        for extra_key, extra_val in suite_obj.items():
+            if extra_key == "descriptions" or extra_key in normalized_claims[suite]:
+                continue
+            if isinstance(extra_val, bool):
+                if extra_val is not False:
+                    raise ReadinessError(
+                        f"handoff.deployed_claims.{suite}.{extra_key}: unexpected True deployed claim"
+                    )
+                normalized_claims[suite][extra_key] = False
+
+    tools_raw = _as_dict(payload.get("verifiedos_tools"), "handoff.verifiedos_tools")
+    tools: dict[str, str] = {}
+    for tool_name in ("ccomp", "simulator", "profile"):
+        tool_entry = _as_dict(tools_raw.get(tool_name), f"handoff.verifiedos_tools.{tool_name}")
+        tools[tool_name] = _require_sha256(
+            tool_entry.get("sha256"), f"handoff.verifiedos_tools.{tool_name}.sha256"
+        )
+
+    return {
+        "revision": revision,
+        "manifest_sha256": claimed_digest,
+        "verifiedos_tools": tools,
+        "deployed_claims": normalized_claims,
+        "non_acceptance": {flag: False for flag in _NON_ACCEPTANCE_TOP_FLAGS},
+    }
+
+
+def verify_portable_bundle(bundle_dir: Path, *, expected_revision: str | None = None) -> dict[str, Any]:
+    """Verify an exported HoldFast portable handoff directory offline."""
+    if not bundle_dir.is_dir():
+        raise ReadinessError(f"portable bundle directory does not exist: {bundle_dir}")
+
+    handoff = _load_json_object(bundle_dir / "handoff.json")
+    verified = verify_handoff_payload(handoff, expected_revision=expected_revision)
+    revision = cast(str, verified["revision"])
+
+    prot_meta = _as_dict(handoff.get("protected_entry"), "handoff.protected_entry")
+    expected_report_sha = _require_sha256(
+        prot_meta.get("report_sha256"), "handoff.protected_entry.report_sha256"
+    )
+    protected_dir = bundle_dir / "protected"
+    report_path = protected_dir / "report.json"
+    actual_report_sha = _sha256_file(report_path)
+    if actual_report_sha != expected_report_sha:
+        raise ReadinessError(
+            f"portable protected/report.json SHA-256 mismatch: {actual_report_sha} != {expected_report_sha}"
+        )
+
+    report = _load_json_object(report_path)
+    _verify_protected_entry_cases(report, revision, "portable.protected.report")
+
+    comp_sha = _require_sha256(report.get("component_sha256"), "portable.protected.component_sha256")
+    pre_sha = _require_sha256(report.get("preprocessed_sha256"), "portable.protected.preprocessed_sha256")
+    asm_sha = _require_sha256(
+        report.get("component_assembly_sha256"), "portable.protected.component_assembly_sha256"
+    )
+
+    for rel, expected_sha in (
+        ("packet_component.c", comp_sha),
+        ("compiler/packet_component.i", pre_sha),
+        ("compiler/packet_component.s", asm_sha),
+    ):
+        actual = _sha256_file(protected_dir / rel)
+        if actual != expected_sha:
+            raise ReadinessError(f"portable protected/{rel} SHA-256 mismatch: {actual} != {expected_sha}")
+
+    pkt_meta = _as_dict(handoff.get("packet_replay"), "handoff.packet_replay")
+    expected_receipt_sha = _require_sha256(
+        pkt_meta.get("receipt_sha256"), "handoff.packet_replay.receipt_sha256"
+    )
+    actual_receipt_sha = _sha256_file(bundle_dir / "packet" / "qualification.json")
+    if actual_receipt_sha != expected_receipt_sha:
+        raise ReadinessError(
+            f"portable packet/qualification.json SHA-256 mismatch: {actual_receipt_sha} != {expected_receipt_sha}"
+        )
+
+    return {
+        "ok": True,
+        "bundle_dir": str(bundle_dir),
+        "revision": revision,
+        "manifest_sha256": verified["manifest_sha256"],
+        "protected_report_sha256": actual_report_sha,
+        "packet_receipt_sha256": actual_receipt_sha,
+        "component_assembly_sha256": asm_sha,
+        "deployed_claims": verified["deployed_claims"],
+        "primetime_ready": False,
+    }
+
+
+def verify_active_pin(root: Path) -> dict[str, Any]:
+    """Verify the active pin, cross-bundle toolchain consistency, and remaining primetime gates."""
+    pin_errors = holdfast_pin.check_pin(root)
+    if pin_errors:
+        raise ReadinessError("; ".join(pin_errors))
+
+    pin = holdfast_pin.load_pin(root)
+    revision = _require_revision(pin.get("revision"), "pin.revision")
+    previous_revision = _require_revision(pin.get("previous_revision"), "pin.previous_revision")
+
+    replays = _as_dict(pin.get("replays"), "pin.replays")
+    ev_root = root / holdfast_pin.EVIDENCE_REL
+    bundle_dirs: dict[str, Path] = {}
+    bundle_manifests: dict[str, dict[str, str]] = {}
+    for kind in ("q25ba", "q25bb", "q35"):
+        entry = _as_dict(replays.get(kind), f"pin.replays.{kind}")
+        rel = entry.get("path")
+        sha = _require_sha256(entry.get("sha256"), f"pin.replays.{kind}.sha256")
+        if not isinstance(rel, str):
+            raise ReadinessError(f"pin.replays.{kind}.path must be a string")
+        manifest_path = ev_root / rel
+        if not manifest_path.is_file():
+            raise ReadinessError(f"missing bundle manifest: {manifest_path}")
+        bundle_dirs[kind] = manifest_path.parent
+        bundle_manifests[kind] = {"manifest": rel, "sha256": sha}
+
+    q25ba_dir = bundle_dirs["q25ba"]
+    handoff = _load_json_object(q25ba_dir / "verifiedos-handoff.json.gz", gzipped=True)
+    verified_handoff = verify_handoff_payload(handoff, expected_revision=revision)
+    tools = cast(dict[str, str], verified_handoff["verifiedos_tools"])
+    ccomp_sha = tools["ccomp"]
+    simulator_sha = tools["simulator"]
+    profile_sha = tools["profile"]
+
+    bindings = _load_json_object(q25ba_dir / "bindings.json")
+    exec_inputs = _as_dict(bindings.get("execution_inputs"), "q25ba.bindings.execution_inputs")
+    exec_files = _as_dict(exec_inputs.get("files"), "q25ba.bindings.execution_inputs.files")
+    for key, expected_sha in (("ccomp", ccomp_sha), ("simulator", simulator_sha), ("profile", profile_sha)):
+        item = _as_dict(exec_files.get(key), f"q25ba.bindings.execution_inputs.files.{key}")
+        actual = _require_sha256(item.get("sha256"), f"q25ba.bindings.execution_inputs.files.{key}.sha256")
+        if actual != expected_sha:
+            raise ReadinessError(
+                f"q25ba/bindings.json {key} SHA-256 {actual} differs from handoff {expected_sha}"
+            )
+
+    protected_report = _load_json_object(q25ba_dir / "protected-entry-report.json")
+    _verify_protected_entry_cases(protected_report, revision, "q25ba.protected-entry-report")
+    prot_producers = _as_dict(protected_report.get("producers"), "q25ba.protected-entry-report.producers")
+    for key, expected_sha in (("ccomp", ccomp_sha), ("simulator", simulator_sha), ("configuration", profile_sha)):
+        item = _as_dict(prot_producers.get(key), f"q25ba.protected-entry-report.producers.{key}")
+        actual = _require_sha256(
+            item.get("sha256"), f"q25ba.protected-entry-report.producers.{key}.sha256"
+        )
+        if actual != expected_sha:
+            raise ReadinessError(
+                f"q25ba/protected-entry-report.json {key} SHA-256 {actual} differs from handoff {expected_sha}"
+            )
+
+    q25bb_dir = bundle_dirs["q25bb"]
+    q25bb_comparison = _load_json_object(q25bb_dir / "comparison.json")
+    _require_revision(q25bb_comparison.get("holdfast_revision"), "q25bb.comparison.holdfast_revision", revision)
+    for flag, expected_val in copy_q25bb_client.NON_ACCEPTANCE_FLAGS.items():
+        if q25bb_comparison.get(flag) is not expected_val:
+            raise ReadinessError(
+                f"q25bb/comparison.json {flag}: expected {expected_val!r}, got {q25bb_comparison.get(flag)!r}"
+            )
+
+    footprint = _load_json_object(q25bb_dir / "adapter-footprint.json")
+    for field, expected_sha in (("compiler_sha256", ccomp_sha), ("simulator_sha256", simulator_sha)):
+        actual = _require_sha256(footprint.get(field), f"q25bb.adapter-footprint.{field}")
+        if actual != expected_sha:
+            raise ReadinessError(f"q25bb/adapter-footprint.json {field} {actual} != {expected_sha}")
+
+    q25bb_report = _load_json_object(q25bb_dir / "report.json")
+    for field, expected_sha in (
+        ("compiler_sha256", ccomp_sha),
+        ("simulator_sha256", simulator_sha),
+        ("profile_sha256", profile_sha),
+    ):
+        actual = _require_sha256(q25bb_report.get(field), f"q25bb.report.{field}")
+        if actual != expected_sha:
+            raise ReadinessError(f"q25bb/report.json {field} {actual} != {expected_sha}")
+
+    qual = _load_json_object(q25bb_dir / "holdfast-qualification.json")
+    rev_replay = _as_dict(qual.get("revised_adapter_target_replay"), "q25bb.qual.revised_adapter_target_replay")
+    actual_rev_cc = _require_sha256(
+        rev_replay.get("ccomp_sha256"), "q25bb.qual.revised_adapter_target_replay.ccomp_sha256"
+    )
+    if actual_rev_cc != ccomp_sha:
+        raise ReadinessError(
+            f"q25bb/holdfast-qualification.json revised_adapter_target_replay.ccomp_sha256 {actual_rev_cc} != {ccomp_sha}"
+        )
+    frozen_client = _as_dict(qual.get("frozen_c_client"), "q25bb.qual.frozen_c_client")
+    frozen_cc = _as_dict(frozen_client.get("compcert"), "q25bb.qual.frozen_c_client.compcert")
+    actual_frozen_cc = _require_sha256(
+        frozen_cc.get("ccomp_sha256"), "q25bb.qual.frozen_c_client.compcert.ccomp_sha256"
+    )
+    if actual_frozen_cc != ccomp_sha:
+        raise ReadinessError(
+            f"q25bb/holdfast-qualification.json frozen_c_client.compcert.ccomp_sha256 {actual_frozen_cc} != {ccomp_sha}"
+        )
+
+    q35_report = _load_json_object(bundle_dirs["q35"] / "report.json")
+    q35_hf = _as_dict(q35_report.get("holdfast"), "q35.report.holdfast")
+    _require_revision(q35_hf.get("revision"), "q35.report.holdfast.revision", revision)
+    preflight = _as_dict(q35_report.get("emitter_preflight"), "q35.report.emitter_preflight")
+    model_inputs = _as_dict(preflight.get("model_inputs"), "q35.report.emitter_preflight.model_inputs")
+    q35_cfg_sha = _require_sha256(
+        model_inputs.get("configuration_sha256"), "q35.report.emitter_preflight.model_inputs.configuration_sha256"
+    )
+    if q35_cfg_sha != profile_sha:
+        raise ReadinessError(f"q35/report.json configuration_sha256 {q35_cfg_sha} != {profile_sha}")
+
+    live_profile_path = root / "model" / "config" / "verifiedos.json"
+    live_profile_sha = _sha256_file(live_profile_path)
+    if live_profile_sha != profile_sha:
+        raise ReadinessError(
+            f"live model/config/verifiedos.json SHA-256 {live_profile_sha} differs from pinned {profile_sha}"
+        )
+
+    return {
+        "schema": SCHEMA,
+        "revision": revision,
+        "previous_revision": previous_revision,
+        "pin_ok": True,
+        "cross_bundle_toolchain_consistent": True,
+        "toolchain": {
+            "ccomp_sha256": ccomp_sha,
+            "simulator_sha256": simulator_sha,
+            "profile_sha256": profile_sha,
+        },
+        "active_bundles": bundle_manifests,
+        "ready_locally": [
+            "pin_metadata_and_document_sync",
+            "q25ba_q25bb_q35_retained_replays",
+            "cross_bundle_toolchain_and_profile_binding",
+            "protected_packet_guard_zero_memory_events",
+            "non_acceptance_flags_preserved_false",
+        ],
+        "pending_verifiedos_hosted_ci": ["Q35o", "Q35q", "Q35n", "F-480"],
+        "pending_verifiedos_producers": ["Q35p", "Q35b", "Q39", "Q43", "M7.1"],
+        "pending_holdfast_producers": ["Q25am", "Q25an", "Q25ao", "Q25ap", "Q25aq", "Q25ar"],
+        "deployed_claims": verified_handoff["deployed_claims"],
+        "primetime_ready": False,
+    }

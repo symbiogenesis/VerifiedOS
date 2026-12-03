@@ -1,0 +1,267 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Behavioral tests and refusal controls for offline HoldFast cross-bundle readiness."""
+
+import gzip
+import hashlib
+import json
+import re
+import shutil
+import tempfile
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+from tests.harness import Case, ensure
+from vos import holdfast_pin, holdfast_readiness
+from vos.corpus import find_root
+
+INDEPENDENT_CASES = True
+ROOT = find_root()
+
+
+def _expect_readiness_error(pattern: str, fn: Callable[[], object], label: str) -> None:
+    try:
+        fn()
+    except holdfast_readiness.ReadinessError as exc:
+        ensure(
+            re.search(pattern, str(exc)) is not None,
+            f"{label}: expected error matching {pattern!r}, got {exc!s}",
+        )
+        return
+    raise AssertionError(f"{label}: expected ReadinessError matching {pattern!r}")
+
+
+def _copy_pin_checkout(dest_root: Path) -> None:
+    pin = holdfast_pin.load_pin(ROOT)
+    pin["historical_replays"] = []
+    (dest_root / "tools").mkdir(parents=True, exist_ok=True)
+    holdfast_pin.write_pin(dest_root, pin)
+    (dest_root / "model" / "config").mkdir(parents=True, exist_ok=True)
+    shutil.copy2(ROOT / "model" / "config" / "verifiedos.json", dest_root / "model" / "config" / "verifiedos.json")
+    for doc_rel in pin["pinned_documents"]:
+        dst = dest_root / doc_rel
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(ROOT / doc_rel, dst)
+    for kind in holdfast_pin.REPLAY_KINDS:
+        manifest_rel = Path(pin["replays"][kind]["path"])
+        src_dir = ROOT / holdfast_pin.EVIDENCE_REL / manifest_rel.parent
+        dst_dir = dest_root / holdfast_pin.EVIDENCE_REL / manifest_rel.parent
+        shutil.copytree(src_dir, dst_dir)
+
+
+def _refresh_manifest_member(bundle_dir: Path, member_rel: str) -> str:
+    manifest_path = bundle_dir / "manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    raw = (bundle_dir / member_rel).read_bytes()
+    entry = manifest["files"][member_rel]
+    entry["bytes"] = len(raw)
+    entry["sha256"] = hashlib.sha256(raw).hexdigest()
+    manifest_path.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    return hashlib.sha256(manifest_path.read_bytes()).hexdigest()
+
+
+def _recompute_pin_replay_sha(root: Path, kind: str, manifest_sha: str) -> None:
+    pin = holdfast_pin.load_pin(root)
+    old_sha = pin["replays"][kind]["sha256"]
+    pin["replays"][kind]["sha256"] = manifest_sha
+    holdfast_pin.write_pin(root, pin)
+    for rel in pin["pinned_documents"]:
+        p = root / rel
+        text = p.read_text(encoding="utf-8")
+        if old_sha in text:
+            p.write_text(text.replace(old_sha, manifest_sha), encoding="utf-8")
+
+
+def _write_portable_bundle(bundle_dir: Path, *, revision: str) -> None:
+    (bundle_dir / "protected" / "compiler").mkdir(parents=True, exist_ok=True)
+    (bundle_dir / "packet").mkdir(parents=True, exist_ok=True)
+    comp_c = b"/* packet component */\n"
+    pre_i = b"/* preprocessed */\n"
+    comp_s = b".text\n.globl __holdfast_packet_raw_entry\n"
+    (bundle_dir / "protected" / "packet_component.c").write_bytes(comp_c)
+    (bundle_dir / "protected" / "compiler" / "packet_component.i").write_bytes(pre_i)
+    (bundle_dir / "protected" / "compiler" / "packet_component.s").write_bytes(comp_s)
+
+    report = {
+        "producer_revision": revision,
+        "component_sha256": hashlib.sha256(comp_c).hexdigest(),
+        "preprocessed_sha256": hashlib.sha256(pre_i).hexdigest(),
+        "component_assembly_sha256": hashlib.sha256(comp_s).hexdigest(),
+        "cases": {
+            "overlap": {"guard_memory_events": 0, "outcome": "FramingShort"},
+            "short": {"guard_memory_events": 0, "outcome": "FramingShort"},
+            "truncated": {"guard_memory_events": 0, "refusal_pc": 2147484420},
+        },
+    }
+    report_bytes = (json.dumps(report, indent=2, sort_keys=True) + "\n").encode("utf-8")
+    (bundle_dir / "protected" / "report.json").write_bytes(report_bytes)
+
+    qual_bytes = (json.dumps({"producer_revision": revision, "ok": True}, indent=2) + "\n").encode("utf-8")
+    (bundle_dir / "packet" / "qualification.json").write_bytes(qual_bytes)
+
+    handoff: dict[str, Any] = {
+        "schema": 1,
+        "git_revision": revision,
+        "artifact_accepted": False,
+        "production_admission": False,
+        "full_machine_refinement_closed": False,
+        "deployed_claims": {
+            "Q25ba": {
+                "entry_descriptor_validity": False,
+                "packet_functional_result": False,
+                "returned_view_authority": False,
+            },
+            "Q25bb": {
+                "copy_service_exact_image_admission": False,
+                "copy_service_installed_wiring": False,
+                "copy_service_target_envelopes": False,
+            },
+        },
+        "verifiedos_tools": {
+            "ccomp": {"sha256": "1" * 64},
+            "simulator": {"sha256": "2" * 64},
+            "profile": {"sha256": "3" * 64},
+        },
+        "protected_entry": {"report_sha256": hashlib.sha256(report_bytes).hexdigest()},
+        "packet_replay": {"receipt_sha256": hashlib.sha256(qual_bytes).hexdigest()},
+    }
+    handoff["manifest_sha256"] = holdfast_readiness.canonical_handoff_digest(handoff)
+    (bundle_dir / "handoff.json").write_text(json.dumps(handoff, indent=2) + "\n", encoding="utf-8")
+
+
+def _live_pin_readiness_passes() -> None:
+    scorecard = holdfast_readiness.verify_active_pin(ROOT)
+    pin = holdfast_pin.load_pin(ROOT)
+    ensure(scorecard["pin_ok"] is True, "pin_ok must be True")
+    ensure(scorecard["cross_bundle_toolchain_consistent"] is True, "toolchain must match across bundles")
+    ensure(scorecard["revision"] == pin["revision"], "scorecard revision mismatch")
+    ensure(scorecard["primetime_ready"] is False, "primetime_ready must remain False")
+    for suite, suite_claims in scorecard["deployed_claims"].items():
+        for name, value in suite_claims.items():
+            ensure(value is False, f"{suite}.{name} must remain False")
+
+
+def _refuses_tampered_handoff_manifest_digest() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp) / "VerifiedOS"
+        _copy_pin_checkout(root)
+        pin = holdfast_pin.load_pin(root)
+        q25ba_dir = root / holdfast_pin.EVIDENCE_REL / Path(pin["replays"]["q25ba"]["path"]).parent
+        gz_path = q25ba_dir / "verifiedos-handoff.json.gz"
+        handoff = json.loads(gzip.decompress(gz_path.read_bytes()).decode("utf-8"))
+        handoff["manifest_sha256"] = "0" * 64
+        gz_path.write_bytes(gzip.compress(json.dumps(handoff).encode("utf-8")))
+        _recompute_pin_replay_sha(root, "q25ba", _refresh_manifest_member(q25ba_dir, "verifiedos-handoff.json.gz"))
+        _expect_readiness_error(
+            "manifest_sha256 mismatch",
+            lambda: holdfast_readiness.verify_active_pin(root),
+            "tampered handoff manifest digest",
+        )
+
+
+def _refuses_cross_bundle_compiler_mismatch() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp) / "VerifiedOS"
+        _copy_pin_checkout(root)
+        pin = holdfast_pin.load_pin(root)
+        q25bb_dir = root / holdfast_pin.EVIDENCE_REL / Path(pin["replays"]["q25bb"]["path"]).parent
+        fp_path = q25bb_dir / "adapter-footprint.json"
+        fp = json.loads(fp_path.read_text(encoding="utf-8"))
+        fp["compiler_sha256"] = "f" * 64
+        fp_path.write_text(json.dumps(fp, indent=2) + "\n", encoding="utf-8")
+        _recompute_pin_replay_sha(root, "q25bb", _refresh_manifest_member(q25bb_dir, "adapter-footprint.json"))
+        _expect_readiness_error(
+            "adapter-footprint.json compiler_sha256",
+            lambda: holdfast_readiness.verify_active_pin(root),
+            "cross-bundle compiler mismatch",
+        )
+
+
+def _refuses_live_profile_drift() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp) / "VerifiedOS"
+        _copy_pin_checkout(root)
+        cfg = root / "model" / "config" / "verifiedos.json"
+        cfg.write_bytes(cfg.read_bytes() + b"\n// drifted\n")
+        _expect_readiness_error(
+            "live model/config/verifiedos.json",
+            lambda: holdfast_readiness.verify_active_pin(root),
+            "live profile drift",
+        )
+
+
+def _refuses_premature_deployed_claim_or_acceptance() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp) / "VerifiedOS"
+        _copy_pin_checkout(root)
+        pin = holdfast_pin.load_pin(root)
+        q25ba_dir = root / holdfast_pin.EVIDENCE_REL / Path(pin["replays"]["q25ba"]["path"]).parent
+        gz_path = q25ba_dir / "verifiedos-handoff.json.gz"
+        handoff = json.loads(gzip.decompress(gz_path.read_bytes()).decode("utf-8"))
+        handoff["artifact_accepted"] = True
+        handoff["manifest_sha256"] = holdfast_readiness.canonical_handoff_digest(handoff)
+        gz_path.write_bytes(gzip.compress(json.dumps(handoff).encode("utf-8")))
+        _recompute_pin_replay_sha(root, "q25ba", _refresh_manifest_member(q25ba_dir, "verifiedos-handoff.json.gz"))
+        _expect_readiness_error(
+            "premature acceptance",
+            lambda: holdfast_readiness.verify_active_pin(root),
+            "premature artifact_accepted",
+        )
+
+        handoff["artifact_accepted"] = False
+        handoff["deployed_claims"]["Q25ba"]["entry_descriptor_validity"] = True
+        handoff["manifest_sha256"] = holdfast_readiness.canonical_handoff_digest(handoff)
+        gz_path.write_bytes(gzip.compress(json.dumps(handoff).encode("utf-8")))
+        _recompute_pin_replay_sha(root, "q25ba", _refresh_manifest_member(q25ba_dir, "verifiedos-handoff.json.gz"))
+        _expect_readiness_error(
+            "premature claim",
+            lambda: holdfast_readiness.verify_active_pin(root),
+            "premature deployed claim",
+        )
+
+
+def _portable_bundle_positive_and_tamper_refusals() -> None:
+    rev = "a" * 40
+    with tempfile.TemporaryDirectory() as tmp:
+        bundle = Path(tmp) / "portable"
+        _write_portable_bundle(bundle, revision=rev)
+        verdict = holdfast_readiness.verify_portable_bundle(bundle, expected_revision=rev)
+        ensure(verdict["ok"] is True, "portable verdict must be ok")
+        ensure(verdict["primetime_ready"] is False, "portable primetime_ready must be False")
+
+        for target, message in (
+            (bundle / "protected" / "compiler" / "packet_component.s", "packet_component.s SHA-256 mismatch"),
+            (bundle / "protected" / "report.json", "report.json SHA-256 mismatch"),
+            (bundle / "packet" / "qualification.json", "qualification.json SHA-256 mismatch"),
+        ):
+            bad = Path(tmp) / f"bad-{target.name}"
+            shutil.copytree(bundle, bad)
+            rel = target.relative_to(bundle)
+            (bad / rel).write_bytes((bad / rel).read_bytes() + b" ")
+            _expect_readiness_error(
+                message,
+                lambda b=bad: holdfast_readiness.verify_portable_bundle(b, expected_revision=rev),
+                f"tampered {rel}",
+            )
+
+        bad_handoff_dir = Path(tmp) / "bad-handoff"
+        shutil.copytree(bundle, bad_handoff_dir)
+        tampered = json.loads((bad_handoff_dir / "handoff.json").read_text(encoding="utf-8"))
+        tampered["manifest_sha256"] = "0" * 64
+        (bad_handoff_dir / "handoff.json").write_text(json.dumps(tampered, indent=2) + "\n", encoding="utf-8")
+        _expect_readiness_error(
+            "manifest_sha256 mismatch",
+            lambda b=bad_handoff_dir: holdfast_readiness.verify_portable_bundle(b, expected_revision=rev),
+            "tampered handoff.json",
+        )
+
+
+def cases() -> list[Case]:
+    return [
+        Case("holdfast-readiness-live-pin-passes", _live_pin_readiness_passes),
+        Case("holdfast-readiness-tampered-handoff-refused", _refuses_tampered_handoff_manifest_digest),
+        Case("holdfast-readiness-cross-bundle-ccomp-mismatch-refused", _refuses_cross_bundle_compiler_mismatch),
+        Case("holdfast-readiness-live-profile-drift-refused", _refuses_live_profile_drift),
+        Case("holdfast-readiness-premature-claim-refused", _refuses_premature_deployed_claim_or_acceptance),
+        Case("holdfast-readiness-portable-bundle-positive-and-refusals", _portable_bundle_positive_and_tamper_refusals),
+    ]

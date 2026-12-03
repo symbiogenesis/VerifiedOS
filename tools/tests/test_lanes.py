@@ -20,6 +20,7 @@ The command modules are imported once in this test module's worker process. The
 runner isolates its patches and redirected streams from other test modules.
 """
 
+import gzip
 import hashlib
 import io
 import json
@@ -387,23 +388,133 @@ def _holdfast_pin_fixture(action: str, scratch: Path) -> list[str]:
     lic_tree = subprocess.check_output(["git", "-C", str(hf_repo), "rev-parse", "HEAD:LICENSES"], text=True, timeout=30).strip()
 
     vos_root = pin_dir / "VerifiedOS"
+    cfg_dir = vos_root / "model" / "config"
+    cfg_dir.mkdir(parents=True, exist_ok=True)
+    cfg_bytes = b'{"memory":{"physaddr_bits":36}}\n'
+    (cfg_dir / "verifiedos.json").write_bytes(cfg_bytes)
+    profile_sha = hashlib.sha256(cfg_bytes).hexdigest()
+    ccomp_sha = "a" * 64
+    sim_sha = "b" * 64
+
+    handoff_body: dict[str, object] = {
+        "schema": 1,
+        "git_revision": rev,
+        "artifact_accepted": False,
+        "production_admission": False,
+        "full_machine_refinement_closed": False,
+        "deployed_claims": {
+            "Q25ba": {
+                "entry_descriptor_validity": False,
+                "packet_functional_result": False,
+                "returned_view_authority": False,
+            },
+            "Q25bb": {
+                "copy_service_exact_image_admission": False,
+                "copy_service_installed_wiring": False,
+                "copy_service_target_envelopes": False,
+            },
+        },
+        "verifiedos_tools": {
+            "ccomp": {"sha256": ccomp_sha},
+            "simulator": {"sha256": sim_sha},
+            "profile": {"sha256": profile_sha},
+        },
+    }
+    handoff_canonical = json.dumps(
+        handoff_body, sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False
+    ).encode("ascii")
+    handoff_body["manifest_sha256"] = hashlib.sha256(handoff_canonical).hexdigest()
+
     ev_root = vos_root / holdfast_pin.EVIDENCE_REL
     replays: dict[str, dict[str, str]] = {}
-    for kind, bdir, member, payload in (
-        ("q25ba", "holdfast-q25ba-test", "comparison.json", {"producer_revision": rev}),
-        ("q25bb", "holdfast-q25bb-test", "comparison.json", {
-            "holdfast_revision": rev, **copy_q25bb_client.NON_ACCEPTANCE_FLAGS,
-        }),
-        ("q35", "holdfast-q35-test", "report.json", {"holdfast": {"revision": rev}}),
-    ):
+    bundles_files: tuple[tuple[str, str, dict[str, bytes]], ...] = (
+        (
+            "q25ba",
+            "holdfast-q25ba-test",
+            {
+                "comparison.json": (json.dumps({"producer_revision": rev}, indent=2) + "\n").encode("utf-8"),
+                "verifiedos-handoff.json.gz": gzip.compress(
+                    (json.dumps(handoff_body, indent=2, sort_keys=True) + "\n").encode("utf-8")
+                ),
+                "bindings.json": (
+                    json.dumps({
+                        "execution_inputs": {
+                            "files": {
+                                "ccomp": {"sha256": ccomp_sha},
+                                "simulator": {"sha256": sim_sha},
+                                "profile": {"sha256": profile_sha},
+                            }
+                        }
+                    }, indent=2) + "\n"
+                ).encode("utf-8"),
+                "protected-entry-report.json": (
+                    json.dumps({
+                        "producer_revision": rev,
+                        "producers": {
+                            "ccomp": {"sha256": ccomp_sha},
+                            "simulator": {"sha256": sim_sha},
+                            "configuration": {"sha256": profile_sha},
+                        },
+                        "cases": {
+                            "overlap": {"guard_memory_events": 0, "outcome": "FramingShort"},
+                            "short": {"guard_memory_events": 0, "outcome": "FramingShort"},
+                            "truncated": {"guard_memory_events": 0, "refusal_pc": 2147484420},
+                        },
+                    }, indent=2) + "\n"
+                ).encode("utf-8"),
+            },
+        ),
+        (
+            "q25bb",
+            "holdfast-q25bb-test",
+            {
+                "comparison.json": (
+                    json.dumps({"holdfast_revision": rev, **copy_q25bb_client.NON_ACCEPTANCE_FLAGS}, indent=2) + "\n"
+                ).encode("utf-8"),
+                "adapter-footprint.json": (
+                    json.dumps({"compiler_sha256": ccomp_sha, "simulator_sha256": sim_sha}, indent=2) + "\n"
+                ).encode("utf-8"),
+                "report.json": (
+                    json.dumps({
+                        "compiler_sha256": ccomp_sha,
+                        "simulator_sha256": sim_sha,
+                        "profile_sha256": profile_sha,
+                    }, indent=2) + "\n"
+                ).encode("utf-8"),
+                "holdfast-qualification.json": (
+                    json.dumps({
+                        "revised_adapter_target_replay": {"ccomp_sha256": ccomp_sha},
+                        "frozen_c_client": {"compcert": {"ccomp_sha256": ccomp_sha}},
+                    }, indent=2) + "\n"
+                ).encode("utf-8"),
+            },
+        ),
+        (
+            "q35",
+            "holdfast-q35-test",
+            {
+                "report.json": (
+                    json.dumps({
+                        "holdfast": {"revision": rev},
+                        "emitter_preflight": {"model_inputs": {"configuration_sha256": profile_sha}},
+                    }, indent=2) + "\n"
+                ).encode("utf-8"),
+            },
+        ),
+    )
+    for kind, bdir, members in bundles_files:
         d = ev_root / bdir
         d.mkdir(parents=True, exist_ok=True)
-        raw = (json.dumps(payload, indent=2, sort_keys=True) + "\n").encode("utf-8")
-        (d / member).write_bytes(raw)
-        manifest = json.dumps({
-            "files": {member: {"path": member, "encoding": "identity", "bytes": len(raw),
-                               "sha256": hashlib.sha256(raw).hexdigest()}}
-        }, indent=2, sort_keys=True) + "\n"
+        files_meta: dict[str, dict[str, object]] = {}
+        for rel, raw in members.items():
+            (d / rel).write_bytes(raw)
+            files_meta[rel] = {
+                "path": rel,
+                "encoding": "identity",
+                "bytes": len(raw),
+                "sha256": hashlib.sha256(raw).hexdigest(),
+            }
+        manifest = json.dumps({"files": files_meta}, indent=2, sort_keys=True) + "\n"
         mpath = d / "manifest.json"
         mpath.write_text(manifest, encoding="utf-8")
         replays[kind] = {
@@ -532,6 +643,7 @@ _RUNS: dict[tuple[str, str], Argv] = {
     ("copy-service", "prepare-package"): _copy_package_fixture,
     ("holdfast-pin", "status"): partial(_holdfast_pin_fixture, "status"),
     ("holdfast-pin", "check"): partial(_holdfast_pin_fixture, "check"),
+    ("holdfast-pin", "readiness"): partial(_holdfast_pin_fixture, "readiness"),
     ("holdfast-pin", "sync"): partial(_holdfast_pin_fixture, "sync"),
     ("holdfast-pin", "publish"): partial(_holdfast_pin_fixture, "publish"),
     ("holdfast-pin", "update"): partial(_holdfast_pin_fixture, "update"),
