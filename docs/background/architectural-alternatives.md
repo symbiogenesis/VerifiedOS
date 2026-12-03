@@ -365,6 +365,31 @@ Nothing imports.
 
 ---
 
+## JOP and HoldFast-monoculture hardware acceleration: decline a HoldFast ISA; keep acceleration inside RV64+CHERI, spatial SRAM, and Kami fixed-function units
+
+**Candidate and question.** [JOP](https://www.jopdesign.com/) implements Java bytecode directly in predictable microcode with a dedicated stack cache and a whole-method instruction cache, forming the upstream predecessor to the Patmos/T-CREST lineage ([inspirations.md](inspirations.md#pret-patmost-crest-and-flexpret-timing-as-an-architectural-property)). If VerifiedOS eventually authors all native components in HoldFast alone, does a JOP-style specialized processor or language-tuned hardware acceleration help?
+
+**Derived grounds for declining a HoldFast ISA and JOP-style caches:**
+
+- **No VM loop, operand stack, or GC to accelerate:** HoldFast is AOT-compiled, zero-GC, and proof-erased (`CloseDebt`, `TransferType<T>`, invariants, and phantom dimensions vanish before code generation), leaving no runtime bytecode interpreter, dynamic dispatch, or collector in silicon's path.
+- **Caches and language-ISA decoding conflict with the frozen substrate:** VerifiedOS deletes instruction, data, and tag caches ([absence contract](../hardware/absence-contract.md#3-the-register), A-09–A-11) in favor of flat fixed-latency SRAM and 2T0C bulk memory, and already supplies stateless compact fetch via the 128-bit fixed-rate dictionary format ([R-15-036a](../spec.md#r-15-036a)). History-dependent method or stack caches fail A-09/A-10 and admission test 3 ([R-15-010](../spec.md#r-15-010)).
+- **Replacing RV64+CHERI pays the full substrate-fork disqualifier:** A HoldFast-native ISA forfeits Sail, CHERI, CompCert, Cerise, Islaris, and RVV without retiring a semantic anchor ([R-05-019](../spec.md#r-05-019), [R-05-020a](../spec.md#r-05-020a)).
+- **CHERI hardware enforcement stays mandatory under a HoldFast monoculture:** Compile-time erased proofs cannot catch post-erasure physical upsets or fault injection, confined Wasm and Tier-2 guests still require the hardware universal contract, and combinational `(base, top)` shadow bounds keep capability checks off the critical path ([R-15-007i](../spec.md#r-15-007i); see the language-based isolation entry below).
+
+**Retained hardware-acceleration levers inside the frozen substrate (all passing [R-15-010](../spec.md#r-15-010)):**
+
+- **Frozen dictionary and combinational fusion (within existing final-freeze scope):** Authoring everything in HoldFast narrows the emitted instruction histogram and idiom set, raising frozen dictionary hit rates ([R-15-036i](../spec.md#r-15-036i), [R-15-036k](../spec.md#r-15-036k)) and sharpening architecturally transparent combinational macro-op fusion ([R-15-031a](../spec.md#r-15-031a)) for recurring guard and verdict-dispatch sequences without adding Sail state or `fence.t` entries.
+- **Deferred stateless `Zkt` custom instruction candidates (each gated on emitted-mix measurement and an [R-18-034](../spec.md#r-18-034) amendment):**
+  - Fixed-granule, capability-checked, tag-preserving CBO-block copy for `Slots<T, capacity>` `CopyRepresentation` relocation and copy-once IPC/parsers, mirroring `cbo.zero` and `creclaim` ([R-15-007s](../spec.md#r-15-007s)) at fixed latency with no autonomous memory walker.
+  - Fixed-latency checked or saturating integer arithmetic where [R-05-144](../spec.md#r-05-144) forbids silent wrap and static range proofs do not discharge the check, avoiding static-predictor branch penalties.
+  - Narrow single-capability span/guard checks only if measured foreign-entry guards dominate bytes or cycles beyond combinational fusion, respecting [R-15-007m](../spec.md#r-15-007m)'s decline of `CTestSubset`/`YSS`. Single-check multi-register frame save/restore likewise remains struck under [R-15-036n](../spec.md#r-15-036n) absent an amendment.
+- **Non-cached spatial microarchitecture:** A dedicated, fixed-address, bank-isolated per-core stack SRAM bank classified as partition-owned state under `fence.t` ([R-15-216](../spec.md#r-15-216)) provides JOP's stack-bandwidth isolation without cache tags, eviction, or A-10 violations (evaluated as static placement/DSE under [R-15-108](../spec.md#r-15-108)). HoldFast's exclusive writable capabilities and absent ambient mutable state also strengthen non-aliasing for wider in-order static scheduling and later-generation static-slot barrel multithreading (evaluated above).
+- **Direct HoldFast-synchronous to Kami fixed-function synthesis:** Pure-synchronous HoldFast hot paths (packet validators, copy-once wire codecs, protocol sequencers, ring movers) can lower to **Kami** (default `MIT`; or Kôika only on [PLAN.md §11(a)](../../PLAN.md#11-building-an-fpga-from-it-all)'s license condition) as core-issued, capability-checked, fixed-latency units following [R-15-119](../spec.md#r-15-119) (`ldpcdec`/`polardec`) and [R-15-067f](../spec.md#r-15-067f) (`rcstep`). Because Kami is already a frozen semantic anchor ([R-05-019](../spec.md#r-05-019)), refinement and absence obligations close in-prover ([R-15-092](../spec.md#r-15-092), [R-15-102](../spec.md#r-15-102)) without adding an anchor or altering the scalar core.
+
+**Disposition and reopening gate:** Decline a HoldFast-native ISA and JOP-style caches; keep RV64IMV + 64+1-bit purecap CHERI and Sail unchanged; feed HoldFast's emitted mix into existing `M1.8b` freeze measurements if HoldFast becomes the primary producer; keep bank-isolated stack SRAM under static placement/DSE; require emitted-mix measurement plus an [R-18-034](../spec.md#r-18-034) amendment for any new stateless opcode; and commission Kami fixed-function lowering only against a measured bottleneck with a Sail clause, capability interface, and Kami refinement contract. No speed, area, or estimate reduction is credited here.
+
+---
+
 ## Language-based isolation as the sole mechanism, and in-place live evolution: rejected
 
 Singularity, Verve, Tock, Midori, and Theseus motivate deleting hardware protection and relying on a type-safe language plus a trusted compiler/runtime.
