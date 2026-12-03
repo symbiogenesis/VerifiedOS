@@ -746,6 +746,13 @@ def _mailbox(f: bc.Facts, response: bytes) -> bytes:
     return bytes(mailbox)
 
 
+def _released_mmode(f: bc.Facts, capture: bytes) -> tuple[bytes, bytes]:
+    window_at = f["CHAIN_CAPTURE_WINDOW_AT"]
+    record_at = f["CHAIN_CAPTURE_RECORD_AT"]
+    return (capture[window_at:window_at + f["CHAIN_MMODE_REGION_BYTES"]],
+            capture[record_at:record_at + f["HANDOFF_BYTES"]])
+
+
 def _main_run(campaign: Campaign, directory: Path, case: bc.Plan, window: bytes, record: bytes,
               response: bytes) -> dict[str, object]:
     f = campaign.facts
@@ -828,48 +835,53 @@ def joined_case(campaign: Campaign, spec: bc.Spec, directory: Path) -> dict[str,
         problems += found
         row["unexecuted_runs"] = owed
         return _finish(row, began)
-    r1, ending, capture = emulate(campaign, directory, "r1", "boot", program, config)
+    r1, ending, r1_capture = emulate(campaign, directory, "r1", "boot", program, config)
     runs.append(r1)
-    r1_problems = _decide(r1, ending, "release" if case.released else "success", capture, "owed")
-    if capture is not None and not r1_problems:
-        found, seen = bc.compare("R1", bc.boot_capture(f, case), capture)
+    r1_problems = _decide(r1, ending, "release" if case.released else "success", r1_capture, "owed")
+    if r1_capture is not None and not r1_problems:
+        found, seen = bc.compare("R1", bc.boot_capture(f, case), r1_capture)
         r1_problems += found
         r1["observed"] = seen
     r1["passed"] = not r1_problems
-    if spec.name == bc.COLD_BOOT and capture is not None:
-        (directory / "r1-capture.bin").write_bytes(capture)
+    if spec.name == bc.COLD_BOOT and r1_capture is not None:
+        (directory / "r1-capture.bin").write_bytes(r1_capture)
         row["r1_capture"] = f"{spec.name}/r1-capture.bin"
-        row["r1_capture_sha256"] = hashlib.sha256(capture).hexdigest()
-    if r1_problems or not case.released or case.runtime is None:
+        row["r1_capture_sha256"] = hashlib.sha256(r1_capture).hexdigest()
+    if r1_problems or not case.released or r1_capture is None:
         row["unexecuted_runs"] = owed[1:] if r1_problems else []
         return _finish(row, began)
-    if case.service_state is None or case.request is None or case.service is None:
+    if case.request is None or case.service is None:
         raise ValueError(f"{spec.name} releases without a service plan")
+    state_at = f["CHAIN_CAPTURE_STATE_AT"]
+    state = bc.as_service(f, r1_capture[state_at:state_at + f["CHAIN_STATE_BYTES"]])
     payload = campaign.staged.images["stage0"][f["BOOT_HEADER_BYTES"]:]
-    program = campaign.rot.compose_service(root, payload, case.service_state, case.request)
+    program = campaign.rot.compose_service(root, payload, state, case.request)
     if found := program_findings(f, program, "service"):
         problems += found
         row["unexecuted_runs"] = owed[1:]
         return _finish(row, began)
-    r2, ending, capture = emulate(campaign, directory, "r2", "service", program, config)
+    r2, ending, r2_capture = emulate(campaign, directory, "r2", "service", program, config)
     runs.append(r2)
-    r2_problems = _decide(r2, ending, "success", capture, "owed")
-    if capture is not None and not r2_problems:
-        found, seen = bc.compare("R2", bc.service_capture(f, case), capture)
+    r2_problems = _decide(r2, ending, "success", r2_capture, "owed")
+    if r2_capture is not None and not r2_problems:
+        found, seen = bc.compare("R2", bc.service_capture(f, case), r2_capture)
         r2_problems += found
         r2["observed"] = seen
     r2["passed"] = not r2_problems
-    if spec.name == bc.COLD_BOOT and capture is not None:
-        at = f["CHAIN_CAPTURE_RESPONSE_AT"]
-        response = capture[at:at + f["CHAIN_RESPONSE_BYTES"]]
+    if r2_capture is None:
+        row["unexecuted_runs"] = owed[2:]
+        return _finish(row, began)
+    response_at = f["CHAIN_CAPTURE_RESPONSE_AT"]
+    response = r2_capture[response_at:response_at + f["CHAIN_RESPONSE_BYTES"]]
+    if spec.name == bc.COLD_BOOT:
         (directory / "r2-response.bin").write_bytes(response)
         row["r2_response"] = f"{spec.name}/r2-response.bin"
         row["r2_response_sha256"] = hashlib.sha256(response).hexdigest()
-    if r2_problems or case.response is None:
+    if r2_problems:
         row["unexecuted_runs"] = owed[2:]
         return _finish(row, began)
-    runs.append(_main_run(campaign, directory, case, case.runtime.window, case.runtime.record,
-                          case.response))
+    window, record = _released_mmode(f, r1_capture)
+    runs.append(_main_run(campaign, directory, case, window, record, response))
     return _finish(row, began)
 
 
@@ -885,9 +897,7 @@ def main_die_case(campaign: Campaign, spec: bc.Spec, directory: Path) -> dict[st
     cold = campaign.cold
     if cold is None or case.runtime is None or case.service is None:
         raise ValueError(f"{spec.name} needs cold-boot's R1 capture and R2 response")
-    window_at, record_at = f["CHAIN_CAPTURE_WINDOW_AT"], f["CHAIN_CAPTURE_RECORD_AT"]
-    window = cold.capture[window_at:window_at + f["CHAIN_MMODE_REGION_BYTES"]]
-    record = cold.capture[record_at:record_at + f["HANDOFF_BYTES"]]
+    window, record = _released_mmode(f, cold.capture)
     if (window != case.runtime.window or record != case.runtime.record
             or cold.response != case.service.response):
         problems.append("cold-boot's R1 capture or R2 response differs from the oracle's")
