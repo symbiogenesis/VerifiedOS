@@ -4,7 +4,7 @@
   "sources": [
     {
       "path": "components/storage/src/crypto_core.c",
-      "sha256": "137d84e4a8655aef53d4392c3851b7a8910a569a7efa847aa39324869cc31988"
+      "sha256": "816a4444f9669ba45d0d58f1da8d79c9e5881192037daf65ad78ac7d0f51b9df"
     },
     {
       "path": "components/storage/include/vos_crypto_core.h",

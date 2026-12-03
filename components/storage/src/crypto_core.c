@@ -63,30 +63,6 @@ static uint32_t rotr32(uint32_t x, uint32_t n)
     return (x >> n) | (x << (32u - n));
 }
 
-static const uint32_t sha256_initial[8] = {
-    0x6a09e667u, 0xbb67ae85u, 0x3c6ef372u, 0xa54ff53au,
-    0x510e527fu, 0x9b05688cu, 0x1f83d9abu, 0x5be0cd19u
-};
-
-static const uint32_t sha256_k[64] = {
-    0x428a2f98u, 0x71374491u, 0xb5c0fbcfu, 0xe9b5dba5u,
-    0x3956c25bu, 0x59f111f1u, 0x923f82a4u, 0xab1c5ed5u,
-    0xd807aa98u, 0x12835b01u, 0x243185beu, 0x550c7dc3u,
-    0x72be5d74u, 0x80deb1feu, 0x9bdc06a7u, 0xc19bf174u,
-    0xe49b69c1u, 0xefbe4786u, 0x0fc19dc6u, 0x240ca1ccu,
-    0x2de92c6fu, 0x4a7484aau, 0x5cb0a9dcu, 0x76f988dau,
-    0x983e5152u, 0xa831c66du, 0xb00327c8u, 0xbf597fc7u,
-    0xc6e00bf3u, 0xd5a79147u, 0x06ca6351u, 0x14292967u,
-    0x27b70a85u, 0x2e1b2138u, 0x4d2c6dfcu, 0x53380d13u,
-    0x650a7354u, 0x766a0abbu, 0x81c2c92eu, 0x92722c85u,
-    0xa2bfe8a1u, 0xa81a664bu, 0xc24b8b70u, 0xc76c51a3u,
-    0xd192e819u, 0xd6990624u, 0xf40e3585u, 0x106aa070u,
-    0x19a4c116u, 0x1e376c08u, 0x2748774cu, 0x34b0bcb5u,
-    0x391c0cb3u, 0x4ed8aa4au, 0x5b9cca4fu, 0x682e6ff3u,
-    0x748f82eeu, 0x78a5636fu, 0x84c87814u, 0x8cc70208u,
-    0x90befffau, 0xa4506cebu, 0xbef9a3f7u, 0xc67178f2u
-};
-
 struct sha256_state {
     uint32_t h[8];
     uint8_t block[64];
@@ -96,6 +72,24 @@ struct sha256_state {
 
 static void sha256_compress(uint32_t h[8], const uint8_t block[64])
 {
+    const uint32_t sha256_k[64] = {
+        0x428a2f98u, 0x71374491u, 0xb5c0fbcfu, 0xe9b5dba5u,
+        0x3956c25bu, 0x59f111f1u, 0x923f82a4u, 0xab1c5ed5u,
+        0xd807aa98u, 0x12835b01u, 0x243185beu, 0x550c7dc3u,
+        0x72be5d74u, 0x80deb1feu, 0x9bdc06a7u, 0xc19bf174u,
+        0xe49b69c1u, 0xefbe4786u, 0x0fc19dc6u, 0x240ca1ccu,
+        0x2de92c6fu, 0x4a7484aau, 0x5cb0a9dcu, 0x76f988dau,
+        0x983e5152u, 0xa831c66du, 0xb00327c8u, 0xbf597fc7u,
+        0xc6e00bf3u, 0xd5a79147u, 0x06ca6351u, 0x14292967u,
+        0x27b70a85u, 0x2e1b2138u, 0x4d2c6dfcu, 0x53380d13u,
+        0x650a7354u, 0x766a0abbu, 0x81c2c92eu, 0x92722c85u,
+        0xa2bfe8a1u, 0xa81a664bu, 0xc24b8b70u, 0xc76c51a3u,
+        0xd192e819u, 0xd6990624u, 0xf40e3585u, 0x106aa070u,
+        0x19a4c116u, 0x1e376c08u, 0x2748774cu, 0x34b0bcb5u,
+        0x391c0cb3u, 0x4ed8aa4au, 0x5b9cca4fu, 0x682e6ff3u,
+        0x748f82eeu, 0x78a5636fu, 0x84c87814u, 0x8cc70208u,
+        0x90befffau, 0xa4506cebu, 0xbef9a3f7u, 0xc67178f2u
+    };
     uint32_t w[64];
     for (uint32_t t = 0u; t < 16u; ++t) {
         w[t] = get_be32(block + 4u * t);
@@ -141,6 +135,10 @@ static void sha256_compress(uint32_t h[8], const uint8_t block[64])
 
 static void sha256_init(struct sha256_state *st)
 {
+    const uint32_t sha256_initial[8] = {
+        0x6a09e667u, 0xbb67ae85u, 0x3c6ef372u, 0xa54ff53au,
+        0x510e527fu, 0x9b05688cu, 0x1f83d9abu, 0x5be0cd19u
+    };
     for (uint32_t i = 0u; i < 8u; ++i) {
         st->h[i] = sha256_initial[i];
     }
@@ -719,9 +717,6 @@ int vos_crypto_core_unlock_domain(struct vos_crypto_core *core, uint32_t slot,
                                   uint64_t domain_id, uint64_t key_epoch,
                                   const uint8_t *master_key, size_t key_bytes)
 {
-    static const uint8_t label_aead[8] = {'V', 'O', 'S', 'A', 'E', 'A', 'D', '1'};
-    static const uint8_t label_dedup[8] = {'V', 'O', 'S', 'D', 'D', 'U', 'P', '1'};
-    static const uint8_t label_commit[8] = {'V', 'O', 'S', 'C', 'M', 'I', 'T', '1'};
     if (core == NULL || slot >= VOS_CRYPTO_MAX_DOMAINS || master_key == NULL ||
         domain_id == 0u || core->domain_context[slot] == UINT64_MAX ||
         (key_bytes != VOS_CRYPTO_KEY_BYTES_128 &&
@@ -741,6 +736,9 @@ int vos_crypto_core_unlock_domain(struct vos_crypto_core *core, uint32_t slot,
             return 0;
         }
     }
+    const uint8_t label_aead[8] = {'V', 'O', 'S', 'A', 'E', 'A', 'D', '1'};
+    const uint8_t label_dedup[8] = {'V', 'O', 'S', 'D', 'D', 'U', 'P', '1'};
+    const uint8_t label_commit[8] = {'V', 'O', 'S', 'C', 'M', 'I', 'T', '1'};
     struct vos_crypto_domain_slot *dst = &core->domains[slot];
     zero_bytes((uint8_t *)dst, sizeof(*dst));
     derive_purpose_key(master_key, key_bytes, domain_id, key_epoch,
