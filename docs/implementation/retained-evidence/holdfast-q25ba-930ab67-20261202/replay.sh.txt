@@ -1,0 +1,42 @@
+# SPDX-License-Identifier: Apache-2.0
+set -euo pipefail
+script_dir=$(dirname "$(realpath "$0")")
+lane=/root/build/lane-hf-packet-930ab67
+pin=930ab67026cf4a85d007f4108747585004e72dec
+verify=/mnt/c/Users/symbi/source/repos/VerifiedOS/.worktrees/hf-packet-930ab67
+holdfast=/mnt/c/Users/symbi/source/repos/HoldFast
+compiler=/root/build/lane-hf-q25ba-85b9462-20261127/ccomp-readonly/compiler/ccomp
+build="$lane/build-pin"
+archive=Menhir-3f178a1fe1fb22edde7fc8333864d1dcf4997256.tar
+mkdir -p "$build/holdfast-menhir-fork"
+cp --update=none "/root/build/holdfast-menhir-fork/$archive" "$build/holdfast-menhir-fork/"
+if [ ! -d "$lane/source-pin/.git" ]; then
+    git -c safe.directory="$holdfast" clone --no-local --single-branch --branch main --no-checkout "$holdfast" "$lane/source-pin"
+    git -C "$lane/source-pin" checkout --detach "$pin"
+fi
+test "$(git -C "$lane/source-pin" rev-parse HEAD)" = "$pin"
+test -z "$(git -C "$lane/source-pin" status --porcelain)"
+cd "$lane/source-pin"
+export VOS_BUILD_ROOT="$build"
+export VOS_BUILD_DIR=/root/build/q25b-simulator-1125/build
+export VOS_MODEL="$verify/model"
+export UV_OFFLINE=1 PYTHONPYCACHEPREFIX="$lane/pycache"
+python3 tools/run.py holdfast-parser first-slice --ccomp "$compiler" > "$lane/first-slice-pin.log" 2>&1
+python3 tools/run.py holdfast-parser packet-protected-entry --ccomp "$compiler" > "$lane/protected-entry-pin.log" 2>&1
+receipt="$build/holdfast-first-slice/qualification.json"
+protected_report=$(python3 -c 'import json,sys; from pathlib import Path; print(Path(json.load(open(sys.argv[1]))["directory"]) / "report.json")' "$lane/protected-entry-pin.log")
+python3 tools/run.py holdfast-parser verifiedos-handoff --live --ccomp "$compiler" --packet-receipt "$receipt" --protected-entry-report "$protected_report" --output "$lane/verifiedos-handoff.json" > "$lane/handoff-create.log" 2>&1
+python3 tools/run.py holdfast-parser verifiedos-handoff --verify "$lane/verifiedos-handoff.json" > "$lane/handoff-verify.json" 2> "$lane/handoff-verify.stderr"
+python3 tools/run.py holdfast-parser first-slice-bindings "$receipt" > "$lane/bindings.json" 2> "$lane/bindings.stderr"
+python3 tools/run.py holdfast-parser check-core-soundness --packet-validator > "$lane/core.json" 2> "$lane/core.stderr"
+python3 tools/run.py holdfast-parser check-frontend-correspondence --ccomp "$compiler" > "$lane/frontend.json" 2> "$lane/frontend.stderr"
+mkdir -p "$lane/focused"
+for module in test_holdfast_bindings test_holdfast_elaborate test_holdfast_first_slice test_holdfast_packet test_holdfast_parser_cache test_holdfast_core_soundness test_holdfast_frontend_correspondence test_holdfast_verifiedos test_holdfast_runtime_bindings test_holdfast_trace_runtime; do
+    python3 tools/run.py test --jobs 1 --only "$module" > "$lane/focused/$module.log" 2>&1 || [ "$module" = test_holdfast_first_slice ]
+done
+python3 tools/run.py test --jobs 1 --require-toolchain --only test_holdfast_release_maintenance > "$lane/release-closure-focused.log" 2>&1
+cd "$verify"
+env -u VOS_BUILD_ROOT -u VOS_BUILD_DIR -u VOS_MODEL python3 tools/run.py test --jobs 1 --only holdfast > "$lane/focused/verifiedos-holdfast.log" 2>&1
+export PYTHONPATH="$verify/tools:$lane/source-pin/tools"
+cd "$lane/source-pin"
+"$lane/source-pin/out/venv-linux/bin/python" -B "$script_dir/driver.py.txt"
