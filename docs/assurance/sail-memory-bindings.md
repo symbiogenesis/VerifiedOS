@@ -316,22 +316,22 @@ plugin populations and between stock repeats. [Pinned Sail option](https://githu
 
 ## Bound and remaining acceptance
 
-The HoldFast `f65ac6a` checkout replay verifies all nine producer contracts
-against `c078c2c`, the frozen emitter preflight for 133 Sail source files, and
-the checked-out proof readers, proof inputs and producer locks against the
-archived caller replay. The archived assumption and recursive kernel records
-match the frozen closure. The 29 focused emitter and tag-outcome cases pass,
-and the stale-pin and changed-contract controls refuse. Live native caller
-inputs and both emulator toolchain identities still require verification
-at this pin.
+The native handoff at `f65ac6a` verifies all nine HoldFast producer contracts
+against `c078c2c`, the frozen emitter preflight for 133 Sail source files and
+both live emulator toolchain identities. The three canonical modules, 29
+support modules, locked Rocq binaries, stdpp closure and proof readers match
+the private caller inputs. This supports reuse of the `db9179c` replay
+of 1,079 closed declarations and both recursive kernel contexts, each with
+the same 31 classified floating-point axioms. All 29 focused emitter and
+tag-outcome cases pass, and the stale-pin and changed-contract controls refuse.
+[Native Q35 handoff at f65ac6a](../implementation/retained-evidence/holdfast-q35-f65ac6a-native-20261202/manifest.json),
+SHA256 `7149e4cc5373e061a16ac2b0545f71b661ca043db391cf790357473b8d9e704e`.
+
+The Windows checkout replay checks the source, archived proof and producer
+lock bindings and retains the driver used by the native handoff.
 [Pin-bound Q35 checkout replay at f65ac6a](../implementation/retained-evidence/holdfast-q35-f65ac6a-20261202/manifest.json),
 SHA256 `c6a8c9b3467be629a6607f7a9319630b9c34a8113a040d42e5b2b7d6a72f8c6c`.
 
-The last native handoff at `c078c2c` matched the canonical modules, 29 support modules,
-locked Rocq binaries, proof readers and both live emulator toolchain identities.
-Those inputs supported reuse of the `db9179c` private replay with 1,079
-closed declarations and both recursive kernel contexts, each with the same
-31 classified floating-point axioms.
 [Pin-bound Q35 handoff at c078c2c](../implementation/retained-evidence/holdfast-q35-c078c2c-20261202/manifest.json),
 SHA256 `9cd59b0a7e6488bd23346e0acb0082dd55463d315c751b6eda7bfe60da345649`.
 [Pin-bound Q35 handoff at e44420e](../implementation/retained-evidence/holdfast-q35-e44420e-20261202/manifest.json),
