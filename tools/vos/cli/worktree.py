@@ -8,6 +8,7 @@ import re
 import shutil
 import subprocess
 import sys
+from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass
 from pathlib import Path, PureWindowsPath
 
@@ -226,12 +227,19 @@ def verify(root: Path, path: Path, base: str, *, branch: str | None = None,
             "exact_base": head == expected, "lane": lane, "lane_root": lane_root}
 
 
-def create(root: Path, lane: str, base: str, *, branch: str | None = None
-           ) -> dict[str, str | bool | None]:
-    """Create once at an explicit commit; never reuse a path or reset an existing branch."""
-    if not _SLUG.fullmatch(lane) or lane in _RESERVED:
-        raise WorktreeError("lane must be 1-80 lowercase letters/digits with interior hyphens, "
-                            "and cannot be a Windows-reserved name")
+def _create_lanes(root: Path, specs: Sequence[tuple[str, str | None]], base: str
+                  ) -> list[dict[str, str | bool | None]]:
+    """Pre-validate every lane before creating any checkout or branch."""
+    if not specs:
+        raise WorktreeError("provide at least one lane name")
+    seen: set[str] = set()
+    for lane, _ in specs:
+        if not _SLUG.fullmatch(lane) or lane in _RESERVED:
+            raise WorktreeError("lane must be 1-80 lowercase letters/digits with interior hyphens, "
+                                "and cannot be a Windows-reserved name")
+        if lane in seen:
+            raise WorktreeError(f"duplicate lane name in batch create: {lane}")
+        seen.add(lane)
     owner = primary(root)
     worktrees = owner / DIRECTORY
     if worktrees.is_symlink() or worktrees.is_junction() or worktrees.resolve() != worktrees:
@@ -240,32 +248,59 @@ def create(root: Path, lane: str, base: str, *, branch: str | None = None
         raise WorktreeError(f"worktree root is not a directory: {worktrees}")
     if not _checkout_ignored(owner, DIRECTORY):
         raise WorktreeError(f"add /{DIRECTORY}/ to the primary checkout's .gitignore first")
-    target = worktrees / lane
-    if target.exists() or target.is_symlink() or target.is_junction():
-        raise WorktreeError(f"worktree path already exists, including an empty directory: {target}")
     records = registered(owner)
-    if any(Path(record.path) == target for record in records):
-        raise WorktreeError(f"worktree path is already registered: {target}")
-    _isolated(target, records)
-    name = branch if branch is not None else f"work/{lane}"
-    _branch(owner, name)
-    if _git(owner, "rev-parse", "--verify", "--quiet", f"refs/heads/{name}", allowed=(0, 1)):
-        raise WorktreeError(f"branch already exists; choose a fresh branch: {name}")
+    prepared: list[tuple[Path, str]] = []
+    seen_branches: set[str] = set()
+    for lane, branch in specs:
+        target = worktrees / lane
+        if target.exists() or target.is_symlink() or target.is_junction():
+            raise WorktreeError(f"worktree path already exists, including an empty directory: {target}")
+        if any(Path(record.path) == target for record in records):
+            raise WorktreeError(f"worktree path is already registered: {target}")
+        _isolated(target, records)
+        name = branch if branch is not None else f"work/{lane}"
+        if name in seen_branches:
+            raise WorktreeError(f"duplicate branch name in batch create: {name}")
+        seen_branches.add(name)
+        _branch(owner, name)
+        if _git(owner, "rev-parse", "--verify", "--quiet", f"refs/heads/{name}", allowed=(0, 1)):
+            raise WorktreeError(f"branch already exists; choose a fresh branch: {name}")
+        prepared.append((target, name))
     expected = _commit(root, base)
     # mkdir is deliberately non-recursive: the resolved primary owns this one root.
     worktrees.mkdir(exist_ok=True)
     if worktrees.is_symlink() or worktrees.is_junction() or worktrees.resolve() != worktrees:
         raise WorktreeError(f"worktree directory changed before provisioning: {worktrees}")
-    _git(owner, "worktree", "add", "--relative-paths", "-b", name, "--", str(target), expected)
-    return verify(owner, target, expected, branch=name, exact=True)
+    for target, name in prepared:
+        _git(owner, "worktree", "add", "--relative-paths", "-b", name, "--", str(target), expected)
+    return [verify(owner, target, expected, branch=name, exact=True) for target, name in prepared]
+
+
+def create(root: Path, lane: str, base: str, *, branch: str | None = None
+           ) -> dict[str, str | bool | None]:
+    """Create once at an explicit commit; never reuse a path or reset an existing branch."""
+    return _create_lanes(root, [(lane, branch)], base)[0]
+
+
+def create_many(root: Path, lanes: Sequence[str], base: str
+                ) -> list[dict[str, str | bool | None]]:
+    """Create multiple fresh lanes atomically pre-validated against one base commit."""
+    return _create_lanes(root, [(lane, None) for lane in lanes], base)
+
+
+def _format_plain(result: Mapping[str, object] | Sequence[Mapping[str, object]]) -> str:
+    if isinstance(result, Sequence):
+        return "\n\n".join("\n".join(f"{key}: {value}" for key, value in item.items())
+                           for item in result)
+    return "\n".join(f"{key}: {value}" for key, value in result.items())
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(suggest_on_error=True, description=__doc__)
     subs = parser.add_subparsers(dest="command", required=True)
     listing = subs.add_parser("list", suggest_on_error=True, help="show primary, default directory and registered worktrees")
-    creating = subs.add_parser("create", suggest_on_error=True, help="provision a fresh lane at an explicit base commit")
-    creating.add_argument("lane")
+    creating = subs.add_parser("create", suggest_on_error=True, help="provision one or more fresh lanes at an explicit base commit")
+    creating.add_argument("lanes", nargs="+", metavar="lane")
     verifying = subs.add_parser("verify", suggest_on_error=True, help="verify an assigned registered checkout")
     verifying.add_argument("path", type=Path)
     verifying.add_argument("--exact", action="store_true", help="require HEAD equal to --base")
@@ -280,16 +315,21 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         root = args.repo.resolve() if args.repo is not None else find_root()
+        result: Mapping[str, object] | Sequence[Mapping[str, object]]
         if args.command == "list":
             owner = primary(root)
             result = {"primary": str(owner), "root": str(owner / DIRECTORY),
                       "worktrees": [asdict(record) for record in registered(root)]}
         elif args.command == "create":
-            result = create(root, args.lane, args.base, branch=args.branch)
+            if len(args.lanes) == 1:
+                result = create(root, args.lanes[0], args.base, branch=args.branch)
+            else:
+                if args.branch is not None:
+                    raise WorktreeError("--branch applies to a single lane; omit it when creating multiple lanes")
+                result = create_many(root, args.lanes, args.base)
         else:
             result = verify(root, args.path, args.base, branch=args.branch, exact=args.exact)
-        print(json.dumps(result, indent=2) if args.json else "\n".join(
-            f"{key}: {value}" for key, value in result.items()))
+        print(json.dumps(result, indent=2) if args.json else _format_plain(result))
     except (OSError, ValueError, subprocess.SubprocessError) as err:
         print(f"worktree failed: {err}", file=sys.stderr)
         return 1

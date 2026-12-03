@@ -7,6 +7,7 @@ import re
 import subprocess
 import sys
 from collections.abc import Generator
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from dataclasses import asdict
 from pathlib import Path
@@ -49,14 +50,18 @@ def _git(root: Path, *args: str) -> str:
     return worktree._git(root, *args).decode("utf-8").strip()
 
 
-def _clean(root: Path) -> None:
-    status = _git(root, "status", "--porcelain", "--untracked-files=all")
-    if status:
-        raise ValueError(f"checkout has uncommitted inputs: {root}\n{status}")
+def _no_git_op(root: Path) -> None:
     admin = Path(_git(root, "rev-parse", "--absolute-git-dir"))
     for name in ("MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "rebase-merge", "rebase-apply"):
         if (admin / name).exists():
             raise ValueError(f"finish or abort the existing Git operation first: {name}")
+
+
+def _clean(root: Path) -> None:
+    status = _git(root, "status", "--porcelain", "--untracked-files=all")
+    if status:
+        raise ValueError(f"checkout has uncommitted inputs: {root}\n{status}")
+    _no_git_op(root)
 
 
 def _location(root: Path, name: str) -> Path:
@@ -218,13 +223,13 @@ def _checkout(root: Path, state: Batch) -> None:
     _git(root, "merge-base", "--is-ancestor", state["base"], "HEAD")
 
 
-def initialize(root: Path, args: argparse.Namespace) -> Batch:
+def initialize(root: Path, args: argparse.Namespace, *, allow_dirty: bool = False) -> Batch:
     if _git(root, "symbolic-ref", "--short", "HEAD") != "main":
         raise ValueError("initialize completion on main; select the worktree as a worker to merge and retire")
     path = _location(root, args.batch) / "state.json"
     if path.exists():
         raise ValueError(f"batch already exists: {path}")
-    _clean(root)
+    _no_git_op(root) if allow_dirty else _clean(root)
     paths = [*args.worktree, *args.host_worktree]
     if len({str(path.resolve()) for path in paths}) != len(paths):
         raise ValueError("a worktree may appear only once in a batch")
@@ -317,20 +322,67 @@ def _prepare(root: Path, paths: list[str], message: str | None) -> None:
         _git(root, "--literal-pathspecs", "add", "--", *normalized)
         if _git(root, "diff", "--cached", "--name-only"):
             _git(root, "commit", "-m", cast("str", message))
-    _clean(root)
+    try:
+        _clean(root)
+    except ValueError as err:
+        raise ValueError(f"{err}\nInspect diffs and commit explicitly by path before rerunning fanout finish.") from err
 
 
-def _precompletion(root: Path) -> None:
+_ALL_PRECOMPLETION: tuple[tuple[str, ...], ...] = (
+    ("typecheck",),
+    ("test", "--only", "test_lanes"),
+    ("test", "--only", "test_retained_evidence"),
+)
+_LANES_PREFIXES = (
+    "tools/", "model/", "rtl/", "proofs/", "corpus/", "firmware/",
+    "kernel/", "components/", "interfaces/",
+    "docs/implementation/contracts/", "docs/hardware/",
+)
+
+
+def _precompletion_commands(selection: ci_scope.Selection | None) -> tuple[tuple[str, ...], ...]:
+    """Select local preparation checks needed for the settled changed paths."""
+    if selection is None or selection["reason"] not in {"changed paths", "guest override"}:
+        return _ALL_PRECOMPLETION
+    paths = selection["paths"]
+    selected: list[tuple[str, ...]] = []
+    if any(p.startswith("tools/") for p in paths):
+        selected.append(("typecheck",))
+    if any(p.startswith(_LANES_PREFIXES) for p in paths):
+        selected.append(("test", "--only", "test_lanes"))
+    if any(p.startswith(("tools/", "docs/implementation/retained-evidence/"))
+           or p.endswith((".md", ".json")) for p in paths):
+        selected.append(("test", "--only", "test_retained_evidence"))
+    return tuple(selected)
+
+
+def _run_precompletion(root: Path, command: tuple[str, ...]) -> tuple[str, int]:
+    label = " ".join(command)
+    result = subprocess.run([sys.executable, str(root / "tools" / "run.py"), *command],
+                            cwd=root, check=False, timeout=300)
+    return label, result.returncode
+
+
+def _precompletion(root: Path, selection: ci_scope.Selection | None = None) -> None:
     """Focused feedback for recurring integration failures; hosted gates still decide."""
-    commands = (("typecheck",), ("test", "--only", "test_lanes"),
-                ("test", "--only", "test_retained_evidence"))
+    commands = _precompletion_commands(selection)
+    omitted = [" ".join(cmd) for cmd in _ALL_PRECOMPLETION if cmd not in commands]
+    if omitted:
+        print("Local preparation omitted for unchanged surfaces (not required): "
+              + ", ".join(omitted), flush=True)
+    if not commands:
+        return
     for command in commands:
-        label = " ".join(command)
-        print(f"Before local completion: {label}", flush=True)
-        result = subprocess.run([sys.executable, str(root / "tools" / "run.py"), *command],
-                                cwd=root, check=False, timeout=300)
-        if result.returncode:
-            raise ValueError(f"local preparation {label} exited {result.returncode}; lanes were not retired")
+        print(f"Before local completion: {' '.join(command)}", flush=True)
+    if len(commands) == 1:
+        results = [_run_precompletion(root, commands[0])]
+    else:
+        with ThreadPoolExecutor(max_workers=len(commands)) as pool:
+            futures = [pool.submit(_run_precompletion, root, command) for command in commands]
+            results = [future.result() for future in futures]
+    for label, code in results:
+        if code:
+            raise ValueError(f"local preparation {label} exited {code}; lanes were not retired")
 
 
 def _freeze_selection(root: Path, state: Batch, revision: str, path: Path) -> ci_scope.Selection:
@@ -381,18 +433,22 @@ def finish(root: Path, state: Batch, path: Path, args: argparse.Namespace) -> bo
     retiring = state["status"] == "retiring"
     if not retiring:
         integrate(root, state, path)
-    # A retirement fix may itself need a new local revision. Already removed workers
-    # resume through the retirement module's durable removal receipts.
-    _prepare(root, args.path, args.message)
-    revision = _git(root, "rev-parse", "HEAD")
-    _reading_settled(root, state, revision)
-    selection = _freeze_selection(root, state, revision, path)
     ci = state["ci"]
     prepared = state.get("revision") or (
         ci["revision"] if retiring and ci is not None else None)
+    # A retirement fix may itself need a new local revision. Already removed workers
+    # resume through the retirement module's durable removal receipts; an unchanged
+    # retiring resume skips repeating check --fix while still requiring a clean tree.
+    if retiring and not args.path and not args.message and prepared == _git(root, "rev-parse", "HEAD"):
+        _clean(root)
+    else:
+        _prepare(root, args.path, args.message)
+    revision = _git(root, "rev-parse", "HEAD")
+    _reading_settled(root, state, revision)
+    selection = _freeze_selection(root, state, revision, path)
     if prepared != revision:
         if selection["host_full"]:
-            _precompletion(root)
+            _precompletion(root, selection)
         else:
             print("Prose-only changes: omit unchanged Python preparation checks", flush=True)
     _settled(root, state, revision)
@@ -412,37 +468,62 @@ def finish(root: Path, state: Batch, path: Path, args: argparse.Namespace) -> bo
     return True
 
 
+def complete(root: Path, args: argparse.Namespace, path: Path) -> Batch:
+    """Initialize, integrate, repair, run scoped preparation and retire in one command."""
+    if bool(args.path) != bool(args.message):
+        raise ValueError("--path and --message must be supplied together")
+    if args.path and (args.worktree or args.host_worktree):
+        raise ValueError("--path and --message cannot be combined with worker lanes in complete; "
+                         "merge clean lanes first, then resume with fanout finish --path ... --message ...")
+    state = initialize(root, args, allow_dirty=bool(args.path))
+    finish(root, state, path, args)
+    return state
+
+
+def _add_init_args(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--worktree", action="append", type=Path, default=[],
+                        help="batch-owned worktree to integrate and retire (repeatable)")
+    parser.add_argument("--host-worktree", action="append", type=Path, default=[],
+                        help="host-owned worktree to integrate and retain (repeatable)")
+    parser.add_argument("--remote", default="origin", help="local remote tracking ref name for advisory CI scope")
+    parser.add_argument("--cold", action="store_true", help="record a need for cold Guest CI and fresh proofs")
+    parser.add_argument("--full-ci", action="store_true",
+                        help="recommend every Host CI check and Guest CI lane regardless of changed paths")
+    parser.add_argument("--reading-base", metavar="COMMIT",
+                        help="full lowercase SHA of a commit main's head descends from; "
+                             "Guest CI's proofs lane reads that commit's proofs and compares "
+                             "them with the settled revision's (default: no reading)")
+    parser.add_argument("--defer", action="append", default=[], help="acceptance check outside CI")
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(suggest_on_error=True, description=__doc__)
     subs = parser.add_subparsers(dest="command", required=True)
     init = subs.add_parser("init", suggest_on_error=True, help="record completed worker handoffs and batch ownership")
-    init.add_argument("--worktree", action="append", type=Path, default=[],
-                      help="batch-owned worktree to integrate and retire (repeatable)")
-    init.add_argument("--host-worktree", action="append", type=Path, default=[],
-                      help="host-owned worktree to integrate and retain (repeatable)")
-    init.add_argument("--remote", default="origin", help="local remote tracking ref name for advisory CI scope")
-    init.add_argument("--cold", action="store_true", help="record a need for cold Guest CI and fresh proofs")
-    init.add_argument("--full-ci", action="store_true",
-                      help="recommend every Host CI check and Guest CI lane regardless of changed paths")
-    init.add_argument("--reading-base", metavar="COMMIT",
-                      help="full lowercase SHA of a commit main's head descends from; "
-                           "Guest CI's proofs lane reads that commit's proofs and compares "
-                           "them with the settled revision's (default: no reading)")
-    init.add_argument("--defer", action="append", default=[], help="acceptance check outside CI")
+    _add_init_args(init)
     joining = subs.add_parser("integrate", suggest_on_error=True, help="merge recorded worker commits, stopping on conflicts")
     finishing = subs.add_parser("finish", suggest_on_error=True, help="repair, record local CI recommendations and retire")
-    finishing.add_argument("--path", action="append", default=[], help="individual file to stage and commit")
-    finishing.add_argument("--message", help="commit message for explicitly selected --path files")
+    completing = subs.add_parser("complete", suggest_on_error=True,
+                                 help="init, integrate and finish a batch in one command")
+    _add_init_args(completing)
+    for sub in (finishing, completing):
+        sub.add_argument("--path", action="append", default=[], help="individual file to stage and commit")
+        sub.add_argument("--message", help="commit message for explicitly selected --path files")
     status = subs.add_parser("status", suggest_on_error=True, help="read only the local journal")
-    for sub in (init, joining, finishing, status):
+    for sub in (init, joining, finishing, completing, status):
         sub.add_argument("batch")
     args = parser.parse_args(argv)
+    path: Path | None = None
     try:
         root = find_root().resolve()
         path = _location(root, args.batch) / "state.json"
         with _exclusive(root):
             if args.command == "init":
                 state = initialize(root, args)
+            elif args.command == "complete":
+                state = complete(root, args, path)
+                print("Local batch complete. The user owns pushing, Host CI and Guest CI; "
+                      "no hosted verdict was requested.")
             else:
                 state = _load(path, root)
                 if args.command == "integrate":
@@ -455,5 +536,9 @@ def main(argv: list[str] | None = None) -> int:
             print(f"Journal: {path}")
     except (OSError, ValueError, fanout_ci.CIError, subprocess.SubprocessError) as err:
         print(f"fanout failed: {err}", file=sys.stderr)
+        if args.command == "complete" and path is not None and path.exists():
+            runner = "python" if sys.platform == "win32" else "python3"
+            print(f"Resume after resolving with: {runner} tools/run.py fanout finish {args.batch}",
+                  file=sys.stderr)
         return 1
     return 0

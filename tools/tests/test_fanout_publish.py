@@ -199,7 +199,8 @@ def _retirement_resume() -> None:
             return original(checkout, *args, allowed=allowed)
 
         with (_local_only(), patch.object(fanout_retire, "_guest", return_value={}),
-              patch.object(fanout, "_precompletion", wraps=fanout._precompletion) as preparation):
+              patch.object(fanout, "_precompletion", wraps=fanout._precompletion) as preparation,
+              patch.object(fanout, "_prepare", wraps=fanout._prepare) as repair):
             with patch.object(fanout_retire, "_git", side_effect=interrupted):
                 refuses(lambda: fanout.finish(root, state, path, finish_args()), "interrupted")
             ensure(state["status"] == "retiring" and not lane.exists()
@@ -209,7 +210,8 @@ def _retirement_resume() -> None:
             ensure(fanout.finish(root, resumed, path, finish_args()), "missing checkout resumes from receipt")
             ensure(resumed["status"] == "complete"
                    and not git(root, "branch", "--list", "work/worker"), "resumed retirement finishes")
-            ensure(preparation.call_count == 1, "unchanged partial retirement reuses local preparation")
+            ensure(preparation.call_count == 1 and repair.call_count == 1,
+                   "unchanged partial retirement reuses both repair and local preparation")
 
 
 def _main_only() -> None:
@@ -276,7 +278,7 @@ def _preparation_changes_inputs() -> None:
         with fixture() as (root, lane, _):
             state, path = init(root, lane)
 
-            def changed(checkout: Path, committed: bool = committed) -> None:
+            def changed(checkout: Path, *_args: object, committed: bool = committed) -> None:
                 (checkout / "README.md").write_text("concurrent edit\n", encoding="utf-8")
                 if committed:
                     git(checkout, "add", "--", "README.md")
@@ -386,8 +388,55 @@ def _status_and_cli_handoff() -> None:
                "completion output assigns publication and both CI workflows to the user")
 
 
+def _scoped_precompletion_and_parallel() -> None:
+    def sel(paths: list[str], *, reason: str = "changed paths",
+            base: str | None = "b" * 40) -> ci_scope.Selection:
+        decision = ci_scope.classify(paths) if reason in {"changed paths", "guest override"} else {
+            "host_full": True, "model_hooks": True, "guest_lanes": ["model", "rtl", "proofs"]}
+        return {**decision, "base": base, "revision": "a" * 40, "paths": paths, "reason": reason}
+
+    ensure(fanout._precompletion_commands(sel(["proofs/Example.v"])) == (("test", "--only", "test_lanes"),),
+           "proof changes need only test_lanes locally")
+    ensure(fanout._precompletion_commands(sel(["docs/spec.md"])) == (("test", "--only", "test_retained_evidence"),),
+           "executable prose changes need only test_retained_evidence locally")
+    ensure(fanout._precompletion_commands(sel(["tools/vos/cli/fanout.py"])) == fanout._ALL_PRECOMPLETION,
+           "tool changes run all three preparation checks")
+    ensure(fanout._precompletion_commands(sel(["proofs/Example.v"], reason="full override"))
+           == fanout._ALL_PRECOMPLETION, "full override keeps all three preparation checks")
+    ensure(fanout._precompletion_commands(sel([], reason="comparison unavailable", base=None))
+           == fanout._ALL_PRECOMPLETION, "unavailable comparison keeps all three preparation checks")
+
+    with fixture() as (root, lane, _):
+        base = git(root, "rev-parse", "HEAD")
+        git(root, "update-ref", "refs/remotes/origin/main", base)
+        (lane / "proofs").mkdir()
+        (lane / "proofs" / "Example.v").write_text("Theorem t : True. Proof. exact I. Qed.\n", encoding="utf-8")
+        git(lane, "add", "--", "proofs/Example.v")
+        commit(lane, "proof change")
+        state, path = init(root, lane)
+        ran: list[list[str]] = []
+
+        def fake_run(argv: list[str], **_kwargs: object) -> subprocess.CompletedProcess[bytes]:
+            ran.append(argv)
+            return subprocess.CompletedProcess(argv, 0)
+
+        out = io.StringIO()
+        with (_local_only(), patch.object(fanout_retire, "_guest", return_value={}),
+              patch.object(fanout, "subprocess", SimpleNamespace(
+                  run=fake_run, SubprocessError=subprocess.SubprocessError)),
+              redirect_stdout(out)):
+            ensure(fanout.finish(root, state, path, finish_args()), "scoped preparation completes")
+        # _prepare calls tools/run.py check --fix, and _precompletion calls only test_lanes.
+        precompletion_cmds = [argv[2:] for argv in ran if argv[2:] != ["check", "--fix"]]
+        ensure(precompletion_cmds == [["test", "--only", "test_lanes"]],
+               f"proof-only executable selection runs only test_lanes, got {precompletion_cmds}")
+        ensure("omitted for unchanged surfaces (not required): typecheck, test --only test_retained_evidence"
+               in out.getvalue(), out.getvalue())
+
+
 def cases() -> list[Case]:
     return [Case("bounded local child waits preserve the application polling guard", _local_wait_guard),
+            Case("scoped precompletion selects only affected checks", _scoped_precompletion_and_parallel),
             Case("local integration, retention, retirement and read-only repeat", _local_completion_and_repeat),
             Case("offline initialization and completion", _offline_completion),
             Case("legacy pending hosted states finish locally", _legacy_pending_resume),

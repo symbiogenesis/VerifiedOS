@@ -404,8 +404,44 @@ def _cli_explicit_repo() -> None:
         ensure(not _git(default, "status", "--porcelain"), "default checkout stays clean")
 
 
+def _create_many_and_refusals() -> None:
+    with sandbox_tree(FILES) as root, patch.object(worktree, "find_root", return_value=root):
+        base = _commit(root)
+        batch = worktree.create_many(root, ["batch-a", "batch-b"], base)
+        ensure(len(batch) == 2
+               and [item["branch"] for item in batch] == ["work/batch-a", "work/batch-b"]
+               and [item["lane"] for item in batch] == ["batch-a", "batch-b"]
+               and all(item["exact_base"] is True for item in batch),
+               f"create_many creates every lane at exact base: {batch}")
+        output = io.StringIO()
+        with redirect_stdout(output):
+            ensure(worktree.main(["create", "batch-c", "batch-d", "--base", "HEAD", "--json"]) == 0,
+                   "CLI batch create succeeds")
+        cli_batch = json.loads(output.getvalue())
+        ensure(isinstance(cli_batch, list) and len(cli_batch) == 2
+               and [item["lane"] for item in cli_batch] == ["batch-c", "batch-d"],
+               f"CLI multi-lane JSON returns an array of lane records: {cli_batch}")
+        _refused(lambda: worktree.create_many(root, ["dup-lane", "dup-lane"], base), "duplicate")
+        _refused(lambda: worktree.create_many(root, ["atomic-one", "CON"], base), "lane must")
+        _refused(lambda: worktree.create_many(root, ["atomic-one", "batch-a"], base),
+                 "already exists")
+        _git(root, "branch", "work/taken-branch")
+        _refused(lambda: worktree.create_many(root, ["atomic-one", "taken-branch"], base),
+                 "branch already exists")
+        ensure(not (root / ".worktrees" / "atomic-one").exists()
+               and not _git(root, "branch", "--list", "work/atomic-one"),
+               "failed pre-validation leaves zero partial worktrees or branches")
+        err = io.StringIO()
+        with redirect_stderr(err):
+            ensure(worktree.main(["create", "batch-e", "batch-f", "--base", "HEAD",
+                                  "--branch", "work/custom"]) == 1,
+                   "CLI refuses --branch for multiple lanes")
+        ensure("--branch applies to a single lane" in err.getvalue(), err.getvalue())
+
+
 def cases() -> list[Case]:
     return [Case("create-and-nested", _create_and_nested), Case("freshness", _freshness),
+            Case("create-many-and-refusals", _create_many_and_refusals),
             Case("stale-registration", _stale_registration), Case("ignore-required", _ignore_required),
             Case("checkout-ignore-required", _checkout_ignore_required),
             Case("nested-ignore-source", _nested_ignore_source),

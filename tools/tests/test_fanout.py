@@ -2,14 +2,16 @@
 """Batch integration preserves worker ancestry, the journal and explicit commit paths."""
 
 import hashlib
+import io
 import json
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
 from pathlib import Path
+from unittest.mock import patch
 
 from tests.fanout_fixture import commit, fixture, git, init, refuses
 from tests.harness import Case, ensure
-from vos import fanout_ci
+from vos import fanout_ci, fanout_retire
 from vos.cli import fanout
 
 # Each case builds its own repository, remote and lane through fanout_fixture, so the
@@ -170,8 +172,90 @@ def _local_revision_shape() -> None:
                "the settled local revision is a full lowercase commit identity")
 
 
+def _complete_oneshot_and_resume() -> None:
+    with fixture() as (root, lane, _):
+        (lane / "worker.txt").write_text("oneshot\n", encoding="utf-8")
+        git(lane, "add", "--", "worker.txt")
+        head = commit(lane, "worker oneshot")
+        out = io.StringIO()
+        with (patch.object(fanout, "find_root", return_value=root),
+              patch.object(fanout_retire, "_guest", return_value={}),
+              redirect_stdout(out)):
+            ensure(fanout.main(["complete", "oneshot", "--worktree", str(lane)]) == 0,
+                   "one-shot complete integrates and retires cleanly")
+        git(root, "merge-base", "--is-ancestor", head, "HEAD")
+        ensure(not lane.exists() and not git(root, "branch", "--list", "work/worker"),
+               "one-shot complete retires the worker checkout and branch")
+        ensure("Local batch complete" in out.getvalue(), out.getvalue())
+
+    with fixture() as (root, _, _):
+        (root / "deliverable.txt").write_text("integrator\n", encoding="utf-8")
+        with (patch.object(fanout, "find_root", return_value=root),
+              patch.object(fanout_retire, "_guest", return_value={}),
+              redirect_stdout(io.StringIO())):
+            ensure(fanout.main(["complete", "integrator-only", "--path", "deliverable.txt",
+                                "--message", "deliver explicit file"]) == 0,
+                   "integrator-only complete commits explicit paths and finishes")
+        ensure(git(root, "show", "HEAD:deliverable.txt") == "integrator"
+               and not git(root, "status", "--porcelain"),
+               "clean integrator-only complete commits deliverable and leaves clean tree")
+
+    with fixture() as (root, _, _):
+        (root / "deliverable.txt").write_text("integrator\n", encoding="utf-8")
+        (root / "unrelated.txt").write_text("other session\n", encoding="utf-8")
+        err = io.StringIO()
+        with (patch.object(fanout, "find_root", return_value=root),
+              redirect_stdout(io.StringIO()), redirect_stderr(err)):
+            ensure(fanout.main(["complete", "integrator-dirty", "--path", "deliverable.txt",
+                                "--message", "deliver explicit file"]) == 1,
+                   "integrator-only complete refuses completion while unrelated files stay uncommitted")
+        ensure(git(root, "show", "HEAD:deliverable.txt") == "integrator"
+               and "?? unrelated.txt" in git(root, "status", "--porcelain")
+               and "uncommitted inputs" in err.getvalue()
+               and "fanout finish integrator-dirty" in err.getvalue(),
+               "explicit complete commits only named path, preserves unrelated files, and prints resume hint")
+
+    with fixture() as (root, lane, _):
+        (root / "deliverable.txt").write_text("dirty\n", encoding="utf-8")
+        err = io.StringIO()
+        with patch.object(fanout, "find_root", return_value=root), redirect_stderr(err):
+            ensure(fanout.main(["complete", "bad-combo", "--worktree", str(lane),
+                                "--path", "deliverable.txt", "--message", "bad"]) == 1,
+                   "complete refuses combining --path with worker lanes")
+        ensure("cannot be combined with worker lanes" in err.getvalue(), err.getvalue())
+        ensure(not (root / "out/fanout/bad-combo/state.json").exists(),
+               "refused complete writes no journal")
+
+    with fixture() as (root, lane, _):
+        (lane / "README.md").write_text("worker\n", encoding="utf-8")
+        git(lane, "add", "--", "README.md")
+        commit(lane, "worker edit")
+        (root / "README.md").write_text("integrator\n", encoding="utf-8")
+        git(root, "add", "--", "README.md")
+        commit(root, "integrator edit")
+        err = io.StringIO()
+        with patch.object(fanout, "find_root", return_value=root), redirect_stderr(err):
+            ensure(fanout.main(["complete", "conflict-batch", "--worktree", str(lane)]) == 1,
+                   "conflict stops one-shot complete")
+        ensure("UU README.md" in git(root, "status", "--porcelain")
+               and "fanout finish conflict-batch" in err.getvalue()
+               and (root / "out/fanout/conflict-batch/state.json").is_file()
+               and lane.exists(),
+               "conflict preserves merge state, journal, lane and prints finish resume hint")
+        (root / "README.md").write_text("resolved\n", encoding="utf-8")
+        git(root, "add", "--", "README.md")
+        commit(root, "resolve conflict")
+        with (patch.object(fanout, "find_root", return_value=root),
+              patch.object(fanout_retire, "_guest", return_value={}),
+              redirect_stdout(io.StringIO())):
+            ensure(fanout.main(["finish", "conflict-batch"]) == 0,
+                   "finish resumes after conflict resolution")
+        ensure(not lane.exists(), "resumed finish retires the lane")
+
+
 def cases() -> list[Case]:
     return [Case("journal, merge ancestry and changed handoff", _roundtrip_and_handoff),
+            Case("one-shot complete and conflict resume", _complete_oneshot_and_resume),
             Case("conflict remains for integrator", _conflict),
             Case("paths, journal identity and exclusive mutation", _paths_and_journal),
             Case("only explicit paths enter commit", _explicit_commit),
