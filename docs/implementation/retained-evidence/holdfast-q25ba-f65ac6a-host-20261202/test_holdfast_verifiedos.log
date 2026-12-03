@@ -1,0 +1,7 @@
+=== tests ===
+ok test_holdfast_verifiedos_handoff: 8 case(s)
+       skipped: 0 slow case(s), 1 case(s) for unavailable lanes
+ok test_holdfast_verifiedos_readiness_cli: 1 case(s)
+       skipped: 0 slow case(s), 4 case(s) for unavailable lanes
+9 case(s) run; 0 slow case(s) skipped; 5 case(s) skipped for unavailable lanes.
+the tools behave as their tests hold them to.

@@ -1,0 +1,4 @@
+=== tests ===
+ok test_holdfast_packet_entry: 3 case(s)
+ok test_holdfast_q25ba: 9 case(s)
+the tools behave as their tests hold them to.
