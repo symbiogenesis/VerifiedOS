@@ -316,17 +316,22 @@ plugin populations and between stock repeats. [Pinned Sail option](https://githu
 
 ## Bound and remaining acceptance
 
-The HoldFast `c078c2c` handoff verifies the private caller inputs against the
-`db9179c` replay. It matches the canonical modules, 29 support modules, locked
-Rocq binaries and proof reader sources, and verifies the frozen emitter
-preflight and both live emulator toolchain identities. All nine HoldFast
-producer acceptance clauses match `e44420e`. The Q25ar progress note records
-the previous pilot replay. The Q25at note records the independent classifier
-of the elaborated validator and the remaining correspondence obligations.
-The matching canonical proof inputs let the handoff reuse the private replay's
-1,079 closed declarations and both recursive kernel contexts, each with the
-same 31 classified floating-point axioms. The 29 focused emitter and tag-outcome
-cases pass. The stale-pin and changed-contract controls refuse.
+The HoldFast `f65ac6a` checkout replay verifies all nine producer contracts
+against `c078c2c`, the frozen emitter preflight for 133 Sail source files, and
+the checked-out proof readers, proof inputs and producer locks against the
+archived caller replay. The archived assumption and recursive kernel records
+match the frozen closure. The 29 focused emitter and tag-outcome cases pass,
+and the stale-pin and changed-contract controls refuse. Live native caller
+inputs and both emulator toolchain identities still require verification
+at this pin.
+[Pin-bound Q35 checkout replay at f65ac6a](../implementation/retained-evidence/holdfast-q35-f65ac6a-20261202/manifest.json),
+SHA256 `c6a8c9b3467be629a6607f7a9319630b9c34a8113a040d42e5b2b7d6a72f8c6c`.
+
+The last native handoff at `c078c2c` matched the canonical modules, 29 support modules,
+locked Rocq binaries, proof readers and both live emulator toolchain identities.
+Those inputs supported reuse of the `db9179c` private replay with 1,079
+closed declarations and both recursive kernel contexts, each with the same
+31 classified floating-point axioms.
 [Pin-bound Q35 handoff at c078c2c](../implementation/retained-evidence/holdfast-q35-c078c2c-20261202/manifest.json),
 SHA256 `9cd59b0a7e6488bd23346e0acb0082dd55463d315c751b6eda7bfe60da345649`.
 [Pin-bound Q35 handoff at e44420e](../implementation/retained-evidence/holdfast-q35-e44420e-20261202/manifest.json),
