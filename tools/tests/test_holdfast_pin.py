@@ -367,6 +367,161 @@ def _publish_staged_auto_checks_and_cleans_staging() -> None:
         ensure(holdfast_pin.check_pin(vos_root) == [], "published fixture must pass check_pin")
 
 
+def _reuse_eligibility_fail_closed() -> None:
+    ensure(holdfast_pin_replay.q25ba_reuse_eligible(["PLAN.md", "docs/assurance/completion-log.md"]),
+           "pure doc edits must allow q25ba reuse")
+    for path in (
+        "tools/toolchain/first_slice.py",
+        "examples/first_slice.hf",
+        "docs/tooling/packet-walkthrough.md",
+        "docs/assurance/workflow-contract.md",
+        "unknown-file.txt",
+    ):
+        ensure(not holdfast_pin_replay.q25ba_reuse_eligible([path]),
+               f"q25ba reuse must refuse {path}")
+
+    ensure(holdfast_pin_replay.q25bb_reuse_eligible(["PLAN.md", "examples/first_slice.hf", "docs/language/first-release.md"]),
+           "non-q25bb edits must allow q25bb reuse")
+    for path in (
+        "tools/toolchain/copy_service_trial.py",
+        "examples/copy_service.hf",
+        "tools/rocq/copy_service_laws.v",
+        "tools/tests/test_holdfast_copy_service_trial.py",
+        "tools/tests/fixtures/q25bb-copy-client.c",
+        "docs/assurance/workflow-contract.md",
+        "unknown-file.txt",
+    ):
+        ensure(not holdfast_pin_replay.q25bb_reuse_eligible([path]),
+               f"q25bb reuse must refuse {path}")
+
+
+def _reused_bundles_checked_and_refused_on_tamper_or_chain() -> None:
+    with tempfile.TemporaryDirectory(prefix="vos-hf-reuse-") as td:
+        vos_root, _, orig_rev = _make_fixture(Path(td))
+        plan_path = vos_root / "PLAN.md"
+        plan_path.write_text(
+            plan_path.read_text(encoding="utf-8")
+            + "\n<!-- holdfast-pin:q25ba:start -->\nplaceholder\n<!-- holdfast-pin:q25ba:end -->\n"
+            + "<!-- holdfast-pin:protected-entry:start -->\nplaceholder\n<!-- holdfast-pin:protected-entry:end -->\n"
+            + "<!-- holdfast-pin:q25bb:start -->\nplaceholder\n<!-- holdfast-pin:q25bb:end -->\n",
+            encoding="utf-8",
+        )
+        sb_path = vos_root / "docs/assurance/sail-memory-bindings.md"
+        sb_path.write_text(
+            sb_path.read_text(encoding="utf-8")
+            + "\n<!-- holdfast-pin:q35-bindings:start -->\nplaceholder\n<!-- holdfast-pin:q35-bindings:end -->\n",
+            encoding="utf-8",
+        )
+        ev_root = vos_root / holdfast_pin.EVIDENCE_REL
+        pin_doc = holdfast_pin.load_pin(vos_root)
+        orig_q25ba = pin_doc["replays"]["q25ba"]
+        orig_q25bb = pin_doc["replays"]["q25bb"]
+        reused_rev = "e" * 40
+        reused_q25ba = _write_bundle(ev_root, "holdfast-q25ba-reused", {
+            "comparison.json": {
+                "producer_revision": reused_rev,
+                "previous_revision": orig_rev,
+                "replay_mode": "reused",
+                "reused_from": {"revision": orig_rev, **orig_q25ba},
+                "source_closure_count": 711,
+                "local_producer_count": 27,
+                "focused_test_cases": {"test_holdfast_first_slice": 37, "verifiedos-holdfast": 21},
+                "matching_elf_sha256": {"a.elf": "0" * 64},
+                "matching_protected_entry_fields": {"short": {}},
+                "artifact_accepted": False,
+                "production_admission": False,
+                "full_machine_refinement_closed": False,
+            },
+        })
+        reused_q25bb = _write_bundle(ev_root, "holdfast-q25bb-reused", {
+            "comparison.json": {
+                "holdfast_revision": reused_rev,
+                "previous_holdfast_revision": orig_rev,
+                "replay_mode": "reused",
+                "reused_from": {"revision": orig_rev, **orig_q25bb},
+                "prepared_outputs_matched": 9,
+                "matching_target_elfs_and_normalized_traces": 16,
+                "matching_native_exit_comparisons": 5,
+                "fixed_development_join": {"service_rx_bytes": 5436, "public_abi_offsets": {"init": 0}},
+                "holdfast_local_qualification": {"theorems": 12},
+                "holdfast_package_cases": {"checked_claims": 111},
+                **copy_q25bb_client.NON_ACCEPTANCE_FLAGS,
+            },
+        })
+        reused_q35 = _write_bundle(ev_root, "holdfast-q35-reused", {
+            "report.json": {
+                "holdfast": {
+                    "revision": reused_rev,
+                    "previous_revision": orig_rev,
+                    "producer_contracts": {"q25am": {}},
+                    "changed_producer_files": [],
+                },
+                "retained_caller_replay": {
+                    "historical_closed_declarations": 1079,
+                    "historical_recursive_kernel_axioms": ["ax1"],
+                },
+                "focused_tests": {"test_sail_emitter_qualification": {"cases": 9}},
+            },
+        })
+        updated = holdfast_pin.advance_pin_record(
+            pin_doc, reused_rev, {"q25ba": reused_q25ba, "q25bb": reused_q25bb, "q35": reused_q35},
+        )
+        holdfast_pin.write_pin(vos_root, updated)
+        holdfast_pin.sync_documents(vos_root, updated)
+        ensure(holdfast_pin.check_pin(vos_root) == [], "valid reused bundle must pass check_pin")
+        plan_text = plan_path.read_text(encoding="utf-8")
+        ensure(
+            f"originating full replay at `{orig_rev[:7]}`" in plan_text
+            and "without re-running unchanged HoldFast builds" in plan_text,
+            f"reused doc prose missing honest reuse wording:\n{plan_text}",
+        )
+
+        # Bad reused_from SHA-256 must fail.
+        bad_sha_q25ba = _write_bundle(ev_root, "holdfast-q25ba-badsha", {
+            "comparison.json": {
+                "producer_revision": reused_rev,
+                "replay_mode": "reused",
+                "reused_from": {"revision": orig_rev, "path": orig_q25ba["path"], "sha256": "0" * 64},
+            },
+        })
+        bad_pin = holdfast_pin.advance_pin_record(updated, reused_rev, {"q25ba": bad_sha_q25ba})
+        holdfast_pin.write_pin(vos_root, bad_pin)
+        findings = holdfast_pin.check_pin(vos_root)
+        ensure(any("reused_from manifest missing or SHA-256 mismatch" in f for f in findings), str(findings))
+
+        # Chained reuse (reused_from pointing to another reused bundle) must fail.
+        chained_rev = "f" * 40
+        chained_q25ba = _write_bundle(ev_root, "holdfast-q25ba-chained", {
+            "comparison.json": {
+                "producer_revision": chained_rev,
+                "replay_mode": "reused",
+                "reused_from": {"revision": reused_rev, **reused_q25ba},
+            },
+        })
+        chained_pin = holdfast_pin.advance_pin_record(updated, chained_rev, {"q25ba": chained_q25ba})
+        holdfast_pin.write_pin(vos_root, chained_pin)
+        chain_findings = holdfast_pin.check_pin(vos_root)
+        ensure(any("not another reused bundle" in f for f in chain_findings), str(chain_findings))
+
+
+def _cli_forwards_fresh_flag() -> None:
+    with tempfile.TemporaryDirectory(prefix="vos-hf-fresh-") as td:
+        vos_root, hf_repo, _ = _make_fixture(Path(td))
+        captured: dict[str, Any] = {}
+
+        def fake_run_update(*_args: object, **kwargs: object) -> dict[str, Any]:
+            captured.update(kwargs)
+            return {"ok": True}
+
+        with (
+            patch.object(holdfast_pin_cli, "find_root", return_value=vos_root),
+            patch.object(holdfast_pin_cli.sys, "platform", "linux"),
+            patch.object(holdfast_pin_replay, "run_update", side_effect=fake_run_update),
+        ):
+            rc = holdfast_pin_cli.main(["update", "--holdfast", str(hf_repo), "--fresh"])
+        ensure(rc == 0 and captured.get("fresh") is True, f"expected fresh=True, got {captured!r}")
+
+
 def cases() -> list[Case]:
     return [
         Case("holdfast-pin-live-check-passes", _live_pin_passes),
@@ -378,4 +533,7 @@ def cases() -> list[Case]:
         Case("holdfast-pin-advance-preserves-history", _advance_pin_record_preserves_history),
         Case("holdfast-pin-generated-regions-synced-and-drift-refused", _generated_regions_synced_and_drift_refused),
         Case("holdfast-pin-publish-staged-auto-checks-and-cleans", _publish_staged_auto_checks_and_cleans_staging),
+        Case("holdfast-pin-reuse-eligibility-fail-closed", _reuse_eligibility_fail_closed),
+        Case("holdfast-pin-reused-bundles-checked-and-refused", _reused_bundles_checked_and_refused_on_tamper_or_chain),
+        Case("holdfast-pin-cli-forwards-fresh-flag", _cli_forwards_fresh_flag),
     ]

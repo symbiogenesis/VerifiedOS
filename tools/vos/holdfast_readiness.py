@@ -172,7 +172,7 @@ def verify_handoff_payload(payload: dict[str, Any], *, expected_revision: str | 
         "manifest_sha256": claimed_digest,
         "verifiedos_tools": tools,
         "deployed_claims": normalized_claims,
-        "non_acceptance": {flag: False for flag in _NON_ACCEPTANCE_TOP_FLAGS},
+        "non_acceptance": dict.fromkeys(_NON_ACCEPTANCE_TOP_FLAGS, False),
     }
 
 
@@ -238,6 +238,35 @@ def verify_portable_bundle(bundle_dir: Path, *, expected_revision: str | None = 
     }
 
 
+def _resolve_artifact_bundle(
+    ev_root: Path,
+    bundle_dir: Path,
+    comparison: Mapping[str, Any],
+    kind: str,
+    active_rev: str,
+) -> tuple[Path, str]:
+    """Return the directory and revision holding full replay artifacts for ``kind``."""
+    if comparison.get("replay_mode") != "reused":
+        return bundle_dir, active_rev
+    reused_from = _as_dict(comparison.get("reused_from"), f"{kind}.comparison.reused_from")
+    orig_rev = _require_revision(reused_from.get("revision"), f"{kind}.comparison.reused_from.revision")
+    rel = reused_from.get("path")
+    if not isinstance(rel, str) or not rel.endswith("/manifest.json"):
+        raise ReadinessError(f"{kind}.comparison.reused_from.path must end with '/manifest.json': {rel!r}")
+    expected_sha = _require_sha256(reused_from.get("sha256"), f"{kind}.comparison.reused_from.sha256")
+    manifest_path = (ev_root / rel).resolve()
+    if not manifest_path.is_relative_to(ev_root.resolve()) or not manifest_path.is_file():
+        raise ReadinessError(f"{kind}.comparison.reused_from manifest missing: {rel}")
+    actual_sha = _sha256_file(manifest_path)
+    if actual_sha != expected_sha:
+        raise ReadinessError(f"{kind}.comparison.reused_from manifest SHA-256 {actual_sha} != {expected_sha}")
+    orig_dir = manifest_path.parent
+    orig_comp = _load_json_object(orig_dir / "comparison.json")
+    if orig_comp.get("replay_mode") == "reused":
+        raise ReadinessError(f"{kind}.comparison.reused_from must reference a full replay, not another reused bundle")
+    return orig_dir, orig_rev
+
+
 def verify_active_pin(root: Path) -> dict[str, Any]:
     """Verify the active pin, cross-bundle toolchain consistency, and remaining primetime gates."""
     pin_errors = holdfast_pin.check_pin(root)
@@ -264,9 +293,12 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
         bundle_dirs[kind] = manifest_path.parent
         bundle_manifests[kind] = {"manifest": rel, "sha256": sha}
 
-    q25ba_dir = bundle_dirs["q25ba"]
+    q25ba_comparison = _load_json_object(bundle_dirs["q25ba"] / "comparison.json")
+    q25ba_dir, q25ba_rev = _resolve_artifact_bundle(
+        ev_root, bundle_dirs["q25ba"], q25ba_comparison, "q25ba", revision
+    )
     handoff = _load_json_object(q25ba_dir / "verifiedos-handoff.json.gz", gzipped=True)
-    verified_handoff = verify_handoff_payload(handoff, expected_revision=revision)
+    verified_handoff = verify_handoff_payload(handoff, expected_revision=q25ba_rev)
     tools = cast(dict[str, str], verified_handoff["verifiedos_tools"])
     ccomp_sha = tools["ccomp"]
     simulator_sha = tools["simulator"]
@@ -284,7 +316,7 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
             )
 
     protected_report = _load_json_object(q25ba_dir / "protected-entry-report.json")
-    _verify_protected_entry_cases(protected_report, revision, "q25ba.protected-entry-report")
+    _verify_protected_entry_cases(protected_report, q25ba_rev, "q25ba.protected-entry-report")
     prot_producers = _as_dict(protected_report.get("producers"), "q25ba.protected-entry-report.producers")
     for key, expected_sha in (("ccomp", ccomp_sha), ("simulator", simulator_sha), ("configuration", profile_sha)):
         item = _as_dict(prot_producers.get(key), f"q25ba.protected-entry-report.producers.{key}")
@@ -296,14 +328,28 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
                 f"q25ba/protected-entry-report.json {key} SHA-256 {actual} differs from handoff {expected_sha}"
             )
 
-    q25bb_dir = bundle_dirs["q25bb"]
-    q25bb_comparison = _load_json_object(q25bb_dir / "comparison.json")
+    q25bb_comparison = _load_json_object(bundle_dirs["q25bb"] / "comparison.json")
     _require_revision(q25bb_comparison.get("holdfast_revision"), "q25bb.comparison.holdfast_revision", revision)
     for flag, expected_val in copy_q25bb_client.NON_ACCEPTANCE_FLAGS.items():
         if q25bb_comparison.get(flag) is not expected_val:
             raise ReadinessError(
                 f"q25bb/comparison.json {flag}: expected {expected_val!r}, got {q25bb_comparison.get(flag)!r}"
             )
+    q25bb_dir, q25bb_rev = _resolve_artifact_bundle(
+        ev_root, bundle_dirs["q25bb"], q25bb_comparison, "q25bb", revision
+    )
+    if q25bb_dir != bundle_dirs["q25bb"]:
+        orig_q25bb_comparison = _load_json_object(q25bb_dir / "comparison.json")
+        _require_revision(
+            orig_q25bb_comparison.get("holdfast_revision"),
+            "q25bb.reused_from.comparison.holdfast_revision",
+            q25bb_rev,
+        )
+        for flag, expected_val in copy_q25bb_client.NON_ACCEPTANCE_FLAGS.items():
+            if orig_q25bb_comparison.get(flag) is not expected_val:
+                raise ReadinessError(
+                    f"q25bb/reused_from/comparison.json {flag}: expected {expected_val!r}, got {orig_q25bb_comparison.get(flag)!r}"
+                )
 
     footprint = _load_json_object(q25bb_dir / "adapter-footprint.json")
     for field, expected_sha in (("compiler_sha256", ccomp_sha), ("simulator_sha256", simulator_sha)):

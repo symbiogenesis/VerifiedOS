@@ -132,6 +132,7 @@ def _cmd_replay(root: Path, args: argparse.Namespace) -> int:
         cc=args.cc,
         acknowledge_license_change=args.acknowledge_license_change,
         allow_gallina_change=args.allow_gallina_change,
+        fresh=args.fresh,
     )
     print(json.dumps({
         "previous_revision": staged["previous_revision"],
@@ -190,6 +191,8 @@ def _cmd_update(root: Path, args: argparse.Namespace) -> int:
             guest_args.append("--acknowledge-license-change")
         if args.allow_gallina_change:
             guest_args.append("--allow-gallina-change")
+        if args.fresh:
+            guest_args.append("--fresh")
         print("== running HoldFast replays in WSL; host will publish retained bundles", file=sys.stderr, flush=True)
         subprocess.run(guest_args, cwd=root, check=True)
         staging_manifest = staging_dir / "staging.json"
@@ -226,6 +229,7 @@ def _cmd_update(root: Path, args: argparse.Namespace) -> int:
         keep_staging=args.keep_staging,
         acknowledge_license_change=args.acknowledge_license_change,
         allow_gallina_change=args.allow_gallina_change,
+        fresh=args.fresh,
     )
     print(json.dumps(summary, indent=2, sort_keys=True))
     return 0
@@ -247,6 +251,11 @@ def _add_replay_flags(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--cc", default="/usr/bin/aarch64-linux-gnu-gcc-15")
     parser.add_argument("--acknowledge-license-change", action="store_true")
     parser.add_argument("--allow-gallina-change", action="store_true")
+    parser.add_argument(
+        "--fresh",
+        action="store_true",
+        help="force full HoldFast replays even when scope inputs are unchanged",
+    )
 
 
 def main(argv: list[str] | None = None) -> int:

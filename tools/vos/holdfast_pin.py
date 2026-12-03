@@ -279,6 +279,23 @@ def _render_pin_region(
         hf_modules = sum(1 for key in focused if key != "verifiedos-holdfast")
         hf_cases = sum(int(val) for key, val in focused.items() if key != "verifiedos-holdfast")
         vos_cases = int(focused["verifiedos-holdfast"])
+        elf_count = len(cast(Mapping[str, Any], comp["matching_elf_sha256"]))
+        if comp.get("replay_mode") == "reused":
+            reused = cast(Mapping[str, Any], comp["reused_from"])
+            orig_short = str(reused["revision"])[:7]
+            orig_sha = str(reused["sha256"])
+            return (
+                f"At `{short}`, Q25ba inputs match the originating full replay at `{orig_short}` "
+                f"(manifest SHA256 `{orig_sha}`) across all HoldFast source, Rocq, parser, and "
+                f"VerifiedOS tool and reader identities. Local VerifiedOS HoldFast tests pass "
+                f"({vos_cases} case(s)), carrying forward the {closure_count}-path Q25ar closure, "
+                f"25 refusal controls, {hf_cases} focused HoldFast cases across {hf_modules} modules, "
+                f"and {elf_count} development ELFs without re-running unchanged HoldFast builds. "
+                f"[Packet-validator development replay at `{short}`]({EVIDENCE_REL}/{entry['path']}), "
+                f"SHA256 `{entry['sha256']}`.\n\n"
+                "Superseded per-pin Q25ba, Q25bb and Q35 comparison baselines are bound in "
+                "[the HoldFast pin manifest](tools/holdfast-pin.json)."
+            )
         rel_cases = comp.get("release_closure_cases")
         rel_clause = (
             f"all {int(rel_cases)} release-closure cases pass"
@@ -293,7 +310,6 @@ def _render_pin_region(
             )
         else:
             portable_clause = ""
-        elf_count = len(cast(Mapping[str, Any], comp["matching_elf_sha256"]))
         call_count = int(comp["matched_base_target_calls"]) + int(comp["matched_perturbed_target_calls"])
         gallina_clause = (
             "generated Gallina,"
@@ -330,6 +346,17 @@ def _render_pin_region(
         comp = _load_active_replay_json(evidence_root, pin_doc, "q25ba", "comparison.json", cache)
         prev_short = str(comp.get("previous_revision") or pin_doc["previous_revision"])[:7]
         protected_count = len(cast(Mapping[str, Any], comp["matching_protected_entry_fields"]))
+        if comp.get("replay_mode") == "reused":
+            reused = cast(Mapping[str, Any], comp["reused_from"])
+            orig_short = str(reused["revision"])[:7]
+            return (
+                f"At `{short}`, the protected component lowering, assembly, {protected_count} development ELFs, "
+                f"and normalized Sail traces are unchanged from the verified full replay at `{orig_short}`. "
+                "The [VerifiedOS reader](tools/vos/holdfast_packet_entry.py) identity matches and VerifiedOS "
+                "HoldFast tests pass; composition still owes the installed import sentry, IDL and caller "
+                "derivation, raw-entry exclusion and exact-image admission. "
+                f"[Handoff replay procedure]({repo_url}/blob/{revision}/tools/README.md#verifiedos-packet-pilot-replay)."
+            )
         return (
             f"The `{short}` handoff reconstructs the protected component from the checked lowering, "
             f"reassembles all {protected_count} development ELFs and replays their Sail traces. "
@@ -374,6 +401,20 @@ def _render_pin_region(
         qual = cast(Mapping[str, Any], comp["holdfast_local_qualification"])
         laws = int(qual["theorems"])
         claims = int(comp["holdfast_package_cases"]["checked_claims"])
+        if comp.get("replay_mode") == "reused":
+            reused = cast(Mapping[str, Any], comp["reused_from"])
+            orig_short = str(reused["revision"])[:7]
+            orig_sha = str(reused["sha256"])
+            return (
+                f"At `{short}`, Q25bb inputs match the originating full replay at `{orig_short}` "
+                f"(manifest SHA256 `{orig_sha}`) across copy-service sources, accounting thresholds, "
+                f"client closure, {prepared} prepared outputs, and VerifiedOS tool identities. "
+                f"Local VerifiedOS copy-service and envelope tests pass, carrying forward all {elfs} ELFs, "
+                f"{exits} native-to-target exits, {rx_bytes:,} RX bytes, {abi_count} public ABI offsets, "
+                f"{laws} copy-service laws, and {claims} package claims. "
+                f"[Copy-service development replay at `{short}`]({EVIDENCE_REL}/{entry['path']}), "
+                f"SHA256 `{entry['sha256']}`."
+            )
         rev_replay = qual.get("revised_adapter_target_replay")
         rev_clause = ""
         if isinstance(rev_replay, dict) and rev_replay.get("compcert_replayed") is True:
@@ -565,6 +606,39 @@ def _load_bundle_member_json(
     return cast(dict[str, Any], loaded)
 
 
+def _check_reused_from(
+    evidence_root: Path,
+    bundle_dir: Path,
+    comparison: Mapping[str, Any],
+    rev_key: str,
+) -> list[str]:
+    if comparison.get("replay_mode") != "reused":
+        return []
+    reused_from = comparison.get("reused_from")
+    if not isinstance(reused_from, dict):
+        return [f"{bundle_dir.name}: comparison.json replay_mode='reused' requires reused_from object"]
+    orig_rev = reused_from.get("revision")
+    if not isinstance(orig_rev, str) or _HEX40_RE.fullmatch(orig_rev) is None:
+        return [f"{bundle_dir.name}: reused_from.revision must be a 40-hex SHA, got {orig_rev!r}"]
+    resolved = _check_manifest_entry(evidence_root, reused_from, f"{bundle_dir.name}.reused_from")
+    if resolved is None:
+        return [
+            f"{bundle_dir.name}: reused_from manifest missing or SHA-256 mismatch: "
+            f"{reused_from.get('path')!r}"
+        ]
+    orig_manifest_path, orig_manifest = resolved
+    orig_comp = _load_bundle_member_json(orig_manifest_path.parent, orig_manifest, "comparison.json")
+    findings: list[str] = []
+    if orig_comp.get("replay_mode") == "reused":
+        findings.append(f"{bundle_dir.name}: reused_from must reference a full replay, not another reused bundle")
+    if orig_comp.get(rev_key) != orig_rev:
+        findings.append(
+            f"{bundle_dir.name}: reused_from comparison.json {rev_key} "
+            f"({orig_comp.get(rev_key)!r}) != {orig_rev!r}"
+        )
+    return findings
+
+
 def check_pin(root: Path) -> list[str]:
     """Validate `tools/holdfast-pin.json`, its retained bundles, and all pinned documents."""
     findings: list[str] = []
@@ -630,6 +704,7 @@ def check_pin(root: Path) -> list[str]:
                     for flag in ("artifact_accepted", "production_admission", "full_machine_refinement_closed")
                     if comparison.get(flag) is True
                 )
+                findings.extend(_check_reused_from(evidence_root, bundle_dir, comparison, "producer_revision"))
                 if "handoff-verify.json" in manifest["files"]:
                     verify = _load_bundle_member_json(bundle_dir, manifest, "handoff-verify.json")
                     if verify.get("git_revision") != revision:
@@ -653,6 +728,7 @@ def check_pin(root: Path) -> list[str]:
                         findings.append(
                             f"{bundle_dir.name}: comparison.json {flag} must be {expected!r}"
                         )
+                findings.extend(_check_reused_from(evidence_root, bundle_dir, comparison, "holdfast_revision"))
             elif kind == "q35":
                 report = _load_bundle_member_json(bundle_dir, manifest, "report.json")
                 hf = report.get("holdfast")

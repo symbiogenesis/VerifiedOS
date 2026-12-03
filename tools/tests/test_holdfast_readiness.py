@@ -256,6 +256,71 @@ def _portable_bundle_positive_and_tamper_refusals() -> None:
         )
 
 
+def _reused_q25ba_q25bb_bundles_follow_reused_from() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp) / "VerifiedOS"
+        _copy_pin_checkout(root)
+        pin = holdfast_pin.load_pin(root)
+        orig_rev = pin["revision"]
+        ev_root = root / holdfast_pin.EVIDENCE_REL
+
+        def _make_reused(kind: str, rev_key: str, extra: dict[str, Any]) -> tuple[str, str]:
+            orig_entry = pin["replays"][kind]
+            orig_dir = ev_root / Path(orig_entry["path"]).parent
+            orig_comp = json.loads((orig_dir / "comparison.json").read_text(encoding="utf-8"))
+            reused_dir = ev_root / f"holdfast-{kind}-reused-test"
+            reused_dir.mkdir(parents=True, exist_ok=True)
+            comp = {
+                **orig_comp,
+                rev_key: orig_rev,
+                "replay_mode": "reused",
+                "reused_from": {
+                    "revision": orig_rev,
+                    "path": orig_entry["path"],
+                    "sha256": orig_entry["sha256"],
+                },
+                **extra,
+            }
+            comp_bytes = (json.dumps(comp, indent=2, sort_keys=True) + "\n").encode("utf-8")
+            (reused_dir / "comparison.json").write_bytes(comp_bytes)
+            manifest = {
+                "schema": "verifiedos-reused-bundle/1",
+                "files": {
+                    "comparison.json": {
+                        "path": "comparison.json",
+                        "bytes": len(comp_bytes),
+                        "sha256": hashlib.sha256(comp_bytes).hexdigest(),
+                    }
+                },
+            }
+            manifest_bytes = (json.dumps(manifest, indent=2, sort_keys=True) + "\n").encode("utf-8")
+            (reused_dir / "manifest.json").write_bytes(manifest_bytes)
+            return (
+                f"{reused_dir.name}/manifest.json",
+                hashlib.sha256(manifest_bytes).hexdigest(),
+            )
+
+        q25ba_path, q25ba_sha = _make_reused("q25ba", "candidate_revision", {"ok": True})
+        q25bb_path, q25bb_sha = _make_reused(
+            "q25bb",
+            "holdfast_revision",
+            {
+                "artifact_accepted": False,
+                "production_admission": False,
+                "full_machine_refinement_closed": False,
+            },
+        )
+        pin["replays"]["q25ba"] = {"path": q25ba_path, "sha256": q25ba_sha}
+        pin["replays"]["q25bb"] = {"path": q25bb_path, "sha256": q25bb_sha}
+        holdfast_pin.write_pin(root, pin)
+        holdfast_pin.sync_documents(root, pin)
+
+        scorecard = holdfast_readiness.verify_active_pin(root)
+        ensure(scorecard["pin_ok"] is True, "reused pin_ok must be True")
+        ensure(scorecard["cross_bundle_toolchain_consistent"] is True, "reused toolchain must match")
+        ensure(scorecard["primetime_ready"] is False, "reused primetime_ready must remain False")
+
+
 def cases() -> list[Case]:
     return [
         Case("holdfast-readiness-live-pin-passes", _live_pin_readiness_passes),
@@ -263,5 +328,6 @@ def cases() -> list[Case]:
         Case("holdfast-readiness-cross-bundle-ccomp-mismatch-refused", _refuses_cross_bundle_compiler_mismatch),
         Case("holdfast-readiness-live-profile-drift-refused", _refuses_live_profile_drift),
         Case("holdfast-readiness-premature-claim-refused", _refuses_premature_deployed_claim_or_acceptance),
+        Case("holdfast-readiness-reused-bundles-follow-reused-from", _reused_q25ba_q25bb_bundles_follow_reused_from),
         Case("holdfast-readiness-portable-bundle-positive-and-refusals", _portable_bundle_positive_and_tamper_refusals),
     ]
