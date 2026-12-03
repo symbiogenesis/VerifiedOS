@@ -901,3 +901,73 @@ spends >= 100 ms (at least 250 ms) in a single application-argument conversion
 rather than returning across rapid successive arguments; root-cause analysis,
 fresh sealed Q39 qualifications, and Q43 default reuse remain open.
 [Qualified timed controls and Parser timed observation](../retained-evidence/q39/parser-timed-20261203/manifest.json), SHA256 `c9d1ed853d21d0df302c0228abf2d4e170bf6e56335707684691649d4d1368af`.
+
+### Static root-cause diagnosis of the Parser argument stall
+
+Static inspection of the locked Rocq `9.3.0` kernel, the compiled
+`MenhirLib.Validator_complete.Make.is_validator_forall_items` proof term, and
+the [timed observation MI log](../retained-evidence/q39/parser-timed-20261203/mi.log)
+identifies the cause of the `application = 1`, `index = 0` stall:
+
+1. **Exact stop site (`application = 1`, `index = 0`):** Frames `48` through
+   `8` of `mi.log` (`typeops.ml:850,855,659,641,651,670,677,681,759,763`) place
+   the call inside `is_validator_forall_items`, where `intros ->` has already
+   substituted `im := items_map ()` and `unfold find_items_map in *` has been
+   followed by `destruct StateProdPosMap.find`. At `Typeops.apply_rec`
+   (`conversion.ml:1050`), the checker verifies argument `0` (`Hlookahead`, of
+   type `TerminalSet.In lookahead (find_items_map (items_map tt) st prod0 pos)`)
+   against the expected domain of the `match o` node (`o :=
+   StateProdPosMap.find (st, prod0, pos) (items_map tt)`), namely
+   `TerminalSet.In lookahead (match o with Some x3 => x3 | None =>
+   TerminalSet.empty end)`.
+2. **Rocq `9.3.0` kernel `l2r = false` unfolding:** `Typeops.apply_rec` invokes
+   `Conversion.gen_conv` (`kernel/conversion.ml:1029`), which defaults to
+   `l2r = false` (unfold the right-hand side first). `coqchk` initializes
+   `Conv_oracle.empty` (`kernel/environ.ml:145`) and `unfold_dep_heuristic =
+   false` (`kernel/declareops.ml:33`), with no CLI flag to enable that
+   heuristic. Under the shared head `TerminalSet.In`, `convert_stacks`
+   (`kernel/conversion.ml:449`) compares LHS `find_items_map (items_map tt) st
+   prod0 pos` with RHS `match StateProdPosMap.find ... (items_map tt) with
+   ...`. With `unfold_left = false`, `eqwhnf` (`kernel/conversion.ml:467-489`)
+   unfolds `StateProdPosMap.find` on the RHS before `find_items_map` on the
+   LHS, forcing `CClosure.whd_stack` (`kernel/cClosure.ml:2322`, with
+   `share_reduction = true` executing `ignore (zip m' stk')` across `Zfix`
+   `CList.append` at `cClosure.ml:782` and `Zupdate` `caml_modify` at
+   `cClosure.ml:124`) to reduce the concrete ~684-state `Parser.Aut`
+   `FMapAVL` `items_map tt` in non-VM closure reduction. While `coqc` does not
+   re-check opaque `Qed` bodies on functor instantiation, `coqchk`'s
+   `Mod_checking.check_module` re-checks the expanded functor body with
+   `Parser.Aut` substituted.
+3. **Second latent site and remaining declarations:** In the same lemma,
+   `rewrite /forallb_items StateProdPosMap.fold_1 in Val` exhibits the same
+   `l2r = false` pattern when `@eq_ind_r` is applied to `Val` (`forallb_items
+   (items_map tt)` on the LHS vs `StateProdPosMap.fold ... (items_map tt)` on
+   the RHS). Static inspection of the remaining `Validator_complete.v` lemmas
+   (`is_validator_forall_state_has_future`, `complete_0_is_validator`,
+   `complete_is_validator`) and `Interpreter_complete.v` finds no further
+   occurrence of this substituted-`items_map` trap; `Parser.safe` and
+   `Parser.complete` use `<:` `VMcast` (`Vconv.vm_conv` under
+   `-bytecode-compiler yes`).
+4. **Standalone synthetic confirmation:** Using the locked `q39-port`
+   toolchain (`coqchk` SHA-256
+   `512386977ad72517d53ba0338139e111b1cb594b46bc3549bdb388242b8316bb`) in
+   `VerifiedOS-Restored`, a self-contained `FMapAVL` functor reproducer
+   (zero CompCert or MenhirLib imports) checks byte-for-byte identical
+   `Set Printing All` theorem statements and transparent definitions at
+   `n_states = 40` between two proof scripts:
+   - `substituted_items_map` (`intros ->` substituting `items_map tt`):
+     `coqchk -silent -o -bytecode-compiler yes -norec` passes in `1.7486 s` at
+     `n_states = 5` (40 items) and hits the 20 s timeout (`> 20.02 s`) at
+     `n_states = 40`, `80`, and `160`.
+   - `abstract_im` (`intros Him` + `rewrite <- Him` keeping `im` abstract):
+     the same `coqchk` check passes with exit `0` in `1.2007 s` (`n = 5`),
+     `1.1858 s` (`n = 40`), `1.2125 s` (`n = 80`), and `1.2026 s` (`n = 160`).
+   [Synthetic FMapAVL confirmation bundle](../retained-evidence/q39/parser-root-cause-20261203/manifest.json), SHA256 `dee88a3fef254a47720d04bb63b9f1c84e49a3459d1ec673f44bddbfe277d505`.
+
+This diagnosis modifies no contained compiler source, prover switch, or sealed
+artifact, and launches no fresh audit. The candidate remediation requiring a
+bounded Q39 replan is a statement-, definition-, transparency-, and
+extraction-preserving proof-script repair in `MenhirLib/Validator_complete.v`
+(`is_validator_forall_items` keeping `im` abstract via `rewrite -Him` instead
+of `intros ->`), verified by exact `Set Printing All` frozen-reading comparison
+before running two fresh sealed Q39 qualifications and Q43 default reuse.

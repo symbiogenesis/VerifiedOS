@@ -1,0 +1,209 @@
+import hashlib
+import json
+import shutil
+import subprocess
+import tempfile
+import time
+from pathlib import Path
+
+BIN_DIR = Path("/root/build/lane-checklist-20261010-c/q39/opam-root/q39-port/bin")
+COQC = BIN_DIR / "coqc"
+COQCHK = BIN_DIR / "coqchk"
+COQTOP = BIN_DIR / "coqtop"
+
+COMMON_TOP = """From Stdlib Require Import List FMapAVL OrderedTypeEx Bool.
+Import ListNotations.
+
+Module Type S.
+  Parameter all_list : list nat.
+  Parameter items_of : nat -> list nat.
+End S.
+
+Module Make (A : S).
+  Module M := FMapAVL.Make Nat_as_OT.
+
+  Definition items_map (_ : unit) : M.t nat :=
+    List.fold_left
+      (fun acc s =>
+        List.fold_left
+          (fun acc' k => M.add (s * 1000 + k) k acc')
+          (A.items_of s) acc)
+      A.all_list (M.empty nat).
+
+  Definition IsItemsMap (m : M.t nat) : Prop := m = items_map tt.
+
+  Definition find_items_map (m : M.t nat) (k : nat) : nat :=
+    match M.find k m with
+    | Some x => x
+    | None => 0
+    end.
+
+  Definition forallb_items (m : M.t nat) (P : nat -> nat -> bool) : bool :=
+    M.fold (fun k v acc => andb acc (P k v)) m true.
+
+  Definition In_wrap (v : nat) : Prop := v = 1.
+
+  Definition state_has_future (k : nat) : Prop :=
+    In_wrap (find_items_map (items_map tt) k).
+
+  Lemma test_forall_items
+    (P : nat -> Prop)
+    (b : nat -> bool)
+    (im : M.t nat) :
+    IsItemsMap im ->
+    (forall k v, b v = true -> P k) ->
+    forallb_items im (fun k v => b v) = true ->
+    forall k, state_has_future k -> P k.
+"""
+
+PROOF_SUBSTITUTED = """  Proof.
+    intros -> Hval Val k Hlookahead.
+    unfold state_has_future in Hlookahead.
+    unfold forallb_items in Val.
+    rewrite M.fold_1 in Val.
+    assert (Hb : b (find_items_map (items_map tt) k) = true).
+    {
+      unfold find_items_map in *.
+      assert (Hfind := @M.find_2 nat (items_map tt) k).
+      destruct (M.find k (items_map tt)) as [v|].
+      - specialize (Hfind v eq_refl).
+        apply M.elements_1 in Hfind.
+        revert Val. generalize true at 1.
+        induction Hfind as [[k0 v0] l [Heq1 Heq2]| ? ? ? IH]; intro acc.
+        + simpl in *. subst.
+          destruct (b v0) eqn:Eb; [reflexivity|].
+          rewrite Bool.andb_false_r. clear.
+          induction l as [|[k1 v1] l IHl]; intro Hacc; simpl in *; [exact Hacc | exact (IHl Hacc)].
+        + apply IH.
+      - unfold In_wrap in Hlookahead. discriminate.
+    }
+    eapply Hval; exact Hb.
+  Qed.
+End Make.
+"""
+
+PROOF_ABSTRACT = """  Proof.
+    intros Him Hval Val k Hlookahead.
+    unfold state_has_future in Hlookahead.
+    rewrite <- Him in Hlookahead.
+    unfold forallb_items in Val.
+    rewrite M.fold_1 in Val.
+    assert (Hb : b (find_items_map im k) = true).
+    {
+      unfold find_items_map in *.
+      assert (Hfind := @M.find_2 nat im k).
+      destruct (M.find k im) as [v|].
+      - specialize (Hfind v eq_refl).
+        apply M.elements_1 in Hfind.
+        revert Val. generalize true at 1.
+        induction Hfind as [[k0 v0] l [Heq1 Heq2]| ? ? ? IH]; intro acc.
+        + simpl in *. subst.
+          destruct (b v0) eqn:Eb; [reflexivity|].
+          rewrite Bool.andb_false_r. clear.
+          induction l as [|[k1 v1] l IHl]; intro Hacc; simpl in *; [exact Hacc | exact (IHl Hacc)].
+        + apply IH.
+      - unfold In_wrap in Hlookahead. discriminate.
+    }
+    eapply Hval; exact Hb.
+  Qed.
+End Make.
+"""
+
+def concrete_tail(n_states: int) -> str:
+    return f"""
+Module Concrete <: S.
+  Definition all_list : list nat := List.seq 0 {n_states}.
+  Definition items_of (_ : nat) : list nat := [0; 1; 2; 3; 4; 5; 6; 7].
+End Concrete.
+
+Module Inst := Make Concrete.
+"""
+
+def sha256_file(p: Path) -> str:
+    return hashlib.sha256(p.read_bytes()).hexdigest()
+
+def run_cmd(cmd, cwd, timeout=20):
+    t0 = time.monotonic()
+    try:
+        p = subprocess.run(cmd, cwd=cwd, text=True, capture_output=True, timeout=timeout)
+        dt = time.monotonic() - t0
+        return {
+            "returncode": p.returncode,
+            "timed_out": False,
+            "seconds": round(dt, 4),
+            "stdout": p.stdout,
+            "stderr": p.stderr,
+        }
+    except subprocess.TimeoutExpired as exc:
+        dt = time.monotonic() - t0
+        out = exc.stdout.decode("utf-8", errors="replace") if isinstance(exc.stdout, bytes) else (exc.stdout or "")
+        err = exc.stderr.decode("utf-8", errors="replace") if isinstance(exc.stderr, bytes) else (exc.stderr or "")
+        return {
+            "returncode": None,
+            "timed_out": True,
+            "seconds": round(dt, 4),
+            "stdout": out,
+            "stderr": err,
+        }
+
+def main():
+    tmp = Path(tempfile.mkdtemp(prefix="vos-q39-root-cause-"))
+    try:
+        tools = {
+            name: {
+                "path": str(path),
+                "sha256": sha256_file(path),
+                "version": subprocess.check_output([str(path), "--version"], text=True).strip(),
+            }
+            for name, path in (("coqc", COQC), ("coqchk", COQCHK), ("coqtop", COQTOP))
+        }
+        runs = []
+        printed = {}
+        for n_states in (5, 40, 80, 160):
+            for variant, proof in (("substituted_items_map", PROOF_SUBSTITUTED), ("abstract_im", PROOF_ABSTRACT)):
+                tag = f"{variant}_n{n_states}"
+                sub = tmp / tag
+                sub.mkdir()
+                vfile = sub / "Repro.v"
+                vfile.write_text(COMMON_TOP + proof + concrete_tail(n_states), encoding="utf-8")
+                c_res = run_cmd([str(COQC), "-Q", str(sub), "ReproPkg", str(vfile)], cwd=sub, timeout=60)
+                assert c_res["returncode"] == 0, c_res
+                chk_res = run_cmd(
+                    [str(COQCHK), "-silent", "-o", "-bytecode-compiler", "yes", "-Q", str(sub), "ReproPkg", "-norec", "ReproPkg.Repro"],
+                    cwd=sub,
+                    timeout=20,
+                )
+                runs.append({
+                    "variant": variant,
+                    "n_states": n_states,
+                    "items_count": n_states * 8,
+                    "coqc_returncode": c_res["returncode"],
+                    "coqc_seconds": c_res["seconds"],
+                    "coqchk_returncode": chk_res["returncode"],
+                    "coqchk_timed_out": chk_res["timed_out"],
+                    "coqchk_seconds": chk_res["seconds"],
+                    "coqchk_stderr_tail": chk_res["stderr"].strip().splitlines()[-12:],
+                })
+                if n_states == 40:
+                    script = (
+                        "Require ReproPkg.Repro.\n"
+                        "Set Printing All.\n"
+                        "About ReproPkg.Repro.Inst.test_forall_items.\n"
+                        "Print ReproPkg.Repro.Inst.items_map.\n"
+                        "Print ReproPkg.Repro.Inst.IsItemsMap.\n"
+                        "Print ReproPkg.Repro.Inst.find_items_map.\n"
+                        "Print ReproPkg.Repro.Inst.forallb_items.\n"
+                        "Print ReproPkg.Repro.Inst.state_has_future.\n"
+                    )
+                    pt = subprocess.run([str(COQTOP), "-q", "-Q", str(sub), "ReproPkg"], input=script, text=True, capture_output=True, check=True)
+                    printed[variant] = pt.stdout
+        print(json.dumps({
+            "tools": tools,
+            "statement_and_defs_identical_n40": printed["substituted_items_map"] == printed["abstract_im"],
+            "runs": runs,
+        }, indent=2))
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+if __name__ == "__main__":
+    main()
