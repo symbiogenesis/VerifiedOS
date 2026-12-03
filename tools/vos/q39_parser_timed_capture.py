@@ -192,6 +192,13 @@ def collect_stop(inferior: StoppedInferior, read: Callable[[str], Reply], *, lay
     return raw
 
 
+def read_stop(raw: RawArgumentStop, *, layout: ArgumentLayout, sites: ArgumentSites,
+              process: Process, phase: SiteMap) -> Stop:
+    """Resolve the recorded GDB replies to the exact stopped argument."""
+    plan = _plan(raw.inferior, raw.stack, layout=layout, sites=sites, process=process, phase=phase)
+    return _stop(raw, plan, layout=layout, sites=sites, process=process, phase=phase)
+
+
 def _stop(raw: RawArgumentStop, plan: _ReadPlan, *, layout: ArgumentLayout, sites: ArgumentSites,
           process: Process, phase: SiteMap) -> Stop:
     inferior = raw.inferior
@@ -234,9 +241,5 @@ def replay_stops(raw: tuple[RawArgumentStop, ...], *, console: bytes, layout: Ar
     commands = [reply.command for stop in raw for reply in (stop.stack, *stop.values)]
     if any(right.token <= left.token or right.time < left.time for left, right in pairwise(commands)):
         raise ReplayError("Q39 timed stop reads do not have distinct ordered MI commands")
-    stops = tuple(
-        _stop(stop, _plan(stop.inferior, stop.stack, layout=layout, sites=sites, process=process, phase=phase),
-              layout=layout, sites=sites, process=process, phase=phase)
-        for stop in raw
-    )
+    stops = tuple(read_stop(stop, layout=layout, sites=sites, process=process, phase=phase) for stop in raw)
     return replay(stops, sites=sites, process=process, hertz=hertz, launched_at_ns=launched_at_ns)
