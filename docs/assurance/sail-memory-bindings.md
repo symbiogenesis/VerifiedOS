@@ -316,23 +316,25 @@ plugin populations and between stock repeats. [Pinned Sail option](https://githu
 
 ## Bound and remaining acceptance
 
-The native handoff at `930ab67` matches the nine HoldFast producer contracts
-and their listed boundary files against `1e1a709`. It rechecks the frozen model
+The native handoff at `dce6937` matches the nine HoldFast producer contracts'
+Owner, Start and Check clauses against `930ab67` while recording portable-bundle
+updates in four producer boundary files (`first-release.md`, `first_slice.py`,
+`packet_protected.py`, and `verifiedos_handoff.py`). It rechecks the frozen model
 inputs, both emulator toolchain identities and the private caller inputs,
 including canonical and support modules, locked Rocq binaries, stdpp and proof
 readers. The matching inputs support reuse of the `db9179c` audit of 1,079 closed
 declarations and both recursive kernel contexts, each with 31 classified
 floating-point axioms. All 29 focused emitter and tag-outcome cases pass. Both
 the stale-pin and substituted-machine-term controls refuse.
-[Native Q35 handoff at 930ab67](../implementation/retained-evidence/holdfast-q35-930ab67-20261202/manifest.json),
-SHA256 `81a4ab8e1d9c30b3efe636138e0ca6a6806e3e21354f7aa923bbe4d9513aafca`.
+[Native Q35 handoff at dce6937](../implementation/retained-evidence/holdfast-q35-dce6937-20261202/manifest.json),
+SHA256 `062e86527296e70c05401c25b1b750e26ce27169916e47c8f104afc3be34c7fa`.
 Superseded per-pin Q35 handoff baselines are bound in
 [the HoldFast pin manifest](../../tools/holdfast-pin.json).
 
 HoldFast's packet layout proof derives framing and field readability from
 abstract entry premises. The deployed caller must establish those premises,
 including live capabilities and initialized fields before the first metadata
-read. [HoldFast foreign entry](https://github.com/symbiogenesis/VelaLang/blob/930ab67026cf4a85d007f4108747585004e72dec/docs/language/first-release.md#foreign-entry)
+read. [HoldFast foreign entry](https://github.com/symbiogenesis/VelaLang/blob/dce693784bc2afab6a9a3c957dff468d78ac76b3/docs/language/first-release.md#foreign-entry)
 
 The current replay uses the [`37f7925` emitter driver](../implementation/retained-evidence/holdfast-q35-37f7925-20261129/rebind.py.txt),
 SHA256 `6775ec7dbeb336579f221cf34fba4e5cc53b2e65c32a687cf20180350f212f24`.

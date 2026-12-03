@@ -1,0 +1,316 @@
+{
+  "artifact_accepted": false,
+  "bound_missing_deployed_evidence": {
+    "entry_descriptor_validity": "Checked machine-level validity of both borrowed descriptors before the first metadata read for the exact admitted image and entry point",
+    "packet_functional_result": "Checked packet outcome and destination byte effects for the exact admitted image and entry point",
+    "returned_view_authority": "Checked read-only destination view bounds, origin and permissions for the exact admitted image and entry point"
+  },
+  "driver_path": "tools/vos/holdfast_pin_replay.py",
+  "driver_sha256": "dab286e9564a66c6ed3cb916f3127316f1e59015b3630af1c5e80beb31c01a10",
+  "first_slice_proof_exports": 84,
+  "focused_test_cases": {
+    "test_holdfast_bindings": 6,
+    "test_holdfast_core_soundness": 11,
+    "test_holdfast_elaborate": 79,
+    "test_holdfast_first_slice": 37,
+    "test_holdfast_frontend_correspondence": 5,
+    "test_holdfast_packet": 27,
+    "test_holdfast_parser_cache": 6,
+    "test_holdfast_runtime_bindings": 3,
+    "test_holdfast_trace_runtime": 8,
+    "test_holdfast_verifiedos": 16,
+    "verifiedos-holdfast": 19
+  },
+  "focused_test_findings": {},
+  "full_machine_refinement_closed": false,
+  "gallina_sha256": "1272cbd0dc014beea5b06c79a323522f1c74529f37c455c1aaf4e15bd134b7e4",
+  "gallina_unchanged": true,
+  "layout_and_guard_theorems": [
+    "represented_backing_byte",
+    "logical_disjoint_matches_backing",
+    "framing_accepts_disjoint_backing",
+    "valid_short_reaches_framing_refusal",
+    "valid_overlap_reaches_framing_refusal",
+    "mismatched_cursor_breaks_the_representation",
+    "pre_metadata_descriptor_fields_readable",
+    "truncated_descriptor_bounds_refuse",
+    "development_guard_establishes_entry",
+    "wrapped_guard_order_allows_overlap_without_address_limit",
+    "protected_entry_metadata_and_backing",
+    "protected_entry_short_and_overlap_reach_framing",
+    "protected_entry_objects_refuse",
+    "result_fields_writable_and_disjoint",
+    "truncated_result_bounds_refuse",
+    "returned_view_narrowing_sound",
+    "returned_view_refuses_write_or_packet_origin",
+    "guard_refuses_writable_packet_and_misaligned_or_shifted_cursor",
+    "packet_usize_add_no_overflow"
+  ],
+  "live_producers": {
+    "Q25as": {
+      "accepted": true,
+      "check": "packet-core-model",
+      "negative_controls": {
+        "dropped_error_loan_restore": "leaked local loan",
+        "proof_only_result_init": "Uninit",
+        "write_shared_pkt": "undeclared write effect"
+      },
+      "packet_outcomes": {
+        "bad_magic_or_flags": "BadMagicOrFlags",
+        "framing_short": "FramingShort",
+        "length_out_of_bounds": "LengthOutOfBounds",
+        "protocol_error": "ChecksumRejected",
+        "success_returned_view": "ValidatedPacket",
+        "success_with_inline_proof": "ValidatedPacket"
+      },
+      "positive_cases": [
+        "framing_short",
+        "bad_magic_or_flags",
+        "length_out_of_bounds",
+        "protocol_error",
+        "success_returned_view",
+        "success_with_inline_proof"
+      ],
+      "proof_erasure_verified": true,
+      "ran": true,
+      "report_sha256": "8071051526ab78556c4679625595c037632084fc2774fb13a685f28f3c2d4791",
+      "rocq_units": [
+        "sync_core",
+        "sync_core_prog_1",
+        "sync_core_prog_2",
+        "sync_core_prog_3",
+        "sync_core_prog_4",
+        "sync_core_prog_5",
+        "sync_core_prog_6"
+      ],
+      "rocq_verified": true
+    },
+    "Q25at": {
+      "accepted": true,
+      "axioms": [],
+      "check": "frontend-qualification",
+      "equivalence_pairs": [
+        "width_boundaries_and_range",
+        "first_slice_contextual_literals"
+      ],
+      "example_sources": {
+        "examples/copy_service.hf": "450d978c1cbcb25ac9f9997fed9e85a34c1c2ca7ba88b0010c0680602371d740",
+        "examples/first_slice.hf": "f8e20690842d98237d97faea8d0e1cce1a24e4019c17489f28eb3848dcf12d3f",
+        "examples/word_count.hf": "8128f73beaf132054c75cc3ad2dbce2d02477dab68021bdc89c41b4d8a08f81b"
+      },
+      "negative_controls": [
+        "ambiguous_runtime_literal",
+        "conflicting_width_suffix",
+        "conflicting_range_suffix",
+        "out_of_range_literal",
+        "unstable_index_expression",
+        "unguarded_partial_overflow",
+        "exhausted_analysis_budget",
+        "stale_source_digest",
+        "stale_syntax_snapshot",
+        "tampered_partial_guard"
+      ],
+      "partial_word_operators": [
+        "%",
+        "*",
+        "+",
+        "-",
+        "/",
+        "ShiftLeft",
+        "ShiftRight",
+        "unary-"
+      ],
+      "pending_external_producers": {
+        "Q25am": "machine-logic operational/resource interpretation and adequacy on qualified canonical Sail",
+        "Q25an": "concrete CHERI-RISC-V byte, frame, initialization, and scoped-resource laws over canonical Sail",
+        "Q25ao": "retained source-to-target Clight/CompCert refinement through CHERI-CompCert to canonical Sail",
+        "Q25aq": "independently checked TAL and exact-image admission receipt (VerifiedOS Q35/Q39)"
+      },
+      "proof_erasure_verified": true,
+      "ran": true,
+      "report_sha256": "f597a7463ee764cde602f1a9a4adcb3322a66aa9a44cc7bb31022b518775e33f",
+      "rocq_theorems": [
+        "source_package_accepts_exact_binding",
+        "stale_source_digest_refused",
+        "guarded_partial_op_binds_primitive_and_in_range",
+        "unguarded_partial_op_refused",
+        "explicit_inferred_literal_equiv",
+        "explicit_inferred_range_and_let_equiv",
+        "conflicting_width_suffix_and_oob_refused",
+        "proof_erasure_commutes_with_eval",
+        "proof_insertion_preserves_erased_projection",
+        "exhausted_budget_never_discharges",
+        "discharged_goal_implies_valid"
+      ],
+      "rocq_verified": true,
+      "theorems": [
+        "source_package_accepts_exact_binding",
+        "stale_source_digest_refused",
+        "guarded_partial_op_binds_primitive_and_in_range",
+        "unguarded_partial_op_refused",
+        "explicit_inferred_literal_equiv",
+        "explicit_inferred_range_and_let_equiv",
+        "conflicting_width_suffix_and_oob_refused",
+        "proof_erasure_commutes_with_eval",
+        "proof_insertion_preserves_erased_projection",
+        "exhausted_budget_never_discharges",
+        "discharged_goal_implies_valid"
+      ]
+    }
+  },
+  "local_producer_count": 27,
+  "matched_base_target_calls": 9,
+  "matched_codegen_sha256": {
+    "lowered_c_sha256": "154f8734efb41ce8f3489bb680bfd4e010e1dd68c163716cb24829f83e65542f",
+    "source_sha256": "f8e20690842d98237d97faea8d0e1cce1a24e4019c17489f28eb3848dcf12d3f",
+    "statements_sha256": "453c14b34b2569798cc729db2c4fe5f92f84dbc6f9304d122338527ec1cf3535"
+  },
+  "matched_perturbed_target_calls": 25,
+  "matching_assumption_logs": {
+    "FirstSlice.assumptions.log": "c5f566e0311a6c56628353c1ac514a0a389c55297e17d0bb74176b95d314fc1c",
+    "PacketSourceCorrespondence.assumptions.log": "baa65841a437970a1ad7dda62f25e6fb02e350f4ebc4bf7cd9f111c0ff71a22d",
+    "PacketSpanLayout.assumptions.log": "4493b1f6e50a75b73f19d5451d7c171093ec5f82fe9b2ba440c34b24868bbcd6"
+  },
+  "matching_compcert_assembly_sha256": "842bbe6ec8b960f3f7aebee6327f9d62deff3e82ca4cce2fc54841459deec191",
+  "matching_compcert_clight_sha256": "4cae69e9611d9168c14dc55c35a52d7ff31c7ca70e8101403e84fdf82bd370a3",
+  "matching_elf_sha256": {
+    "first_slice.elf": "8b7c7042738b803f99238f5c53ba29598141facecd0ed8c8e03b7b5816ab0414",
+    "perturbed-checksum-error-code.elf": "f679a95be28b42caa1dd888a52f2370ff18a12e28a69ee78159e2eb01443b5e0",
+    "perturbed-empty-view-origin.elf": "054cea9038316766a2a9d43447b50bf5434aa5a21a62c60e1b8995e270ae2c58",
+    "perturbed-full-view-origin.elf": "802b2f60ea9406f085df58c5863f7e3fb2b91544f24864e895d0d9691424a03d",
+    "perturbed-stale-trailing-byte.elf": "d5a922867bf4416ee4276787f575b144eeffcc47feff5fa06a6de92288a82f9f",
+    "perturbed-unscrubbed-checksum-dst.elf": "37b98b17d63b153d8901c67782c46a8fe5a452c06fba4a5e37ddc02469c29c0b",
+    "perturbed-writable-partial-view.elf": "04f95005d3f43c0442b4ca21c5a9c6329e24ee011007f0013b636ea51f5db9d5",
+    "perturbed-wrong-payload-byte.elf": "e8c7087c8751646aba380fcf0082a7095418b4a0fa02f17df5c50c1e5b1703a9",
+    "purecap_bounds-trap.elf": "c6a71cfa68a90ce97b8d32e9165594f75aca6e0563a8cec39d2220eba72f66a8",
+    "purecap_pass.elf": "fe92894b2b886097e5af35141a131bec0d477687a44ae23f762d43631d8b3bd4",
+    "purecap_perm-trap.elf": "230f3f80b3e4298b32d3c8431133803daa0db714e7075d67dbd288880080d6bd",
+    "purecap_tag-trap.elf": "53df28d219b46e4cc0615d35ad57ae2f70bc7f82fc42cac13b85eb7c0ef9201e",
+    "purecap_writable-view.elf": "e9c48fab13d35b0cb26457fb9cbad4b54a7151e2dd07d4247b732c2db09b6bd7",
+    "scalar-cold-branch/vector-error-branch.elf": "963eb9483ef91b8b713b4bef49a4e3bceedffee80f37dc8ba65fcfb3c5eaf375"
+  },
+  "matching_generated_parser_sha256": {
+    "lexer.ml": "aae3b029c116466ca4a2a97fc61aa7eb66cd39dc6b134bac13b65b58909a6e95",
+    "parser.ml": "6b8db10460191e78f70f96faff20944172038bcd8bf7dd52a3de85d93c4f430a",
+    "parser.mli": "ea927307a016d04856b56855b9e898afc4810b3a392f8646fef2d15af6cb2c29"
+  },
+  "matching_protected_entry_fields": {
+    "overlap": {
+      "assembly_sha256": "813253e9b91ccabc99f9ada6df6766387d667a055d97764595130f175b275469",
+      "elf_sha256": "d51b5a27a269e4780af2c643c92f21d0d5af69b9dde391d345dd3225ab6d5fa9",
+      "normalized_trace_digest": "73f0e3b4c711e4c7"
+    },
+    "short": {
+      "assembly_sha256": "45a6fb6bd50241c6eb14b672d24fe67daa8acd9c88f444b5d78f72ce1f607d24",
+      "elf_sha256": "72b849e847e5b0fb186e6d10fb1c9d5917cba39f90f2f938c3270241006672e0",
+      "normalized_trace_digest": "d7ab3a94d451c798"
+    },
+    "truncated": {
+      "assembly_sha256": "0297ea6d47269859ada116f4c68fa67f94d6a3847ba3f56cb6a3a824023fe380",
+      "elf_sha256": "7f34df7055c8b604e1b27713c2dc56118952b97eb55d1c21eb26ff4bd363f5a5",
+      "normalized_trace_digest": "a46cd0115397c4ef"
+    }
+  },
+  "matching_sail_trace_digest": "a70f8b7d0d258060",
+  "packet_foundation_inventory": {
+    "accepted": false,
+    "carrier_laws_count": 12,
+    "check": "foundation-inventory",
+    "missing_deployed_claims": [
+      "entry_descriptor_validity",
+      "packet_functional_result",
+      "returned_view_authority"
+    ],
+    "ran": true
+  },
+  "parser_executable_sha256": {
+    "baseline": "825147051a0546629bb11f81d58734d8de607aefe2a1f290f68a142672195ae8",
+    "current": "825147051a0546629bb11f81d58734d8de607aefe2a1f290f68a142672195ae8"
+  },
+  "portable_handoff_verification": {
+    "git_revision": "dce693784bc2afab6a9a3c957dff468d78ac76b3",
+    "proof_replayed": false,
+    "receipt_sha256": "8a3ff0e289b9b017845a3256e5df9dbc1dc21425ea3fefe541969293e2f47bd8",
+    "status": "matched"
+  },
+  "previous_manifest_sha256": "eda4c0a6a0bff0afb9f90469496e39d9e98972716453fd022734529b9433eed2",
+  "previous_revision": "930ab67026cf4a85d007f4108747585004e72dec",
+  "producer_revision": "dce693784bc2afab6a9a3c957dff468d78ac76b3",
+  "production_admission": false,
+  "proof_toolchain": {
+    "lock_sha256": "03e95f617020effaaef60b7a37ec3832a5e0b8a4fb8a0d2d5be309eea9f6f415",
+    "tool_identities": {
+      "rocq": {
+        "command": [
+          "/root/.opam/holdfast-rocq-9.3.0-ocaml-5.4.1/bin/rocq",
+          "c"
+        ],
+        "sha256": "572c36585707224519b92aca2dff66762306d1b4b0376de702cb0be7a96cebbc"
+      },
+      "rocqchk": {
+        "command": [
+          "/root/.opam/holdfast-rocq-9.3.0-ocaml-5.4.1/bin/rocqchk"
+        ],
+        "sha256": "bf302bb55d0041bdb5537ab87093b82d1e6220cf87fa659326e93c2ab467830a"
+      }
+    }
+  },
+  "qualification_sha256": "8a3ff0e289b9b017845a3256e5df9dbc1dc21425ea3fefe541969293e2f47bd8",
+  "release_closure_test_log_sha256": "efb212ad35a7d3da493ab7b1f3bb72c847f944df44e2ba1a332931b45fa17488",
+  "scope": "pinned HoldFast packet-validator and protected-entry development replay",
+  "solver_trusted_axioms": [],
+  "source_classifier": {
+    "statements_sha256": "213bef7bf2f25f7bb62d52eac4d412e4be541bb64df2ba775488aff9205cdd67",
+    "theorems": [
+      "validator_exit_matches_classifier",
+      "framing_refusal_preserves_destination",
+      "protocol_rejection_zeroes_work_area",
+      "destination_suffix_is_preserved",
+      "accepted_view_has_read_only_extent",
+      "accepted_destination_bytes"
+    ]
+  },
+  "source_closure_count": 711,
+  "source_proof_audit": {
+    "assumption_exports_count": 84,
+    "packet_source_correspondence": {
+      "statements_sha256": "213bef7bf2f25f7bb62d52eac4d412e4be541bb64df2ba775488aff9205cdd67",
+      "theorems": [
+        "validator_exit_matches_classifier",
+        "framing_refusal_preserves_destination",
+        "protocol_rejection_zeroes_work_area",
+        "destination_suffix_is_preserved",
+        "accepted_view_has_read_only_extent",
+        "accepted_destination_bytes"
+      ]
+    },
+    "packet_span_layout": {
+      "statements_sha256": "e4315067f22fed7e009f9d86b99aa428ac4dcc41bba52edf18aecc219ce02a78",
+      "theorems": [
+        "represented_backing_byte",
+        "logical_disjoint_matches_backing",
+        "framing_accepts_disjoint_backing",
+        "valid_short_reaches_framing_refusal",
+        "valid_overlap_reaches_framing_refusal",
+        "mismatched_cursor_breaks_the_representation",
+        "pre_metadata_descriptor_fields_readable",
+        "truncated_descriptor_bounds_refuse",
+        "development_guard_establishes_entry",
+        "wrapped_guard_order_allows_overlap_without_address_limit",
+        "protected_entry_metadata_and_backing",
+        "protected_entry_short_and_overlap_reach_framing",
+        "protected_entry_objects_refuse",
+        "result_fields_writable_and_disjoint",
+        "truncated_result_bounds_refuse",
+        "returned_view_narrowing_sound",
+        "returned_view_refuses_write_or_packet_origin",
+        "guard_refuses_writable_packet_and_misaligned_or_shifted_cursor",
+        "packet_usize_add_no_overflow"
+      ]
+    },
+    "solver_trusted_count": 0,
+    "statements_sha256": "453c14b34b2569798cc729db2c4fe5f92f84dbc6f9304d122338527ec1cf3535"
+  },
+  "verifiedos_base_revision": "9e16d4fcbc450fc4c3065bc27a888e992afd7e8b",
+  "verifiedos_reader_sha256": "5fd1817a600f17daa58ede1eb38ae485770c2c85ad911c929f6f3ba70b0051b0"
+}
