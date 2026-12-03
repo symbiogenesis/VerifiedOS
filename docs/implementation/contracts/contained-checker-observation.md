@@ -843,7 +843,26 @@ refused. The debugger exited normally after its owned inferior was signalled
 and reaped. No conversion interval was collected, and the long control and
 Parser were unrun. The reader now binds the observed reply's single inferior
 group and exact instruction address in an offline control. The short control's
-launch allowance was consumed. Continuing requires a new bounded control
-authorization for the corrected reader, followed by successful qualification
-of both timing outcomes before the Parser launch.
+launch allowance was consumed.
 [Native short timing control refusal](../retained-evidence/q39/parser-timed-short-20261202/manifest.json), SHA256 `ba9afe1f4933a882f7ae38662f9d5c6462c94ea46bd23930896ec0f58511691a`.
+
+### Bounded timed control re-authorization
+
+This owner act authorizes one fresh launch each for the short and long
+locked-OCaml timed controls using the corrected MI reader
+(`q39_parser_capture.py` / `q39_parser_observation.py`), bound to the retained
+fixture ELF (`32ab9f2b35e2f762eb169a123f6f1e8f7d5da37d15e82134bb20d9813589c1c3`)
+and source (`699b03caec81dd9b45e56de21d90519f66935145349cb77d59d44f6297df32be`),
+within the existing 8-second per-control and 60-second combined caps, plus
+offline replay of all required negative controls.
+
+Only if both positive controls and the offline replay pass, this act authorizes
+the sole bounded `Parser` timed-observation launch on the sealed
+`vm-clean-rebuild-1` basis (`continuation.json` SHA-256
+`8f2ac8b3f021c8f628f2bbe5b8b028d312c0849bc2710ed18ed3bb64dcd5b75b`, checker
+SHA-256 `512386977ad72517d53ba0338139e111b1cb594b46bc3549bdb388242b8316bb`) under
+all existing bounds (90 s launch-to-arm, 2 s armed window, 250 ms timer stop, 16
+armed stops maximum, 512 MiB address space, 90 inferior CPU-seconds, 16 MiB
+total capture cap, owned-child cleanup, and pre/post input rehash). If either
+control fails, stop without launching `Parser`, retain the refusal bundle, and
+return to Q39.
