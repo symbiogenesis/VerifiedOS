@@ -58,6 +58,20 @@ Q25BB_IMPACT_PREFIXES: Final[tuple[str, ...]] = (
 _HEX40_RE: Final = re.compile(r"^[0-9a-f]{40}$")
 _HEX64_RE: Final = re.compile(r"^[0-9a-f]{64}$")
 _MENHIR_REV_RE: Final = re.compile(r'^SOURCE_REVISION\s*=\s*"([0-9a-f]{40})"', re.MULTILINE)
+_PIN_REGION_NAMES: Final[frozenset[str]] = frozenset({
+    "q25ba",
+    "protected-entry",
+    "q35",
+    "q25bb",
+    "q35-bindings",
+})
+_PIN_MARKER_TAG_RE: Final = re.compile(r"<!-- holdfast-pin:([a-z0-9-]+):(start|end) -->")
+_PIN_REGION_RE: Final = re.compile(
+    r"(?P<prefix><!-- holdfast-pin:(?P<name>[a-z0-9-]+):start -->\n)"
+    r"(?P<body>.*?)"
+    r"(?P<suffix>\n<!-- holdfast-pin:(?P=name):end -->)",
+    re.DOTALL,
+)
 
 
 def _require(condition: bool, message: str) -> None:
@@ -197,12 +211,231 @@ def inspect_holdfast(
     }
 
 
+def _validate_pin_markers(rel: str, text: str) -> list[str]:
+    findings: list[str] = []
+    open_name: str | None = None
+    seen: set[str] = set()
+    for match in _PIN_MARKER_TAG_RE.finditer(text):
+        name, kind = str(match.group(1)), str(match.group(2))
+        if name not in _PIN_REGION_NAMES:
+            findings.append(f"{rel}: unknown holdfast-pin marker {name!r}")
+            continue
+        if kind == "start":
+            if open_name is not None:
+                findings.append(f"{rel}: nested holdfast-pin:{name}:start inside {open_name}")
+            elif name in seen:
+                findings.append(f"{rel}: duplicate holdfast-pin:{name} region")
+            open_name = name
+            seen.add(name)
+        elif open_name != name:
+            findings.append(f"{rel}: unmatched holdfast-pin:{name}:end")
+        else:
+            open_name = None
+    if open_name is not None:
+        findings.append(f"{rel}: unclosed holdfast-pin:{open_name}:start")
+    return findings
+
+
+def _load_active_replay_json(
+    evidence_root: Path,
+    pin_doc: Mapping[str, Any],
+    kind: str,
+    member: str,
+    cache: dict[tuple[str, str], dict[str, Any]],
+) -> dict[str, Any]:
+    key = (kind, member)
+    if key in cache:
+        return cache[key]
+    replays = cast(Mapping[str, Mapping[str, Any]], pin_doc["replays"])
+    entry = replays[kind]
+    resolved = _check_manifest_entry(evidence_root, entry, f"replays.{kind}")
+    if resolved is None:
+        raise ValueError(f"{PIN_FILE}: replays.{kind} manifest missing or SHA-256 mismatch")
+    manifest_path, manifest = resolved
+    loaded = _load_bundle_member_json(manifest_path.parent, manifest, member)
+    cache[key] = loaded
+    return loaded
+
+
+def _render_pin_region(
+    name: str,
+    *,
+    evidence_root: Path,
+    pin_doc: Mapping[str, Any],
+    cache: dict[tuple[str, str], dict[str, Any]],
+) -> str:
+    revision = str(pin_doc["revision"])
+    short = revision[:7]
+    repo_url = str(pin_doc["repository_url"]).rstrip("/")
+    replays = cast(Mapping[str, Mapping[str, Any]], pin_doc["replays"])
+
+    if name == "q25ba":
+        comp = _load_active_replay_json(evidence_root, pin_doc, "q25ba", "comparison.json", cache)
+        entry = replays["q25ba"]
+        prev_short = str(comp.get("previous_revision") or pin_doc["previous_revision"])[:7]
+        closure_count = int(comp["source_closure_count"])
+        producer_count = int(comp["local_producer_count"])
+        focused = cast(Mapping[str, Any], comp["focused_test_cases"])
+        hf_modules = sum(1 for key in focused if key != "verifiedos-holdfast")
+        hf_cases = sum(int(val) for key, val in focused.items() if key != "verifiedos-holdfast")
+        vos_cases = int(focused["verifiedos-holdfast"])
+        rel_cases = comp.get("release_closure_cases")
+        rel_clause = (
+            f"all {int(rel_cases)} release-closure cases pass"
+            if isinstance(rel_cases, int)
+            else "all release-closure cases pass"
+        )
+        portable = comp.get("portable_handoff_verification")
+        if isinstance(portable, dict):
+            replayed_str = str(bool(portable.get("proof_replayed"))).lower()
+            portable_clause = (
+                f", alongside portable handoff bundle export and verification (`proof_replayed: {replayed_str}`)"
+            )
+        else:
+            portable_clause = ""
+        elf_count = len(cast(Mapping[str, Any], comp["matching_elf_sha256"]))
+        call_count = int(comp["matched_base_target_calls"]) + int(comp["matched_perturbed_target_calls"])
+        gallina_clause = (
+            "generated Gallina,"
+            if comp.get("gallina_unchanged") is True
+            else f"with updated Gallina (`{str(comp['gallina_sha256'])[:12]}`),"
+        )
+        exports = int(comp["first_slice_proof_exports"])
+        classifier_count = len(cast(Mapping[str, Any], comp["source_classifier"])["theorems"])
+        layout_count = len(cast(list[Any], comp["layout_and_guard_theorems"]))
+        axioms = cast(list[Any], comp["solver_trusted_axioms"])
+        axiom_clause = "no axioms" if not axioms else f"{len(axioms)} axiom(s)"
+        p1 = (
+            f"At `{short}`, Q25ar binds {closure_count} committed paths and {producer_count} producer entries. "
+            "Verification rechecks the first-slice, classifier and layout proof inventories. "
+            "All 25 controls with recomputed manifest digests refuse, including omissions and substitutions "
+            "in the proof audits and deployed-claim inventory. "
+            f"All {hf_cases} focused HoldFast cases across the {hf_modules} packet-pilot modules pass with zero failures, "
+            f"{rel_clause}, and all {vos_cases} VerifiedOS HoldFast cases pass{portable_clause}. "
+            f"[Packet-validator development replay at `{short}`]({EVIDENCE_REL}/{entry['path']}), "
+            f"SHA256 `{entry['sha256']}`."
+        )
+        p2 = (
+            f"The compiler-backed Q25ba replay matches `{prev_short}` on all {elf_count} development ELFs, "
+            f"{call_count} call observations, normalized Sail traces, {gallina_clause} parser outputs, "
+            "lowered C, Clight and assembly. Proof statements and assumption readings match. "
+            f"The replay checks {exports} first-slice exports without solver-trusted obligations, "
+            f"and {classifier_count} classifier theorems and {layout_count} layout and guard theorems with {axiom_clause}. "
+            "Superseded per-pin Q25ba, Q25bb and Q35 comparison baselines are bound in "
+            "[the HoldFast pin manifest](tools/holdfast-pin.json)."
+        )
+        return f"{p1}\n\n{p2}"
+
+    if name == "protected-entry":
+        comp = _load_active_replay_json(evidence_root, pin_doc, "q25ba", "comparison.json", cache)
+        prev_short = str(comp.get("previous_revision") or pin_doc["previous_revision"])[:7]
+        protected_count = len(cast(Mapping[str, Any], comp["matching_protected_entry_fields"]))
+        return (
+            f"The `{short}` handoff reconstructs the protected component from the checked lowering, "
+            f"reassembles all {protected_count} development ELFs and replays their Sail traces. "
+            f"Protected assembly, ELFs and normalized traces match `{prev_short}`. "
+            "The [VerifiedOS reader](tools/vos/holdfast_packet_entry.py) independently uses the verified report digest "
+            "and producer revision to check the retired instructions and complete guard path. "
+            "The 32-byte descriptor takes the bound refusal before any guard memory event. "
+            "Legal short and overlapping spans with 40-byte descriptors reach the validator and freshly write `FramingShort`. "
+            "The harness uses a trusted caller and shared PCC. The composition still owes the installed import sentry, "
+            "IDL and caller derivation, raw-entry exclusion and exact-image admission. "
+            f"[Handoff replay procedure]({repo_url}/blob/{revision}/tools/README.md#verifiedos-packet-pilot-replay)."
+        )
+
+    if name == "q35":
+        report = _load_active_replay_json(evidence_root, pin_doc, "q35", "report.json", cache)
+        contracts = len(cast(Mapping[str, Any], report["holdfast"]["producer_contracts"]))
+        closed_decls = int(report["retained_caller_replay"]["historical_closed_declarations"])
+        fp_axioms = len(cast(list[Any], report["retained_caller_replay"]["historical_recursive_kernel_axioms"]))
+        focused_total = sum(
+            int(val["cases"]) for val in cast(Mapping[str, Mapping[str, Any]], report["focused_tests"]).values()
+        )
+        return (
+            f"At `{short}`, the native Q35 handoff matches the {contracts} producer contracts' Owner, Start and Check clauses, "
+            "the frozen emitter and private caller inputs, and both emulator toolchain identities. "
+            f"Those identities carry forward the development audit of {closed_decls:,} closed declarations and both recursive "
+            f"kernel contexts with {fp_axioms} classified floating-point axioms. "
+            f"Both substitution controls refuse and all {focused_total} focused emitter and tag-outcome checks pass. "
+            "[Canonical caller replay and remaining acceptance](docs/assurance/sail-memory-bindings.md#bound-and-remaining-acceptance) · "
+            "[Frozen emitter comparison](docs/assurance/sail-rocq-emission.md#canonical-main-frozen-comparison)."
+        )
+
+    if name == "q25bb":
+        comp = _load_active_replay_json(evidence_root, pin_doc, "q25bb", "comparison.json", cache)
+        entry = replays["q25bb"]
+        prev_short = str(comp.get("previous_holdfast_revision") or pin_doc["previous_revision"])[:7]
+        prepared = int(comp["prepared_outputs_matched"])
+        elfs = int(comp["matching_target_elfs_and_normalized_traces"])
+        exits = int(comp["matching_native_exit_comparisons"])
+        fixed = cast(Mapping[str, Any], comp["fixed_development_join"])
+        rx_bytes = int(fixed["service_rx_bytes"])
+        abi_count = len(cast(Mapping[str, Any], fixed["public_abi_offsets"]))
+        qual = cast(Mapping[str, Any], comp["holdfast_local_qualification"])
+        laws = int(qual["theorems"])
+        claims = int(comp["holdfast_package_cases"]["checked_claims"])
+        rev_replay = qual.get("revised_adapter_target_replay")
+        rev_clause = ""
+        if isinstance(rev_replay, dict) and rev_replay.get("compcert_replayed") is True:
+            fp_controls = len(cast(list[Any], rev_replay.get("footprint_fault_controls", [])))
+            rev_clause = (
+                " The revised purecap adapter footprint check passes CompCert 3.17 replay "
+                f"and catches all {fp_controls} footprint fault controls."
+            )
+        return (
+            f"At `{short}`, Q25bb reproduces the {prepared} frozen `498127d6` preparation outputs and passes strict C17 syntax. "
+            f"All {elfs} ELFs, normalized Sail traces and {exits} native-to-target exits match `{prev_short}`. "
+            f"The service matches both fixed placements at {rx_bytes:,} RX bytes and {abi_count} public ABI offsets. "
+            f"The local trial replays all {laws} copy-service laws and {claims} package claims with zero assumptions. "
+            "The same AArch64 caller object replays at both provider layouts. "
+            f"Independently regenerated locks match their receipts, and the old lock refuses the reordered provider.{rev_clause} "
+            f"[Copy-service development replay at `{short}`]({EVIDENCE_REL}/{entry['path']}), "
+            f"SHA256 `{entry['sha256']}`."
+        )
+
+    if name == "q35-bindings":
+        report = _load_active_replay_json(evidence_root, pin_doc, "q35", "report.json", cache)
+        entry = replays["q35"]
+        prev_short = str(report["holdfast"].get("previous_revision") or pin_doc["previous_revision"])[:7]
+        contracts = len(cast(Mapping[str, Any], report["holdfast"]["producer_contracts"]))
+        changed_producers = cast(list[str], report["holdfast"].get("changed_producer_files", []))
+        if changed_producers:
+            names = ", ".join(f"`{Path(path).name}`" for path in changed_producers)
+            producer_clause = f"while recording updates in {len(changed_producers)} producer boundary file(s) ({names})"
+        else:
+            producer_clause = "with all producer boundary files unchanged"
+        closed_decls = int(report["retained_caller_replay"]["historical_closed_declarations"])
+        fp_axioms = len(cast(list[Any], report["retained_caller_replay"]["historical_recursive_kernel_axioms"]))
+        focused_total = sum(
+            int(val["cases"]) for val in cast(Mapping[str, Mapping[str, Any]], report["focused_tests"]).values()
+        )
+        return (
+            f"The native handoff at `{short}` matches the {contracts} HoldFast producer contracts' "
+            f"Owner, Start and Check clauses against `{prev_short}` {producer_clause}. "
+            "It rechecks the frozen model inputs, both emulator toolchain identities and the private caller inputs, "
+            "including canonical and support modules, locked Rocq binaries, stdpp and proof readers. "
+            f"The matching inputs support reuse of the `db9179c` audit of {closed_decls:,} closed declarations "
+            f"and both recursive kernel contexts, each with {fp_axioms} classified floating-point axioms. "
+            f"All {focused_total} focused emitter and tag-outcome cases pass. "
+            "Both the stale-pin and substituted-machine-term controls refuse.\n"
+            f"[Native Q35 handoff at {short}](../implementation/retained-evidence/{entry['path']}),\n"
+            f"SHA256 `{entry['sha256']}`.\n"
+            "Superseded per-pin Q35 handoff baselines are bound in\n"
+            "[the HoldFast pin manifest](../../tools/holdfast-pin.json)."
+        )
+
+    raise ValueError(f"unknown holdfast-pin region: {name!r}")
+
+
 def _sync_document_text(
     rel: str,
     text: str,
     *,
     repo_url: str,
     revision: str,
+    evidence_root: Path | None = None,
+    pin_doc: Mapping[str, Any] | None = None,
+    cache: dict[tuple[str, str], dict[str, Any]] | None = None,
 ) -> str:
     short = revision[:7]
     escaped_url = re.escape(repo_url)
@@ -223,6 +456,27 @@ def _sync_document_text(
             f"revision [`{short}`]({repo_url}/tree/{revision})",
             updated,
         )
+    if (
+        evidence_root is not None
+        and pin_doc is not None
+        and revision == str(pin_doc.get("revision"))
+        and _PIN_MARKER_TAG_RE.search(updated) is not None
+    ):
+        marker_errors = _validate_pin_markers(rel, updated)
+        if marker_errors:
+            raise ValueError("; ".join(marker_errors))
+        shared_cache = cache if cache is not None else {}
+
+        def _replace(match: re.Match[str]) -> str:
+            rendered = _render_pin_region(
+                match.group("name"),
+                evidence_root=evidence_root,
+                pin_doc=pin_doc,
+                cache=shared_cache,
+            )
+            return f"{match.group('prefix')}{rendered}{match.group('suffix')}"
+
+        updated = _PIN_REGION_RE.sub(_replace, updated)
     return updated
 
 
@@ -233,12 +487,14 @@ def sync_documents(
     revision: str | None = None,
     dry_run: bool = False,
 ) -> dict[str, list[str]]:
-    """Sync pinned HoldFast URLs and pin lines across all `pinned_documents`."""
+    """Sync pinned HoldFast URLs, pin lines, and generated pin regions across all `pinned_documents`."""
     target_rev = revision or str(pin_doc["revision"])
     _require(_HEX40_RE.fullmatch(target_rev) is not None, f"invalid target revision: {target_rev!r}")
     repo_url = str(pin_doc["repository_url"]).rstrip("/")
     docs = pin_doc.get("pinned_documents")
     _require(isinstance(docs, list) and bool(docs), "pinned_documents must be a non-empty list")
+    evidence_root = root / EVIDENCE_REL
+    cache: dict[tuple[str, str], dict[str, Any]] = {}
 
     changed: list[str] = []
     unchanged: list[str] = []
@@ -247,7 +503,15 @@ def sync_documents(
         if not path.is_file():
             raise FileNotFoundError(f"missing pinned document: {rel}")
         original = path.read_text(encoding="utf-8")
-        updated = _sync_document_text(rel, original, repo_url=repo_url, revision=target_rev)
+        updated = _sync_document_text(
+            rel,
+            original,
+            repo_url=repo_url,
+            revision=target_rev,
+            evidence_root=evidence_root,
+            pin_doc=pin_doc,
+            cache=cache,
+        )
         if updated != original:
             changed.append(rel)
             if not dry_run:
@@ -332,14 +596,17 @@ def check_pin(root: Path) -> list[str]:
     evidence_root = root / EVIDENCE_REL
 
     replays = pin_doc.get("replays")
+    bundles_ok = True
     if not isinstance(replays, dict) or set(replays) != set(REPLAY_KINDS):
         findings.append(f"{PIN_FILE}: replays must define exact keys {list(REPLAY_KINDS)}")
         replays = {}
+        bundles_ok = False
 
     for kind in REPLAY_KINDS:
         raw_entry = replays.get(kind)
         if not isinstance(raw_entry, dict):
             findings.append(f"{PIN_FILE}: replays.{kind} must be an object")
+            bundles_ok = False
             continue
         try:
             resolved = _check_manifest_entry(evidence_root, raw_entry, f"replays.{kind}")
@@ -347,6 +614,7 @@ def check_pin(root: Path) -> list[str]:
                 findings.append(
                     f"{PIN_FILE}: replays.{kind} manifest missing or SHA-256 mismatch: {raw_entry.get('path')!r}"
                 )
+                bundles_ok = False
                 continue
             manifest_path, manifest = resolved
             bundle_dir = manifest_path.parent
@@ -452,6 +720,29 @@ def check_pin(root: Path) -> list[str]:
                 expected_ref = f"revision [`{short}`]({repo_url.rstrip('/')}/tree/{revision})"
                 if expected_ref not in text:
                     findings.append(f"{rel}: missing current tree link {expected_ref!r}")
+            if _PIN_MARKER_TAG_RE.search(text) is not None:
+                marker_findings = _validate_pin_markers(rel, text)
+                if marker_findings:
+                    findings.extend(marker_findings)
+                elif bundles_ok:
+                    cache: dict[tuple[str, str], dict[str, Any]] = {}
+                    for match in _PIN_REGION_RE.finditer(text):
+                        region_name = match.group("name")
+                        try:
+                            expected_body = _render_pin_region(
+                                region_name,
+                                evidence_root=evidence_root,
+                                pin_doc=pin_doc,
+                                cache=cache,
+                            )
+                        except (OSError, ValueError, KeyError, TypeError, json.JSONDecodeError) as error:
+                            findings.append(f"{rel}: cannot render holdfast-pin:{region_name}: {error}")
+                            continue
+                        if match.group("body") != expected_body:
+                            findings.append(
+                                f"{rel}: generated holdfast-pin:{region_name} region is out of sync; "
+                                "run `python tools/run.py holdfast-pin sync`"
+                            )
     return findings
 
 

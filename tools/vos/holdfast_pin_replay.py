@@ -9,7 +9,9 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 from collections.abc import Callable, Mapping
+from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 from pathlib import Path
 from typing import Any, Final, cast
@@ -133,6 +135,10 @@ _FOOTPRINT_OPERATIONS: Final[tuple[tuple[str, str, list[list[object]]], ...]] = 
     ("short-destination-take", "vos_copy_take", []),
     ("accepted-take", "vos_copy_take", [["W", i, 1] for i in range(8, 11)]),
 )
+
+
+def _log(message: str) -> None:
+    print(f"== holdfast-pin: {message}", file=sys.stderr, flush=True)
 
 
 def _require(condition: bool, message: str) -> None:
@@ -361,6 +367,20 @@ def prepare_holdfast_clone(
     _require(head == revision, f"HoldFast clone HEAD {head} != {revision}")
     status = _git(source, "status", "--porcelain").decode("utf-8").strip()
     _require(not status, f"HoldFast clone is dirty:\n{status}")
+    warm_env = _holdfast_env(lane, build_root=build_root, include_vos_vars=True)
+    help_proc = _run_holdfast_cli(source, ["holdfast-parser", "--help"], env=warm_env, timeout=300)
+    _require(
+        help_proc.returncode == 0,
+        f"HoldFast venv warmup failed:\n{help_proc.stdout}\n{help_proc.stderr}",
+    )
+    _run_holdfast_probe(
+        source,
+        "import json\nfrom pathlib import Path\nfrom toolchain import parser\n"
+        "with parser.cached_build(Path('.')) as pbin:\n"
+        "    print(json.dumps({'parser': str(pbin)}))\n",
+        [],
+        env=warm_env,
+    )
     return source, build_root
 
 
@@ -852,8 +872,9 @@ def _check_q25ba_refusals(
     }
     controls_dir = lane / "controls"
     controls_dir.mkdir(parents=True, exist_ok=True)
-    results: dict[str, Any] = {}
-    for name, (keys, value, expected) in variants.items():
+
+    def _run_one(item: tuple[str, tuple[tuple[str, ...], object, str]]) -> tuple[str, dict[str, Any]]:
+        name, (keys, value, expected) = item
         candidate = deepcopy(dict(handoff))
         target: Any = candidate
         for key in keys[:-1]:
@@ -865,10 +886,12 @@ def _check_q25ba_refusals(
         candidate["manifest_sha256"] = _json_digest(_without(candidate, "manifest_sha256"))
         path = controls_dir / f"handoff-{name}.json"
         raw = _write_json(path, candidate)
+        worker_env = dict(env)
+        worker_env["PYTHONPYCACHEPREFIX"] = str(controls_dir / "pycache" / name)
         proc = _run_holdfast_cli(
             source,
             ["holdfast-parser", "verifiedos-handoff", "--verify", str(path)],
-            env=env,
+            env=worker_env,
             timeout=180,
         )
         combined = proc.stdout + proc.stderr
@@ -876,13 +899,17 @@ def _check_q25ba_refusals(
             proc.returncode != 0 and expected in combined,
             f"handoff control {name} failed expectations: rc={proc.returncode} output={combined}",
         )
-        results[name] = {
+        return name, {
             "input_sha256": _sha256(raw),
             "exit_code": proc.returncode,
             "stdout": proc.stdout,
             "stderr": proc.stderr,
         }
-    return results
+
+    workers = min(8, os.cpu_count() or 4)
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        ordered = list(pool.map(_run_one, variants.items()))
+    return dict(ordered)
 
 
 def replay_q25ba(
@@ -1029,11 +1056,13 @@ def replay_q25ba(
     frontend = json.loads(frontend_proc.stdout)
 
     # Run HoldFast focused tests + release-maintenance + VerifiedOS holdfast tests.
-    focused_sections: list[str] = []
-    focused_cases: dict[str, int] = {}
+    _log("q25ba: running 10 HoldFast focused modules in parallel")
     case_re = re.compile(r"^(\d+) case\(s\) run; 0 slow case\(s\) skipped; 0 case\(s\) skipped for unavailable lanes\.$", re.MULTILINE)
-    for mod in _Q25BA_FOCUSED_MODULES:
-        t_proc = _run_holdfast_cli(source, ["test", "--jobs", "1", "--only", mod], env=env, timeout=600)
+
+    def _run_q25ba_module(mod: str) -> tuple[str, int, str]:
+        mod_env = dict(env)
+        mod_env["PYTHONPYCACHEPREFIX"] = str(q_lane / "pycache" / mod)
+        t_proc = _run_holdfast_cli(source, ["test", "--jobs", "1", "--only", mod], env=mod_env, timeout=600)
         log = t_proc.stdout + t_proc.stderr
         _require(
             t_proc.returncode == 0 and "the tools behave as their tests hold them to." in log,
@@ -1041,8 +1070,12 @@ def replay_q25ba(
         )
         match = case_re.search(log)
         _require(match is not None, f"{mod}: missing clean case summary in log:\n{log}")
-        focused_cases[mod] = int(cast(re.Match[str], match).group(1))
-        focused_sections.append(f"{mod}\n{log}")
+        return mod, int(cast(re.Match[str], match).group(1)), f"{mod}\n{log}"
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        module_results = list(pool.map(_run_q25ba_module, _Q25BA_FOCUSED_MODULES))
+    focused_cases: dict[str, int] = {mod: count for mod, count, _ in module_results}
+    focused_sections: list[str] = [section for _, _, section in module_results]
 
     rel_proc = _run_holdfast_cli(
         source, ["test", "--jobs", "1", "--require-toolchain", "--only", "test_holdfast_release_maintenance"],
@@ -1053,6 +1086,9 @@ def replay_q25ba(
         rel_proc.returncode == 0 and "the tools behave as their tests hold them to." in rel_log,
         f"test_holdfast_release_maintenance failed:\n{rel_log}",
     )
+    rel_match = case_re.search(rel_log)
+    _require(rel_match is not None, f"test_holdfast_release_maintenance: missing clean case summary in log:\n{rel_log}")
+    release_closure_cases = int(cast(re.Match[str], rel_match).group(1))
 
     vos_env = _holdfast_env(q_lane, include_vos_vars=False)
     vos_proc = subprocess.run(
@@ -1286,6 +1322,7 @@ print(json.dumps({
         "bound_missing_deployed_evidence": receipt["inventory"]["missing_deployed_evidence"],
         "focused_test_cases": focused_cases,
         "focused_test_findings": {},
+        "release_closure_cases": release_closure_cases,
         "release_closure_test_log_sha256": _sha256(rel_log.encode("utf-8")),
         "proof_toolchain": probe,
         "matching_assumption_logs": matching_logs,
@@ -1615,44 +1652,62 @@ def replay_q25bb(
     footprint_dir = q_lane / "footprint"
     work.mkdir(parents=True, exist_ok=True)
 
-    vos_env = _holdfast_env(q_lane, include_vos_vars=False)
-    guest_focused_logs: list[str] = []
-    for mod in ("test_copy_q25bb_client", "test_copy_envelope"):
-        proc = subprocess.run(
-            ["python3", "tools/run.py", "test", "--only", mod],
-            cwd=root, env=vos_env, capture_output=True, text=True, timeout=300, check=False,
+    _log("q25bb: running VerifiedOS tests, copy client, HoldFast qualification, and footprint/locks in parallel")
+
+    def _run_vos_tests() -> None:
+        vos_env = _holdfast_env(q_lane / "vos", include_vos_vars=False)
+        guest_focused_logs: list[str] = []
+        for mod in ("test_copy_q25bb_client", "test_copy_envelope"):
+            proc = subprocess.run(
+                ["python3", "tools/run.py", "test", "--only", mod],
+                cwd=root, env=vos_env, capture_output=True, text=True, timeout=300, check=False,
+            )
+            combined = proc.stdout + proc.stderr
+            _require(proc.returncode == 0, f"VerifiedOS {mod} failed:\n{combined}")
+            guest_focused_logs.append(combined)
+        (work / "guest-focused-tests.log").write_text("".join(guest_focused_logs), encoding="utf-8")
+
+    def _run_target_client() -> None:
+        copy_q25bb_client.run(
+            root, source, compiler, simulator, target_dir, cc=cc, expected_revision=target_revision,
         )
-        combined = proc.stdout + proc.stderr
-        _require(proc.returncode == 0, f"VerifiedOS {mod} failed:\n{combined}")
-        guest_focused_logs.append(combined)
-    (work / "guest-focused-tests.log").write_text("".join(guest_focused_logs), encoding="utf-8")
 
-    copy_q25bb_client.run(
-        root, source, compiler, simulator, target_dir, cc=cc, expected_revision=target_revision,
-    )
+    def _run_hf_qualify() -> None:
+        hf_env = _holdfast_env(q_lane / "hf", build_root=build_root, include_vos_vars=True)
+        for sub_args, out_name in (
+            (["holdfast-parser", "qualify-copy-service", "--ccomp", str(compiler)], "holdfast-qualification.json"),
+            (["holdfast-parser", "qualify-retained-native-caller"], "retained-native-caller.json"),
+            (["holdfast-parser", "test-package", "examples/copy_service.cases.toml"], "package-cases.json"),
+        ):
+            proc = _run_holdfast_cli(source, sub_args, env=hf_env, timeout=600)
+            _require(proc.returncode == 0, f"{sub_args} failed:\n{proc.stdout}\n{proc.stderr}")
+            (work / out_name).write_text(proc.stdout, encoding="utf-8")
 
-    hf_env = _holdfast_env(q_lane, build_root=build_root, include_vos_vars=True)
-    for sub_args, out_name in (
-        (["holdfast-parser", "qualify-copy-service", "--ccomp", str(compiler)], "holdfast-qualification.json"),
-        (["holdfast-parser", "qualify-retained-native-caller"], "retained-native-caller.json"),
-        (["holdfast-parser", "test-package", "examples/copy_service.cases.toml"], "package-cases.json"),
-    ):
-        proc = _run_holdfast_cli(source, sub_args, env=hf_env, timeout=600)
-        _require(proc.returncode == 0, f"{sub_args} failed:\n{proc.stdout}\n{proc.stderr}")
-        (work / out_name).write_text(proc.stdout, encoding="utf-8")
+        pkg_test = _run_holdfast_cli(
+            source, ["test", "--only", "test_holdfast_copy_service_trial"], env=hf_env, timeout=600,
+        )
+        pkg_test_log = pkg_test.stdout + pkg_test.stderr
+        _require(
+            pkg_test.returncode == 0 and "the tools behave as their tests hold them to." in pkg_test_log,
+            f"test_holdfast_copy_service_trial failed:\n{pkg_test_log}",
+        )
+        (work / "guest-package-tests.log").write_text(pkg_test_log, encoding="utf-8")
 
-    pkg_test = _run_holdfast_cli(
-        source, ["test", "--only", "test_holdfast_copy_service_trial"], env=hf_env, timeout=600,
-    )
-    pkg_test_log = pkg_test.stdout + pkg_test.stderr
-    _require(
-        pkg_test.returncode == 0 and "the tools behave as their tests hold them to." in pkg_test_log,
-        f"test_holdfast_copy_service_trial failed:\n{pkg_test_log}",
-    )
-    (work / "guest-package-tests.log").write_text(pkg_test_log, encoding="utf-8")
+    def _run_footprint_and_locks() -> dict[str, Any]:
+        fp_env = _holdfast_env(q_lane / "fp", build_root=build_root, include_vos_vars=True)
+        fp = _replay_adapter_footprint(root, source, target_revision, compiler, simulator, footprint_dir, fp_env)
+        _replay_provider_locks(source, target_revision, work, fp_env)
+        return fp
 
-    footprint = _replay_adapter_footprint(root, source, target_revision, compiler, simulator, footprint_dir, hf_env)
-    _replay_provider_locks(source, target_revision, work, hf_env)
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        f_vos = pool.submit(_run_vos_tests)
+        f_client = pool.submit(_run_target_client)
+        f_hf = pool.submit(_run_hf_qualify)
+        f_fp = pool.submit(_run_footprint_and_locks)
+        f_vos.result()
+        f_client.result()
+        f_hf.result()
+        footprint = f_fp.result()
 
     # Validate client closure & accounting policy thresholds.
     closure = {path: _sha256(_git(source, "show", f"{target_revision}:{path}")) for path in _Q25BB_CLIENT_CLOSURE}
@@ -1746,6 +1801,47 @@ def replay_q25bb(
 
     cur_fp = footprint["observations"]["baseline"]
     prev_fp = footprint["observations"]["previous-adapter"]
+    local_qual: dict[str, Any] = {
+        "receipt_sha256": _sha256(qual_raw),
+        "laws_source_sha256": _sha256(_git(source, "show", f"{target_revision}:tools/rocq/copy_service_laws.v")),
+        "theorems": len(qual["rocq_laws_theorems"]),
+        "axioms": qual["rocq_laws_axioms"],
+        "matching_gallina_sha256": qual["source_example"]["gallina_sha256"],
+        "compcert_assembly_sha256": qual["frozen_c_client"]["compcert"]["assembly_sha256"],
+        "holdfast_adapter_sha256": qual["frozen_c_client"]["adapter_sha256"],
+        "purecap_footprint": {
+            "receipt_sha256": _sha256_file(footprint_dir / "report.json"),
+            "current_text_bytes": cur_fp["text_bytes"],
+            "previous_text_bytes": prev_fp["text_bytes"],
+            "current_retired": cur_fp["retired"],
+            "previous_retired": prev_fp["retired"],
+        },
+        "fault_controls": sorted(qual["fault_controls"]),
+    }
+    rev_replay = qual.get("revised_adapter_target_replay")
+    if rev_replay is not None:
+        _require(isinstance(rev_replay, dict), "revised_adapter_target_replay must be a JSON object")
+        _require(rev_replay.get("compcert_replayed") is True, "revised_adapter_target_replay.compcert_replayed must be True")
+        _require(
+            rev_replay.get("installed_admission_claimed") is False,
+            "revised_adapter_target_replay.installed_admission_claimed must be False",
+        )
+        fp_ctrls = cast(Mapping[str, Any], rev_replay.get("footprint_controls", {}))
+        _require(
+            isinstance(fp_ctrls.get("positive"), dict) and fp_ctrls["positive"].get("passed") is True,
+            "revised_adapter_target_replay positive footprint control must pass",
+        )
+        neg_ctrls = cast(Mapping[str, Mapping[str, Any]], fp_ctrls.get("negative_controls", {}))
+        _require(
+            len(neg_ctrls) >= 5 and all(item.get("caught") is True for item in neg_ctrls.values()),
+            f"revised_adapter_target_replay negative controls failed: {neg_ctrls!r}",
+        )
+        local_qual["revised_adapter_target_replay"] = {
+            "compcert_replayed": True,
+            "footprint_assembly_sha256": rev_replay["footprint_assembly_sha256"],
+            "footprint_fault_controls": sorted(neg_ctrls),
+            "installed_admission_claimed": False,
+        }
     comparison: dict[str, Any] = {
         "schema": previous_comp["schema"],
         "driver_path": "tools/vos/holdfast_pin_replay.py",
@@ -1768,23 +1864,7 @@ def replay_q25bb(
             "service_rx_sha256": _sha256(code),
             "public_abi_offsets": entries,
         },
-        "holdfast_local_qualification": {
-            "receipt_sha256": _sha256(qual_raw),
-            "laws_source_sha256": _sha256(_git(source, "show", f"{target_revision}:tools/rocq/copy_service_laws.v")),
-            "theorems": len(qual["rocq_laws_theorems"]),
-            "axioms": qual["rocq_laws_axioms"],
-            "matching_gallina_sha256": qual["source_example"]["gallina_sha256"],
-            "compcert_assembly_sha256": qual["frozen_c_client"]["compcert"]["assembly_sha256"],
-            "holdfast_adapter_sha256": qual["frozen_c_client"]["adapter_sha256"],
-            "purecap_footprint": {
-                "receipt_sha256": _sha256_file(footprint_dir / "report.json"),
-                "current_text_bytes": cur_fp["text_bytes"],
-                "previous_text_bytes": prev_fp["text_bytes"],
-                "current_retired": cur_fp["retired"],
-                "previous_retired": prev_fp["retired"],
-            },
-            "fault_controls": sorted(qual["fault_controls"]),
-        },
+        "holdfast_local_qualification": local_qual,
         "holdfast_package_cases": {
             "receipt_sha256": _sha256(pkg_cases_raw),
             "checked_claims": pkg_cases["cases"][1]["checked_claims"],
@@ -1882,6 +1962,7 @@ def stage_replay(
 
     staging_dir.mkdir(parents=True, exist_ok=True)
     with FileLock(lane.with_suffix(".lock")):
+        _log(f"preparing HoldFast clone at {resolved[:7]}")
         source, build_root = prepare_holdfast_clone(
             holdfast_repo, resolved, lane, menhir_cache, str(inspection["menhir_fork_revision"]),
         )
@@ -1890,6 +1971,7 @@ def stage_replay(
         bundles: dict[str, dict[str, Any]] = {}
 
         if "q35" in scopes:
+            _log(f"running Q35 native handoff rebind at {short}")
             q35_report, q35_members = rebind_q35(root, source, pin_doc, resolved, lane)
             results["q35"] = {"focused_tests": q35_report["focused_tests"]}
             bundle_name = f"holdfast-q35-{short}-{date_stamp}"
@@ -1901,6 +1983,7 @@ def stage_replay(
             }
 
         if "q25ba" in scopes:
+            _log(f"running Q25ba packet-validator replay at {short}")
             q25ba_comp, q25ba_members = replay_q25ba(
                 root, source, build_root, pin_doc, resolved, lane, compiler, simulator_build_dir,
                 allow_gallina_change=allow_gallina_change,
@@ -1918,6 +2001,7 @@ def stage_replay(
             }
 
         if "q25bb" in scopes:
+            _log(f"running Q25bb copy-service replay at {short}")
             q25bb_comp, q25bb_members = replay_q25bb(
                 root, source, build_root, pin_doc, resolved, lane, compiler, simulator, cc,
             )
@@ -1947,7 +2031,12 @@ def stage_replay(
     return staging_doc
 
 
-def publish_staged(root: Path, staging_path: Path) -> dict[str, Any]:
+def publish_staged(
+    root: Path,
+    staging_path: Path,
+    *,
+    keep_staging: bool = False,
+) -> dict[str, Any]:
     """Publish staged HoldFast replay bundles on the host, advance `tools/holdfast-pin.json`, and sync docs."""
     staging_file = staging_path.resolve(strict=True)
     staging_dir = staging_file.parent
@@ -1961,6 +2050,7 @@ def publish_staged(root: Path, staging_path: Path) -> dict[str, Any]:
     resolved = str(staging_doc["target_revision"])
     results = cast(dict[str, Any], json.loads(json.dumps(staging_doc.get("results", {}))))
     new_replays: dict[str, dict[str, str]] = {}
+    published_bundles: list[str] = []
 
     bundles = cast(Mapping[str, Mapping[str, Any]], staging_doc["bundles"])
     for kind, spec in bundles.items():
@@ -1974,6 +2064,7 @@ def publish_staged(root: Path, staging_path: Path) -> dict[str, Any]:
             source = (staging_dir / entry["source_rel"]).resolve(strict=True)
             _require(source.is_relative_to(staging_dir), f"escaping staged source path: {entry['source_rel']}")
             members.append(retained_evidence.Member(source, entry["path"], entry.get("encoding", "identity")))
+        _log(f"retaining {kind} bundle {bundle_name}")
         bundle = retained_evidence.produce(
             root,
             bundle_name,
@@ -1983,8 +2074,10 @@ def publish_staged(root: Path, staging_path: Path) -> dict[str, Any]:
         )
         new_replays[kind] = {"path": f"{bundle_name}/manifest.json", "sha256": bundle.sha256}
         results.setdefault(kind, {})["manifest"] = new_replays[kind]
+        published_bundles.append(f"{holdfast_pin.EVIDENCE_REL}/{bundle_name}")
 
     sync_result: dict[str, list[str]] | None = None
+    paths_to_stage: list[str] = []
     if new_replays:
         updated_pin = holdfast_pin.advance_pin_record(
             pin_doc,
@@ -1996,6 +2089,19 @@ def publish_staged(root: Path, staging_path: Path) -> dict[str, Any]:
         )
         holdfast_pin.write_pin(root, updated_pin)
         sync_result = holdfast_pin.sync_documents(root, updated_pin)
+        if set(new_replays) == set(holdfast_pin.REPLAY_KINDS):
+            _log("verifying updated pin, retained bundles, and synced docs")
+            findings = holdfast_pin.check_pin(root)
+            _require(not findings, "post-publish holdfast-pin check failed:\n  " + "\n  ".join(findings))
+        paths_to_stage = sorted({
+            holdfast_pin.PIN_FILE,
+            *sync_result["changed"],
+            *published_bundles,
+        })
+
+    out_root = (root / "out").resolve()
+    if not keep_staging and staging_dir.is_relative_to(out_root) and staging_dir != out_root:
+        shutil.rmtree(staging_dir)
 
     return {
         "previous_revision": staging_doc["previous_revision"],
@@ -2003,6 +2109,7 @@ def publish_staged(root: Path, staging_path: Path) -> dict[str, Any]:
         "retained": True,
         "replays": results,
         "synced_documents": sync_result,
+        "paths_to_stage": paths_to_stage,
     }
 
 
@@ -2020,6 +2127,7 @@ def run_update(
     menhir_cache: Path = DEFAULT_MENHIR_CACHE,
     cc: str = DEFAULT_AARCH64_CC,
     retain: bool = True,
+    keep_staging: bool = False,
     acknowledge_license_change: bool = False,
     allow_gallina_change: bool = False,
 ) -> dict[str, Any]:
@@ -2049,4 +2157,4 @@ def run_update(
             "replays": staged["results"],
             "synced_documents": None,
         }
-    return publish_staged(root, effective_staging / "staging.json")
+    return publish_staged(root, effective_staging / "staging.json", keep_staging=keep_staging)

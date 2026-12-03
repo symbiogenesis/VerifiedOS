@@ -126,7 +126,7 @@ def _cmd_publish(root: Path, args: argparse.Namespace) -> int:
     staging = Path(args.staging)
     if not staging.is_absolute():
         staging = root / staging
-    summary = holdfast_pin_replay.publish_staged(root, staging)
+    summary = holdfast_pin_replay.publish_staged(root, staging, keep_staging=args.keep_staging)
     print(json.dumps(summary, indent=2, sort_keys=True))
     return 0
 
@@ -138,7 +138,7 @@ def _cmd_update(root: Path, args: argparse.Namespace) -> int:
         staging = Path(args.from_staging)
         if not staging.is_absolute():
             staging = root / staging
-        summary = holdfast_pin_replay.publish_staged(root, staging)
+        summary = holdfast_pin_replay.publish_staged(root, staging, keep_staging=args.keep_staging)
         print(json.dumps(summary, indent=2, sort_keys=True))
         return 0
 
@@ -182,7 +182,7 @@ def _cmd_update(root: Path, args: argparse.Namespace) -> int:
                 "synced_documents": None,
             }, indent=2, sort_keys=True))
             return 0
-        summary = holdfast_pin_replay.publish_staged(root, staging_manifest)
+        summary = holdfast_pin_replay.publish_staged(root, staging_manifest, keep_staging=args.keep_staging)
         print(json.dumps(summary, indent=2, sort_keys=True))
         return 0
 
@@ -201,6 +201,7 @@ def _cmd_update(root: Path, args: argparse.Namespace) -> int:
         menhir_cache=Path(args.menhir_cache),
         cc=args.cc,
         retain=not args.no_retain,
+        keep_staging=args.keep_staging,
         acknowledge_license_change=args.acknowledge_license_change,
         allow_gallina_change=args.allow_gallina_change,
     )
@@ -254,6 +255,7 @@ def main(argv: list[str] | None = None) -> int:
 
     p_publish = sub.add_parser("publish", help="publish staged replay bundles on the host and sync pin/docs")
     p_publish.add_argument("--staging", required=True, help="path to staging.json from `holdfast-pin replay`")
+    p_publish.add_argument("--keep-staging", action="store_true", help="keep staging directory under out/")
 
     p_update = sub.add_parser(
         "update",
@@ -261,6 +263,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     _add_replay_flags(p_update)
     p_update.add_argument("--no-retain", action="store_true", help="run replays without publishing bundles")
+    p_update.add_argument("--keep-staging", action="store_true", help="keep staging directory under out/")
     p_update.add_argument("--from-staging", help="publish an existing staging.json without rerunning WSL")
 
     args = parser.parse_args(argv)

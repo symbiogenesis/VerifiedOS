@@ -316,20 +316,13 @@ plugin populations and between stock repeats. [Pinned Sail option](https://githu
 
 ## Bound and remaining acceptance
 
-The native handoff at `dce6937` matches the nine HoldFast producer contracts'
-Owner, Start and Check clauses against `930ab67` while recording portable-bundle
-updates in four producer boundary files (`first-release.md`, `first_slice.py`,
-`packet_protected.py`, and `verifiedos_handoff.py`). It rechecks the frozen model
-inputs, both emulator toolchain identities and the private caller inputs,
-including canonical and support modules, locked Rocq binaries, stdpp and proof
-readers. The matching inputs support reuse of the `db9179c` audit of 1,079 closed
-declarations and both recursive kernel contexts, each with 31 classified
-floating-point axioms. All 29 focused emitter and tag-outcome cases pass. Both
-the stale-pin and substituted-machine-term controls refuse.
+<!-- holdfast-pin:q35-bindings:start -->
+The native handoff at `dce6937` matches the 9 HoldFast producer contracts' Owner, Start and Check clauses against `930ab67` while recording updates in 4 producer boundary file(s) (`first-release.md`, `first_slice.py`, `packet_protected.py`, `verifiedos_handoff.py`). It rechecks the frozen model inputs, both emulator toolchain identities and the private caller inputs, including canonical and support modules, locked Rocq binaries, stdpp and proof readers. The matching inputs support reuse of the `db9179c` audit of 1,079 closed declarations and both recursive kernel contexts, each with 31 classified floating-point axioms. All 29 focused emitter and tag-outcome cases pass. Both the stale-pin and substituted-machine-term controls refuse.
 [Native Q35 handoff at dce6937](../implementation/retained-evidence/holdfast-q35-dce6937-20261202/manifest.json),
 SHA256 `062e86527296e70c05401c25b1b750e26ce27169916e47c8f104afc3be34c7fa`.
 Superseded per-pin Q35 handoff baselines are bound in
 [the HoldFast pin manifest](../../tools/holdfast-pin.json).
+<!-- holdfast-pin:q35-bindings:end -->
 
 HoldFast's packet layout proof derives framing and field readability from
 abstract entry premises. The deployed caller must establish those premises,

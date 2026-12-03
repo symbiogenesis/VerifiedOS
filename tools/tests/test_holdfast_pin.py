@@ -10,7 +10,7 @@ from typing import Any
 from unittest.mock import patch
 
 from tests.harness import TOOLS, Case, ensure
-from vos import copy_q25bb_client, holdfast_pin
+from vos import copy_q25bb_client, holdfast_pin, holdfast_pin_replay
 from vos.cli import holdfast_pin as holdfast_pin_cli
 
 INDEPENDENT_CASES = True
@@ -80,7 +80,19 @@ def _make_fixture(base: Path) -> tuple[Path, Path, str]:
             "comparison.json": {"holdfast_revision": rev, **copy_q25bb_client.NON_ACCEPTANCE_FLAGS},
         }),
         "q35": _write_bundle(ev_root, "holdfast-q35-test", {
-            "report.json": {"holdfast": {"revision": rev}},
+            "report.json": {
+                "holdfast": {
+                    "revision": rev,
+                    "previous_revision": rev,
+                    "producer_contracts": {"q25am": {}},
+                    "changed_producer_files": [],
+                },
+                "retained_caller_replay": {
+                    "historical_closed_declarations": 1079,
+                    "historical_recursive_kernel_axioms": ["ax1"],
+                },
+                "focused_tests": {"test_sail_emitter_qualification": {"cases": 9}},
+            },
         }),
     }
     docs = {
@@ -218,6 +230,143 @@ def _advance_pin_record_preserves_history() -> None:
         ensure(len(paths) == len(set(paths)), "historical_replays must not duplicate paths")
 
 
+def _generated_regions_synced_and_drift_refused() -> None:
+    with tempfile.TemporaryDirectory(prefix="vos-hf-pin-") as td:
+        vos_root, _, _ = _make_fixture(Path(td))
+        sb = vos_root / "docs/assurance/sail-memory-bindings.md"
+        sb.write_text(
+            sb.read_text(encoding="utf-8")
+            + "\n<!-- holdfast-pin:q35-bindings:start -->\nplaceholder\n<!-- holdfast-pin:q35-bindings:end -->\n",
+            encoding="utf-8",
+        )
+        findings = holdfast_pin.check_pin(vos_root)
+        ensure(any("generated holdfast-pin:q35-bindings region is out of sync" in f for f in findings), str(findings))
+
+        synced = holdfast_pin.sync_documents(vos_root, holdfast_pin.load_pin(vos_root))
+        ensure(synced["changed"] == ["docs/assurance/sail-memory-bindings.md"], str(synced))
+        ensure(holdfast_pin.check_pin(vos_root) == [], "synced marker region must pass")
+
+        text = sb.read_text(encoding="utf-8")
+        sb.write_text(text.replace("1,079", "999"), encoding="utf-8")
+        drifted = holdfast_pin.check_pin(vos_root)
+        ensure(any("generated holdfast-pin:q35-bindings region is out of sync" in f for f in drifted), str(drifted))
+
+        sb.write_text(text.replace(":end -->", ":missing -->"), encoding="utf-8")
+        unclosed = holdfast_pin.check_pin(vos_root)
+        ensure(any("unclosed holdfast-pin:q35-bindings:start" in f for f in unclosed), str(unclosed))
+
+
+def _publish_staged_auto_checks_and_cleans_staging() -> None:
+    with tempfile.TemporaryDirectory(prefix="vos-hf-pin-") as td:
+        vos_root, _, rev = _make_fixture(Path(td))
+        plan_path = vos_root / "PLAN.md"
+        plan_path.write_text(
+            plan_path.read_text(encoding="utf-8")
+            + "\n<!-- holdfast-pin:q25ba:start -->\nplaceholder\n<!-- holdfast-pin:q25ba:end -->\n"
+            + "<!-- holdfast-pin:q25bb:start -->\nplaceholder\n<!-- holdfast-pin:q25bb:end -->\n",
+            encoding="utf-8",
+        )
+        sb_path = vos_root / "docs/assurance/sail-memory-bindings.md"
+        sb_path.write_text(
+            sb_path.read_text(encoding="utf-8")
+            + "\n<!-- holdfast-pin:q35-bindings:start -->\nplaceholder\n<!-- holdfast-pin:q35-bindings:end -->\n",
+            encoding="utf-8",
+        )
+        pin_doc = holdfast_pin.load_pin(vos_root)
+        next_rev = "e" * 40
+        staging_dir = vos_root / "out/holdfast-pin-staging"
+        staging_dir.mkdir(parents=True, exist_ok=True)
+        payloads = {
+            "q25ba": (
+                "holdfast-q25ba-next",
+                "PLAN.md",
+                "comparison.json",
+                {
+                    "producer_revision": next_rev,
+                    "previous_revision": rev,
+                    "source_closure_count": 711,
+                    "local_producer_count": 27,
+                    "focused_test_cases": {"test_holdfast_first_slice": 37, "verifiedos-holdfast": 19},
+                    "release_closure_cases": 5,
+                    "portable_handoff_verification": {"proof_replayed": False},
+                    "matching_elf_sha256": {"a.elf": "0" * 64},
+                    "matched_base_target_calls": 9,
+                    "matched_perturbed_target_calls": 25,
+                    "gallina_unchanged": True,
+                    "gallina_sha256": "1" * 64,
+                    "first_slice_proof_exports": 84,
+                    "source_classifier": {"theorems": ["t1"]},
+                    "layout_and_guard_theorems": ["l1"],
+                    "solver_trusted_axioms": [],
+                },
+            ),
+            "q25bb": (
+                "holdfast-q25bb-next",
+                "PLAN.md",
+                "comparison.json",
+                {
+                    "holdfast_revision": next_rev,
+                    "previous_holdfast_revision": rev,
+                    "prepared_outputs_matched": 9,
+                    "matching_target_elfs_and_normalized_traces": 16,
+                    "matching_native_exit_comparisons": 5,
+                    "fixed_development_join": {"service_rx_bytes": 5436, "public_abi_offsets": {"init": 0}},
+                    "holdfast_local_qualification": {"theorems": 12},
+                    "holdfast_package_cases": {"checked_claims": 111},
+                    **copy_q25bb_client.NON_ACCEPTANCE_FLAGS,
+                },
+            ),
+            "q35": (
+                "holdfast-q35-next",
+                "docs/assurance/sail-memory-bindings.md",
+                "report.json",
+                {
+                    "holdfast": {
+                        "revision": next_rev,
+                        "previous_revision": rev,
+                        "producer_contracts": {"q25am": {}},
+                        "changed_producer_files": [],
+                    },
+                    "retained_caller_replay": {
+                        "historical_closed_declarations": 1079,
+                        "historical_recursive_kernel_axioms": ["ax1"],
+                    },
+                    "focused_tests": {"test_sail_emitter_qualification": {"cases": 9}},
+                },
+            ),
+        }
+        bundles: dict[str, object] = {}
+        for kind, (bname, note_rel, member_name, obj) in payloads.items():
+            bdir = staging_dir / bname
+            bdir.mkdir(parents=True, exist_ok=True)
+            (bdir / member_name).write_text(json.dumps(obj, indent=2) + "\n", encoding="utf-8")
+            bundles[kind] = {
+                "bundle_name": bname,
+                "note_rel": note_rel,
+                "label": f"Next {kind}",
+                "members": [{"source_rel": f"{bname}/{member_name}", "path": member_name, "encoding": "identity"}],
+            }
+        staging_manifest = staging_dir / "staging.json"
+        staging_manifest.write_text(
+            json.dumps({
+                "schema": "verifiedos-holdfast-pin-staging/1",
+                "previous_revision": rev,
+                "target_revision": next_rev,
+                "reuse_toml_sha256": pin_doc["reuse_toml_sha256"],
+                "licenses_tree_oid": pin_doc["licenses_tree_oid"],
+                "menhir_fork_revision": pin_doc["menhir_fork_revision"],
+                "results": {},
+                "bundles": bundles,
+            }, indent=2) + "\n",
+            encoding="utf-8",
+        )
+        summary = holdfast_pin_replay.publish_staged(vos_root, staging_manifest)
+        ensure(not staging_dir.exists(), "staging directory under out/ must be removed after publish")
+        ensure(summary["target_revision"] == next_rev, "target revision mismatch")
+        ensure(holdfast_pin.PIN_FILE in summary["paths_to_stage"], "missing pin file in paths_to_stage")
+        ensure(holdfast_pin.check_pin(vos_root) == [], "published fixture must pass check_pin")
+
+
 def cases() -> list[Case]:
     return [
         Case("holdfast-pin-live-check-passes", _live_pin_passes),
@@ -227,4 +376,6 @@ def cases() -> list[Case]:
         Case("holdfast-pin-mismatched-report-revision-refused", _mismatched_report_revision_refused),
         Case("holdfast-pin-license-change-refused", _license_change_refused_unless_acknowledged),
         Case("holdfast-pin-advance-preserves-history", _advance_pin_record_preserves_history),
+        Case("holdfast-pin-generated-regions-synced-and-drift-refused", _generated_regions_synced_and_drift_refused),
+        Case("holdfast-pin-publish-staged-auto-checks-and-cleans", _publish_staged_auto_checks_and_cleans_staging),
     ]
