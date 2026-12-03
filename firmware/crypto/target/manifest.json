@@ -3,14 +3,37 @@
     "compcert.ini": "e0efcb8f02d749b406ed243e21408307f2189af136ae562a48b0d2044581550f"
   },
   "compiler_provenance": {
-    "compiler_sha256": "ecaa5ce0cd29d1099016dc1b62a93d16ecab1fe1bcb3a0e363c2697f6294ddca",
-    "kind": "clean native build from committed source archive; no compiled seed reused",
-    "revision": "e1f824401c98e6616ec865ead3e51eee05c7d24d",
-    "source_count": 548
+    "build_receipt": "present",
+    "compiler_sha256": "72f7895dafb721732fbc31c8cd48fd0ac9d900dadc4f704405a5bd5d133cce7a",
+    "kind": "fresh clean build with post-compilation pre-query seal and fresh complete kernel audit",
+    "revision": "916797e3d57b71d659f54ef0dbf72927357c543d",
+    "source_count": 571,
+    "toolchain": {
+      "lock_sha256": "982f22ed4165415d83b9fc73fd0337b6c49e9db732dd930c00e1d53726506cdf",
+      "menhir": {
+        "executable_sha256": "2f76189c74d9628b13f5970fa51b662f535c3b90fe8777243f048ccea5e3be16",
+        "package": "menhir",
+        "reported_version": "menhir, version 20260209",
+        "version": "20260209"
+      },
+      "ocaml": {
+        "executable_sha256": "8cdaa808b53af2d8bcefecc51d632ca65babd1c0318798aa3fea77ea91d0cf95",
+        "package": "ocaml-base-compiler",
+        "reported_version": "4.14.4",
+        "version": "4.14.4"
+      },
+      "prover": {
+        "executable_sha256": "ef64deb234272eaf236610d0e8f30978d682e9fc4daf1dce4349ed6c2256f404",
+        "package": "rocq-core",
+        "reported_version": "The Rocq Prover, version 9.3.0\ncompiled with OCaml 4.14.4",
+        "version": "9.3.0"
+      }
+    }
   },
   "compiler_receipts_sha256": {
-    "build-inputs.json": "4c3250fe80cc979d449d2ed92f25604e357d3a64b31e4f1779296ace2cc8b912",
-    "build-result.json": "b33cbda2a6f45848a3e0b807ddf6721fa9b6feb187120118d29c38e91de30f29"
+    "build-inputs.json": "3eaccd1e6e383513e8e0aed4ebb65aab0fe23d17184c67cbdbcc1516b10224a9",
+    "build-result.json": "fb6da50bc59e521d9266e23edd58f2c192845bb7cd2e609d99c67148257cb56f",
+    "contained-compiler.lock": "982f22ed4165415d83b9fc73fd0337b6c49e9db732dd930c00e1d53726506cdf"
   },
   "generator": "run.py boot-crypto stage",
   "modes": {

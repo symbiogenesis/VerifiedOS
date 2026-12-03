@@ -37,7 +37,7 @@ from vos import (  # noqa: E402
 from vos.jsonc import Json  # noqa: E402
 
 regenerate = importlib.import_module("bedrock2-lowering.regenerate")
-COMPILER_SHA256 = "3dae6ac7bd5a074053130fdcaaab84c42030bdc24be9fff6a4b244db272252f8"
+COMPILER_SHA256 = "72f7895dafb721732fbc31c8cd48fd0ac9d900dadc4f704405a5bd5d133cce7a"
 MESSAGE = b"Hello, world!\n"
 MEMBER = "gallina-hello"
 INPUTS = ("tools/bedrock2-lowering", "tools/opam/rupicola.lock", "tools/vos",

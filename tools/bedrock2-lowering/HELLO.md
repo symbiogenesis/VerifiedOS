@@ -24,16 +24,15 @@ the assigned Windows checkout:
 
 ```console
 python tools/bedrock2-lowering/hello.py --stage /root/build/lane-<lane>/hello \
-  --ccomp /root/build/fanout-retained/0acbb4e6d7d797594b4f/checklist-20261010-c/lane/q39/qualified-build-1/compiler/ccomp \
-  --config /root/build/fanout-retained/0acbb4e6d7d797594b4f/checklist-20261010-c/lane/q39/qualified-build-1/compiler/compcert.ini \
-  --simulator /root/build/fanout-retained/0acbb4e6d7d797594b4f/checklist-20261010-c/lane/q39/simulator-dependency-2/build/c_emulator/sail_riscv_sim \
-  --model-receipt /root/build/fanout-retained/0acbb4e6d7d797594b4f/checklist-20261010-c/lane/q39/simulator-dependency-2/simulator-build.json \
+  --ccomp /root/build/lane-q39-replan-20261203/qual-v2-1/qualified/compiler/ccomp \
+  --config /root/build/lane-q39-replan-20261203/qual-v2-1/qualified/compiler/compcert.ini \
+  --simulator /root/build/lane-<lane>/simulator-dependency/build/c_emulator/sail_riscv_sim \
+  --model-receipt /root/build/lane-<lane>/simulator-dependency/simulator-build.json \
   --check --controls
 ```
 
-The retained path is finalized by the `checklist-20261010` fanout journal; native
-execution receipts keep their original lane paths. The selected compiler digest is
-`3dae6ac7bd5a074053130fdcaaab84c42030bdc24be9fff6a4b244db272252f8`.
+The qualified Q39 primary build (`qual-v2-1`) is recorded in [the Q39 port decisions](../../docs/implementation/contained-compiler-port-decisions.md#qualification-and-reuse-verdict); native execution receipts keep their original lane paths. The selected compiler digest is
+`72f7895dafb721732fbc31c8cd48fd0ac9d900dadc4f704405a5bd5d133cce7a`.
 Its successful post-build qualification receipt and source manifest bind the released
 [contained toolchain lock](../opam/contained-compiler.lock), actual prover,
 OCaml and Menhir versions and executable hashes. Each qualification uses a new
