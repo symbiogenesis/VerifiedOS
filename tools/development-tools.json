@@ -996,7 +996,7 @@
       "tool": "uv",
       "subject": "the reviewed release",
       "reviewed": [
-        "0.13.10"
+        "0.13.12"
       ],
       "owners": [
         {
