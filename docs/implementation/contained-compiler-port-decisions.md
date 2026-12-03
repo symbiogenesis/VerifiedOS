@@ -1,12 +1,15 @@
 # Contained compiler port decisions
 
 Q39 owns the contained compiler's locked switch, compatibility port and acceptance
-predicate in the [project plan](../../PLAN.md). The
-Rocq 9.3.0 port compiles and its frozen-reading comparison passes. Complete
-kernel qualification, classification, final stability, target replay and manifest
-restaging remain open. The interrupted audits and bounded diagnostic below
-supply no kernel acceptance. The project proof switch's lock is unchanged;
-F-565 and F-525 remain standing.
+predicate in the [project plan](../../PLAN.md). The Rocq 9.3.0 / OCaml 4.14.4 /
+Menhir 20260209 compatibility port (`fed311f12316792afa3928f9a6ca720519f0c85d`)
+and reviewed private helper classification matcher
+(`916797e3d57b71d659f54ef0dbf72927357c543d`) now pass complete 215-root
+VM-profile `coqchk -o` qualification and whole-environment classification
+across both independently lock-imported switches and Q43 complete-tier
+default-index reuse, while consumer campaigns, 270-argument target replay, HELLO
+controls, manifest restaging, and hosted validation remain open. The project
+proof switch's lock is unchanged; F-565 and F-525 remain standing.
 
 ## Candidate selection
 
@@ -560,3 +563,73 @@ required before closing Q39 or Q43.
   default-index reuse.
 - **Budget:** At most 3 candidate edits or 30 active minutes for the matcher
   repair and unit/refusal controls.
+
+### Qualification and reuse verdict
+
+- **Frozen comparison and extraction parity (`fed311f12316792afa3928f9a6ca720519f0c85d`):**
+  In switch `verifiedos-contained-compiler-9.3.0-ocaml-4.14.4` under
+  `/root/build/q39-opam-root` against baseline
+  `37c154a7a51123008aa940150cefaf8674e55662` (`MenhirLib/Main.v` baseline
+  SHA-256 `60a12aa75f505b4beac075eb4c5e4cdbf113ed872b446149263adf21c96a3a8d` ->
+  candidate `2f4bc1296d1b4abf6c6bee4f96be0dd3fb73cefa440c31d288be4dea669c6c7c`;
+  `MenhirLib/Validator_complete.v` baseline
+  `c7e1f4f25be2a4371d06dd1d01ea2adb21d889c1c18739ebf74afca8408b4f64` ->
+  candidate `ba48b53576b8c150e2e015f3cf5b696805327b3e7c7cde1bf29f98bb43f039c`), all
+  four frozen queries pass with zero non-location differences:
+  `query_a_validator` (query
+  `d1b6a8defbf83299bac56700b2aeec6de3960e39a16fb4e12d3bc2254e04a434`, baseline
+  `0ce50888288713d2ea97c9e9cc24166a8a0c108443aa14856c8d823b74f8f368`, candidate
+  `10c327c74ab68034ba872020970c16837550e79986aa091549851488f85e156f`),
+  `query_b_interp_complete` (query
+  `ed2129a3889b8ed52a3656cd82089a3dc3a35a0560bcfc23cfb94eecb4a3b331`, both
+  `2b6bbba66a00b2f292986417f2c2410e4e0b90f1db9d1f4d4ffb06bc7d63dc39`),
+  `query_d_main` (query
+  `164dc34220a8c480e1c0405ac2e8372af99117d4c0fad1d06295e1ad3c88004f`, baseline
+  `fd070b42ddb6155b6eefb3c39dc938721802433aaa18fbc4ec58a8dd46aa63a7`, candidate
+  `af434aa4b0e6e997de42e256334ed035ca419d7b43af390e3e071cb92aaac0b3`), and
+  `query_c_parser_full` (query
+  `bd714b46ee89d6882b4ce583ba2a924a28b2ff8d9f6f2dc8b3062230f952255a`, baseline
+  `27c00326a273cd8dc9a121c2e6dbeee1a6f73b61cbb6ad2f1ad8873f8ca8e24b`, candidate
+  `9251c80e8397f5c7591ff07ff0fd0677d9bcb2b75bd45c5369aa8bb71c8b52be`). All
+  `334` `.ml`/`.mli` files (`337` total pre-`ccomp` extraction files) are
+  byte-identical, and `coqchk -norec compcert.cparser.Parser` exits `0` in
+  `235.75 s` (log SHA-256
+  `efba2122173f93c26daa27f33a6075cd020009155761cdb5c048a82ee5393811`).
+- **Private matcher repair (`916797e3d57b71d659f54ef0dbf72927357c543d`):**
+  All `139` unit and refusal tests pass (exit `0`), AST import closure is
+  clean, and `qual-1` `171/171` dry-run classification passes. The reviewed
+  driver manifest `driver-manifest-v2.json` has SHA-256
+  `213daee0a1950fa8530a724598e008a6a21a0a15e2f5093c15492630b51df86c`
+  (`audit.py` `27540a0252e7dfa9e1f651aeff4446f5c9e994c19ae5e2f097c6ac8bbf02ce6b`,
+  `build.py` `54942b2c3899c8a51ba363dd46fbb6d15b3ac4bf41dee5bf40ec0737bce79f51`,
+  `qualify.py` `9ebe3aebddc0f8c4104e8ef3ee523b99860c397628ebbad99642c55691de34f3`,
+  `reuse.py` `ca95ff7b1044e9cff2c17ccb4d75e7b115053ef7657540311325e910c966839d`).
+- **Dual independent fresh sealed VM qualifications:** Both `qual-v2-1` (switch
+  `verifiedos-contained-compiler-9.3.0-ocaml-4.14.4`) and `qual-v2-2` (switch
+  `verifiedos-contained-compiler-9.3.0-ocaml-4.14.4-replay`) build against lock
+  `982f22ed4165415d83b9fc73fd0337b6c49e9db732dd930c00e1d53726506cdf` (archive
+  `ca34a15d10eae0b6b4215bae444cc399bb43ec1f934a1610936ea1a2574b4d8e`,
+  `-ignore-coq-version`, `-bytecode-compiler yes`) and both pass (`exit 0`,
+  `passed: true`, `inputs_unchanged: true`, `compiled_count: 215`, `<none>`
+  unsafe summary entries, `ec_public_first_order` absent). Both classify an
+  identical set of `171` axioms (`8` Stdlib `Axiom`, `7` CompCert `Axiom`, `42`
+  CompCert `Parameter`, `62` CompCert `Admitted`, `52` CompCert
+  `SealedFunctorInterface`). Measured timings are `1074.29 s` total (`610.83 s`
+  compile [`591.68 s` proof, `11.28 s` extraction, `7.36 s` `ccomp`], `91.66 s`
+  queries, `350.47 s` kernel, `7.88 s` classification; `455.31 s`
+  qualification) for `qual-v2-1` (`ccomp` `15,983,720` bytes, SHA-256
+  `72f7895dafb721732fbc31c8cd48fd0ac9d900dadc4f704405a5bd5d133cce7a`) and
+  `1078.10 s` total (`620.17 s` compile [`607.23 s` proof, `6.85 s` extraction,
+  `5.53 s` `ccomp`], `92.19 s` queries, `345.23 s` kernel, `7.88 s`
+  classification; `450.15 s` qualification) for `qual-v2-2` (`ccomp`
+  `15,983,776` bytes, SHA-256
+  `6f0d0523cdb94a6861aba9c6f393be77e7850097a27086e72518a14652dc9159`).
+  `vos.compiler_provenance.read` passes on both `ccomp` binaries, and all
+  `334` extracted `.ml`/`.mli` files match byte-for-byte across both switches
+  and the pre-edit baseline while the two switch-bound `ccomp` binaries carry
+  distinct digests.
+- **Retained metadata bundle and open scope:**
+  [validator-repair-qualification-20261203/manifest.json](retained-evidence/q39/validator-repair-qualification-20261203/manifest.json), SHA256 `11c6b271505f330f6ab3576c557edc8acacf8e8ed222c32b1a9c259f9ef016e9`.
+  Q39 consumer campaigns, 270-argument typed/untyped target replay, HELLO
+  reproduction and refusal controls, manifest restaging, user-owned Host CI, and
+  cold Guest CI acceptance remain open.

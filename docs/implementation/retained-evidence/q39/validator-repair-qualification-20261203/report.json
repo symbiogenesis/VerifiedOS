@@ -1,0 +1,697 @@
+{
+  "category_counts": {
+    "compcert_admitted": 62,
+    "compcert_axiom": 7,
+    "compcert_parameter": 42,
+    "compcert_sealed_functor_interface": 52,
+    "stdlib_axiom": 8
+  },
+  "classification_categories": {
+    "compcert_admitted": [
+      "compcert.cheririscV.CapAsmgen.Unnamed_thm0",
+      "compcert.cheririscV.CapAsmgen.Unnamed_thm1",
+      "compcert.cheririscV.CapAsmgen.Unnamed_thm2",
+      "compcert.cheririscV.CapGlobalenvs.Genv.allowed_call_reflect",
+      "compcert.cheririscV.CapMemory.Mem.load_alloc_other",
+      "compcert.cheririscV.CapMemory.Mem.load_alloc_same",
+      "compcert.cheririscV.CapMemory.Mem.load_alloc_unchanged",
+      "compcert.cheririscV.CapMemory.Mem.load_drop",
+      "compcert.cheririscV.CapMemory.Mem.load_pointer_store",
+      "compcert.cheririscV.CapMemory.Mem.load_store_pointer_mismatch",
+      "compcert.cheririscV.CapMemory.Mem.load_store_pointer_overlap",
+      "compcert.cheririscV.CapMemory.Mem.load_store_similar",
+      "compcert.cheririscV.CapMemory.Mem.load_storebytes_other",
+      "compcert.cheririscV.CapMemory.Mem.loadbytes_concat",
+      "compcert.cheririscV.CapMemory.Mem.loadbytes_split",
+      "compcert.cheririscV.CapMemory.Mem.loadbytes_store_other",
+      "compcert.cheririscV.CapMemory.Mem.loadbytes_store_same",
+      "compcert.cheririscV.CapMemory.Mem.loadbytes_storebytes_disjoint",
+      "compcert.cheririscV.CapMemory.Mem.loadbytes_storebytes_same",
+      "compcert.cheririscV.CapMemory.Mem.loadbytes_storebytes_same_None",
+      "compcert.cheririscV.CapMemory.Mem.not_disjoint_nonemptycap_exists",
+      "compcert.cheririscV.CapMemory.Mem.perm_alloc_2",
+      "compcert.cheririscV.CapMemory.Mem.perm_alloc_inv",
+      "compcert.cheririscV.CapMemory.Mem.store_storebytes",
+      "compcert.cheririscV.CapMemory.Mem.storebytes_ptr_same",
+      "compcert.cheririscV.CapMemory.Mem.storebytes_store",
+      "compcert.cheririscV.CapMemory.Mem.valid_access_alloc_inv",
+      "compcert.cheririscV.CapMemory.Mem.valid_access_drop_1",
+      "compcert.cheririscV.CapMemory.Mem.valid_access_free_inv_2",
+      "compcert.cheririscV.OCapValues.Val.addl_assoc",
+      "compcert.cheririscV.OCapValues.Val.cmplu_bool_lessdef",
+      "compcert.cheririscV.OCapValues.Val.cmpu_bool_lessdef",
+      "compcert.cheririscV.OCapValues.Val.negate_cmplu_bool",
+      "compcert.cheririscV.OCapValues.Val.negate_cmpu_bool",
+      "compcert.cheririscV.OCapValues.Val.sub_add_l",
+      "compcert.cheririscV.OCapValues.Val.sub_add_r",
+      "compcert.cheririscV.OCapValues.Val.subl_addl_l",
+      "compcert.cheririscV.OCapValues.Val.subl_addl_opp",
+      "compcert.cheririscV.OCapValues.Val.subl_addl_r",
+      "compcert.riscV.Asm.call_arguments_equiv",
+      "compcert.riscV.Asm.take_step_correct",
+      "compcert.security.Backtranslation.gen_program_obligation_2",
+      "compcert.security.Backtranslation.gen_program_obligation_3",
+      "compcert.security.Backtranslation.gen_program_obligation_4",
+      "compcert.security.BtBasics.genv_def_to_ident",
+      "compcert.security.BtInfoAsm.asm_step_current_pc",
+      "compcert.security.BtInfoAsm.asm_step_some_fundef",
+      "compcert.security.BtInfoAsm.asm_to_ir",
+      "compcert.security.BtInfoAsm.asm_to_ir_nccc_internal",
+      "compcert.security.BtInfoAsm.asm_to_ir_returnstate",
+      "compcert.security.BtInfoAsm.asm_to_ir_returnstate_ccc",
+      "compcert.security.BtInfoAsm.asm_to_ir_returnstate_nccc_external",
+      "compcert.security.BtInfoAsm.asm_to_ir_returnstate_nccc_internal",
+      "compcert.security.BtInfoAsm.asm_to_ir_returnstate_undef",
+      "compcert.security.BtInfoAsm.asm_to_ir_returnstate_undef_nccc_external",
+      "compcert.security.BtInfoAsm.exec_instr_is_call",
+      "compcert.security.BtInfoAsm.match_mem_external_call_establish1",
+      "compcert.security.BtInfoAsm.match_state_initial_state",
+      "compcert.security.BtInfoAsm.wf_program_wf_ge",
+      "compcert.security.MemoryWeak.drop_mapped_winj",
+      "compcert.security.MemoryWeak.mem_inj_implies_mem_winj",
+      "compcert.security.MemoryWeak.mem_winj_to_mem_inj"
+    ],
+    "compcert_axiom": [
+      "compcert.cheririscV.CapAsm.low_high_half",
+      "compcert.common.AST.COMP.comp_eqb_neq",
+      "compcert.common.AST.COMP.comp_eqb_refl",
+      "compcert.common.AST.COMP.comp_to_pos_inj",
+      "compcert.common.Events.external_functions_properties",
+      "compcert.common.Events.inline_assembly_properties",
+      "compcert.lib.Axioms.proof_irr"
+    ],
+    "compcert_parameter": [
+      "compcert.backend.Allocation.regalloc",
+      "compcert.backend.Inlining.inlining_analysis",
+      "compcert.backend.Inlining.inlining_info",
+      "compcert.backend.Inlining.should_inline",
+      "compcert.backend.Linearize.enumerate_aux",
+      "compcert.backend.RTLgen.more_likely",
+      "compcert.backend.Selection.compile_switch",
+      "compcert.backend.Selection.if_conversion_heuristic",
+      "compcert.cfrontend.SimplExpr.first_unused_ident",
+      "compcert.cheririscV.CapArchi.pic_code",
+      "compcert.cheririscV.CapArchi.ptr64",
+      "compcert.cheririscV.CapAsm.build_capability",
+      "compcert.cheririscV.CapAsm.build_capability_inv",
+      "compcert.cheririscV.CapAsm.heap_size",
+      "compcert.cheririscV.CapAsm.high_half",
+      "compcert.cheririscV.CapAsm.low_half",
+      "compcert.cheririscV.CapAsm.seal_size",
+      "compcert.cheririscV.CapAsm.seal_size_pos",
+      "compcert.cheririscV.CapAsm.stack_size",
+      "compcert.common.Events.external_functions_sem",
+      "compcert.common.Events.inline_assembly_sem",
+      "compcert.cparser.Cabs.char_code",
+      "compcert.cparser.Cabs.loc",
+      "compcert.cparser.Cabs.string",
+      "compcert.driver.Compiler.print_CapAsm",
+      "compcert.driver.Compiler.print_Clight",
+      "compcert.driver.Compiler.print_Cminor",
+      "compcert.driver.Compiler.print_LTL",
+      "compcert.driver.Compiler.print_Mach",
+      "compcert.driver.Compiler.print_RTL",
+      "compcert.driver.Compopts.debug",
+      "compcert.driver.Compopts.generate_float_constants",
+      "compcert.driver.Compopts.optim_CSE",
+      "compcert.driver.Compopts.optim_constprop",
+      "compcert.driver.Compopts.optim_for_size",
+      "compcert.driver.Compopts.optim_redundancy",
+      "compcert.driver.Compopts.optim_tailcalls",
+      "compcert.driver.Compopts.propagate_float_constants",
+      "compcert.driver.Compopts.thumb",
+      "compcert.driver.Compopts.va_strict",
+      "compcert.riscV.Archi.ptr64",
+      "compcert.riscV.SelectOp.symbol_is_relocatable"
+    ],
+    "compcert_sealed_functor_interface": [
+      "compcert.backend.Allocation.DS.fixpoint",
+      "compcert.backend.Allocation.DS.fixpoint_allnodes",
+      "compcert.backend.Allocation.DS.fixpoint_allnodes_solution",
+      "compcert.backend.Allocation.DS.fixpoint_solution",
+      "compcert.backend.CSE.Solver.fixpoint",
+      "compcert.backend.CSE.Solver.fixpoint_entry",
+      "compcert.backend.CSE.Solver.fixpoint_invariant",
+      "compcert.backend.CSE.Solver.fixpoint_solution",
+      "compcert.backend.Deadcode.DS.fixpoint",
+      "compcert.backend.Deadcode.DS.fixpoint_allnodes",
+      "compcert.backend.Deadcode.DS.fixpoint_allnodes_solution",
+      "compcert.backend.Deadcode.DS.fixpoint_solution",
+      "compcert.backend.Liveness.DS.fixpoint",
+      "compcert.backend.Liveness.DS.fixpoint_allnodes",
+      "compcert.backend.Liveness.DS.fixpoint_allnodes_solution",
+      "compcert.backend.Liveness.DS.fixpoint_solution",
+      "compcert.backend.Tunneling.U.elt_eq",
+      "compcert.backend.Tunneling.U.empty",
+      "compcert.backend.Tunneling.U.find",
+      "compcert.backend.Tunneling.U.find_repr",
+      "compcert.backend.Tunneling.U.find_unchanged",
+      "compcert.backend.Tunneling.U.merge",
+      "compcert.backend.Tunneling.U.path_ord",
+      "compcert.backend.Tunneling.U.path_ord_canonical",
+      "compcert.backend.Tunneling.U.path_ord_merge_1",
+      "compcert.backend.Tunneling.U.path_ord_merge_2",
+      "compcert.backend.Tunneling.U.path_ord_wellfounded",
+      "compcert.backend.Tunneling.U.pathlen",
+      "compcert.backend.Tunneling.U.pathlen_gt_merge",
+      "compcert.backend.Tunneling.U.pathlen_merge",
+      "compcert.backend.Tunneling.U.pathlen_zero",
+      "compcert.backend.Tunneling.U.repr",
+      "compcert.backend.Tunneling.U.repr_canonical",
+      "compcert.backend.Tunneling.U.repr_empty",
+      "compcert.backend.Tunneling.U.repr_merge",
+      "compcert.backend.Tunneling.U.repr_union_1",
+      "compcert.backend.Tunneling.U.repr_union_2",
+      "compcert.backend.Tunneling.U.repr_union_3",
+      "compcert.backend.Tunneling.U.sameclass_empty",
+      "compcert.backend.Tunneling.U.sameclass_find_1",
+      "compcert.backend.Tunneling.U.sameclass_find_2",
+      "compcert.backend.Tunneling.U.sameclass_find_3",
+      "compcert.backend.Tunneling.U.sameclass_merge",
+      "compcert.backend.Tunneling.U.sameclass_refl",
+      "compcert.backend.Tunneling.U.sameclass_repr",
+      "compcert.backend.Tunneling.U.sameclass_sym",
+      "compcert.backend.Tunneling.U.sameclass_trans",
+      "compcert.backend.Tunneling.U.sameclass_union_1",
+      "compcert.backend.Tunneling.U.sameclass_union_2",
+      "compcert.backend.Tunneling.U.sameclass_union_3",
+      "compcert.backend.Tunneling.U.t",
+      "compcert.backend.Tunneling.U.union"
+    ],
+    "stdlib_axiom": [
+      "Stdlib.Logic.ClassicalEpsilon.constructive_indefinite_description",
+      "Stdlib.Logic.Classical_Prop.classic",
+      "Stdlib.Logic.Description.constructive_definite_description",
+      "Stdlib.Logic.Eqdep.Eq_rect_eq.eq_rect_eq",
+      "Stdlib.Logic.FunctionalExtensionality.functional_extensionality_dep",
+      "Stdlib.Logic.ProofIrrelevance.proof_irrelevance",
+      "Stdlib.Reals.ClassicalDedekindReals.sig_forall_dec",
+      "Stdlib.Reals.ClassicalDedekindReals.sig_not_dec"
+    ]
+  },
+  "compiler_provenance_read_verdict": {
+    "qual-v2-1": {
+      "build_receipt": "present",
+      "compiler_sha256": "72f7895dafb721732fbc31c8cd48fd0ac9d900dadc4f704405a5bd5d133cce7a",
+      "passed": true,
+      "revision": "916797e3d57b71d659f54ef0dbf72927357c543d",
+      "source_count": 571
+    },
+    "qual-v2-2": {
+      "build_receipt": "present",
+      "compiler_sha256": "6f0d0523cdb94a6861aba9c6f393be77e7850097a27086e72518a14652dc9159",
+      "passed": true,
+      "revision": "916797e3d57b71d659f54ef0dbf72927357c543d",
+      "source_count": 571
+    }
+  },
+  "cross_switch_agreement": {
+    "admitted_count": 62,
+    "admitted_names_equal": true,
+    "archive_sha256_equal": true,
+    "axiom_names_count": 171,
+    "axiom_names_equal": true,
+    "categories_equal": true,
+    "ccomp_note": "Independent switch paths produce distinct binary digests; all 334 extracted .ml/.mli files match pre-edit baseline and both switches, and all 215 roots / 171 qualified assumptions match identically.",
+    "ccomp_sha256_equal": false,
+    "driver_manifest_sha256_equal": true,
+    "extraction_ml_mli_byte_identical_across_switches_and_baseline": true,
+    "extraction_ml_mli_files": 334,
+    "flags_equal": true,
+    "lock_sha256_equal": true,
+    "revision_equal": true,
+    "roots_count": 215,
+    "roots_equal": true
+  },
+  "driver_v2": {
+    "files": {
+      "audit.py": "27540a0252e7dfa9e1f651aeff4446f5c9e994c19ae5e2f097c6ac8bbf02ce6b",
+      "build.py": "54942b2c3899c8a51ba363dd46fbb6d15b3ac4bf41dee5bf40ec0737bce79f51",
+      "qualify.py": "9ebe3aebddc0f8c4104e8ef3ee523b99860c397628ebbad99642c55691de34f3",
+      "reuse.py": "ca95ff7b1044e9cff2c17ccb4d75e7b115053ef7657540311325e910c966839d"
+    },
+    "manifest_path": "/root/build/lane-q39-replan-20261203/inputs/driver-manifest-v2.json",
+    "manifest_sha256": "213daee0a1950fa8530a724598e008a6a21a0a15e2f5093c15492630b51df86c",
+    "matcher_repair_validation": {
+      "ast_import_closure_clean": true,
+      "qual_1_dry_run_classified": "171/171",
+      "revision": "916797e3d57b71d659f54ef0dbf72927357c543d",
+      "unit_refusal_tests_passed": 139,
+      "unit_refusal_tests_returncode": 0
+    }
+  },
+  "frozen_comparison_summary": {
+    "baseline_revision": "37c154a7a51123008aa940150cefaf8674e55662",
+    "candidate_revision": "fed311f12316792afa3928f9a6ca720519f0c85d",
+    "coqchk_parser_norec": {
+      "elapsed_seconds": 235.75,
+      "log": "/root/build/lane-q39-replan-20261203/frozen-check/logs/candidate2-coqchk-parser-norec.log",
+      "log_sha256": "efba2122173f93c26daa27f33a6075cd020009155761cdb5c048a82ee5393811",
+      "returncode": 0
+    },
+    "extraction": {
+      "ml_mli_files": 334,
+      "total_files": 337,
+      "zero_differences": true
+    },
+    "modified_files": {
+      "MenhirLib/Main.v": {
+        "baseline_sha256": "60a12aa75f505b4beac075eb4c5e4cdbf113ed872b446149263adf21c96a3a8d",
+        "candidate_sha256": "2f4bc1296d1b4abf6c6bee4f96be0dd3fb73cefa440c31d288be4dea669c6c7c"
+      },
+      "MenhirLib/Validator_complete.v": {
+        "baseline_sha256": "c7e1f4f25be2a4371d06dd1d01ea2adb21d889c1c18739ebf74afca8408b4f64",
+        "candidate_sha256": "ba48b53576b8c150e2e015f3cf5b696805327b3e7c7cde1bf29f98bb43f039c7"
+      }
+    },
+    "opam_root": "/root/build/q39-opam-root",
+    "queries": {
+      "query_a_validator": {
+        "baseline_output_sha256": "0ce50888288713d2ea97c9e9cc24166a8a0c108443aa14856c8d823b74f8f368",
+        "candidate_output_sha256": "10c327c74ab68034ba872020970c16837550e79986aa091549851488f85e156f",
+        "candidate_query_sha256": "d1b6a8defbf83299bac56700b2aeec6de3960e39a16fb4e12d3bc2254e04a434",
+        "query_sha256": "d1b6a8defbf83299bac56700b2aeec6de3960e39a16fb4e12d3bc2254e04a434",
+        "zero_non_location_differences": true
+      },
+      "query_b_interp_complete": {
+        "baseline_output_sha256": "2b6bbba66a00b2f292986417f2c2410e4e0b90f1db9d1f4d4ffb06bc7d63dc39",
+        "candidate_output_sha256": "2b6bbba66a00b2f292986417f2c2410e4e0b90f1db9d1f4d4ffb06bc7d63dc39",
+        "candidate_query_sha256": "ed2129a3889b8ed52a3656cd82089a3dc3a35a0560bcfc23cfb94eecb4a3b331",
+        "query_sha256": "ed2129a3889b8ed52a3656cd82089a3dc3a35a0560bcfc23cfb94eecb4a3b331",
+        "zero_non_location_differences": true
+      },
+      "query_c_parser_full": {
+        "baseline_output_sha256": "27c00326a273cd8dc9a121c2e6dbeee1a6f73b61cbb6ad2f1ad8873f8ca8e24b",
+        "candidate_output_sha256": "9251c80e8397f5c7591ff07ff0fd0677d9bcb2b75bd45c5369aa8bb71c8b52be",
+        "candidate_query_sha256": "bd714b46ee89d6882b4ce583ba2a924a28b2ff8d9f6f2dc8b3062230f952255a",
+        "query_sha256": "bd714b46ee89d6882b4ce583ba2a924a28b2ff8d9f6f2dc8b3062230f952255a",
+        "zero_non_location_differences": true
+      },
+      "query_d_main": {
+        "baseline_output_sha256": "fd070b42ddb6155b6eefb3c39dc938721802433aaa18fbc4ec58a8dd46aa63a7",
+        "candidate_output_sha256": "af434aa4b0e6e997de42e256334ed035ca419d7b43af390e3e071cb92aaac0b3",
+        "candidate_query_sha256": "164dc34220a8c480e1c0405ac2e8372af99117d4c0fad1d06295e1ad3c88004f",
+        "query_sha256": "164dc34220a8c480e1c0405ac2e8372af99117d4c0fad1d06295e1ad3c88004f",
+        "zero_non_location_differences": true
+      }
+    },
+    "schema": "q39-frozen-comparison/2",
+    "source_summary_sha256": "f6104d7683c2d989bb15584bcff62d48dbdae2b163d93de86486175169789e60",
+    "switch": "verifiedos-contained-compiler-9.3.0-ocaml-4.14.4"
+  },
+  "open_remaining_scope": [
+    "q39_consumer_campaigns",
+    "argument_270_target_replay",
+    "hello_reproduction_and_refusal_controls",
+    "manifest_restaging",
+    "user_owned_host_ci",
+    "user_owned_cold_guest_ci"
+  ],
+  "private_source_revisions": {
+    "matcher_repair": "916797e3d57b71d659f54ef0dbf72927357c543d",
+    "proof_repair": "fed311f12316792afa3928f9a6ca720519f0c85d"
+  },
+  "q43_reuse_verification": {
+    "q43_default_reuse_1": {
+      "basis_receipt_sha256": "fb6da50bc59e521d9266e23edd58f2c192845bb7cd2e609d99c67148257cb56f",
+      "build_reuse_result_sha256": "59f058ec6a8e98a1cc001e662a757aab1becf7940a9694e619faf02efcd7d6bb",
+      "cache_index_sha256": "43d7389ed28c03c2e02cdbdbb0d77519e76b54784e68338d263c2a07838fe8f4",
+      "controller_operation_seconds": 14.659170306000306,
+      "controller_policy": "default",
+      "controller_result_sha256": "2b432665b31420551ef0d1b6161beed7a246001a3ffe1b2f4d7bd4d6032e47c3",
+      "effective_policy": "complete-reuse",
+      "inputs_stable": true,
+      "matches_qual_v2_1_receipt": true,
+      "operation_seconds": 14.58125756699883,
+      "out": "/root/build/lane-q39-replan-20261203/q43-default-reuse-1",
+      "outcome": "complete",
+      "output_files": [
+        "build-reuse-result.json",
+        "controller-result.json"
+      ],
+      "phases": {
+        "classification": {
+          "action": "reused",
+          "basis": "fb6da50bc59e521d9266e23edd58f2c192845bb7cd2e609d99c67148257cb56f",
+          "original_seconds": 7.877650031001394,
+          "seconds": 0,
+          "status": "passed"
+        },
+        "compile": {
+          "action": "reused",
+          "basis": "fb6da50bc59e521d9266e23edd58f2c192845bb7cd2e609d99c67148257cb56f",
+          "original_seconds": 610.8337063180043,
+          "seconds": 0,
+          "status": "passed"
+        },
+        "kernel": {
+          "action": "reused",
+          "basis": "fb6da50bc59e521d9266e23edd58f2c192845bb7cd2e609d99c67148257cb56f",
+          "original_seconds": 350.4689579650003,
+          "seconds": 0,
+          "status": "passed"
+        },
+        "queries": {
+          "action": "reused",
+          "basis": "fb6da50bc59e521d9266e23edd58f2c192845bb7cd2e609d99c67148257cb56f",
+          "original_seconds": 91.66321039700051,
+          "seconds": 0,
+          "status": "passed"
+        }
+      },
+      "status": "passed",
+      "validation_seconds": 14.580971566996595
+    },
+    "q43_status_1": {
+      "all_phases_action": "reused",
+      "all_phases_seconds": 0,
+      "all_phases_status": "passed",
+      "effective_policy": "complete-reuse",
+      "out_absent": true,
+      "returncode": 0
+    },
+    "q43_status_1_out_absent": true,
+    "q43_status_2": {
+      "all_phases_action": "reused",
+      "all_phases_seconds": 0,
+      "all_phases_status": "passed",
+      "effective_policy": "complete-reuse",
+      "out_absent": true,
+      "returncode": 0
+    },
+    "q43_status_2_out_absent": true,
+    "qual_v2_1_unchanged_after_reuse": true,
+    "qual_v2_2_unchanged_after_status": true
+  },
+  "qual_1_historical_failure": {
+    "axiom_count": 171,
+    "cache_index_untouched": true,
+    "clean_stages_passed": 7,
+    "compiled_count": 215,
+    "coqchk_options": [
+      "-o",
+      "-bytecode-compiler",
+      "yes"
+    ],
+    "coqchk_returncode": 0,
+    "coqchk_seconds": 573.72,
+    "dry_run_classification_at_matcher_repair": "171/171",
+    "ec_public_first_order_present": false,
+    "failure_stage": "audit.environment",
+    "name": "qual-1",
+    "native_root": "/root/build/lane-q39-replan-20261203/qual-1",
+    "passed": false,
+    "prior_audit_py_sha256": "61c8f0f67c1975b3f4a1b73828dd40b9e2562c1ac8656f066fb692b5e1502138",
+    "revision": "fed311f12316792afa3928f9a6ca720519f0c85d",
+    "stage_timings_seconds": {
+      "ccomp": 7.04,
+      "extraction": 7.57,
+      "proof": 236.02
+    },
+    "unsafe_summary_entries": {
+      "positivity_assumed": "<none>",
+      "type_in_type": "<none>",
+      "unsafe_cofixpoints": "<none>"
+    }
+  },
+  "qualifications": [
+    {
+      "admitted_count": 62,
+      "archive_sha256": "ca34a15d10eae0b6b4215bae444cc399bb43ec1f934a1610936ea1a2574b4d8e",
+      "axiom_count": 171,
+      "ccomp_bytes": 15983720,
+      "ccomp_sha256": "72f7895dafb721732fbc31c8cd48fd0ac9d900dadc4f704405a5bd5d133cce7a",
+      "compiled_count": 215,
+      "configuration_overrides": [
+        "-ignore-coq-version"
+      ],
+      "context_sha256": "da72cf7db26e6283872a591a1dee35ca9a221a64537cbe81e086782140b798ac",
+      "controller_operation_seconds": 1074.4353972250028,
+      "driver_manifest_sha256": "213daee0a1950fa8530a724598e008a6a21a0a15e2f5093c15492630b51df86c",
+      "ec_public_first_order_present": false,
+      "gate_timings_seconds": [
+        {
+          "exit": 0,
+          "name": "export",
+          "seconds": 0.09724636800092412
+        },
+        {
+          "exit": 0,
+          "name": "configure",
+          "seconds": 0.10530076500072028
+        },
+        {
+          "exit": 0,
+          "name": "clean",
+          "seconds": 0.04508698499921593
+        },
+        {
+          "exit": 0,
+          "name": "depend",
+          "seconds": 0.27320521000001463
+        },
+        {
+          "exit": 0,
+          "name": "proof",
+          "seconds": 591.6790726950021
+        },
+        {
+          "exit": 0,
+          "name": "extraction",
+          "seconds": 11.277063948000432
+        },
+        {
+          "exit": 0,
+          "name": "ccomp",
+          "seconds": 7.356730347000848
+        },
+        {
+          "exit": 0,
+          "name": "kernel-environment",
+          "seconds": 350.4689579650003
+        }
+      ],
+      "inputs_unchanged": true,
+      "kernel_options": [
+        "-bytecode-compiler",
+        "yes"
+      ],
+      "kernel_profile": "locked-rocq9.3-bytecode-compiler-yes",
+      "lock_sha256": "982f22ed4165415d83b9fc73fd0337b6c49e9db732dd930c00e1d53726506cdf",
+      "name": "qual-v2-1",
+      "native_root": "/root/build/lane-q39-replan-20261203/qual-v2-1",
+      "operation_seconds": 1074.2875997400006,
+      "passed": true,
+      "phase_seconds": {
+        "classification": {
+          "action": "executed",
+          "basis": null,
+          "original_seconds": null,
+          "seconds": 7.877650031001394,
+          "status": "passed"
+        },
+        "compile": {
+          "action": "executed",
+          "basis": null,
+          "original_seconds": null,
+          "seconds": 610.8337063180043,
+          "status": "passed"
+        },
+        "kernel": {
+          "action": "executed",
+          "basis": null,
+          "original_seconds": null,
+          "seconds": 350.4689579650003,
+          "status": "passed"
+        },
+        "queries": {
+          "action": "executed",
+          "basis": null,
+          "original_seconds": null,
+          "seconds": 91.66321039700051,
+          "status": "passed"
+        }
+      },
+      "qualification_seconds": 455.31370109099953,
+      "receipts": {
+        "build_reuse_result_sha256": "3142bab1c823dd1c6ce419b9555cafe0db521763a97938d1d0e9164de2ed4de6",
+        "compile_seal_sha256": "6a7df67ba75128f6aa0c4aaa6da4d04ecec6503feaa42c6114d5ac5968710b64",
+        "controller_result_sha256": "d389aee4a81c94baa20ae8332db1f6f594def0d8ed47fdef23a14e29a342603d",
+        "fresh_kernel_sha256": "05f3d586c94b5853c7e519bda093adad8c94bf9d762bd0b9e23dcfaef6a4f35a",
+        "kernel_assumptions_sha256": "e3d412afa05636f091030ba8a9d381052c47f2d56d7863fe9195a687c029ebbc",
+        "original_build_result_sha256": "ca4890fd0a161286a9a5317160646b9439f92fa1a59520a46121bdd358893534",
+        "qualification_sha256": "748c7a7d316201a1c2c08fd2fdf177ff2cc81f4c3f725947909f1e16b09cdec6",
+        "qualified_build_inputs_sha256": "3eaccd1e6e383513e8e0aed4ebb65aab0fe23d17184c67cbdbcc1516b10224a9",
+        "qualified_build_result_sha256": "fb6da50bc59e521d9266e23edd58f2c192845bb7cd2e609d99c67148257cb56f"
+      },
+      "revision": "916797e3d57b71d659f54ef0dbf72927357c543d",
+      "switch": "verifiedos-contained-compiler-9.3.0-ocaml-4.14.4",
+      "toolchain": {
+        "lock_sha256": "982f22ed4165415d83b9fc73fd0337b6c49e9db732dd930c00e1d53726506cdf",
+        "menhir": {
+          "executable_sha256": "2f76189c74d9628b13f5970fa51b662f535c3b90fe8777243f048ccea5e3be16",
+          "package": "menhir",
+          "reported_version": "menhir, version 20260209",
+          "version": "20260209"
+        },
+        "ocaml": {
+          "executable_sha256": "8cdaa808b53af2d8bcefecc51d632ca65babd1c0318798aa3fea77ea91d0cf95",
+          "package": "ocaml-base-compiler",
+          "reported_version": "4.14.4",
+          "version": "4.14.4"
+        },
+        "prover": {
+          "executable_sha256": "ef64deb234272eaf236610d0e8f30978d682e9fc4daf1dce4349ed6c2256f404",
+          "package": "rocq-core",
+          "reported_version": "The Rocq Prover, version 9.3.0\ncompiled with OCaml 4.14.4",
+          "version": "9.3.0"
+        }
+      },
+      "unsafe_summary_entries": {
+        "positivity_assumed": "<none>",
+        "type_in_type": "<none>",
+        "unsafe_cofixpoints": "<none>"
+      }
+    },
+    {
+      "admitted_count": 62,
+      "archive_sha256": "ca34a15d10eae0b6b4215bae444cc399bb43ec1f934a1610936ea1a2574b4d8e",
+      "axiom_count": 171,
+      "ccomp_bytes": 15983776,
+      "ccomp_sha256": "6f0d0523cdb94a6861aba9c6f393be77e7850097a27086e72518a14652dc9159",
+      "compiled_count": 215,
+      "configuration_overrides": [
+        "-ignore-coq-version"
+      ],
+      "context_sha256": "485849aa1723c0c64fddc7cee9a5c4e3b6968127a0208c5e7429ac6509fda2f5",
+      "controller_operation_seconds": 1078.2444105639988,
+      "driver_manifest_sha256": "213daee0a1950fa8530a724598e008a6a21a0a15e2f5093c15492630b51df86c",
+      "ec_public_first_order_present": false,
+      "gate_timings_seconds": [
+        {
+          "exit": 0,
+          "name": "export",
+          "seconds": 0.13324945599742932
+        },
+        {
+          "exit": 0,
+          "name": "configure",
+          "seconds": 0.10536776499793632
+        },
+        {
+          "exit": 0,
+          "name": "clean",
+          "seconds": 0.04815388399947551
+        },
+        {
+          "exit": 0,
+          "name": "depend",
+          "seconds": 0.27213420999760274
+        },
+        {
+          "exit": 0,
+          "name": "proof",
+          "seconds": 607.2269092210008
+        },
+        {
+          "exit": 0,
+          "name": "extraction",
+          "seconds": 6.853044372997829
+        },
+        {
+          "exit": 0,
+          "name": "ccomp",
+          "seconds": 5.532641226000123
+        },
+        {
+          "exit": 0,
+          "name": "kernel-environment",
+          "seconds": 345.23073465700145
+        }
+      ],
+      "inputs_unchanged": true,
+      "kernel_options": [
+        "-bytecode-compiler",
+        "yes"
+      ],
+      "kernel_profile": "locked-rocq9.3-bytecode-compiler-yes",
+      "lock_sha256": "982f22ed4165415d83b9fc73fd0337b6c49e9db732dd930c00e1d53726506cdf",
+      "name": "qual-v2-2",
+      "native_root": "/root/build/lane-q39-replan-20261203/qual-v2-2",
+      "operation_seconds": 1078.0957777969998,
+      "passed": true,
+      "phase_seconds": {
+        "classification": {
+          "action": "executed",
+          "basis": null,
+          "original_seconds": null,
+          "seconds": 7.882859878998715,
+          "status": "passed"
+        },
+        "compile": {
+          "action": "executed",
+          "basis": null,
+          "original_seconds": null,
+          "seconds": 620.1715001349912,
+          "status": "passed"
+        },
+        "kernel": {
+          "action": "executed",
+          "basis": null,
+          "original_seconds": null,
+          "seconds": 345.23073465700145,
+          "status": "passed"
+        },
+        "queries": {
+          "action": "executed",
+          "basis": null,
+          "original_seconds": null,
+          "seconds": 92.19326786099919,
+          "status": "passed"
+        }
+      },
+      "qualification_seconds": 450.1544890869991,
+      "receipts": {
+        "build_reuse_result_sha256": "8310a83f7a39f87902b49e3d8b2d3c2adcda789b49b92eb5857653ab7c1dc982",
+        "compile_seal_sha256": "f314d99a066d60a4902fe1a5cd23b6940382948b4709610c1f247e199239be65",
+        "controller_result_sha256": "2d95545c64292dc7a5b4e8beab5a2542184ac47c2bce0163eb9eca4f03f4c140",
+        "fresh_kernel_sha256": "b52fe5396126c404244a8638b9fe0b9a42a8abdbc0454e53494fd3e2b51fc47a",
+        "kernel_assumptions_sha256": "009ada52577af8cf6cf297331318cd2f42aa66056ac32dddd71edc67a0914c5b",
+        "original_build_result_sha256": "e7c7f54de84a3d35418bef9dff6749d65c4442fb6f7624410bf3b77ce1eca261",
+        "qualification_sha256": "d78be17f2f6ebfc35776d3e6d53c91d63e4f7b3a021d161a7f2dff08ff662811",
+        "qualified_build_inputs_sha256": "3a8d5b4ea8d5cb9291f273e15d5616985e47fb06e32a695612c23035851cf2f0",
+        "qualified_build_result_sha256": "2eebb65527880cd20c94d1a5c85dfdde07deb308e67b8e068ad87895b62ce59a"
+      },
+      "revision": "916797e3d57b71d659f54ef0dbf72927357c543d",
+      "switch": "verifiedos-contained-compiler-9.3.0-ocaml-4.14.4-replay",
+      "toolchain": {
+        "lock_sha256": "982f22ed4165415d83b9fc73fd0337b6c49e9db732dd930c00e1d53726506cdf",
+        "menhir": {
+          "executable_sha256": "624450ac261b59b85e4d48a7f5903c0af5360d2eb6daa390f4c189acc715fe07",
+          "package": "menhir",
+          "reported_version": "menhir, version 20260209",
+          "version": "20260209"
+        },
+        "ocaml": {
+          "executable_sha256": "fde53943e0f9e5ce5437fe58db7f0ca2f1872f2be6262194340f2b44411ccc71",
+          "package": "ocaml-base-compiler",
+          "reported_version": "4.14.4",
+          "version": "4.14.4"
+        },
+        "prover": {
+          "executable_sha256": "2438069dd3203422c42dd71a94e25192d44e22c938e56092f79a184b9aa827d1",
+          "package": "rocq-core",
+          "reported_version": "The Rocq Prover, version 9.3.0\ncompiled with OCaml 4.14.4",
+          "version": "9.3.0"
+        }
+      },
+      "unsafe_summary_entries": {
+        "positivity_assumed": "<none>",
+        "type_in_type": "<none>",
+        "unsafe_cofixpoints": "<none>"
+      }
+    }
+  ],
+  "schema": "q39-validator-repair-qualification/1",
+  "source_summary_sha256": "87198ce79804c8df95017b12bc5a306566cf8e5541ab467b27a1929f4b217ea2"
+}
