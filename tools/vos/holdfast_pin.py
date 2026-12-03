@@ -340,6 +340,20 @@ def _render_pin_region(
             "Superseded per-pin Q25ba, Q25bb and Q35 comparison baselines are bound in "
             "[the HoldFast pin manifest](tools/holdfast-pin.json)."
         )
+        audits = comp.get("readiness_audits")
+        if isinstance(audits, Mapping):
+            entry_info = cast(Mapping[str, Any], audits.get("Q25ap_entry_audit", {}))
+            src_info = cast(Mapping[str, Any], audits.get("Q25at_source_core", {}))
+            smt_info = cast(Mapping[str, Any], audits.get("Q25fe_smt_trial", {}))
+            if entry_info and src_info and smt_info:
+                src_theorems = int(src_info["core_theorems"]) + int(src_info["binding_theorems"])
+                p2 += (
+                    f" Additional readiness audits check the {int(entry_info['cases'])}-case protected-entry exclusion "
+                    f"matrix and cold-branch scalar-profile refusal ({int(entry_info['theorems'])} zero-axiom "
+                    f"`PacketEntryExclusion` theorems), Q25at authored packet source-core binding ({src_theorems} "
+                    f"zero-axiom theorems), and the Q25fe reflective SMT trial ({int(smt_info['discharged_in_fragment'])} "
+                    "in-fragment obligations with zero axioms and search-off replay), with `production_admission: false`."
+                )
         return f"{p1}\n\n{p2}"
 
     if name == "protected-entry":

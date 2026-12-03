@@ -390,7 +390,29 @@ def _holdfast_pin_fixture(action: str, scratch: Path) -> list[str]:
     vos_root = pin_dir / "VerifiedOS"
     cfg_dir = vos_root / "model" / "config"
     cfg_dir.mkdir(parents=True, exist_ok=True)
-    cfg_bytes = b'{"memory":{"physaddr_bits":36}}\n'
+    cfg_bytes = (
+        json.dumps(
+            {
+                "memory": {
+                    "physaddr_bits": 36,
+                    "regions": [
+                        {
+                            "base": {"len": 64, "value": "0x80000000"},
+                            "size": {"len": 64, "value": "0x80000000"},
+                            "attributes": {
+                                "mem_type": "MainMemory",
+                                "writable": True,
+                                "executable": True,
+                                "memory_class": {"Some": "FirstClass"},
+                            },
+                        }
+                    ],
+                }
+            },
+            indent=2,
+        )
+        + "\n"
+    ).encode("utf-8")
     (cfg_dir / "verifiedos.json").write_bytes(cfg_bytes)
     profile_sha = hashlib.sha256(cfg_bytes).hexdigest()
     ccomp_sha = "a" * 64
@@ -596,6 +618,12 @@ def _holdfast_pin_fixture(action: str, scratch: Path) -> list[str]:
         return ["--holdfast", str(hf_repo)]
     if action == "sync":
         return ["--dry-run"]
+    if action == "packet-package":
+        from tests.test_composition_packet import _write_protected_dir
+
+        pdir = pin_dir / "protected-fixture"
+        _write_protected_dir(pdir)
+        return ["--protected-dir", str(pdir), "--compose-dir", "out/packet-pkg", "--json"]
     return []
 
 
@@ -644,6 +672,7 @@ _RUNS: dict[tuple[str, str], Argv] = {
     ("holdfast-pin", "status"): partial(_holdfast_pin_fixture, "status"),
     ("holdfast-pin", "check"): partial(_holdfast_pin_fixture, "check"),
     ("holdfast-pin", "readiness"): partial(_holdfast_pin_fixture, "readiness"),
+    ("holdfast-pin", "packet-package"): partial(_holdfast_pin_fixture, "packet-package"),
     ("holdfast-pin", "sync"): partial(_holdfast_pin_fixture, "sync"),
     ("holdfast-pin", "publish"): partial(_holdfast_pin_fixture, "publish"),
     ("holdfast-pin", "update"): partial(_holdfast_pin_fixture, "update"),

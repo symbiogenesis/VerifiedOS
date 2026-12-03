@@ -9,7 +9,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any, Final, cast
 
-from vos import copy_q25bb_client, holdfast_pin
+from vos import composition_packet, copy_q25bb_client, holdfast_pin
 from vos.jsonutil import unique_object
 
 SCHEMA: Final = "verifiedos-holdfast-readiness/1"
@@ -176,7 +176,12 @@ def verify_handoff_payload(payload: dict[str, Any], *, expected_revision: str | 
     }
 
 
-def verify_portable_bundle(bundle_dir: Path, *, expected_revision: str | None = None) -> dict[str, Any]:
+def verify_portable_bundle(
+    bundle_dir: Path,
+    *,
+    expected_revision: str | None = None,
+    configuration_path: Path | None = None,
+) -> dict[str, Any]:
     """Verify an exported HoldFast portable handoff directory offline."""
     if not bundle_dir.is_dir():
         raise ReadinessError(f"portable bundle directory does not exist: {bundle_dir}")
@@ -225,7 +230,7 @@ def verify_portable_bundle(bundle_dir: Path, *, expected_revision: str | None = 
             f"portable packet/qualification.json SHA-256 mismatch: {actual_receipt_sha} != {expected_receipt_sha}"
         )
 
-    return {
+    result: dict[str, Any] = {
         "ok": True,
         "bundle_dir": str(bundle_dir),
         "revision": revision,
@@ -236,6 +241,26 @@ def verify_portable_bundle(bundle_dir: Path, *, expected_revision: str | None = 
         "deployed_claims": verified["deployed_claims"],
         "primetime_ready": False,
     }
+    if (protected_dir / "short.s").is_file():
+        stream, prot_report = composition_packet.extract_protected_stream(
+            protected_dir, expected_revision=revision
+        )
+        elf_checks: list[tuple[Path, int]] = []
+        for case_name in ("overlap", "short", "truncated"):
+            elf_path = protected_dir / f"{case_name}.elf"
+            case_obj = _as_dict(prot_report["cases"].get(case_name), f"portable.protected.cases.{case_name}")
+            guard_pc = case_obj.get("guard_pc")
+            if elf_path.is_file() and isinstance(guard_pc, int):
+                elf_checks.append((elf_path, guard_pc))
+        assembled = composition_packet.assemble_standalone(
+            stream,
+            configuration_path=configuration_path,
+            elf_checks=elf_checks,
+        )
+        result["packet_standalone_rx_bytes"] = assembled["rx_bytes"]
+        result["packet_scalar_profile_verified"] = bool(assembled["scalar_profile"]["scalar_profile_verified"])
+        result["raw_entry_excluded_from_exports"] = True
+    return result
 
 
 def _resolve_artifact_bundle(
@@ -265,6 +290,88 @@ def _resolve_artifact_bundle(
     if orig_comp.get("replay_mode") == "reused":
         raise ReadinessError(f"{kind}.comparison.reused_from must reference a full replay, not another reused bundle")
     return orig_dir, orig_rev
+
+
+def _verify_readiness_audits(
+    q25ba_dir: Path,
+    simulator_sha: str,
+    profile_sha: str,
+    q25ba_comparison: Mapping[str, Any],
+) -> dict[str, Any] | None:
+    meta = q25ba_comparison.get("readiness_audits")
+    has_files = any(
+        (q25ba_dir / name).is_file()
+        for name in ("packet-entry-audit.json", "packet-source-core.json", "smt-trial.json")
+    )
+    if meta is None and not has_files:
+        return None
+    audits_out: dict[str, Any] = {}
+
+    ea_path = q25ba_dir / "packet-entry-audit.json"
+    if ea_path.is_file() or (isinstance(meta, Mapping) and "Q25ap_entry_audit" in meta):
+        ea = _load_json_object(ea_path)
+        if ea.get("production_admission") is not False:
+            raise ReadinessError("q25ba/packet-entry-audit.json: production_admission must be False")
+        if ea.get("rocq_verified") is not True or ea.get("axioms") != []:
+            raise ReadinessError("q25ba/packet-entry-audit.json: Rocq verification must pass with zero axioms")
+        sail_producers = _as_dict(ea.get("sail_producers"), "q25ba.packet-entry-audit.sail_producers")
+        actual_sim = _require_sha256(
+            _as_dict(sail_producers.get("simulator"), "sail_producers.simulator").get("sha256"),
+            "q25ba.packet-entry-audit.sail_producers.simulator.sha256",
+        )
+        actual_prof = _require_sha256(
+            _as_dict(sail_producers.get("profile"), "sail_producers.profile").get("sha256"),
+            "q25ba.packet-entry-audit.sail_producers.profile.sha256",
+        )
+        if actual_sim != simulator_sha or actual_prof != profile_sha:
+            raise ReadinessError("q25ba/packet-entry-audit.json Sail toolchain SHA-256 differs from handoff")
+        raw_excl = _as_dict(ea.get("raw_entry_exclusion"), "q25ba.packet-entry-audit.raw_entry_exclusion")
+        if raw_excl.get("guard_binding") != "STB_GLOBAL" or raw_excl.get("raw_binding") != "STB_LOCAL":
+            raise ReadinessError("q25ba/packet-entry-audit.json: unexpected raw-entry symtab bindings")
+        cold = _as_dict(ea.get("cold_branch_control"), "q25ba.packet-entry-audit.cold_branch_control")
+        if cold.get("scanner_refused") is not True or cold.get("sail_passing_trace_matches") is not True:
+            raise ReadinessError("q25ba/packet-entry-audit.json: cold-branch scalar-profile control failed")
+        audits_out["Q25ap_entry_audit"] = {
+            "cases": len(cast(list[Any], ea.get("cases", []))),
+            "theorems": len(cast(list[Any], ea.get("theorems", []))),
+            "axioms": [],
+        }
+
+    sc_path = q25ba_dir / "packet-source-core.json"
+    if sc_path.is_file() or (isinstance(meta, Mapping) and "Q25at_source_core" in meta):
+        sc = _load_json_object(sc_path)
+        if sc.get("accepted") is not True or sc.get("deployed_claims_closed") is not False:
+            raise ReadinessError("q25ba/packet-source-core.json: must be accepted with deployed_claims_closed False")
+        sc_rocq = _as_dict(sc.get("rocq"), "q25ba.packet-source-core.rocq")
+        if sc_rocq.get("rocq_verified") is not True or sc_rocq.get("axioms") != []:
+            raise ReadinessError("q25ba/packet-source-core.json: Rocq binding must pass with zero axioms")
+        audits_out["Q25at_source_core"] = {
+            "core_theorems": len(cast(list[Any], sc_rocq.get("core_theorems", []))),
+            "binding_theorems": len(cast(list[Any], sc_rocq.get("binding_theorems", []))),
+            "axioms": [],
+        }
+
+    st_path = q25ba_dir / "smt-trial.json"
+    if st_path.is_file() or (isinstance(meta, Mapping) and "Q25fe_smt_trial" in meta):
+        st = _load_json_object(st_path)
+        if st.get("production_admission") is not False:
+            raise ReadinessError("q25ba/smt-trial.json: production_admission must be False")
+        st_rocq = _as_dict(st.get("rocq_replay"), "q25ba.smt-trial.rocq_replay")
+        if (
+            st_rocq.get("replayed") is not True
+            or st_rocq.get("search_disabled") is not True
+            or st_rocq.get("zero_axioms") is not True
+            or st_rocq.get("reported_axioms") != []
+        ):
+            raise ReadinessError("q25ba/smt-trial.json: search-off zero-axiom Rocq replay required")
+        counts = _as_dict(st.get("counts"), "q25ba.smt-trial.counts")
+        audits_out["Q25fe_smt_trial"] = {
+            "discharged_in_fragment": counts.get("discharged_in_fragment"),
+            "negative_controls_refused": counts.get("negative_controls_refused"),
+            "zero_axioms": True,
+        }
+
+    return audits_out
 
 
 def verify_active_pin(root: Path) -> dict[str, Any]:
@@ -397,6 +504,8 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
     if q35_cfg_sha != profile_sha:
         raise ReadinessError(f"q35/report.json configuration_sha256 {q35_cfg_sha} != {profile_sha}")
 
+    readiness_audits = _verify_readiness_audits(q25ba_dir, simulator_sha, profile_sha, q25ba_comparison)
+
     live_profile_path = root / "model" / "config" / "verifiedos.json"
     live_profile_sha = _sha256_file(live_profile_path)
     if live_profile_sha != profile_sha:
@@ -404,7 +513,22 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
             f"live model/config/verifiedos.json SHA-256 {live_profile_sha} differs from pinned {profile_sha}"
         )
 
-    return {
+    ready_locally = [
+        "pin_metadata_and_document_sync",
+        "q25ba_q25bb_q35_retained_replays",
+        "cross_bundle_toolchain_and_profile_binding",
+        "protected_packet_guard_zero_memory_events",
+        "non_acceptance_flags_preserved_false",
+    ]
+    if readiness_audits is not None:
+        if "Q25ap_entry_audit" in readiness_audits:
+            ready_locally.append("q25ap_q25aq_entry_exclusion_and_scalar_profile")
+        if "Q25at_source_core" in readiness_audits:
+            ready_locally.append("q25at_authored_packet_source_core")
+        if "Q25fe_smt_trial" in readiness_audits:
+            ready_locally.append("q25fe_reflective_smt_checker")
+
+    scorecard: dict[str, Any] = {
         "schema": SCHEMA,
         "revision": revision,
         "previous_revision": previous_revision,
@@ -416,16 +540,13 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
             "profile_sha256": profile_sha,
         },
         "active_bundles": bundle_manifests,
-        "ready_locally": [
-            "pin_metadata_and_document_sync",
-            "q25ba_q25bb_q35_retained_replays",
-            "cross_bundle_toolchain_and_profile_binding",
-            "protected_packet_guard_zero_memory_events",
-            "non_acceptance_flags_preserved_false",
-        ],
+        "ready_locally": ready_locally,
         "pending_verifiedos_hosted_ci": ["Q35o", "Q35q", "Q35n", "F-480"],
         "pending_verifiedos_producers": ["Q35p", "Q35b", "Q39", "Q43", "M7.1"],
         "pending_holdfast_producers": ["Q25am", "Q25an", "Q25ao", "Q25ap", "Q25aq", "Q25ar"],
         "deployed_claims": verified_handoff["deployed_claims"],
         "primetime_ready": False,
     }
+    if readiness_audits is not None:
+        scorecard["readiness_audits"] = readiness_audits
+    return scorecard

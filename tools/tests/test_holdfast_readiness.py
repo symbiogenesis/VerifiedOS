@@ -321,6 +321,87 @@ def _reused_q25ba_q25bb_bundles_follow_reused_from() -> None:
         ensure(scorecard["primetime_ready"] is False, "reused primetime_ready must remain False")
 
 
+def _refuses_tampered_readiness_audit_receipts() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp) / "VerifiedOS"
+        _copy_pin_checkout(root)
+        pin = holdfast_pin.load_pin(root)
+        q25ba_dir = root / holdfast_pin.EVIDENCE_REL / Path(pin["replays"]["q25ba"]["path"]).parent
+        handoff = json.loads(gzip.decompress((q25ba_dir / "verifiedos-handoff.json.gz").read_bytes()).decode("utf-8"))
+        sim_sha = handoff["verifiedos_tools"]["simulator"]["sha256"]
+        prof_sha = handoff["verifiedos_tools"]["profile"]["sha256"]
+
+        def _write_q25ba_json(name: str, payload: dict[str, Any]) -> None:
+            raw = (json.dumps(payload, indent=2, sort_keys=True) + "\n").encode("utf-8")
+            (q25ba_dir / name).write_bytes(raw)
+            manifest_path = q25ba_dir / "manifest.json"
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            manifest["files"][name] = {
+                "path": name,
+                "encoding": "identity",
+                "bytes": len(raw),
+                "sha256": hashlib.sha256(raw).hexdigest(),
+            }
+            manifest_path.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+            _recompute_pin_replay_sha(root, "q25ba", hashlib.sha256(manifest_path.read_bytes()).hexdigest())
+
+        valid_ea = {
+            "production_admission": False,
+            "rocq_verified": True,
+            "axioms": [],
+            "cases": [{"name": f"c{i}"} for i in range(10)],
+            "theorems": [f"t{i}" for i in range(9)],
+            "sail_producers": {"simulator": {"sha256": sim_sha}, "profile": {"sha256": prof_sha}},
+            "raw_entry_exclusion": {"guard_binding": "STB_GLOBAL", "raw_binding": "STB_LOCAL"},
+            "cold_branch_control": {"scanner_refused": True, "sail_passing_trace_matches": True},
+        }
+        valid_sc = {
+            "accepted": True,
+            "deployed_claims_closed": False,
+            "rocq": {"rocq_verified": True, "axioms": [], "core_theorems": ["a"], "binding_theorems": ["b"]},
+        }
+        valid_st = {
+            "production_admission": False,
+            "rocq_replay": {"replayed": True, "search_disabled": True, "zero_axioms": True, "reported_axioms": []},
+            "counts": {"discharged_in_fragment": 5, "negative_controls_refused": 4},
+        }
+
+        _write_q25ba_json("packet-entry-audit.json", valid_ea)
+        _write_q25ba_json("packet-source-core.json", valid_sc)
+        _write_q25ba_json("smt-trial.json", valid_st)
+        ok_card = holdfast_readiness.verify_active_pin(root)
+        ensure("q25fe_reflective_smt_checker" in ok_card["ready_locally"], "expected readiness audit flags")
+
+        bad_ea = json.loads(json.dumps(valid_ea))
+        bad_ea["cold_branch_control"]["scanner_refused"] = False
+        _write_q25ba_json("packet-entry-audit.json", bad_ea)
+        _expect_readiness_error(
+            "cold-branch scalar-profile control failed",
+            lambda: holdfast_readiness.verify_active_pin(root),
+            "tampered packet-entry-audit",
+        )
+        _write_q25ba_json("packet-entry-audit.json", valid_ea)
+
+        bad_sc = json.loads(json.dumps(valid_sc))
+        bad_sc["deployed_claims_closed"] = True
+        _write_q25ba_json("packet-source-core.json", bad_sc)
+        _expect_readiness_error(
+            "deployed_claims_closed False",
+            lambda: holdfast_readiness.verify_active_pin(root),
+            "tampered packet-source-core",
+        )
+        _write_q25ba_json("packet-source-core.json", valid_sc)
+
+        bad_st = json.loads(json.dumps(valid_st))
+        bad_st["rocq_replay"]["search_disabled"] = False
+        _write_q25ba_json("smt-trial.json", bad_st)
+        _expect_readiness_error(
+            "search-off zero-axiom",
+            lambda: holdfast_readiness.verify_active_pin(root),
+            "tampered smt-trial",
+        )
+
+
 def cases() -> list[Case]:
     return [
         Case("holdfast-readiness-live-pin-passes", _live_pin_readiness_passes),
@@ -329,5 +410,6 @@ def cases() -> list[Case]:
         Case("holdfast-readiness-live-profile-drift-refused", _refuses_live_profile_drift),
         Case("holdfast-readiness-premature-claim-refused", _refuses_premature_deployed_claim_or_acceptance),
         Case("holdfast-readiness-reused-bundles-follow-reused-from", _reused_q25ba_q25bb_bundles_follow_reused_from),
+        Case("holdfast-readiness-tampered-audit-receipts-refused", _refuses_tampered_readiness_audit_receipts),
         Case("holdfast-readiness-portable-bundle-positive-and-refusals", _portable_bundle_positive_and_tamper_refusals),
     ]

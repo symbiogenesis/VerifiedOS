@@ -4,10 +4,19 @@
 import hashlib
 import json
 from collections.abc import Mapping, Sequence
+from functools import cache
 from pathlib import Path
 from typing import Any, Final, cast
 
-from vos import asm, copy_envelope, dialect, fixed_boot, package_artifacts, schema
+from vos import (
+    asm,
+    copy_envelope,
+    dialect,
+    fixed_boot,
+    fixed_composition,
+    package_artifacts,
+    schema,
+)
 from vos.jsonutil import unique_object
 
 SCHEMA: Final = "verifiedos-holdfast-packet-package/1"
@@ -19,6 +28,10 @@ BOUND_CHECK_SYMBOL: Final = "__holdfast_packet_descriptor_bound_check"
 REFUSAL_SYMBOL: Final = "__holdfast_packet_entry_refused"
 RAW_ENTRY_SYMBOL: Final = "__holdfast_packet_raw_entry"
 BODY_ENTRY_SYMBOL: Final = "PrepareAndValidatePacket"
+
+SCALAR_COLD_BRANCH_WORD: Final = 0x022180D7
+_SCALAR_SITE_FOLDERS: Final[frozenset[str]] = frozenset({"I", "M", "CHERI", "Zicsr"})
+_PRIVILEGED_MNEMONICS: Final[frozenset[str]] = frozenset({"ebreak", "ecall", "mret", "wfi"})
 
 _REQUIRED_SYMBOLS: Final[tuple[str, ...]] = (
     CHECKED_ENTRY_SYMBOL,
@@ -232,6 +245,62 @@ def verify_guard_machine_code(
     return {sym: addr - text_base for sym, addr in addrs.items()}
 
 
+@cache
+def _scalar_profile_rows() -> tuple[dialect.Row, ...]:
+    return tuple(
+        row
+        for name, row in dialect.TABLE.items()
+        if name not in _PRIVILEGED_MNEMONICS
+        and (name == "fence" or any(f"/{ext}/" in row.site for ext in _SCALAR_SITE_FOLDERS))
+    )
+
+
+def _decode_slot(word: int, slot: dialect.Slot) -> int:
+    value = 0
+    for _word_hi, word_lo, src_hi, src_lo in slot.pieces:
+        run = (1 << (src_hi - src_lo + 1)) - 1
+        value |= ((word >> word_lo) & run) << src_lo
+    if slot.signed and value & (1 << (slot.width - 1)):
+        value -= 1 << slot.width
+    return value
+
+
+def _row_matches_word(word: int, row: dialect.Row) -> bool:
+    if (word & row.mask) != row.word:
+        return False
+    if not row.requires:
+        return True
+    for want in row.requires:
+        for slot in row.slots:
+            if slot.name != want.operand:
+                continue
+            value = _decode_slot(word, slot)
+            if want.kind == "ne" and value in want.values:
+                return False
+            if want.kind == "in" and value not in want.values:
+                return False
+    return True
+
+
+def verify_scalar_profile_words(rx: bytes, text_base: int) -> dict[str, Any]:
+    """Verify every 32-bit instruction in ``rx`` (including cold paths) fits the scalar profile."""
+    if not rx or len(rx) % 4:
+        raise PacketPackageError("packet RX image must be a non-empty sequence of 32-bit instructions")
+    rows = _scalar_profile_rows()
+    for off in range(0, len(rx), 4):
+        word = int.from_bytes(rx[off : off + 4], "little")
+        if not any(_row_matches_word(word, row) for row in rows):
+            pc = text_base + off
+            raise PacketPackageError(
+                f"out-of-profile instruction at offset {off:#x} (pc {pc:#x}): {word:#010x}"
+            )
+    return {
+        "instruction_count": len(rx) // 4,
+        "scalar_profile_verified": True,
+        "disallowed_words": 0,
+    }
+
+
 def _check_first_class_placements(
     bases: Sequence[int],
     rx_len: int,
@@ -284,6 +353,7 @@ def assemble_standalone(
         raise PacketPackageError("packet component symbols must reside exclusively in .text")
 
     offsets = verify_guard_machine_code(rx, symbols, base)
+    scalar_profile = verify_scalar_profile_words(rx, base)
     all_bases = [base, *check_placements]
     _check_first_class_placements(all_bases, len(rx), configuration_path)
 
@@ -320,6 +390,7 @@ def assemble_standalone(
         "checked_code_bases": all_bases,
         "offsets": offsets,
         "symbols": symbols,
+        "scalar_profile": scalar_profile,
     }
 
 
@@ -411,9 +482,150 @@ def export_fixed_package(
         "fixed_package_sha256": _sha256_bytes(package_canonical),
         "rx_bytes": rx_bytes,
         "rx_sha256": rx_sha,
+        "scalar_profile": dict(cast(Mapping[str, Any], assembled["scalar_profile"]))
+        if "scalar_profile" in assembled
+        else None,
         "checked_code_bases": list(cast(Sequence[int], assembled["checked_code_bases"])),
         "raw_entry_excluded_from_exports": True,
         "raw_entry_internal_offset": raw_offset,
         "production_admission": False,
         "installed_wiring": "pending-import-sentry-and-caller-derivation",
     }
+
+
+def compose_and_verify_fixed_package(
+    root: Path,
+    assembled: Mapping[str, Any],
+    *,
+    report: Mapping[str, Any],
+    configuration_path: Path,
+    compose_dir_rel: str,
+    context: Mapping[str, str],
+    source_closure_bytes: bytes,
+    contract_bytes: bytes,
+    proofs: Mapping[str, Any],
+    proof_objects: Mapping[str, bytes],
+    production_admission: bool = False,
+) -> dict[str, Any]:
+    """Store a standalone packet package in CAS, compose its ELF, and validate layout and raw exclusion."""
+    receipt = export_fixed_package(
+        assembled,
+        report=report,
+        context=context,
+        source_closure_bytes=source_closure_bytes,
+        contract_bytes=contract_bytes,
+        proofs=proofs,
+        production_admission=production_admission,
+    )
+    fixed_package = cast(dict[str, Any], receipt["fixed_package"])
+    rx = cast(bytes, assembled["rx"])
+    rx_sha = cast(str, receipt["rx_sha256"])
+    base = cast(int, assembled["base"])
+
+    compose_dir = fixed_composition.store_path(root, compose_dir_rel)
+    compose_dir.mkdir(parents=True, exist_ok=True)
+    store_rel = f"{compose_dir_rel.rstrip('/')}/store"
+    recipe_rel = f"{compose_dir_rel.rstrip('/')}/recipe.json"
+    image_rel = f"{compose_dir_rel.rstrip('/')}/packet.elf"
+
+    object_map: dict[str, bytes] = {
+        rx_sha: rx,
+        _sha256_bytes(source_closure_bytes): source_closure_bytes,
+        _sha256_bytes(contract_bytes): contract_bytes,
+    }
+    proof_refs = [
+        proofs["derivation_template"],
+        proofs["correspondence"],
+        *cast(Sequence[Mapping[str, Any]], proofs["hyperproperties"]),
+    ]
+    for ref in proof_refs:
+        sha = cast(str, ref["sha256"])
+        size = cast(int, ref["bytes"])
+        blob = proof_objects.get(sha)
+        if blob is None or len(blob) != size or _sha256_bytes(blob) != sha:
+            raise PacketPackageError(f"missing or mismatched proof object bytes for {sha}")
+        if sha == rx_sha:
+            raise PacketPackageError("proof object digest cannot alias loadable packet RX bytes")
+        object_map[sha] = blob
+
+    content = package_artifacts.canonical(fixed_package)
+    artifact = package_artifacts.Artifact(
+        identity=package_artifacts.digest(content),
+        manifest=content,
+        objects=tuple(sorted(object_map.items())),
+    )
+    try:
+        store_dir = fixed_composition.store_path(root, store_rel)
+        package_artifacts.store(store_dir, artifact)
+        memory = fixed_boot._memory(configuration_path.read_bytes())
+        recipe_doc = {
+            "schema_version": 1,
+            "context": fixed_package["context"],
+            "packages": [{"artifact": artifact.identity, "base": base}],
+            "entry": artifact.identity,
+            "memory": [
+                {
+                    "base": region.base,
+                    "size": region.size,
+                    "memory_class": region.memory_class,
+                    "writable": region.writable,
+                    "executable": region.executable,
+                }
+                for region in memory
+            ],
+        }
+        recipe_path = root / recipe_rel
+        recipe_path.write_bytes(package_artifacts.canonical(recipe_doc))
+        fixed_composition.compose(root, recipe_rel, store_rel, image_rel)
+
+        observed: dict[str, object] = {}
+
+        def _check_members(placements: tuple[package_artifacts.Placement, ...]) -> None:
+            package_artifacts.validate_memory(placements, memory)
+            matches = [item for item in placements if item.artifact.package_id == PACKAGE_ID]
+            if len(matches) != 1:
+                raise PacketPackageError("composed packet image must contain one holdfast-packet-validator")
+            placement = matches[0]
+            if len(placement.sections) != 1 or not placement.sections[0].executable:
+                raise PacketPackageError("composed packet package must have a single executable section")
+            section = placement.sections[0]
+            if section.data != rx or section.addr != base:
+                raise PacketPackageError("composed packet ELF section differs from verified RX bytes")
+            if dict(placement.exports) != {EXPORT_NAME: base} or placement.entry != base:
+                raise PacketPackageError("composed packet exports or entry violate raw-entry exclusion")
+            declared = placement.artifact.document()["regions"][0]
+            if declared["memory_class"] != 0:
+                raise PacketPackageError("composed packet region must be placed in FirstClass memory")
+            observed["static_storage"] = {
+                "loaded_bytes_by_memory_class": {
+                    "FirstClass": {"code": len(section.data), "rodata": 0, "initializer": 0},
+                    "SecondClass": {"code": 0, "rodata": 0, "initializer": 0},
+                },
+                "package_reservations": {
+                    PACKAGE_ID: {
+                        "artifact": placement.artifact.identity,
+                        "base": placement.base,
+                        "bytes": placement.span,
+                    }
+                },
+            }
+
+        binding = fixed_composition.validate(
+            root, recipe_rel, store_rel, image_rel, check_members=_check_members
+        )
+    except (OSError, ValueError, package_artifacts.PackageError) as exc:
+        raise PacketPackageError(f"fixed-package packet composition failed: {exc}") from exc
+
+    elf_bytes = (root / image_rel).read_bytes()
+    if b"__holdfast_packet_raw_entry" in elf_bytes or b"__holdfast_packet_entry_refused" in elf_bytes:
+        raise PacketPackageError("composed packet ELF must not expose internal guard/raw symbol names")
+
+    receipt["composed_image"] = {
+        "store": store_rel,
+        "recipe": recipe_rel,
+        "recipe_sha256": binding["recipe_sha256"],
+        "image": binding["image"],
+        "artifact": artifact.identity,
+        "static_storage": observed["static_storage"],
+    }
+    return receipt

@@ -285,10 +285,86 @@ def _refuses_data_section_out_of_first_class_or_premature_admission() -> None:
         )
 
 
+def _refuses_cold_branch_out_of_profile_word() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        cold_stub = _COMPONENT_S + f"\n.L_cold:\n\t.word {composition_packet.SCALAR_COLD_BRANCH_WORD:#x}\n"
+        (Path(tmp) / "compiler").mkdir(parents=True, exist_ok=True)
+        comp_c = b"/* synthetic packet component */\n"
+        pre_i = b"/* preprocessed */\n"
+        comp_s = cold_stub.encode("utf-8")
+        (Path(tmp) / "packet_component.c").write_bytes(comp_c)
+        (Path(tmp) / "compiler" / "packet_component.i").write_bytes(pre_i)
+        (Path(tmp) / "compiler" / "packet_component.s").write_bytes(comp_s)
+        (Path(tmp) / "short.s").write_text(".text\n" + _guard_block() + cold_stub, encoding="utf-8")
+        (Path(tmp) / "report.json").write_text(
+            json.dumps({
+                "producer_revision": REVISION,
+                "component_sha256": hashlib.sha256(comp_c).hexdigest(),
+                "preprocessed_sha256": hashlib.sha256(pre_i).hexdigest(),
+                "component_assembly_sha256": hashlib.sha256(comp_s).hexdigest(),
+                "cases": {
+                    "overlap": {"guard_memory_events": 0, "outcome": "FramingShort"},
+                    "short": {"guard_memory_events": 0, "outcome": "FramingShort"},
+                    "truncated": {"guard_memory_events": 0, "refusal_pc": 2147484420},
+                },
+            })
+            + "\n",
+            encoding="utf-8",
+        )
+        stream, _ = composition_packet.extract_protected_stream(Path(tmp), expected_revision=REVISION)
+        _expect_packet_error(
+            r"out-of-profile instruction.*0x022180d7",
+            lambda: composition_packet.assemble_standalone(stream, configuration_path=CONFIG_PATH),
+            "cold branch vector instruction",
+        )
+
+
+def _compose_and_verify_real_package_roundtrip() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        scratch_root = Path(tmp).resolve()
+        pdir = scratch_root / "protected"
+        _write_protected_dir(pdir)
+        stream, report = composition_packet.extract_protected_stream(pdir, expected_revision=REVISION)
+        assembled = composition_packet.assemble_standalone(
+            stream,
+            base=0x80000000,
+            check_placements=(0x80100000,),
+            configuration_path=CONFIG_PATH,
+        )
+        deriv_bytes = b"derivation-template-blob"
+        corr_bytes = b"correspondence-blob"
+        deriv_sha = hashlib.sha256(deriv_bytes).hexdigest()
+        corr_sha = hashlib.sha256(corr_bytes).hexdigest()
+        inputs = _dummy_package_inputs()
+        inputs["proofs"] = {
+            "derivation_template": {"sha256": deriv_sha, "bytes": len(deriv_bytes)},
+            "correspondence": {"sha256": corr_sha, "bytes": len(corr_bytes)},
+            "hyperproperties": [],
+        }
+        receipt = composition_packet.compose_and_verify_fixed_package(
+            scratch_root,
+            assembled,
+            report=report,
+            configuration_path=CONFIG_PATH,
+            compose_dir_rel="out/packet-pkg",
+            proof_objects={deriv_sha: deriv_bytes, corr_sha: corr_bytes},
+            **inputs,
+        )
+        composed = receipt["composed_image"]
+        storage = composed["static_storage"]["loaded_bytes_by_memory_class"]
+        ensure(storage["FirstClass"]["code"] == receipt["rx_bytes"], "FirstClass code bytes mismatch")
+        ensure(storage["SecondClass"] == {"code": 0, "rodata": 0, "initializer": 0}, "SecondClass must be 0")
+        ensure((scratch_root / composed["image"]["path"]).is_file(), "composed ELF missing")
+        ensure(receipt["raw_entry_excluded_from_exports"] is True, "raw entry must remain excluded")
+        ensure(receipt["production_admission"] is False, "production_admission must remain False")
+
+
 def cases() -> list[Case]:
     return [
         Case("composition-packet-standalone-export", _standalone_assembly_first_class_placement_and_export),
         Case("composition-packet-raw-entry-refused", _refuses_raw_entry_export_or_raw_entrypoint),
         Case("composition-packet-mutated-guard-refused", _refuses_mutated_guard_or_bad_branch_target),
         Case("composition-packet-data-placement-admission-refused", _refuses_data_section_out_of_first_class_or_premature_admission),
+        Case("composition-packet-cold-branch-scalar-profile-refused", _refuses_cold_branch_out_of_profile_word),
+        Case("composition-packet-compose-cas-elf-roundtrip", _compose_and_verify_real_package_roundtrip),
     ]

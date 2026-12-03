@@ -8,7 +8,7 @@ import sys
 from datetime import datetime
 from pathlib import Path, PureWindowsPath
 
-from vos import holdfast_pin, holdfast_readiness
+from vos import composition_packet, holdfast_pin, holdfast_readiness
 from vos.corpus import find_root
 
 
@@ -67,9 +67,11 @@ def _cmd_check(root: Path) -> int:
 def _cmd_readiness(root: Path, args: argparse.Namespace) -> int:
     scorecard = holdfast_readiness.verify_active_pin(root)
     if args.portable_bundle:
+        cfg_path = root / "model" / "config" / "verifiedos.json"
         scorecard["portable_bundle"] = holdfast_readiness.verify_portable_bundle(
             Path(args.portable_bundle),
             expected_revision=scorecard["revision"],
+            configuration_path=cfg_path if cfg_path.is_file() else None,
         )
     if args.json:
         print(json.dumps(scorecard, indent=2, sort_keys=True))
@@ -83,6 +85,106 @@ def _cmd_readiness(root: Path, args: argparse.Namespace) -> int:
         print(f"  pending hosted CI: {', '.join(scorecard['pending_verifiedos_hosted_ci'])}")
         print(f"  pending VerifiedOS: {', '.join(scorecard['pending_verifiedos_producers'])}")
         print(f"  pending HoldFast: {', '.join(scorecard['pending_holdfast_producers'])}")
+    return 0
+
+
+def _sha256_hex(raw: bytes) -> str:
+    import hashlib
+
+    return hashlib.sha256(raw).hexdigest()
+
+
+def _cmd_packet_package(root: Path, args: argparse.Namespace) -> int:
+    protected_dir = Path(args.protected_dir)
+    if not protected_dir.is_absolute():
+        protected_dir = root / protected_dir
+    cfg_path = Path(args.configuration)
+    if not cfg_path.is_absolute():
+        cfg_path = root / cfg_path
+    cfg_bytes = cfg_path.read_bytes()
+
+    stream, report = composition_packet.extract_protected_stream(
+        protected_dir,
+        expected_revision=args.expected_revision,
+    )
+    elf_checks: list[tuple[Path, int]] = []
+    for case_name in ("overlap", "short", "truncated"):
+        elf_path = protected_dir / f"{case_name}.elf"
+        case_obj = report["cases"].get(case_name, {})
+        guard_pc = case_obj.get("guard_pc")
+        if elf_path.is_file() and isinstance(guard_pc, int):
+            elf_checks.append((elf_path, guard_pc))
+
+    base = int(args.base, 0)
+    check_bases = tuple(int(raw, 0) for raw in (args.check_base or ()))
+    if not check_bases:
+        check_bases = (base + 0x100000, base + 0x400000)
+
+    assembled = composition_packet.assemble_standalone(
+        stream,
+        base=base,
+        check_placements=check_bases,
+        configuration_path=cfg_path,
+        elf_checks=elf_checks,
+    )
+
+    rev = str(report["producer_revision"])
+    comp_bytes = (protected_dir / "packet_component.c").read_bytes()
+    pre_bytes = (protected_dir / "compiler" / "packet_component.i").read_bytes()
+    asm_bytes = (protected_dir / "compiler" / "packet_component.s").read_bytes()
+    report_bytes = (protected_dir / "report.json").read_bytes()
+    cfg_sha = _sha256_hex(cfg_bytes)
+    context = {
+        "target": _sha256_hex(b"holdfast-packet-target:" + cfg_sha.encode("ascii")),
+        "specification": _sha256_hex(f"holdfast-packet-spec:{rev}".encode("ascii")),
+        "model": cfg_sha,
+        "descriptor": _sha256_hex(b"holdfast-packet-descriptor-40B"),
+        "profile": cfg_sha,
+        "decoder": _sha256_hex(b"verifiedos-scalar-profile-v1"),
+        "dictionary": _sha256_hex(b"holdfast-packet-dictionary-v1"),
+    }
+    source_closure = b"holdfast-packet-source-closure:" + pre_bytes + asm_bytes
+    contract_bytes = b"holdfast-packet-contract:" + comp_bytes + report_bytes
+    deriv_bytes = b"holdfast-packet-derivation-pending:" + report_bytes
+    corr_bytes = b"holdfast-packet-correspondence:" + report_bytes + asm_bytes
+    deriv_sha = _sha256_hex(deriv_bytes)
+    corr_sha = _sha256_hex(corr_bytes)
+    proofs = {
+        "derivation_template": {"sha256": deriv_sha, "bytes": len(deriv_bytes)},
+        "correspondence": {"sha256": corr_sha, "bytes": len(corr_bytes)},
+        "hyperproperties": [],
+    }
+    if args.compose_dir:
+        receipt = composition_packet.compose_and_verify_fixed_package(
+            root,
+            assembled,
+            report=report,
+            configuration_path=cfg_path,
+            compose_dir_rel=args.compose_dir,
+            context=context,
+            source_closure_bytes=source_closure,
+            contract_bytes=contract_bytes,
+            proofs=proofs,
+            proof_objects={deriv_sha: deriv_bytes, corr_sha: corr_bytes},
+        )
+    else:
+        receipt = composition_packet.export_fixed_package(
+            assembled,
+            report=report,
+            context=context,
+            source_closure_bytes=source_closure,
+            contract_bytes=contract_bytes,
+            proofs=proofs,
+        )
+
+    if args.json:
+        print(json.dumps(receipt, indent=2, sort_keys=True))
+    else:
+        print(
+            f"ok packet-package: {receipt['rx_bytes']} RX bytes, "
+            f"raw_entry_excluded={receipt['raw_entry_excluded_from_exports']}, "
+            f"production_admission={receipt['production_admission']}"
+        )
     return 0
 
 
@@ -284,6 +386,21 @@ def main(argv: list[str] | None = None) -> int:
         help="also verify an exported HoldFast portable handoff bundle directory offline",
     )
 
+    p_pkg = sub.add_parser(
+        "packet-package",
+        help="assemble, scalar-profile-check, and export a fixed package for protected packet code",
+    )
+    p_pkg.add_argument("--protected-dir", required=True, help="protected-entry build/bundle directory")
+    p_pkg.add_argument("--configuration", default="model/config/verifiedos.json")
+    p_pkg.add_argument("--expected-revision", help="optional expected 40-char HoldFast producer revision")
+    p_pkg.add_argument("--base", default="0x80000000", help="primary FirstClass base address")
+    p_pkg.add_argument("--check-base", action="append", help="translated FirstClass placement base (repeatable)")
+    p_pkg.add_argument(
+        "--compose-dir",
+        help="optional checkout-relative directory under out/ to store CAS + compose and verify ELF",
+    )
+    p_pkg.add_argument("--json", action="store_true", help="emit JSON package receipt")
+
     p_sync = sub.add_parser("sync", help="rewrite pinned HoldFast URLs and pin lines in pinned docs")
     p_sync.add_argument("--revision", help="override target HoldFast commit/ref")
     p_sync.add_argument("--holdfast", help="path to HoldFast repository when checking --revision")
@@ -316,6 +433,8 @@ def main(argv: list[str] | None = None) -> int:
             return _cmd_check(root)
         if args.subcommand == "readiness":
             return _cmd_readiness(root, args)
+        if args.subcommand == "packet-package":
+            return _cmd_packet_package(root, args)
         if args.subcommand == "sync":
             return _cmd_sync(root, args)
         if args.subcommand == "replay":

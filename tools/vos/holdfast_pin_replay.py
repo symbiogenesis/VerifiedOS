@@ -130,6 +130,12 @@ _Q25BA_FOCUSED_MODULES: Final[tuple[str, ...]] = (
     "test_holdfast_runtime_bindings",
     "test_holdfast_trace_runtime",
 )
+_Q25BA_OPTIONAL_FOCUSED_MODULES: Final[tuple[str, ...]] = (
+    "test_holdfast_packet_entry_audit",
+    "test_holdfast_packet_source_core",
+    "test_holdfast_smt_trial",
+    "test_holdfast_fixed_width_inline_arith",
+)
 _Q25BB_CLIENT_CLOSURE: Final[tuple[str, ...]] = (
     copy_q25bb_client.HOLDFAST_CLIENT_C,
     copy_q25bb_client.HOLDFAST_CLIENT_H,
@@ -1495,15 +1501,69 @@ def replay_q25ba(
         return int(cast(re.Match[str], rel_match).group(1)), rel_log
 
     # Schedule heavy modules first inside a bounded pool while phase-1 CLI jobs run concurrently.
+    focused_modules = (
+        *_Q25BA_FOCUSED_MODULES,
+        *(mod for mod in _Q25BA_OPTIONAL_FOCUSED_MODULES if (source / "tools" / "tests" / f"{mod}.py").is_file()),
+    )
     ordered_mods = [
-        *(m for m in _Q25BA_FOCUSED_MODULES if m in _HEAVY_Q25BA_MODULES),
-        *(m for m in _Q25BA_FOCUSED_MODULES if m not in _HEAVY_Q25BA_MODULES),
+        *(m for m in focused_modules if m in _HEAVY_Q25BA_MODULES),
+        *(m for m in focused_modules if m not in _HEAVY_Q25BA_MODULES),
     ]
+    sim_path = simulator_build_dir / "c_emulator/sail_riscv_sim"
+    profile_path = root / "model/config/verifiedos.json"
+    has_entry_audit = (source / "tools/toolchain/packet_entry_audit.py").is_file()
+    has_source_core = (source / "tools/toolchain/packet_source_core.py").is_file()
+    has_smt_trial = (source / "tools/toolchain/smt_trial.py").is_file()
+
+    def _run_entry_audit() -> tuple[dict[str, Any], bytes] | None:
+        if not has_entry_audit:
+            return None
+        ea_env = dict(env)
+        ea_env["PYTHONPYCACHEPREFIX"] = str(q_lane / "pycache" / "entry-audit")
+        proc = _run_holdfast_cli(
+            source,
+            [
+                "holdfast-parser",
+                "audit-packet-entry",
+                "--ccomp",
+                str(compiler),
+                "--simulator",
+                str(sim_path),
+                "--profile",
+                str(profile_path),
+            ],
+            env=ea_env,
+            timeout=900,
+        )
+        _require(proc.returncode == 0, f"audit-packet-entry failed:\n{proc.stdout}\n{proc.stderr}")
+        return json.loads(proc.stdout), proc.stdout.encode("utf-8")
+
+    def _run_source_core() -> tuple[dict[str, Any], bytes] | None:
+        if not has_source_core:
+            return None
+        sc_env = dict(env)
+        sc_env["PYTHONPYCACHEPREFIX"] = str(q_lane / "pycache" / "source-core")
+        proc = _run_holdfast_cli(source, ["holdfast-parser", "check-packet-source-core"], env=sc_env, timeout=600)
+        _require(proc.returncode == 0, f"check-packet-source-core failed:\n{proc.stdout}\n{proc.stderr}")
+        return json.loads(proc.stdout), proc.stdout.encode("utf-8")
+
+    def _run_smt_trial() -> tuple[dict[str, Any], bytes] | None:
+        if not has_smt_trial:
+            return None
+        st_env = dict(env)
+        st_env["PYTHONPYCACHEPREFIX"] = str(q_lane / "pycache" / "smt-trial")
+        proc = _run_holdfast_cli(source, ["holdfast-parser", "smt-trial", "--qualify"], env=st_env, timeout=600)
+        _require(proc.returncode == 0, f"smt-trial --qualify failed:\n{proc.stdout}\n{proc.stderr}")
+        return json.loads(proc.stdout), proc.stdout.encode("utf-8")
+
     with ThreadPoolExecutor(max_workers=12) as pool:
         f_fs = pool.submit(_run_first_slice)
         f_pe = pool.submit(_run_protected_entry)
         f_core = pool.submit(_run_core)
         f_fe = pool.submit(_run_frontend)
+        f_entry_audit = pool.submit(_run_entry_audit)
+        f_source_core = pool.submit(_run_source_core)
+        f_smt_trial = pool.submit(_run_smt_trial)
         f_producers = pool.submit(_precompute_q25ba_producers, source, compiler, q_lane, env)
         f_rel = pool.submit(_run_release_maint)
         f_vos = pool.submit(_run_vos_holdfast_tests)
@@ -1664,8 +1724,11 @@ print(json.dumps({
         frontend = json.loads(frontend_proc.stdout)
         release_closure_cases, rel_log = f_rel.result()
         counts, vos_log = f_vos.result()
-        module_results = [mod_fut_map[mod].result() for mod in _Q25BA_FOCUSED_MODULES]
+        module_results = [mod_fut_map[mod].result() for mod in focused_modules]
 
+        entry_audit_res = f_entry_audit.result()
+        source_core_res = f_source_core.result()
+        smt_trial_res = f_smt_trial.result()
         verified, verify_raw = f_verify.result()
         portable_summary = f_portable.result()
         bindings, bindings_raw = f_bindings.result()
@@ -1689,10 +1752,20 @@ print(json.dumps({
         "source_sha256",
         "lowered_c_sha256",
         "statements_sha256",
-        "assumption_exports_count",
         "negative_controls_count",
     ):
         _require(receipt[field] == previous_receipt[field], f"first-slice {field} drifted")
+
+    if not allow_gallina_change:
+        _require(
+            receipt["assumption_exports_count"] == previous_receipt["assumption_exports_count"],
+            "first-slice assumption_exports_count drifted",
+        )
+    else:
+        _require(
+            int(receipt["assumption_exports_count"]) >= int(previous_receipt["assumption_exports_count"]),
+            "first-slice assumption_exports_count shrank unexpectedly",
+        )
 
     if receipt["gallina_sha256"] != previous_receipt["gallina_sha256"] and not allow_gallina_change:
         raise ValueError(
@@ -1761,7 +1834,15 @@ print(json.dumps({
         fname = f"{stem}.assumptions.log"
         cur_bytes = (receipt_dir / fname).read_bytes()
         prev_bytes = _bundle_member_bytes(prev_dir, prev_manifest, f"{fname}.gz")
-        _require(cur_bytes == prev_bytes, f"assumption log drifted: {fname}")
+        if stem == "FirstSlice" and allow_gallina_change and receipt["gallina_sha256"] != previous_receipt["gallina_sha256"]:
+            cur_text = cur_bytes.decode("utf-8")
+            _require("Axioms:" not in cur_text, f"{fname} introduced an unexpected Axiom")
+            _require(
+                cur_text.count("Closed under the global context") >= int(receipt["assumption_exports_count"]),
+                f"{fname} missing expected closed theorem count",
+            )
+        else:
+            _require(cur_bytes == prev_bytes, f"assumption log drifted: {fname}")
         matching_logs[fname] = _sha256(cur_bytes)
 
     # Check handoff & source closure & live Q25as / Q25at producers.
@@ -1837,6 +1918,83 @@ print(json.dumps({
     _require(core["accepted"] is True and core["rocq_verified"] is True and core["proof_erasure_verified"] is True, "core soundness failed")
     _require(frontend["item"] == "Q25at" and frontend["accepted"] is True and frontend["rocq_verified"] is True and frontend["axioms"] == [], "frontend correspondence failed")
 
+    readiness_audits: dict[str, Any] = {}
+    extra_audit_files: list[tuple[str, bytes, str]] = []
+    if entry_audit_res is not None:
+        ea_doc, ea_raw = entry_audit_res
+        _require(
+            ea_doc.get("schema") == 1
+            and ea_doc.get("item") == "Q25ap"
+            and ea_doc.get("production_admission") is False
+            and ea_doc.get("sail_executed") is True
+            and ea_doc.get("ccomp_used") is True
+            and ea_doc.get("rocq_verified") is True
+            and ea_doc.get("axioms") == []
+            and len(ea_doc.get("cases", ())) == 10
+            and ea_doc.get("raw_entry_exclusion", {}).get("guard_binding") == "STB_GLOBAL"
+            and ea_doc.get("raw_entry_exclusion", {}).get("raw_binding") == "STB_LOCAL"
+            and ea_doc.get("cold_branch_control", {}).get("scanner_refused") is True
+            and ea_doc.get("cold_branch_control", {}).get("sail_passing_trace_matches") is True,
+            "packet-entry-audit invariants failed",
+        )
+        readiness_audits["Q25ap_entry_audit"] = {
+            "report": "packet-entry-audit.json",
+            "sha256": _sha256(ea_raw),
+            "cases": len(ea_doc["cases"]),
+            "theorems": len(ea_doc["theorems"]),
+            "axioms": ea_doc["axioms"],
+            "production_admission": False,
+        }
+        extra_audit_files.append(("packet-entry-audit.json", ea_raw, "identity"))
+
+    if source_core_res is not None:
+        sc_doc, sc_raw = source_core_res
+        sc_rocq = cast(Mapping[str, Any], sc_doc.get("rocq", {}))
+        sc_neighbor = cast(Mapping[str, Any], sc_doc.get("pure_inline_proof_neighbor", {}))
+        _require(
+            sc_doc.get("schema") == 1
+            and sc_doc.get("item") == "Q25at"
+            and sc_doc.get("accepted") is True
+            and sc_doc.get("deployed_claims_closed") is False
+            and sc_rocq.get("rocq_verified") is True
+            and sc_rocq.get("axioms") == []
+            and sc_neighbor.get("erased_steps_identical") is True
+            and sc_neighbor.get("normalized_c11_identical") is True,
+            "packet-source-core invariants failed",
+        )
+        readiness_audits["Q25at_source_core"] = {
+            "report": "packet-source-core.json",
+            "sha256": _sha256(sc_raw),
+            "core_theorems": len(sc_rocq["core_theorems"]),
+            "binding_theorems": len(sc_rocq["binding_theorems"]),
+            "axioms": sc_rocq["axioms"],
+            "deployed_claims_closed": False,
+        }
+        extra_audit_files.append(("packet-source-core.json", sc_raw, "identity"))
+
+    if smt_trial_res is not None:
+        st_doc, st_raw = smt_trial_res
+        st_rocq = cast(Mapping[str, Any], st_doc.get("rocq_replay", {}))
+        _require(
+            st_doc.get("schema") == 1
+            and st_doc.get("trial") == "Q25fe"
+            and st_doc.get("production_admission") is False
+            and st_rocq.get("replayed") is True
+            and st_rocq.get("search_disabled") is True
+            and st_rocq.get("zero_axioms") is True
+            and st_rocq.get("reported_axioms") == [],
+            "smt-trial invariants failed",
+        )
+        readiness_audits["Q25fe_smt_trial"] = {
+            "report": "smt-trial.json",
+            "sha256": _sha256(st_raw),
+            "discharged_in_fragment": st_doc["counts"]["discharged_in_fragment"],
+            "negative_controls_refused": st_doc["counts"]["negative_controls_refused"],
+            "zero_axioms": True,
+            "production_admission": False,
+        }
+        extra_audit_files.append(("smt-trial.json", st_raw, "identity"))
+
     comparison = {
         "scope": "pinned HoldFast packet-validator and protected-entry development replay",
         "replay_mode": "full",
@@ -1890,10 +2048,13 @@ print(json.dumps({
         "production_admission": False,
         "full_machine_refinement_closed": False,
     }
+    if readiness_audits:
+        comparison["readiness_audits"] = readiness_audits
 
     files_to_write: list[tuple[str, bytes, str]] = [
         ("bindings.json", bindings_raw, "identity"),
         ("comparison.json", _write_json(out_dir / "comparison.json", comparison), "identity"),
+        *extra_audit_files,
         ("core.json", core_proc.stdout.encode("utf-8"), "identity"),
         ("focused-tests.txt", ("\n".join(focused_sections)).encode("utf-8"), "identity"),
         ("frontend.json", frontend_proc.stdout.encode("utf-8"), "identity"),
