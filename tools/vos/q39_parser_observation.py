@@ -157,6 +157,11 @@ def _fields(raw: str) -> dict[str, MiValue]:
                     raise ReplayError("invalid MI string") from error
             elif value == "{":
                 result[name] = fields(depth + 1, "}")
+            elif value == "[" and name == "thread-groups":
+                group = take()
+                if not re.fullmatch(r'"i[1-9][0-9]*"', group) or take() != "]":
+                    raise ReplayError("expected one owned MI thread group")
+                result[name] = group[1:-1]
             elif value == "[" and name in {"stack", "args"}:
                 frames: list[dict[str, MiValue]] = []
                 if position < len(tokens) and tokens[position] != "]":
@@ -257,8 +262,8 @@ def _stack(capture: Capture) -> list[dict[str, MiValue]]:
     return frames
 
 
-def _link_address(pc: int, mappings: bytes, process: Process, sites: SiteMap) -> int:
-    file_offsets = []
+def _executable_mappings(mappings: bytes, process: Process) -> tuple[tuple[int, int, int], ...]:
+    matches = []
     for line in _lines(mappings):
         columns = line.split(maxsplit=5)
         if len(columns) != 6 or columns[-1] != process.executable:
@@ -267,11 +272,19 @@ def _link_address(pc: int, mappings: bytes, process: Process, sites: SiteMap) ->
         try:
             start, end = (int(value, 16) for value in extent.split("-"))
             major, minor = (int(value, 16) for value in device.split(":"))
-            if (start <= pc < end and mode == "r-xp" and (major, minor) == process.device
+            if (mode == "r-xp" and (major, minor) == process.device
                     and int(inode, 10) == process.inode):
-                file_offsets.append(int(offset, 16) + pc - start)
+                matches.append((start, end, int(offset, 16)))
         except ValueError as error:
             raise ReplayError("malformed checker mapping") from error
+    if any(start >= end for start, end, _ in matches):
+        raise ReplayError("empty executable mapping")
+    return tuple(matches)
+
+
+def _link_address(pc: int, mappings: bytes, process: Process, sites: SiteMap) -> int:
+    file_offsets = [offset + pc - start for start, end, offset in _executable_mappings(mappings, process)
+                    if start <= pc < end]
     if len(file_offsets) != 1:
         raise ReplayError("caller PC does not have one executable checker mapping")
     (offset,) = file_offsets
@@ -280,6 +293,20 @@ def _link_address(pc: int, mappings: bytes, process: Process, sites: SiteMap) ->
     if len(linked) != 1:
         raise ReplayError("caller offset does not have one executable ELF load segment")
     return linked[0]
+
+
+def mapped_address(address: int, mappings: bytes, process: Process, sites: SiteMap) -> int:
+    """Find the live instruction corresponding to one linked executable address."""
+    offsets = [seg.file_offset + address - seg.virtual_address for seg in sites.segments
+               if seg.virtual_address <= address < seg.virtual_address + seg.file_size]
+    if len(offsets) != 1:
+        raise ReplayError("Q39 breakpoint offset does not have one executable ELF segment")
+    (offset,) = offsets
+    candidates = [start + offset - base for start, end, base in _executable_mappings(mappings, process)
+                  if base <= offset < base + end - start]
+    if len(candidates) != 1 or _link_address(candidates[0], mappings, process, sites) != address:
+        raise ReplayError("Q39 breakpoint address does not have one matching executable mapping")
+    return candidates[0]
 
 
 def replay(capture: Capture, sites: SiteMap) -> Observation:

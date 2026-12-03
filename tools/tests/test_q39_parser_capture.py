@@ -8,9 +8,10 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from tests.harness import TOOLS, Case, ensure
-from vos.q39_parser_capture import _OUTPUT_CAP, _Session
+from vos.q39_parser_capture import _OUTPUT_CAP, _ArgumentTimer, _bound_breakpoint, _Session
 from vos.q39_parser_inputs import ParserInvocation
-from vos.q39_parser_observation import Process, ReplayError
+from vos.q39_parser_observation import Process, ReplayError, SiteMap, TextSegment, mapped_address
+from vos.q39_parser_timing import _TIMER_NS, ArgumentFrame, Stop
 
 _CHECKER_LOG = (TOOLS.parent / "docs/implementation/retained-evidence/q39"
                 / "bounded-parser-profile-20261013/parser.log.gz")
@@ -82,7 +83,57 @@ def _terminal_observations() -> None:
             session.close()
 
 
+def _argument_timer() -> None:
+    timer = _ArgumentTimer()
+    selected = ArgumentFrame(0xA00, 0xAA00, 0x9F0, 0xC04, 1)
+    nested = ArgumentFrame(0x900, 0xBB00, 0x8F0, 0xC04, 1)
+    second = ArgumentFrame(0xA00, 0xAA00, 0x9F0, 0xC04, 3)
+    timer.update(Stop("entry", 90, 100, 0xC00, 0xD00, b"", argument=selected))
+    timer.update(Stop("entry", 190, 200, 0xC00, 0xD00, b"", argument=nested))
+    timer.update(Stop("return", 290, 300, 0xC04, 0xD00, b"", argument=nested))
+    ensure(timer.due == 100 + _TIMER_NS, "nested stops extended or cleared the selected timer")
+    timer.update(Stop("return", 390, 400, 0xC04, 0xD00, b"", argument=selected))
+    ensure(timer.due is None, "the timer remained armed for a completed conversion")
+    timer.update(Stop("entry", 490, 500, 0xC00, 0xD00, b"", argument=second))
+    ensure(timer.due == 500 + _TIMER_NS, "the next selected argument did not start its own timer")
+    timer.update(Stop("timer", 500 + _TIMER_NS, 600 + _TIMER_NS, 0xC08, 0xD00, b"", argument=second))
+    timer.update(Stop("entry", 690 + _TIMER_NS, 700 + _TIMER_NS, 0xC00, 0xD00, b"", argument=second))
+    ensure(timer.due is None, "the one-shot interrupt was rearmed")
+
+
+def _mapped_breakpoint() -> None:
+    process = Process(1, 2, "/checker", (8, 1), 3)
+    phase = SiteMap(0, 0, (TextSegment(0x1000, 0x3000, 0x11000),), (), ())
+    mapping = b"700000-703000 r-xp 00001000 08:01 3 /checker\n"
+    ensure(mapped_address(0x12000, mapping, process, phase) == 0x701000,
+           "breakpoint translation did not join the executable ELF segment to procfs")
+    for invalid in (mapping + mapping, mapping.replace(b"08:01", b"08:02"), mapping.replace(b"r-xp", b"r--p")):
+        try:
+            mapped_address(0x12000, invalid, process, phase)
+        except ReplayError:
+            continue
+        raise AssertionError("a substituted or ambiguous executable mapping was accepted")
+
+
+def _native_breakpoint_reply() -> None:
+    result = (b'12^done,bkpt={number="1",type="breakpoint",disp="keep",enabled="y",addr="0x0000b33c4037f718",'
+              b'func="camlTimed_control__application_387",file="timed_control.ml",line="16",'
+              b'thread-groups=["i1"],times="0",original-location="*0xb33c4037f718"}')
+    _bound_breakpoint(result, 0xB33C4037F718, "i1")
+    for changed in (result.replace(b'thread-groups=["i1"]', b'thread-groups=["i1","i2"]'),
+                    result.replace(b'thread-groups=["i1"]', b'thread-groups=["i2"]'),
+                    result.replace(b'addr="0x0000b33c4037f718"', b'addr="0x0000b33c4037f71c"')):
+        try:
+            _bound_breakpoint(changed, 0xB33C4037F718, "i1")
+        except ReplayError:
+            continue
+        raise AssertionError("breakpoint reply accepted an unrelated group or instruction address")
+
+
 def cases() -> list[Case]:
     return [Case("start the stop clock at a complete unique owned notice", _console_boundary),
             Case("cap the combined streams while preserving the raw prefix", _combined_output_bound),
-            Case("keep actual and malformed terminal records distinct", _terminal_observations)]
+            Case("keep actual and malformed terminal records distinct", _terminal_observations),
+            Case("time only the selected conversion through nested stops", _argument_timer),
+            Case("translate a breakpoint only through its bound executable mapping", _mapped_breakpoint),
+            Case("bind the observed GDB breakpoint reply to one group and address", _native_breakpoint_reply)]

@@ -835,3 +835,15 @@ start identity, a wrong index or return address, an incomplete or substituted
 clock record, and a return without entry. Each must refuse classification.
 The timed verdict supplies an input to compiler diagnosis. Whole-kernel
 qualification, compared-term identity and root cause require separate evidence.
+
+The native short control reached the target notice, parent-owned all-stop,
+scoped stack and first live instruction read. Its first breakpoint reply
+contained the debugger's singleton `thread-groups` list, which the reader
+refused. The debugger exited normally after its owned inferior was signalled
+and reaped. No conversion interval was collected, and the long control and
+Parser were unrun. The reader now binds the observed reply's single inferior
+group and exact instruction address in an offline control. The short control's
+launch allowance was consumed. Continuing requires a new bounded control
+authorization for the corrected reader, followed by successful qualification
+of both timing outcomes before the Parser launch.
+[Native short timing control refusal](../retained-evidence/q39/parser-timed-short-20261202/manifest.json), SHA256 `ba9afe1f4933a882f7ae38662f9d5c6462c94ea46bd23930896ec0f58511691a`.

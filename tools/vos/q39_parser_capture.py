@@ -17,7 +17,7 @@ import subprocess
 import sys
 import time
 from contextlib import suppress
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 
 from vos.q39_parser_inputs import ContinuationLedger, ParserInvocation, PreparedObservation
@@ -30,6 +30,7 @@ from vos.q39_parser_observation import (
     ReplayError,
     Timing,
     _fields,
+    mapped_address,
 )
 from vos.q39_parser_static import ArgumentStaticEvidence, FileBinding, StaticEvidence
 from vos.q39_parser_timed_capture import (
@@ -38,11 +39,32 @@ from vos.q39_parser_timed_capture import (
     StoppedInferior,
     StopRequest,
     collect_stop,
+    read_stop,
+    replay_stops,
+)
+from vos.q39_parser_timing import (
+    _ARMED_NS,
+    _MAX_ARMED_STOPS,
+    _TIMER_NS,
+    ArgumentTiming,
+    Stop,
 )
 
 _NOTICE = TARGET_NOTICE.encode("ascii")
 _DELAY = 100_000_000
 _OUTPUT_CAP = 16 * 1024 * 1024
+
+
+def _bound_breakpoint(result: bytes, address: int, group: str) -> None:
+    _, comma, raw = result.partition(b",")
+    binding = _fields(raw.decode()).get("bkpt") if comma else None
+    recorded = binding.get("addr") if isinstance(binding, dict) else None
+    if (not isinstance(binding, dict) or binding.get("type") != "breakpoint"
+            or binding.get("enabled") != "y" or binding.get("thread-groups") != group
+            or binding.get("original-location") != f"*{address:#x}"
+            or not isinstance(recorded, str) or not recorded.startswith("0x")
+            or recorded[2:].lstrip("0") != f"{address:x}"):
+        raise ReplayError("Q39 breakpoint did not bind the verified instruction address and inferior")
 
 
 def _limit_child() -> None:
@@ -74,6 +96,28 @@ class _Stop:
     mappings: bytes
 
 
+@dataclass
+class _ArgumentTimer:
+    selected: tuple[int, int] | None = None
+    due: int | None = None
+    spent: bool = False
+
+    def update(self, stop: Stop) -> None:
+        frame = stop.argument
+        if frame is None:
+            if self.selected is not None and stop.activation_anchor == self.selected:
+                self.spent = True
+                self.due = None
+            return
+        if self.selected is None:
+            self.selected = frame.activation_anchor
+        if self.spent or self.selected != frame.activation_anchor:
+            return
+        self.due = (stop.resumed_at_ns + _TIMER_NS if stop.site in ("arm", "entry")
+                    and stop.resumed_at_ns is not None else None)
+        self.spent = stop.site == "timer"
+
+
 class _Session:
     def __init__(self, invocation: ParserInvocation) -> None:
         self.invocation = invocation
@@ -81,6 +125,7 @@ class _Session:
         self.selector = selectors.DefaultSelector()
         self.pending = dict.fromkeys(("mi", "console", "stderr"), b"")
         self.mi: list[bytes] = []
+        self.stops: list[tuple[int, bytes]] = []
         self.commands: list[Command] = []
         self.output = 0
         self.output_limit_hit = False
@@ -93,6 +138,7 @@ class _Session:
         self.running: Process | None = None
         self.stopped = False
         self.monitor_notice = True
+        self.argument_breakpoints = False
 
     def _save(self, name: str, data: bytes) -> None:
         room = _OUTPUT_CAP - self.output
@@ -171,6 +217,8 @@ class _Session:
             if name == "mi":
                 self.mi.extend(lines)
                 for line in lines:
+                    if line.startswith(b"*stopped,"):
+                        self.stops.append((time.monotonic_ns(), line))
                     if line.startswith(b"=thread-group-started,"):
                         record = _fields(line.split(b",", 1)[1].decode())
                         self._own(int(str(record["pid"])))
@@ -212,7 +260,7 @@ class _Session:
             raise ReplayError(f"Q39 debugger refused {item.text}: {result!r}")
         return result
 
-    def capture(self) -> _Stop:
+    def _launch_at_notice(self, seconds: float, *, timed: bool = False) -> tuple[Command, Command, bytes]:
         if sys.platform != "linux" or platform.machine() != "aarch64":
             raise ReplayError("Q39 capture requires the qualified native AArch64 debugger tuple")
         import tty
@@ -242,7 +290,7 @@ class _Session:
         if _fields(asynchronous.split(b",", 1)[1].decode()).get("value") != "on":
             raise ReplayError("Q39 debugger does not report asynchronous execution")
         launch = self._send("-exec-run")
-        deadline = launch.time / 1e9 + 90
+        deadline = launch.time / 1e9 + seconds
         self._answer(deadline, launch, b"running")
         while self.notice is None or time.monotonic_ns() < self.notice + _DELAY:
             if any(line.startswith(b"*stopped,") for line in self.mi):
@@ -259,8 +307,15 @@ class _Session:
             raise ReplayError("Q39 inferior stopped before the requested interrupt")
         interrupt = self._send("-exec-interrupt --all")
         collect = interrupt.time / 1e9 + 5
+        if timed:
+            collect = min(collect, deadline)
         self._answer(collect, interrupt)
         stopped = self._wait(collect, b"*stopped,")
+        return launch, interrupt, stopped
+
+    def capture(self) -> _Stop:
+        launch, interrupt, stopped = self._launch_at_notice(90)
+        collect = interrupt.time / 1e9 + 5
         thread, identity, maps, _ = self._stopped_identity(stopped)
         stop = _fields(stopped.split(b",", 1)[1].decode())
         if stop.get("reason") != "signal-received" or stop.get("signal-name") != "SIGINT":
@@ -272,6 +327,8 @@ class _Session:
         collected = time.monotonic_ns()
         if collected > collect * 1e9:
             raise ReplayError("Q39 stack and console collection exceeded its wall window")
+        if self.running is None or self.notice is None:
+            raise ReplayError("Q39 stop lost its running inferior identity")
         console_bytes = (self.invocation.cwd / "console.log").stat().st_size
         return _Stop(Timing(launch.time, self.notice, interrupt.time, collected), self.running, identity,
                      console_bytes, maps)
@@ -312,15 +369,109 @@ class _Session:
             issued = self._send(command)
             return Reply(issued, self._answer(deadline, issued))
 
+        return collect_stop(inferior, read, layout=argument.layout, sites=argument.sites,
+                            process=identity, phase=static.sites)
+
+    def _arm_arguments(self, raw: RawArgumentStop, *, argument: ArgumentStaticEvidence, static: StaticEvidence,
+                       process: Process, checker: FileBinding, deadline: float) -> None:
+        mappings = raw.inferior.mappings
+        thread = _fields(raw.inferior.event.removeprefix(b"*stopped,").decode())["thread-id"]
+        elf = checker.path.read_bytes()
+        checker.verify(elf)
+        for address in (argument.sites.application_entry, argument.sites.comparison_call,
+                        argument.sites.comparison_return):
+            mapped = mapped_address(address, mappings, process, static.sites)
+            (segment,) = (item for item in static.sites.segments if
+                          item.virtual_address <= address <= item.virtual_address + item.file_size - 4)
+            offset = segment.file_offset + address - segment.virtual_address
+            expected = str(int.from_bytes(elf[offset:offset + 4], "little"))
+            command = (f'-data-evaluate-expression --thread {thread} --frame 0 '
+                       f'"*(unsigned int *) {mapped:#x}"')
+            value = self._answer(deadline, self._send(command))
+            if _fields(value.split(b",", 1)[1].decode()).get("value") != expected:
+                raise ReplayError("Q39 mapped instruction bytes disagree with the selected ELF")
+            self.argument_breakpoints = True
+            result = self._answer(deadline, self._send(f"-break-insert *{mapped:#x}"))
+            _bound_breakpoint(result, mapped, self.group)
+
+    def _next_timed_stop(self, index: int, end: int, due: int | None) -> tuple[StopRequest, int, bytes] | None:
+        request: StopRequest = "breakpoint"
+        while index == len(self.stops):
+            now = time.monotonic_ns()
+            if now >= end:
+                return None
+            if self.debugger is None or self.debugger.poll() is not None:
+                raise ReplayError("Q39 debugger exited during the armed window")
+            if due is not None and now >= due:
+                interrupt = self._send("-exec-interrupt --all")
+                self._answer(end / 1e9, interrupt)
+                request = "timer"
+                due = None
+                continue
+            self._pump((min(end, due) - now if due is not None else end - now) / 1e9)
+        if len(self.stops) != index + 1:
+            raise ReplayError("Q39 expected one all-stop after resuming")
+        instant, event = self.stops[index]
+        return (request, instant, event) if instant <= end else None
+
+    def capture_arguments(self, argument: ArgumentStaticEvidence, static: StaticEvidence, checker: FileBinding,
+                          *, launch_seconds: float = 90) -> ArgumentTiming:
+        """Collect one bounded armed interval using live stops from the owned inferior."""
+        if sys.platform != "linux" or not 0 < launch_seconds <= 90:
+            raise ReplayError("Q39 argument capture requires Linux and a bounded launch window")
+        launch, _, event = self._launch_at_notice(launch_seconds, timed=True)
+        process = self.running
+        if process is None or len(self.stops) != 1:
+            raise ReplayError("Q39 arming needs the one owned initial stop")
+        arming, _ = self.stops[0]
+        end = arming + _ARMED_NS
+        if launch_seconds < 90:
+            end = min(end, launch.time + int(launch_seconds * 1e9))
+        hertz = os.sysconf("SC_CLK_TCK")
+        self._save("argument-clock.json", _json({"hertz": hertz, "launched_at_ns": launch.time,
+                                               "armed_until_ns": end, "process": asdict(process)}))
+        records: list[RawArgumentStop] = []
+        timer = _ArgumentTimer()
+        request: StopRequest = "arm"
+        instant = arming
+
         def encode_bytes(value: object) -> str:
             if not isinstance(value, bytes):
                 raise TypeError("expected raw bytes in Q39 argument readings")
             return base64.b64encode(value).decode("ascii")
 
-        raw = collect_stop(inferior, read, layout=argument.layout, sites=argument.sites,
-                           process=identity, phase=static.sites)
-        self._save("argument-stops.jsonl", (json.dumps(asdict(raw), default=encode_bytes) + "\n").encode())
-        return raw
+        def verdict() -> ArgumentTiming:
+            console = (self.invocation.cwd / "console.log").read_bytes()
+            return replay_stops(tuple(records), console=console, layout=argument.layout, sites=argument.sites,
+                                process=process, phase=static.sites, hertz=hertz, launched_at_ns=launch.time)
+
+        while True:
+            if request != "arm" and _fields(event.removeprefix(b"*stopped,").decode()).get("reason") == "exited-normally":
+                return verdict()
+            raw = self.read_argument_stop(event, request=request, stop_time_ns=instant, deadline=end / 1e9,
+                                          argument=argument, static=static)
+            records.append(raw)
+            try:
+                result = verdict()
+                if result.outcome != "unresolved" or len(records) == _MAX_ARMED_STOPS:
+                    return result
+                if request == "arm":
+                    self._arm_arguments(raw, argument=argument, static=static, process=process,
+                                        checker=checker, deadline=end / 1e9)
+                if time.monotonic_ns() >= end:
+                    return result
+                resume = self._send("-exec-continue")
+                records[-1] = replace(raw, inferior=replace(raw.inferior, resumed_at_ns=resume.time))
+                timer.update(read_stop(records[-1], layout=argument.layout, sites=argument.sites,
+                                       process=process, phase=static.sites))
+                self.stopped = False
+                self._answer(end / 1e9, resume, b"running")
+            finally:
+                self._save("argument-stops.jsonl", (json.dumps(asdict(records[-1]), default=encode_bytes) + "\n").encode())
+            stopped = self._next_timed_stop(len(records), end, timer.due)
+            if stopped is None:
+                return verdict()
+            request, instant, event = stopped
 
     def cleanup(self) -> dict[str, object]:
         if sys.platform != "linux" or self.debugger is None:
@@ -346,6 +497,8 @@ class _Session:
             try:
                 if process.poll() is None and owned:
                     if self.stopped:
+                        if self.argument_breakpoints:
+                            self._answer(grace, self._send("-break-delete"))
                         self._answer(grace, self._send("-exec-continue"), b"running")
                     for descriptor in owned.values():
                         with suppress(ProcessLookupError):
