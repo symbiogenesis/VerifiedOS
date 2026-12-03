@@ -1,0 +1,124 @@
+{
+  "files": {
+    "adapter-control.log.gz": {
+      "bytes": 844899,
+      "encoding": "gzip",
+      "path": "adapter-control.log.gz",
+      "sha256": "cff487664e7e141f52b0c4c2d4d90e340f80bc1de32ef9d4446324f67360b844",
+      "stored_bytes": 114933,
+      "stored_sha256": "2a88f7a38d7129edb350d80e7f66aedbdc84666a2dee0e70b90b48b3a5602274"
+    },
+    "adapter-current.log.gz": {
+      "bytes": 843397,
+      "encoding": "gzip",
+      "path": "adapter-current.log.gz",
+      "sha256": "a385d31b5cf34e59b1e31e735b35f46f32e08bb44616400c8a95bf8aa0d13b6e",
+      "stored_bytes": 114755,
+      "stored_sha256": "95d5846c05ec21bd154ae8312531bcece7f5a119c27cfaf9a100eb409148fea0"
+    },
+    "adapter-footprint.json": {
+      "bytes": 11033,
+      "encoding": "identity",
+      "path": "adapter-footprint.json",
+      "sha256": "da355e29ddb0fec9ae51fa9e5cd414b9cefee028619c05eb849ea0b6471d9f19"
+    },
+    "adapter-footprint.py.txt": {
+      "bytes": 10372,
+      "encoding": "identity",
+      "path": "adapter-footprint.py.txt",
+      "sha256": "060f434d65b0cd9ddc10c59864350431f1c7b7614393edb3dbc18de53f341f5e"
+    },
+    "adapter-prior.log.gz": {
+      "bytes": 942091,
+      "encoding": "gzip",
+      "path": "adapter-prior.log.gz",
+      "sha256": "29eb1ac9a765522b0d41b54128c934acdae8a895666e10eadc7090e543bc7e26",
+      "stored_bytes": 130974,
+      "stored_sha256": "d02b2314bc2de668048854db321c85ced8b4161a3691443d85880ca2657febea"
+    },
+    "compare.py.txt": {
+      "bytes": 18123,
+      "encoding": "identity",
+      "path": "compare.py.txt",
+      "sha256": "b2fa9b1991d305972a56d78e6acea66736c495b6b22f2574773ce4deae1dfb97"
+    },
+    "comparison.json": {
+      "bytes": 5907,
+      "encoding": "identity",
+      "path": "comparison.json",
+      "sha256": "d1d816b17e8fd5816b83de44833e518a5d61a61943ca18edf071e43f0448d2b9"
+    },
+    "controls.json": {
+      "bytes": 9687,
+      "encoding": "identity",
+      "path": "controls.json",
+      "sha256": "f761bcd60961849209114c74238211e2099d4798bc46ad3fed4bd1e1de2f42f0"
+    },
+    "envelope.json": {
+      "bytes": 59573,
+      "encoding": "identity",
+      "path": "envelope.json",
+      "sha256": "f101f3d910b349561ecf89d869d03a6c2a597bad7c73f7e762df9c665e98e2ff"
+    },
+    "guest-focused-tests.log": {
+      "bytes": 318,
+      "encoding": "identity",
+      "path": "guest-focused-tests.log",
+      "sha256": "0c723a85b6b338f096f68a5aad9e903dbddda06d719075bdfb77c962d34cf45d"
+    },
+    "guest-package-tests.log": {
+      "bytes": 187,
+      "encoding": "identity",
+      "path": "guest-package-tests.log",
+      "sha256": "297b16de19d6192a081b7b28bc1d21948d69b87c6f719d32f5da2b4782708fab"
+    },
+    "holdfast-qualification.json": {
+      "bytes": 80632,
+      "encoding": "identity",
+      "path": "holdfast-qualification.json",
+      "sha256": "00dd216f097b3a8a16cf0c4c2eaa57fd89fd6440fef8734bf79eb2f0cfdd6a3e"
+    },
+    "native-parity.json": {
+      "bytes": 4139,
+      "encoding": "identity",
+      "path": "native-parity.json",
+      "sha256": "c51acc7cbd846fa8d81dfc52491e1087e94604e468c0d1e6c176186d0f4804e0"
+    },
+    "package-cases.json": {
+      "bytes": 47080,
+      "encoding": "identity",
+      "path": "package-cases.json",
+      "sha256": "89f5fcea7cc75647a60c6b7adee2c870fe7cfb541e0eff75f3f5be9999f5ebac"
+    },
+    "replay.sh.txt": {
+      "bytes": 2908,
+      "encoding": "identity",
+      "path": "replay.sh.txt",
+      "sha256": "2184f825bdc5a26b01c4b8051e78eb3d563fbf6f61bdc006ab801f630ee2bae6"
+    },
+    "report.json": {
+      "bytes": 2273,
+      "encoding": "identity",
+      "path": "report.json",
+      "sha256": "5f8fdf71978dc2e69a7e57d8d354df9472c20c7235b58605acd6ee4b3fa15a9d"
+    },
+    "retained-native-caller.json": {
+      "bytes": 3456,
+      "encoding": "identity",
+      "path": "retained-native-caller.json",
+      "sha256": "ba6e5374d2db5f37f688dbfe214b43a467488801aa2e35e80ba105f28c66e152"
+    },
+    "source-record.json": {
+      "bytes": 9340,
+      "encoding": "identity",
+      "path": "source-record.json",
+      "sha256": "e317ce95e9afbc85e9abf6e5e6a8820ecb8216fd6286f31ce879d6778e03af1d"
+    },
+    "syntax.json": {
+      "bytes": 1182,
+      "encoding": "identity",
+      "path": "syntax.json",
+      "sha256": "6b2c205a7648982361656fbff1198df822377bef4255a70ca0ece0bfaf49ec59"
+    }
+  }
+}
