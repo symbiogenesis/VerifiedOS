@@ -1,0 +1,17 @@
+{
+  "debugger_exit": 0,
+  "forced": [],
+  "inferior_pid": 524,
+  "issues": [],
+  "output_limit_hit": false,
+  "reaped": true,
+  "recovered_children": [],
+  "remaining_children": [],
+  "terminal": [
+    {
+      "reason": "exited-signalled",
+      "signal": "SIGTERM"
+    }
+  ],
+  "within_deadline": true
+}

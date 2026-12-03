@@ -866,3 +866,38 @@ armed stops maximum, 512 MiB address space, 90 inferior CPU-seconds, 16 MiB
 total capture cap, owned-child cleanup, and pre/post input rehash). If either
 control fails, stop without launching `Parser`, retain the refusal bundle, and
 return to Q39.
+
+### Timed control qualification and Parser observation outcome
+
+At `7caf820d`, both locked-OCaml native timed controls and offline replay passed
+in `VerifiedOS-Restored`:
+
+- **Short control (`timed_control short`):** `outcome = "successive_short_arguments"`
+  across 6 stops and 2 complete intervals (`application = 1`, `index = 0` and
+  `index = 1`, each `[0, 10 ms]`, `complete = true`, `returned = true`),
+  console markers `["enter 0", "return 0", "enter 1", "return 1"]`,
+  `replayed_equal = true`, and clean `SIGTERM` child reap (`debugger_exit = 0`).
+- **Long control (`timed_control long`):** `outcome = "long_argument"` across
+  4 stops and 1 active interval (`application = 1`, `index = 0`, `[240 ms, 260 ms]`,
+  `complete = false`, `returned = false`), console markers `["enter 0"]` with
+  no fabricated return, `replayed_equal = true`, and clean `SIGTERM` child reap.
+- **Negative replay controls:** All 6 required refusals (`changed_mappings`,
+  `stale_start_identity`, `wrong_index`, `wrong_return_address`,
+  `incomplete_clock`, and `return_without_entry`) refused via `ReplayError` over
+  the captured native `short` stops.
+
+After `--timed-preflight` verified all 17,785 bound inputs, the sole bounded
+`Parser` timed observation launched on the sealed `vm-clean-rebuild-1` basis in
+`VerifiedOS-Restored` (`elapsed = 11.291 s`, `checked_inputs = 17,785` pre- and
+post-capture). Across 2 stops (`arm` with argument 0 already live, followed by
+the 250 ms `timer` stop), the observer recorded `outcome = "long_argument"` for
+`application = 1`, `index = 0`: the single conversion interval remained active at
+the timer stop with inferior user CPU bounds `[250 ms, 270 ms]` (`complete =
+false`, `returned = false`, `hertz = 100`), `replayed_equal = true`, and clean
+owned-child cleanup (`debugger_exit = 0`, `reaped = true`, `terminal = SIGTERM`,
+`within_deadline = true`). This establishes that body inference for
+`compcert.cparser.Parser.MenhirLibParser.Complete.Valid.is_validator_forall_items`
+spends >= 100 ms (at least 250 ms) in a single application-argument conversion
+rather than returning across rapid successive arguments; root-cause analysis,
+fresh sealed Q39 qualifications, and Q43 default reuse remain open.
+[Qualified timed controls and Parser timed observation](../retained-evidence/q39/parser-timed-20261203/manifest.json), SHA256 `c9d1ed853d21d0df302c0228abf2d4e170bf6e56335707684691649d4d1368af`.

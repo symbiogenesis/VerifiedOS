@@ -1,0 +1,141 @@
+import base64
+import dataclasses
+import hashlib
+import json
+from pathlib import Path
+from vos.q39_parser_capture import _Session
+from vos.q39_parser_inputs import ParserInvocation
+from vos.q39_parser_observation import Command, Process, SiteMap
+from vos.q39_parser_static import ArgumentStaticEvidence, FileBinding, StaticEvidence, _segments
+from vos.q39_parser_timed_capture import (
+    ArgumentLayout,
+    RawArgumentStop,
+    Reply,
+    StoppedInferior,
+    replay_stops,
+)
+from vos.q39_parser_timing import ArgumentSites
+
+src_dir = Path("/root/build/lane-m8a-compiler-20261202/timed-control-build")
+out_root = Path("/root/build/lane-q39-timed/controls")
+exe = src_dir / "timed_control"
+elf = exe.read_bytes()
+assert hashlib.sha256(elf).hexdigest() == "32ab9f2b35e2f762eb169a123f6f1e8f7d5da37d15e82134bb20d9813589c1c3"
+disassembly = (src_dir / "disassembly.log").read_bytes()
+assert hashlib.sha256(disassembly).hexdigest() == "5705c2e025d3ceb4071b41f74cb6670d84de3d85c0a724dd42fca1bf867985d1"
+lines = (src_dir / "source-lines.log").read_bytes()
+assert hashlib.sha256(lines).hexdigest() == "e2b2e1d39589e2b7ab186ca7e9649dc1655a1e0c1c8023575c28ed21fa89b356"
+basis = Path("/root/build/lane-plan-q39-matched-20261129/parser-observation/continuation.json")
+assert hashlib.sha256(basis.read_bytes()).hexdigest() == "8f2ac8b3f021c8f628f2bbe5b8b028d312c0849bc2710ed18ed3bb64dcd5b75b"
+
+sites = ArgumentSites(0x4f718, 0x4f7f8, 0x4f7fc, 0x4f868)
+layout = ArgumentLayout(
+    "camlTimed_control__declaration_395",
+    "camlTimed_control__application_387",
+    "camlTimed_control__loop_391",
+    32,
+    24,
+    8,
+)
+phase = SiteMap(0x4f850, 0x4f8a4, _segments(elf), (("body_inference", sites.body_inference_return),), ())
+argument = ArgumentStaticEvidence(sites, layout, disassembly, lines)
+static = StaticEvidence(phase, disassembly, b"", lines)
+debugger = json.loads(basis.read_bytes())["invocation"]
+
+def decode_raw(row: dict) -> RawArgumentStop:
+    inf = row["inferior"]
+    inferior = StoppedInferior(
+        inf["requested"],
+        inf["time_ns"],
+        inf["resumed_at_ns"],
+        base64.b64decode(inf["event"]),
+        base64.b64decode(inf["mappings"]),
+        base64.b64decode(inf["proc_stat"]),
+    )
+    def dec_reply(rep: dict) -> Reply:
+        cmd = rep["command"]
+        return Reply(Command(cmd["time"], cmd["token"], cmd["text"]), base64.b64decode(rep["raw"]))
+    return RawArgumentStop(inferior, dec_reply(row["stack"]), tuple(dec_reply(v) for v in row["values"]))
+
+# Verify offline replay of short control
+short_out = out_root / "short"
+short_clock = json.loads((short_out / "argument-clock.json").read_text())
+short_proc_d = dict(short_clock["process"])
+short_proc_d["device"] = tuple(short_proc_d["device"])
+short_proc = Process(**short_proc_d)
+short_stops = tuple(
+    decode_raw(json.loads(line))
+    for line in (short_out / "argument-stops.jsonl").read_text().splitlines()
+    if line.strip()
+)
+short_replayed = replay_stops(
+    short_stops,
+    console=(short_out / "console.log").read_bytes(),
+    layout=layout,
+    sites=sites,
+    process=short_proc,
+    phase=phase,
+    hertz=short_clock["hertz"],
+    launched_at_ns=short_clock["launched_at_ns"],
+)
+assert json.loads((short_out / "verdict.json").read_text()) == json.loads(json.dumps(dataclasses.asdict(short_replayed)))
+print(f"PASS short (replayed): outcome={short_replayed.outcome} stops={len(short_stops)} intervals={len(short_replayed.intervals)}")
+
+# Run long control
+out = out_root / "long"
+out.mkdir()
+env = dict(debugger["debugger_environment"])
+env["TMPDIR"] = out.as_posix()
+inferior_env = dict(debugger["inferior_environment"])
+inferior_env["TMPDIR"] = out.as_posix()
+invocation = ParserInvocation(
+    out,
+    tuple(debugger["debugger"]),
+    (str(exe), "long"),
+    tuple(sorted(env.items())),
+    tuple(sorted(inferior_env.items())),
+)
+session = _Session(invocation)
+try:
+    verdict = session.capture_arguments(
+        argument, static, FileBinding(exe, hashlib.sha256(elf).hexdigest()), launch_seconds=8
+    )
+finally:
+    cleanup = session.cleanup()
+    session.close()
+    (out / "cleanup.json").write_text(json.dumps(cleanup, indent=2) + "\n")
+(out / "verdict.json").write_text(json.dumps(dataclasses.asdict(verdict), indent=2) + "\n")
+console_bytes = (out / "console.log").read_bytes()
+selected = [line.decode() for line in console_bytes.splitlines() if line.startswith((b"enter ", b"return "))]
+assert verdict.outcome == "long_argument", verdict
+assert selected == ["enter 0"], selected
+assert cleanup["debugger_exit"] == 0, cleanup
+assert cleanup["reaped"] is True, cleanup
+assert cleanup["within_deadline"] is True, cleanup
+assert cleanup["output_limit_hit"] is False, cleanup
+assert cleanup["forced"] == [] and cleanup["issues"] == [] and cleanup["remaining_children"] == [], cleanup
+assert cleanup["terminal"] == [{"reason": "exited-signalled", "signal": "SIGTERM"}], cleanup
+
+clock = json.loads((out / "argument-clock.json").read_text())
+proc_d = dict(clock["process"])
+proc_d["device"] = tuple(proc_d["device"])
+proc = Process(**proc_d)
+raw_stops = tuple(
+    decode_raw(json.loads(line))
+    for line in (out / "argument-stops.jsonl").read_text().splitlines()
+    if line.strip()
+)
+replayed = replay_stops(
+    raw_stops,
+    console=console_bytes,
+    layout=layout,
+    sites=sites,
+    process=proc,
+    phase=phase,
+    hertz=clock["hertz"],
+    launched_at_ns=clock["launched_at_ns"],
+)
+assert replayed == verdict, (replayed, verdict)
+print(f"PASS long: outcome={verdict.outcome} stops={len(raw_stops)} intervals={len(verdict.intervals)} markers={selected}")
+for iv in verdict.intervals:
+    print(f"  interval app={iv.application} idx={iv.index} lower_ms={iv.lower_ns/1e6:.2f} upper_ms={iv.upper_ns/1e6:.2f} complete={iv.complete} returned={iv.returned}")

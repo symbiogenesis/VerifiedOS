@@ -1,0 +1,138 @@
+import base64
+import dataclasses
+import hashlib
+import json
+import sys
+import time
+from pathlib import Path
+
+from vos.cli.compiler_build import _TIMING_BASIS, _verify_timing_basis
+from vos.corpus import find_root
+from vos.q39_parser_capture import _Session, _json
+from vos.q39_parser_inputs import InputSources, prepare
+from vos.q39_parser_observation import Command, Process
+from vos.q39_parser_static import FileBinding, derive_argument_sites
+from vos.q39_parser_timed_capture import RawArgumentStop, Reply, StoppedInferior, replay_stops
+from vos.receipts import digest
+
+root = find_root()
+revision = "7caf820db87c40af4f9f16145f4d773bc9d29ce8"
+owner = "q39-timed"
+lane_root = Path("/root/build/lane-q39-timed")
+source = Path("/mnt/c/Users/symbi/WSL-Recovered-20261124/verifiedos-cheri-compcert")
+evidence = root / "docs/implementation/retained-evidence/q39"
+historical = evidence / "bounded-parser-profile-20261013"
+
+def tool(name: str) -> FileBinding:
+    path = (Path("/usr/bin") / name).resolve(strict=True)
+    return FileBinding(path, digest(path))
+
+driver_paths = [root / "tools/vos/cli/compiler_build.py"]
+driver_paths.extend(
+    root / f"tools/vos/q39_parser_{name}.py"
+    for name in ("capture", "inputs", "observation", "static", "timed_capture", "timing")
+)
+driver = tuple(FileBinding(path, digest(path)) for path in driver_paths)
+sources = InputSources(
+    FileBinding(historical / "operation.json", "6fd43884e92d8d651840b820dcdb41a4c0434076ab0d9aa5b4ca78fecb3c7815"),
+    FileBinding(historical / "bindings.json.gz", "cf2446db80e536efa857b392b8a2a4b9b700c3a57036f34e0040e58b13be46de"),
+    FileBinding(evidence / "gdb-worker-controls-20261129/raw-controls.tar.gz", "de44b9407ee1cfe375709f93a61bcbeb6e5a838f02fa6db2533aa7f703a78af9"),
+    source,
+    tool("git"),
+    driver,
+)
+catalog = FileBinding(evidence / "compilation-candidates-20261012.json", "fe0f3e5f8829afd5e287eb7c74ed8937cdc1c5ce846b09439fa0f22a5dcd9dca")
+objdump, addr2line = tool("objdump"), tool("addr2line")
+
+prepared = prepare(sources, catalog=catalog, objdump=objdump, addr2line=addr2line)
+_verify_timing_basis(prepared)
+cwd = lane_root / "parser-timed"
+ledger = prepared.continuation(checkout=root, revision=revision, owner=owner, lane_root=lane_root, cwd=cwd, driver=driver)
+argument = derive_argument_sites(checker=prepared.checker, typeops=prepared.typeops, phase=prepared.static, objdump=objdump, addr2line=addr2line)
+prepared.recheck()
+_TIMING_BASIS.verify()
+
+cwd.mkdir(parents=True)
+(cwd / "continuation.json").write_bytes(_json(dataclasses.asdict(ledger)))
+for name, data in (
+    ("disassembly.log", prepared.static.disassembly),
+    ("symbols.log", prepared.static.symbols),
+    ("source-lines.log", prepared.static.source_lines),
+    ("argument-disassembly.log", argument.disassembly),
+    ("argument-source-lines.log", argument.source_lines),
+):
+    (cwd / name).write_bytes(data)
+
+session = _Session(ledger.invocation)
+verdict = None
+failure = None
+cleanup = {}
+started = time.monotonic()
+try:
+    verdict = session.capture_arguments(argument, prepared.static, prepared.checker, launch_seconds=90)
+except Exception as err:
+    failure = f"{type(err).__name__}: {err}"
+finally:
+    elapsed = time.monotonic() - started
+    try:
+        cleanup = session.cleanup()
+    finally:
+        session.close()
+        (cwd / "cleanup.json").write_bytes(_json(cleanup))
+
+after = prepared.recheck()
+_TIMING_BASIS.verify()
+(cwd / "post-inputs.json").write_bytes(_json({"unchanged": True, "count": len(after)}))
+
+def decode_raw(row: dict) -> RawArgumentStop:
+    inf = row["inferior"]
+    inferior = StoppedInferior(
+        inf["requested"],
+        inf["time_ns"],
+        inf["resumed_at_ns"],
+        base64.b64decode(inf["event"]),
+        base64.b64decode(inf["mappings"]),
+        base64.b64decode(inf["proc_stat"]),
+    )
+    def dec_reply(rep: dict) -> Reply:
+        cmd = rep["command"]
+        return Reply(Command(cmd["time"], cmd["token"], cmd["text"]), base64.b64decode(rep["raw"]))
+    return RawArgumentStop(inferior, dec_reply(row["stack"]), tuple(dec_reply(v) for v in row["values"]))
+
+replayed = None
+stop_count = 0
+if (cwd / "argument-stops.jsonl").exists():
+    raw_lines = [line for line in (cwd / "argument-stops.jsonl").read_text().splitlines() if line.strip()]
+    stop_count = len(raw_lines)
+    if verdict is not None and (cwd / "argument-clock.json").exists():
+        clock = json.loads((cwd / "argument-clock.json").read_text())
+        proc_d = dict(clock["process"])
+        proc_d["device"] = tuple(proc_d["device"])
+        proc = Process(**proc_d)
+        raw_stops = tuple(decode_raw(json.loads(line)) for line in raw_lines)
+        replayed = replay_stops(
+            raw_stops,
+            console=(cwd / "console.log").read_bytes(),
+            layout=argument.layout,
+            sites=argument.sites,
+            process=proc,
+            phase=prepared.static.sites,
+            hertz=clock["hertz"],
+            launched_at_ns=clock["launched_at_ns"],
+        )
+        assert replayed == verdict, (replayed, verdict)
+
+summary = {
+    "status": "ok" if failure is None and verdict is not None else "error",
+    "failure": failure,
+    "elapsed_seconds": round(elapsed, 3),
+    "checked_inputs": len(after),
+    "stop_count": stop_count,
+    "verdict": dataclasses.asdict(verdict) if verdict is not None else None,
+    "replayed_equal": replayed == verdict if verdict is not None else False,
+    "cleanup": cleanup,
+}
+(cwd / "verdict.json").write_bytes(_json(summary))
+print(json.dumps(summary, indent=2))
+if failure is not None:
+    sys.exit(1)

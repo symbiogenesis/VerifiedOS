@@ -1,0 +1,38 @@
+{
+  "checked_inputs": 17785,
+  "cleanup": {
+    "debugger_exit": 0,
+    "forced": [],
+    "inferior_pid": 524,
+    "issues": [],
+    "output_limit_hit": false,
+    "reaped": true,
+    "recovered_children": [],
+    "remaining_children": [],
+    "terminal": [
+      {
+        "reason": "exited-signalled",
+        "signal": "SIGTERM"
+      }
+    ],
+    "within_deadline": true
+  },
+  "elapsed_seconds": 11.291,
+  "failure": null,
+  "replayed_equal": true,
+  "status": "ok",
+  "stop_count": 2,
+  "verdict": {
+    "intervals": [
+      {
+        "application": 1,
+        "complete": false,
+        "index": 0,
+        "lower_ns": 250000000,
+        "returned": false,
+        "upper_ns": 270000000
+      }
+    ],
+    "outcome": "long_argument"
+  }
+}
