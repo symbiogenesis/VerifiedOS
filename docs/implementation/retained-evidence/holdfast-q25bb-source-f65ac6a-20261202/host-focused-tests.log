@@ -1,0 +1,13 @@
+Using CPython 3.15.2
+Creating virtual environment at: out\venv-win32
+Installed 12 packages in 58ms
+=== tests ===
+ok test_copy_q25bb_client: 6 case(s)
+the tools behave as their tests hold them to.
+=== tests ===
+ok test_copy_envelope: 3 case(s)
+the tools behave as their tests hold them to.
+=== tests ===
+ok test_copy_package: 10 case(s)
+skipped test_copy_package: 1 case(s) (1 lane 'guest' unavailable)
+the tools behave as their tests hold them to.

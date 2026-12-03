@@ -1,0 +1,151 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Check prepared source bytes and HoldFast input drift without native replay."""
+
+import argparse
+import ast
+from hashlib import sha256
+import json
+from pathlib import Path
+import runpy
+import sys
+
+ROOT = Path.cwd()
+sys.path.insert(0, str(ROOT / "tools"))
+
+from vos import copy_package, copy_q25bb_client as client
+
+EVIDENCE = Path("docs/implementation/retained-evidence")
+BASELINE = EVIDENCE / "holdfast-q25bb-pin-c078c2c-20261202"
+BASELINE_SHA256 = "46c19df941853326d79556b407fa91cc7ad4a941564ec6f7fcb0a5f9652e5509"
+OLD = "c078c2c6997ff17366e5cd113e51e7e141122314"
+PIN = "f65ac6a68a285860348d764c4d5be7198b7bccea"
+HELPER_SHA256 = "2ee482dad3c18a00d4253b58ff912e58ff82b2a397a8d26f3d1aa94b94f67543"
+FIXED_INPUTS = (
+    "examples/copy_service.hf",
+    "examples/copy_service.cases.toml",
+    "examples/copy_service_cases/observations.c",
+    "examples/copy_service_cases/overlapping.hf",
+    "tools/rocq/copy_service_laws.v",
+    "tools/toolchain/copy_service_trial.py",
+)
+
+
+def checked_member(manifest, name):
+    raw = (BASELINE / name).read_bytes()
+    assert manifest["files"][name] == {
+        "path": name, "encoding": "identity", "bytes": len(raw),
+        "sha256": sha256(raw).hexdigest(),
+    }, name
+    return raw
+
+
+def check_client_closure(source, earlier, previous):
+    git, digest = earlier["git"], earlier["digest"]
+    paths = earlier["CLIENT_CLOSURE"]
+    old = {path: git(source, "show", f"{OLD}:{path}") for path in paths}
+    current = {path: git(source, "show", f"{PIN}:{path}") for path in paths}
+    assert {path: digest(raw) for path, raw in old.items()} == previous["unchanged_holdfast_client_closure_sha256"]
+    unchanged = {path: digest(raw) for path, raw in current.items() if raw == old[path]}
+    changed = current.keys() - unchanged.keys()
+    module = "tools/toolchain/hashing.py"
+    assert changed == {module}
+    previous_reading = ast.parse(old[module])
+    current_reading = ast.parse(current[module])
+    added = [
+        node for node in current_reading.body
+        if isinstance(node, ast.FunctionDef) and node.name == "installed_library_hashes"
+    ]
+    assert len(added) == 1
+    current_reading.body.remove(added[0])
+    assert ast.dump(previous_reading) == ast.dump(current_reading)
+    first_line = added[0].lineno - 1
+    last_line = added[0].end_lineno
+    assert last_line is not None
+    lines = current[module].splitlines(keepends=True)
+    assert lines[last_line:last_line + 2] == [b"\n", b"\n"]
+    assert b"".join(lines[:first_line] + lines[last_line + 2:]) == old[module]
+    changes = {module: {
+        "previous_sha256": digest(old[module]),
+        "current_sha256": digest(current[module]),
+        "added_function": added[0].name,
+    }}
+    return unchanged, changes
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--source", type=Path, required=True)
+    parser.add_argument("--prepared", type=Path, required=True)
+    args = parser.parse_args()
+
+    helper = EVIDENCE / "holdfast-q25bb-pin-4784128-20261202" / "compare.py.txt"
+    assert sha256(helper.read_bytes()).hexdigest() == HELPER_SHA256
+    earlier = runpy.run_path(str(helper))
+    git, digest = earlier["git"], earlier["digest"]
+    manifest_raw = (BASELINE / "manifest.json").read_bytes()
+    assert digest(manifest_raw) == BASELINE_SHA256
+    manifest = json.loads(manifest_raw)
+
+    prior = json.loads(checked_member(manifest, "comparison.json"))
+    assert prior["holdfast_revision"] == OLD
+    closure, drift = check_client_closure(args.source, earlier, prior)
+    fixed_inputs = {}
+    for path in FIXED_INPUTS:
+        old = git(args.source, "show", f"{OLD}:{path}")
+        new = git(args.source, "show", f"{PIN}:{path}")
+        assert old == new, path
+        fixed_inputs[path] = digest(new)
+    thresholds = earlier["policy_slice"](args.source, PIN)
+    assert digest(thresholds) == prior["unchanged_accounting_threshold_section_sha256"]
+
+    for path in earlier["REPLAY_MEMBERS"]:
+        checked_member(manifest, path)
+    historical, _, _ = client.validate_bundle_dir(BASELINE, expected_revision=OLD)
+    assert historical["holdfast_revision"] == OLD
+    try:
+        client.validate_bundle_dir(BASELINE, expected_revision=PIN)
+    except ValueError as error:
+        refused_promotion = str(error)
+        assert refused_promotion == "report: HoldFast revision differs from requested pin"
+    else:
+        raise AssertionError("accepted historical bundle under the new pin")
+
+    old_record = json.loads(checked_member(manifest, "source-record.json"))
+    prepared = copy_package.check(ROOT, args.prepared)
+    assert earlier["without"](prepared, "sources") == earlier["without"](old_record, "sources")
+    assert prepared["outputs"] == client.FROZEN_PREPARED_OUTPUTS
+    source_changes = {}
+    revision = git(ROOT, "rev-parse", "HEAD").decode().strip()
+    assert prepared["sources"].keys() == old_record["sources"].keys()
+    for path, current in prepared["sources"].items():
+        previous = old_record["sources"][path]
+        assert digest(git(ROOT, "show", f"{prior['verifiedos_validation_revision']}:{path}")) == previous, path
+        assert digest(git(ROOT, "show", f"{revision}:{path}")) == current, path
+        if current != previous:
+            source_changes[path] = {"previous_sha256": previous, "current_sha256": current}
+
+    report = {
+        "schema": "verifiedos-holdfast-q25bb-host-source-check/1",
+        "scope": "HoldFast input comparison and standalone VerifiedOS source preparation on Windows",
+        "holdfast_revision": PIN,
+        "previous_holdfast_revision": OLD,
+        "previous_manifest": earlier["binding"](BASELINE / "manifest.json", manifest_raw),
+        "verifiedos_validation_revision": revision,
+        "holdfast_toolchain_tree": git(args.source, "rev-parse", f"{PIN}:tools/toolchain").decode().strip(),
+        "unchanged_holdfast_client_inputs_sha256": closure,
+        "holdfast_client_input_changes": drift,
+        "unchanged_holdfast_fixture_inputs_sha256": fixed_inputs,
+        "unchanged_accounting_threshold_section_sha256": digest(thresholds),
+        "frozen_source_revision": client.FROZEN_SOURCE_REVISION,
+        "prepared_source_record_sha256": sha256((args.prepared / copy_package.RECORD).read_bytes()).hexdigest(),
+        "prepared_outputs_matched": len(prepared["outputs"]),
+        "preparation_source_changes": source_changes,
+        "historical_bundle_refused_at_new_pin": refused_promotion,
+        "fresh_native_and_target_replay": "pending",
+        **client.NON_ACCEPTANCE_FLAGS,
+    }
+    print(json.dumps(report, indent=2, sort_keys=True))
+
+
+if __name__ == "__main__":
+    main()
