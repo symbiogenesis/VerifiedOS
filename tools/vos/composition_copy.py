@@ -376,7 +376,7 @@ def export_qualified(root: Path, prepared: Path, target: Path, *,
         "dialect_table_sha256": production.digest(table_raw), "instructions": len(assembler.sites),
         "public_entry_offsets": entries,
         "sections": {section.name: {"address": section.addr, "bytes": len(section.data),
-                                    "sha256": production.digest(section.data)} for section in sections},
+                                    "sha256": production.digest(bytes(section.data))} for section in sections},
     }
     if (not code or data.data or set(entries) != set(copy_envelope.PUBLIC_ENTRIES)
             or package_artifacts.canonical(observed) != package_artifacts.canonical(record["assembly_observation"])):
