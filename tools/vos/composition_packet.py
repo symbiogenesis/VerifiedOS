@@ -104,13 +104,17 @@ def _call_layout_digest(raw: bytes) -> str:
     }
     try:
         layout = json.loads(raw.decode("utf-8"), object_pairs_hook=unique_object)
-        if not isinstance(layout, dict) or layout.keys() != expected.keys():
-            raise ValueError("expected the fields of vos.idl.holdfast-packet-call/1")
-        for field, value in expected.items():
-            if package_artifacts.canonical(layout[field]) != package_artifacts.canonical(value):
-                raise ValueError(f"{field} differs from the protected ABI")
     except (UnicodeError, ValueError) as exc:
         raise PacketPackageError(f"invalid packet call layout: {exc}") from exc
+    if not isinstance(layout, dict) or layout.keys() != expected.keys():
+        raise PacketPackageError("invalid packet call layout: expected the fields of vos.idl.holdfast-packet-call/1")
+    for field, value in expected.items():
+        try:
+            captured = package_artifacts.canonical(layout[field])
+        except ValueError as exc:
+            raise PacketPackageError(f"invalid packet call layout: {field}: {exc}") from exc
+        if captured != package_artifacts.canonical(value):
+            raise PacketPackageError(f"invalid packet call layout: {field} differs from the protected ABI")
     return _sha256_bytes(raw)
 
 

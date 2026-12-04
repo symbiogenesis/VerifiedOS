@@ -220,12 +220,11 @@ def _refuses_call_layout_drift() -> None:
             ("returned_view_descriptor_offset", 12),
         )
         for field, value in mutations:
-            changed = json.dumps({**original, field: value}).encode("utf-8")
+            changed_inputs = inputs.copy()
+            changed_inputs["call_layout_bytes"] = json.dumps({**original, field: value}).encode("utf-8")
             _expect_packet_error(
                 f"{field} differs from the protected ABI",
-                lambda: composition_packet.export_fixed_package(
-                    assembled, report=report, **{**inputs, "call_layout_bytes": changed},
-                ),
+                lambda bound=changed_inputs: composition_packet.export_fixed_package(assembled, report=report, **bound),
                 field,
             )
 
