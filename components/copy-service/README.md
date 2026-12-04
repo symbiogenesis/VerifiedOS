@@ -105,9 +105,8 @@ in its `test/` directory. Compile from that staged package with
 `cc -std=c17 -pthread -Iinclude -DVOS_COPY_CAMPAIGN=WAKE_RACE test/concurrency.c`.
 The other cases select `WAKE_BEFORE`, `WAKE_AFTER`, `TRANSFER_WRAP` or
 `TRANSFER_UNARMED`. Each checks FIFO identity and payload bytes as applicable.
-Native execution exercises one schedule per invocation. The completed campaign
-records exhaustive bounded RC11 exploration, targeted witnesses and both seeded
-ordering controls. [Q49d evidence](../../docs/implementation/completion-log.md#q49d-exercise-real-shared-ring-c-against-bounded-concurrency-schedules)
+Native execution exercises one schedule per invocation. [Q49d](../../PLAN.md#q49)
+requires complete RC11 exploration and the seeded ordering controls.
 
 `python tools/run.py test --only test_copy_service` exercises the tool interface;
 Linux additionally compiles and runs the fixed C controls. The proof gate remains
