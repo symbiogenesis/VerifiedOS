@@ -40,7 +40,7 @@
     },
     {
       "path": "tools/generated/dialect-table.json",
-      "sha256": "f544384a0b4be984c859307822037be66b2ca3767d3883e69ac43482ad6c4e77"
+      "sha256": "96b1566899c8f7765c6350e7d3446b5e4b9e97f3df745d80db84ac377fa2a587"
     },
     {
       "path": "tools/vos/cli/composer.py",

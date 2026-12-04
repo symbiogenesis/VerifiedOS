@@ -770,7 +770,7 @@
         },
         {
           "path": "tools/generated/dialect-table.json",
-          "sha256": "f544384a0b4be984c859307822037be66b2ca3767d3883e69ac43482ad6c4e77"
+          "sha256": "96b1566899c8f7765c6350e7d3446b5e4b9e97f3df745d80db84ac377fa2a587"
         },
         {
           "path": "tools/vos/cli/composer.py",
@@ -979,7 +979,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/composer.json",
-        "sha256": "4a24bd1978bc80ad6e4db4fc0503ffccd76cc5d0e4a5678901660640c3ee76d2"
+        "sha256": "26577cfd9d0d62625e6eef9f2decd4d9dd6d593405a21a44964c5cdc92776313"
       },
       "artifact_slot": "composer-artifact",
       "entry": null,
@@ -1042,7 +1042,7 @@
         },
         {
           "path": "tools/generated/dialect-table.json",
-          "sha256": "f544384a0b4be984c859307822037be66b2ca3767d3883e69ac43482ad6c4e77"
+          "sha256": "96b1566899c8f7765c6350e7d3446b5e4b9e97f3df745d80db84ac377fa2a587"
         },
         {
           "path": "tools/vos/cli/admission.py",
@@ -1183,7 +1183,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/admission.json",
-        "sha256": "af069fbb6a866d9c59bbdb3c7d5abfc02e2bfdcaf97b48566848ae18596b49c0"
+        "sha256": "c330b7d6de6900fd4bdac2fa703aaa6ef8e58beb7bcf8ddb5d712649e80d1efb"
       },
       "artifact_slot": "admission-artifact",
       "entry": null,
