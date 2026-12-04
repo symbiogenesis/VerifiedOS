@@ -93,14 +93,14 @@ class _Identity:
 
 
 def _bytes_identity(data: bytes) -> _Identity:
-    return _Identity(hashlib.sha256(data).hexdigest(), len(data))
+    return _Identity(receipts.digest_bytes(data), len(data))
 
 
 def _gzip_identity(source: BinaryIO) -> _Identity:
     try:
         with gzip.GzipFile(fileobj=source) as decoded:
-            digest = hashlib.file_digest(decoded, "sha256").hexdigest()
-            return _Identity(digest, decoded.tell())
+            digest, size = receipts.digest_stream(decoded)
+            return _Identity(digest, size)
     except (OSError, EOFError, zlib.error):
         # Preserve the one-shot decoder's error classification and diagnostics.
         source.seek(0)

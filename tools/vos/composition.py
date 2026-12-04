@@ -5,7 +5,6 @@ The roster owns executable status. These projections bind declarations and bytes
 neither a derivation reference nor a build record supplies admission evidence.
 """
 
-import hashlib
 import json
 import re
 from contextlib import contextmanager
@@ -14,7 +13,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Iterator, cast
 
-from vos import boot, composer, source_bindings
+from vos import boot, composer, receipts, source_bindings
 from vos import image as elf_image
 from vos.jsonutil import unique_object
 from vos.schema import strict_integer_validator
@@ -71,7 +70,7 @@ def _checked_scope() -> Iterator[set[tuple[str, str]]]:
 
 
 def digest(data: bytes) -> str:
-    return hashlib.sha256(data).hexdigest()
+    return receipts.digest_bytes(data)
 
 
 def _path(root: Path, relative: str) -> Path:

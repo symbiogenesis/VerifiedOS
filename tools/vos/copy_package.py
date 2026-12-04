@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """Prepare the [standalone copy source recipe](../../docs/implementation/contracts/fixed-packages.md#standalone-copy-service-source-recipe)."""
 
-import hashlib
 import json
 import re
 import subprocess
@@ -13,7 +12,7 @@ from vos import copy_notification, copy_service, copy_target
 from vos.atomic import atomic_path
 from vos.copy_package_sources import ADAPTERS, C_FILES, DATA_INPUTS, source_paths
 from vos.jsonutil import unique_object
-from vos.receipts import digest
+from vos.receipts import digest, digest_bytes
 
 FORMAT: Final = "verifiedos-copy-package-sources-1"
 RECORD: Final = "source-record.json"
@@ -119,8 +118,8 @@ def _outputs(captured: dict[str, bytes], staging: Path) -> dict[str, bytes]:
 def _record(captured: dict[str, bytes], outputs: dict[str, bytes]) -> dict[str, object]:
     return {
         "format": FORMAT, "member": "copy-service",
-        "sources": {name: hashlib.sha256(raw).hexdigest() for name, raw in captured.items()},
-        "outputs": {name: hashlib.sha256(raw).hexdigest() for name, raw in sorted(outputs.items())},
+        "sources": {name: digest_bytes(raw) for name, raw in captured.items()},
+        "outputs": {name: digest_bytes(raw) for name, raw in sorted(outputs.items())},
         "recipe": {"translation_unit": "src/package_unit.c", "include_directories": ["include"],
                    "compiler_arguments": ["-S", "-fverifiedos-typed"], "assembly_adapters": list(ADAPTERS),
                    "dead_elimination": False, "comparison_wrapper": False},
@@ -207,7 +206,7 @@ def _checked_sources_detail(
     if record != expected or raw != _encoded(expected):
         raise PackageError("prepared copy package record differs from the current source recipe")
     for name, blob in outputs.items():
-        if not paths[name].is_file() or digest(paths[name]) != hashlib.sha256(blob).hexdigest():
+        if not paths[name].is_file() or digest(paths[name]) != digest_bytes(blob):
             raise PackageError(f"prepared copy package output differs: {name}")
     _stable(root, captured, verify_closure=True)
     if paths[RECORD].read_bytes() != raw:
@@ -257,7 +256,7 @@ def check_syntax(root: Path, prepared: Path, work: Path) -> dict[str, object]:
     if digest(compiler) != compiler_sha:
         raise PackageError("native syntax compiler or prepared package changed during compilation")
     for name, blob in outputs.items():
-        if not paths[name].is_file() or digest(paths[name]) != hashlib.sha256(blob).hexdigest():
+        if not paths[name].is_file() or digest(paths[name]) != digest_bytes(blob):
             raise PackageError(f"prepared copy package output differs: {name}")
     if not paths[RECORD].is_file() or paths[RECORD].read_bytes() != _encoded(record):
         raise PackageError("prepared copy package record changed during checking")
@@ -266,7 +265,7 @@ def check_syntax(root: Path, prepared: Path, work: Path) -> dict[str, object]:
         "format": "verifiedos-copy-package-native-syntax-control-1",
         "scope": "strict native C syntax only",
         "root": str(root.resolve()),
-        "source_record_sha256": hashlib.sha256(_encoded(record)).hexdigest(),
+        "source_record_sha256": digest_bytes(_encoded(record)),
         "compiler": str(compiler), "compiler_sha256": compiler_sha, "compiler_version": version.stdout,
         "command": command, "working_directory": str(staged),
         "returncode": done.returncode, "stdout": done.stdout, "stderr": done.stderr,

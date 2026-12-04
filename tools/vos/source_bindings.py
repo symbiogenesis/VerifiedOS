@@ -9,7 +9,6 @@ products, admission tiers or proof evidence.
 """
 
 import ast
-import hashlib
 import json
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -17,7 +16,7 @@ from typing import Any, Final
 
 from vos import copy_package_sources, python_dependencies
 from vos.jsonutil import unique_object
-from vos.receipts import atomic_path, digest
+from vos.receipts import atomic_path, digest, digest_bytes
 
 OWNER: Final = "tools/vos/source_bindings.py"
 COMPOSITION: Final = "tools/composer/m8a-composition.json"
@@ -215,7 +214,7 @@ def _render(session: _Session, relative: str) -> str:
             if not isinstance(descriptor, dict) or descriptor.get("path") != path:
                 raise SourceBindingError(f"source-binding package path disagrees: {package}")
             matches[0]["sources"] = _references(session, f"{package}-package")
-            matches[0]["descriptor"]["sha256"] = hashlib.sha256(_render(session, path).encode("utf-8")).hexdigest()
+            matches[0]["descriptor"]["sha256"] = digest_bytes(_render(session, path).encode("utf-8"))
         return json.dumps(raw, indent=2, ensure_ascii=False, allow_nan=False) + "\n"
     raise SourceBindingError(f"no declared source-binding artifact: {relative}")
 
