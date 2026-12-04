@@ -1,0 +1,120 @@
+{
+  "production_source_sha256": "2997ffebcfa67f0bdb10f37470464bbb06750e2a66d3a5b764620132cbb9d85d",
+  "setup": "Separate disposable copies of the exact production C package. Each replaces one uniquely matched source span. GenMC reuses the same RC11 settings, frontend and runtime headers as the clean positive cases. A fifteen-second command deadline did not fire.",
+  "definitions": {
+    "suppressed-recheck": "Preserve the atomic arm and return quiet without re-reading either index.",
+    "relaxed-publication": "Weaken only the host producer's head publication from sequentially consistent to relaxed; leave the notification exchange and acquire-side reader intact."
+  },
+  "cases": [
+    {
+      "name": "suppressed-recheck",
+      "case": "WAKE_RACE",
+      "mutation_source_sha256": "1486b1836d07845a1398661546e6b7529e8c70accb06de1b9495baf4be602bae",
+      "native_compile_exit_status": 0,
+      "llvm_compile_exit_status": 0,
+      "llvm_input_sha256": "3072a7ad3555c6bb159c3949bfdf58ae035468368c39b1d5c603aa16d1983e5d",
+      "checker_exit_status": 42,
+      "checker_diagnostic": "Assertion violation: !quiet || !outstanding || pending",
+      "complete_executions": 0,
+      "checker_wall_seconds": 0.021,
+      "native_compile_argv": [
+        "CLANG",
+        "-Wall",
+        "-Wextra",
+        "-Wstrict-prototypes",
+        "-Werror",
+        "-pedantic",
+        "-std=c17",
+        "-pthread",
+        "-Iinclude",
+        "-DVOS_COPY_CAMPAIGN=WAKE_RACE",
+        "test/concurrency.c",
+        "-o",
+        "native-control"
+      ],
+      "llvm_compile_argv": [
+        "CLANG",
+        "-fno-discard-value-names",
+        "-Xclang",
+        "-disable-O0-optnone",
+        "-g",
+        "-gline-tables-only",
+        "-std=c17",
+        "-pthread",
+        "-Iinclude",
+        "-DVOS_COPY_CAMPAIGN=WAKE_RACE",
+        "-IGENMC_RUNTIME_HEADERS",
+        "-S",
+        "-emit-llvm",
+        "-o",
+        "control.ll",
+        "test/concurrency.c"
+      ],
+      "checker_argv": [
+        "GENMC",
+        "-rc11",
+        "-disable-mm-detector",
+        "-disable-estimation",
+        "-mode=verify",
+        "-print-error-trace",
+        "--",
+        "control.ll"
+      ]
+    },
+    {
+      "name": "relaxed-publication",
+      "case": "TRANSFER_UNARMED",
+      "mutation_source_sha256": "9835beb51a91e6d213281e0b6d39224d52bee14ab178d6f4fb1ccbb287bb67ac",
+      "native_compile_exit_status": 0,
+      "llvm_compile_exit_status": 0,
+      "llvm_input_sha256": "0f83f2ab26e12fed013df9d302fe754738194d3a9ee7faec0dfcc9f90f255539",
+      "checker_exit_status": 42,
+      "checker_diagnostic": "Non-atomic race!",
+      "complete_executions": 1,
+      "checker_wall_seconds": 0.065,
+      "native_compile_argv": [
+        "CLANG",
+        "-Wall",
+        "-Wextra",
+        "-Wstrict-prototypes",
+        "-Werror",
+        "-pedantic",
+        "-std=c17",
+        "-pthread",
+        "-Iinclude",
+        "-DVOS_COPY_CAMPAIGN=TRANSFER_UNARMED",
+        "test/concurrency.c",
+        "-o",
+        "native-control"
+      ],
+      "llvm_compile_argv": [
+        "CLANG",
+        "-fno-discard-value-names",
+        "-Xclang",
+        "-disable-O0-optnone",
+        "-g",
+        "-gline-tables-only",
+        "-std=c17",
+        "-pthread",
+        "-Iinclude",
+        "-DVOS_COPY_CAMPAIGN=TRANSFER_UNARMED",
+        "-IGENMC_RUNTIME_HEADERS",
+        "-S",
+        "-emit-llvm",
+        "-o",
+        "control.ll",
+        "test/concurrency.c"
+      ],
+      "checker_argv": [
+        "GENMC",
+        "-rc11",
+        "-disable-mm-detector",
+        "-disable-estimation",
+        "-mode=verify",
+        "-print-error-trace",
+        "--",
+        "control.ll"
+      ]
+    }
+  ]
+}

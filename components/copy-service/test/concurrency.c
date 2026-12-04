@@ -21,7 +21,7 @@ enum campaign {
 #endif
 
 #ifdef VOS_COPY_WITNESS
-extern void __VERIFIER_assume(int condition);
+#include <genmc.h>
 #endif
 
 static vos_copy_ring ring;
