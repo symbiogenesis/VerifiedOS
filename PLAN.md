@@ -512,7 +512,7 @@ The generated view reports M8a leaf joins from [work-order.json](docs/implementa
 | M5.3d-ii | available for authoring | n/a |
 | M7.1a-ii | available for authoring | Q39: qualified locked compiler identity for the final shared target capture; Q43: genuine unchanged compiler reuse before repeated final builds; M5.3d-ii: storage and separate crypto compartment; M7.1b: target supervisor; M7.1c: image-bound admission record; M7.1d: typed composition input, recipe membership and package graph |
 | M7.1b | available for authoring | M7.1d: generated immutable manifest from the typed composition input; M7.1a-ii: shared target call, completion and restart observations |
-| M7.1c | available for authoring | M7.1d: real package graph and projected admission request skeleton; M7.1a-ii: real image and member derivation records |
+| M7.1c | blocked: R-18-018(b) executable TAL profile and checker; artifact-local source correspondence and CIC consumer; authenticated generation state and installed storage role split | M7.1d: real package graph and projected admission request skeleton; M7.1a-ii: real image and member derivation records |
 | M7.1d | available for authoring | M7.1a-ii: real member package descriptors |
 | M7.2 | available for authoring | M7.1a-ii: accepted roster and complete allocation capture |
 | M7.3 | available for authoring | M7.1a-ii: accepted roster and complete queue capture |

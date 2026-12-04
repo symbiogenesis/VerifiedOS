@@ -359,7 +359,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/crypto-core.json",
-        "sha256": "130c59138de696c3e49ad73cd189d57d00bc98e238d6738b4cd46b87fc4a8f1e"
+        "sha256": "f8ab7f320aa1b20fbab5e3c9cf5479cf8e91911264b426fe472220eef99ab5dc"
       },
       "artifact_slot": "crypto-core-artifact",
       "entry": null,
@@ -391,7 +391,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/storage.json",
-        "sha256": "2006e6d8d6323552c7c8495f9118828f19a866e89bec2cac92f7fff85348b6a9"
+        "sha256": "028f16ebd24575f982bc42b118d3025bec93dca48e827db4b5412ae22e481d1d"
       },
       "artifact_slot": "storage-artifact",
       "entry": null,
@@ -526,7 +526,7 @@
         },
         {
           "path": "tools/vos/cli/copy_service.py",
-          "sha256": "528817b4c6e1713fe9f7f735c9fe4bb72d80d752783d82b91b0ad25a807a9ebd"
+          "sha256": "7f40747ca5506c850f7864ac7b01e51db8c1f3b732fc06a22d73e3be03316406"
         },
         {
           "path": "tools/vos/compiler_component.py",
@@ -553,12 +553,16 @@
           "sha256": "66c87ce0bbaaf1e1c110710b9b8612795f25578eb7becba57c1610fa6fc4f19c"
         },
         {
+          "path": "tools/vos/copy_envelope.py",
+          "sha256": "1ed6288ea3f9ca3285ddbe7d1a3b0f266f2b0cdefcc9820eb0407a0c6521db48"
+        },
+        {
           "path": "tools/vos/copy_notification.py",
           "sha256": "2d848c16312476b7976a9fde16838211e1abdd34b10832ef8897ef422062bd15"
         },
         {
           "path": "tools/vos/copy_package.py",
-          "sha256": "7113a8f4e488d6348e2adb58948bd6b84601820b11aa0d70b61d2e3c3a529d59"
+          "sha256": "f20182baa67f502841abfc7ddaadd4c5e4747a216671640c5cd349a469248f48"
         },
         {
           "path": "tools/vos/copy_package_sources.py",
@@ -715,7 +719,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/copy-service.json",
-        "sha256": "fe8d1f2a7bab826d8582c5af90e9188f637e149b4255c01f0f1352a5d7a2cfb3"
+        "sha256": "f1b12f24da07365ea10da84c87bae21419d01c6daa324818d8b1778d2178cf46"
       },
       "artifact_slot": "copy-service-artifact",
       "entry": null,

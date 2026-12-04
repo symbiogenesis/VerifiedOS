@@ -120,7 +120,7 @@
     },
     {
       "path": "tools/vos/cli/copy_service.py",
-      "sha256": "528817b4c6e1713fe9f7f735c9fe4bb72d80d752783d82b91b0ad25a807a9ebd"
+      "sha256": "7f40747ca5506c850f7864ac7b01e51db8c1f3b732fc06a22d73e3be03316406"
     },
     {
       "path": "tools/vos/compiler_component.py",
@@ -147,12 +147,16 @@
       "sha256": "66c87ce0bbaaf1e1c110710b9b8612795f25578eb7becba57c1610fa6fc4f19c"
     },
     {
+      "path": "tools/vos/copy_envelope.py",
+      "sha256": "1ed6288ea3f9ca3285ddbe7d1a3b0f266f2b0cdefcc9820eb0407a0c6521db48"
+    },
+    {
       "path": "tools/vos/copy_notification.py",
       "sha256": "2d848c16312476b7976a9fde16838211e1abdd34b10832ef8897ef422062bd15"
     },
     {
       "path": "tools/vos/copy_package.py",
-      "sha256": "7113a8f4e488d6348e2adb58948bd6b84601820b11aa0d70b61d2e3c3a529d59"
+      "sha256": "f20182baa67f502841abfc7ddaadd4c5e4747a216671640c5cd349a469248f48"
     },
     {
       "path": "tools/vos/copy_package_sources.py",
@@ -319,7 +323,7 @@
       "id": "copy-service-boundary",
       "source": {
         "path": "components/copy-service/README.md",
-        "sha256": "aeda4ef740c095b162e124326b4e569ea79a5f35b0afc5e5e0f3695649d86aad"
+        "sha256": "4be5ab0920b3d98553f6d243b12aae1770a8d42415acaad5b83b80a65f7863e0"
       }
     }
   ],
