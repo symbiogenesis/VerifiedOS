@@ -413,20 +413,20 @@ These figures cover the priced reference-build, assessment and named hardening b
 <!-- estimate-summary:start -->
 | Measure | Value |
 | --- | --- |
-| Total estimate midpoint h | 5,061.9 |
-| Total estimate range h | 3,449.8–6,674 |
+| Total estimate midpoint h | 5,064.9 |
+| Total estimate range h | 3,451.8–6,678 |
 | Completed scope h | 1,437 |
 | Complete by estimate % | 28.4 |
-| Remaining h | 3,624.9 |
-| Committed remaining h | 2,108.9 |
-| Open class I h | 546 |
+| Remaining h | 3,627.9 |
+| Committed remaining h | 2,111.9 |
+| Open class I h | 549 |
 | Open class X h | 3,078.9 |
 | Retained completion estimate h | 834 |
 | Unmeasured completed items | 73 |
-| Calibrated total h | 6,196.7 |
+| Calibrated total h | 6,198.8 |
 | Committed M8a open h | 71 |
 | Committed M8b open h | 105.5 |
-| Other committed open h | 1,932.4 |
+| Other committed open h | 1,935.4 |
 | Conditional open h | 1,022 |
 | Unfunded option open h | 494 |
 | Committed M8a open class X h | 16 |
@@ -1455,7 +1455,7 @@ The ring data plane is brought up in its contract order: the common ring schema 
     * **Check:** both generations admitted by the ordinary path and booted by the transactor with health-gated rollback intact, the mint reachable only through the consent act, the composition mode entered and left as R-11-018 requires, and the install's proof checking staying inside R-06-015a's declared budget. **Join:** Q26 prices the occupancy and the storage this act needs; Q9 measures its turnaround beside the remote path's.
     * **Done when** the device composes, signs, admits and boots its own generation twice over, once for a package change and once for the base image, with nothing reachable and no artifact another machine produced, and the run records what it occupied rather than only that it finished.
 
-**M6 subtotal:** 665.7 h · 13% · 157.2 h complete · open range 226–791 h.
+**M6 subtotal:** 668.7 h · 13% · 157.2 h complete · open range 228–795 h.
 
 ### M7 · Full emulated system
 
