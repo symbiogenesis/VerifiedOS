@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import tarfile
 import tempfile
+import time
 import weakref
 from collections.abc import Callable
 from copy import deepcopy
@@ -22,6 +23,9 @@ from unittest.mock import patch
 from ci import sail_support_route as route
 from tests import test_fanout_ci as workflows
 from tests.harness import TOOLS, Case, ensure
+
+# Each case owns its fixtures and patches, so sharded cases share no state.
+INDEPENDENT_CASES = True
 
 
 def refuses(call: Callable[[], object]) -> None:
@@ -912,6 +916,8 @@ def standalone_native_replay() -> None:
                 lambda row: next(cmd for cmd in row["commands"] if cmd["label"] == "frozen-0-baseline")["argv"].__setitem__(-4, "/host/support"),
                 lambda row: next(cmd for cmd in row["commands"] if cmd["label"] == "frozen-0-candidate").pop("frozen_query_source"),
                 lambda row: next(cmd for cmd in row["commands"] if cmd["label"] == "baseline-build").update(cwd="/foreign/baseline-source/upstream"),
+                lambda row: next(cmd for cmd in row["commands"] if cmd["label"] == "baseline-build")["argv"].__setitem__(-2, "0"),
+                lambda row: next(cmd for cmd in row["commands"] if cmd["label"] == "baseline-build")["argv"].__setitem__(-2, "two"),
                 lambda row: next(cmd for cmd in row["commands"] if cmd["label"] == "native-plugin-build").update(strict=False),
                 lambda row: next(cmd for cmd in row["commands"] if cmd["label"] == "strict-0").update(strict=False),
                 lambda row: next(cmd for cmd in row["commands"] if cmd["label"] == "closure")["argv"].append("foreign"),
@@ -1060,6 +1066,96 @@ def support_kernel_partitions() -> None:
                                          support_expected))
 
 
+def parallel_queries_keep_deterministic_order() -> None:
+    """Concurrent read-only query/frozen batches serialize receipt updates in exact order."""
+    with tempfile.TemporaryDirectory(prefix="vos-sail-parallel-") as directory:
+        root = Path(directory)
+        side = root / "side"
+        (side / "tools/opam").mkdir(parents=True)
+        (side / route.RECIPE).write_text('{}', encoding="utf-8")
+        modules = ["M0", "M1", "M2"]
+        queries = [{"query": f"Require Import SailStdpp.{m}.\n",
+                    "query_sha256": hashlib.sha256(f"Require Import SailStdpp.{m}.\n".encode()).hexdigest(),
+                    "baseline_sha256": hashlib.sha256(f"reading-{m}\n".encode()).hexdigest()} for m in modules]
+        frozen = side / "frozen.json"
+        route.write(frozen, {"queries": queries})
+        found = {"support_axioms": [], "frozen_inventory": {
+            "path": "frozen.json", "sha256": route.receipts.digest(frozen)}}
+
+        class FakeProc:
+            """Minimal Popen stand-in supporting context management and communicate."""
+
+            returncode = 0
+
+            def __init__(self, out: str) -> None:
+                self._out = out
+
+            def __enter__(self) -> FakeProc:
+                return self
+
+            def __exit__(self, *_args: object) -> bool:
+                return False
+
+            def communicate(self, timeout: int | None = None) -> tuple[str, str]:
+                del timeout
+                return self._out, ""
+
+        def fake_popen(argv: list[str], *, env: dict[str, str] | None = None,
+                       **_kwargs: object) -> FakeProc:
+            source = Path(argv[-1])
+            stem = source.stem
+            # Reverse delay for numbered tasks so higher indices finish first.
+            if (match := re.search(r"(\d+)$", stem)) is not None:
+                time.sleep(0.015 * max(0, 2 - int(match[1])))
+            if stem.startswith("Inventory_"):
+                idx = int(stem.rsplit("_", 1)[1])
+                out = route.proofaudit.EMPTY_BLACKLIST + f"\nSailStdpp.{modules[idx]}.sym: unit\n"
+            elif stem == "Support_Native_Census":
+                ensure(env is not None, "census env passed")
+                output = Path((env or {})[route.OUTPUT_VARIABLE])
+                output.write_text('{ "schema": "' + route.CENSUS_SCHEMA + '" }\n', encoding="utf-8")
+                ident = route.output_identity(output)
+                out = json.dumps({"schema": route.OUTPUT_SCHEMA, "census_schema": route.CENSUS_SCHEMA,
+                                  **{k: ident[k] for k in ("path", "bytes", "blake2b_256")}})
+            elif stem.startswith("Support_Reading_"):
+                idx = int(stem.rsplit("_", 1)[1])
+                out = f"module {modules[idx]}"
+            elif stem.startswith("Assumptions_"):
+                idx = int(stem.rsplit("_", 1)[1])
+                out = route.proofaudit.MARKER + f"SailStdpp.{modules[idx]}.sym\nClosed under the global context\n"
+            elif stem.startswith("Alias_Assumptions_"):
+                out = ""
+            else:
+                idx = int(stem.rsplit("_", 1)[1])
+                out = f"reading-{modules[idx]}\n"
+            return FakeProc(out)
+
+        with patch.dict(route.os.environ, {"TESTED_REVISION": "a" * 40, "GITHUB_SHA": "a" * 40}), \
+                patch.object(route, "_jobs", return_value=4), \
+                patch.object(subprocess, "Popen", side_effect=fake_popen):
+            campaign = route.Campaign(root / "campaign", side, "build")
+            api = SimpleNamespace(
+                parse_search_requests=lambda *_args, **_kwargs: [],
+                reading_targets=lambda _metadata: [("module", "SailStdpp." + m) for m in modules],
+                census=lambda *_args, **_kwargs: {
+                    "SailStdpp." + m: {"symbols": [{"name": f"SailStdpp.{m}.sym", "type": "unit",
+                                                    "assumptions": [], "claims": []}],
+                                       "alias_audits": []} for m in modules})
+            with patch.object(route, "census_api", return_value=api):
+                route.audit_sources(campaign, found, [side / f"{m}.v" for m in modules], [])
+                route.freeze_sources(campaign, found, side / "baseline", side / "candidate", [])
+        expected = [*(f"inventory-{i}" for i in range(3)),
+                    "support-native-census",
+                    *(f"support-reading-{i}" for i in range(3)),
+                    *(f"assumptions-{i}" for i in range(3)),
+                    *(f"alias-assumptions-{i}" for i in range(3)),
+                    *(f"frozen-{i}-{s}" for i in range(3) for s in ("baseline", "candidate"))]
+        ensure([cmd["label"] for cmd in campaign.report["commands"]] == expected,
+               f"parallel commands lost deterministic order: {[cmd['label'] for cmd in campaign.report['commands']]}")
+        ensure(route.load(campaign.upload / "receipt.json")["commands"] == campaign.report["commands"],
+               "receipt.json on disk differs from in-memory ordered commands")
+
+
 def cases() -> list[Case]:
     return [Case("canonical-json-streaming", canonical_json_streaming),
             Case("main-revision-guards", revision_guards), Case("immutable-assets", asset_guards),
@@ -1070,6 +1166,7 @@ def cases() -> list[Case]:
             Case("complete-join-required-steps", complete_join_and_missing_steps),
             Case("support-kernel-partitions", support_kernel_partitions),
             Case("valid-temporary-query-compiler-argv", temporary_query_compiler_argv),
+            Case("parallel-queries-keep-deterministic-order", parallel_queries_keep_deterministic_order),
             Case("native-complete-identity-population", native_identity_population),
             Case("native-duplicate-json-and-streams", duplicate_json_and_streams),
             Case("native-expected-refusal-exits", expected_native_refusal_exits),

@@ -18,9 +18,11 @@ import signal
 import subprocess
 import sys
 import tarfile
+import threading
 import time
 import urllib.request
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path, PurePosixPath
 from types import SimpleNamespace
 from typing import Any, Protocol, cast
@@ -365,6 +367,7 @@ class Campaign:
                                 OPAMROOTISOK="1", OPAMJOBS="2", OPAMCOLOR="never")
         self.environment.pop(OUTPUT_VARIABLE, None)
         self.environment.pop(PROGRESS_VARIABLE, None)
+        self._lock = threading.Lock()
         self.report: dict[str, Any] = {"schema": SCHEMA, "phase": phase, "status": "pending",
             "run_id": os.environ.get("GITHUB_RUN_ID"), "run_attempt": os.environ.get("GITHUB_RUN_ATTEMPT"),
             "revision": os.environ["TESTED_REVISION"], "dispatch_revision": os.environ["GITHUB_SHA"],
@@ -376,22 +379,30 @@ class Campaign:
     def save(self) -> None:
         write(self.upload / "receipt.json", self.report)
 
+    def update_command(self, label: str, **fields: object) -> None:
+        with self._lock:
+            record = next(cmd for cmd in reversed(self.report["commands"]) if cmd["label"] == label)
+            record.update(fields)
+            self.save()
+
     def run(self, label: str, argv: list[str], cwd: Path, *, strict: bool = False,
             timeout: int = 10800, refusal: bool = False) -> subprocess.CompletedProcess[str]:
         start = time.monotonic()
-        record: dict[str, Any] = {"label": label, "argv": argv, "cwd": str(cwd), "status": "pending",
-            "process_completed": False, "exit": None, "strict": strict, "timed_out": False,
-            "expected_refusal": refusal, "native_environment": {name: self.environment[name] for name in
-                ("OPAMROOT", "OPAMSWITCH", "OPAM_SWITCH_PREFIX", "VOS_CENSUS_MODE", "VOS_CENSUS_TARGETS",
-                 *REQUEST_VARIABLES, OUTPUT_VARIABLE, PROGRESS_VARIABLE, "OCAMLPATH") if name in self.environment},
-            "request_source_before": request_source(self.environment, self.root), "request_source_after": None,
-            "output_file_before": output_intent(self.environment, self.root), "output_file_after": None}
-        self.report["commands"].append(record)
-        self.save()
+        with self._lock:
+            environment = dict(self.environment)
+            record: dict[str, Any] = {"label": label, "argv": argv, "cwd": str(cwd), "status": "pending",
+                "process_completed": False, "exit": None, "strict": strict, "timed_out": False,
+                "expected_refusal": refusal, "native_environment": {name: environment[name] for name in
+                    ("OPAMROOT", "OPAMSWITCH", "OPAM_SWITCH_PREFIX", "VOS_CENSUS_MODE", "VOS_CENSUS_TARGETS",
+                     *REQUEST_VARIABLES, OUTPUT_VARIABLE, PROGRESS_VARIABLE, "OCAMLPATH") if name in environment},
+                "request_source_before": request_source(environment, self.root), "request_source_after": None,
+                "output_file_before": output_intent(environment, self.root), "output_file_after": None}
+            self.report["commands"].append(record)
+            self.save()
         launched = False
         completed = False
         try:
-            with subprocess.Popen(argv, cwd=cwd, env=self.environment, stdin=subprocess.DEVNULL,
+            with subprocess.Popen(argv, cwd=cwd, env=environment, stdin=subprocess.DEVNULL,
                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
                                   encoding="utf-8", errors="replace", start_new_session=sys.platform == "linux") as process:
                 launched = True
@@ -414,8 +425,6 @@ class Campaign:
                         stdout, stderr = process.communicate()
                 result = subprocess.CompletedProcess(argv, 124 if limited else process.returncode, stdout, stderr)
             completed = True
-            record.update(status="timed-out" if limited else "completed", process_completed=completed,
-                          exit=result.returncode, timed_out=limited)
             log = self.upload / (label + ".log")
             log.write_text(result.stdout + result.stderr, encoding="utf-8", newline="")
             streams: dict[str, dict[str, str]] = {}
@@ -423,23 +432,33 @@ class Campaign:
                 retained = self.upload / (label + "." + name + ".log")
                 retained.write_text(value, encoding="utf-8", newline="")
                 streams[name] = {"path": retained.name, "sha256": receipts.digest(retained)}
-            record.update(seconds=time.monotonic() - start, log=log.name,
-                          log_sha256=receipts.digest(log), streams=streams)
-            record["request_source_after"] = request_source(self.environment, self.root)
-            output = self.environment.get(OUTPUT_VARIABLE)
+            request_after = request_source(environment, self.root)
+            output = environment.get(OUTPUT_VARIABLE)
+            output_after: dict[str, Any] | None = None
+            output_partial: str | None = None
             if output is not None and (Path(output).exists() or Path(output).is_symlink()):
-                record["output_file_after"] = output_identity(Path(output))
+                output_after = output_identity(Path(output))
                 if result.returncode != 0:
                     partial = self.upload / ("partial-" + Path(output).name)
                     shutil.copyfile(output, partial)
-                    record["output_partial"] = partial.name
-            self.save()
+                    output_partial = partial.name
+            with self._lock:
+                record.update(status="timed-out" if limited else "completed", process_completed=completed,
+                              exit=result.returncode, timed_out=limited, seconds=time.monotonic() - start,
+                              log=log.name, log_sha256=receipts.digest(log), streams=streams,
+                              request_source_after=request_after)
+                if output_after is not None:
+                    record["output_file_after"] = output_after
+                if output_partial is not None:
+                    record["output_partial"] = output_partial
+                self.save()
         except BaseException as error:
             status = ("interrupted" if not isinstance(error, Exception) else
                       "recording-error" if completed else "execution-error" if launched else "launch-error")
-            record.update(status=status, seconds=time.monotonic() - start,
-                          error_type=type(error).__name__, error=str(error))
-            self.save()
+            with self._lock:
+                record.update(status=status, seconds=time.monotonic() - start,
+                              error_type=type(error).__name__, error=str(error))
+                self.save()
             raise
         if record["request_source_before"] != record["request_source_after"]:
             raise ValueError("native resolution-request input changed during execution: " + label)
@@ -577,11 +596,36 @@ def command_streams(root: Path, command: dict[str, Any]) -> tuple[str, str]:
     return values[0], values[1]
 
 
+def _jobs() -> int:
+    return max(1, os.process_cpu_count() or 2)
+
+
+def _run_parallel[T, R](
+    campaign: Campaign,
+    items: Sequence[T],
+    worker: Callable[[T], R],
+    expected_labels: Callable[[T], list[str]],
+    jobs: int,
+) -> list[R]:
+    if len(items) <= 1 or jobs <= 1:
+        return [worker(item) for item in items]
+    with campaign._lock:
+        start = len(campaign.report["commands"])
+    with ThreadPoolExecutor(max_workers=min(jobs, len(items))) as pool:
+        results = list(pool.map(worker, items))
+    ordered = [label for item in items for label in expected_labels(item)]
+    with campaign._lock:
+        tail = campaign.report["commands"][start:]
+        by_label = {cmd["label"]: cmd for cmd in tail}
+        if len(tail) == len(ordered) and set(by_label) == set(ordered):
+            campaign.report["commands"][start:] = [by_label[label] for label in ordered]
+            campaign.save()
+    return results
+
+
 def query(campaign: Campaign, label: str, text: str, mappings: list[str], *,
           refusal: bool = False, source_name: str | None = None,
           census_output: Path | None = None) -> subprocess.CompletedProcess[str]:
-    campaign.environment.pop(OUTPUT_VARIABLE, None)
-    campaign.environment.pop(PROGRESS_VARIABLE, None)
     folder = campaign.root / "native-queries"
     folder.mkdir(exist_ok=True)
     name = source_name or label.replace("-", "_").title() + ".v"
@@ -590,17 +634,20 @@ def query(campaign: Campaign, label: str, text: str, mappings: list[str], *,
     source = folder / name
     source.write_text(text, encoding="utf-8", newline="")
     (campaign.upload / ("query-" + label + ".v")).write_bytes(source.read_bytes())
-    if census_output is not None:
-        campaign.environment[OUTPUT_VARIABLE] = str(census_output)
+    with campaign._lock:
+        campaign.environment.pop(OUTPUT_VARIABLE, None)
+        campaign.environment.pop(PROGRESS_VARIABLE, None)
+        if census_output is not None:
+            campaign.environment[OUTPUT_VARIABLE] = str(census_output)
     try:
         result = campaign.run(label, campaign.executable(["rocq", "c", *mappings,
                               *STRICT, str(source)]), campaign.root, refusal=refusal)
     finally:
-        campaign.environment.pop(OUTPUT_VARIABLE, None)
-        campaign.environment.pop(PROGRESS_VARIABLE, None)
-    campaign.report["commands"][-1].update(query_source="query-" + label + ".v",
-        query_sha256=receipts.digest(source), native_source_name=source.name)
-    campaign.save()
+        with campaign._lock:
+            campaign.environment.pop(OUTPUT_VARIABLE, None)
+            campaign.environment.pop(PROGRESS_VARIABLE, None)
+    campaign.update_command(label, query_source="query-" + label + ".v",
+                            query_sha256=receipts.digest(source), native_source_name=source.name)
     if not refusal and result.stderr.strip():
         raise ValueError("native query printed a diagnostic: " + label)
     return result
@@ -608,25 +655,34 @@ def query(campaign: Campaign, label: str, text: str, mappings: list[str], *,
 
 def native_readings(campaign: Campaign, api: CensusAPI, metadata: object,
                     roots: list[str], mappings: list[str], prefix: str) -> dict[str, str]:
-    readings: dict[str, str] = {}
     targets = api.reading_targets(metadata)
     if len(targets) != len(set(targets)):
         raise ValueError("native reading targets repeat")
-    for index, (kind, name) in enumerate(targets):
+    for kind, _ in targets:
         if kind not in {"module", "module-type"}:
             raise ValueError("unsupported native reading kind")
+
+    def read_target(pair: tuple[int, tuple[str, str]]) -> str:
+        index, (kind, name) = pair
         command = "Print Module " if kind == "module" else "Print Module Type "
         text = "Require " + " ".join(roots) + ".\n" + proofaudit.SETTINGS + command + name + ".\n"
-        readings[kind + ":" + name] = query(campaign, prefix + "-reading-" + str(index),
-                                          text, mappings).stdout
-    return readings
+        return query(campaign, prefix + "-reading-" + str(index), text, mappings).stdout
+
+    outputs = _run_parallel(
+        campaign, list(enumerate(targets)), read_target,
+        lambda pair: [prefix + "-reading-" + str(pair[0])], _jobs())
+    return {kind + ":" + name: out for (kind, name), out in zip(targets, outputs, strict=True)}
 
 
 def native_dataset(campaign: Campaign, api: CensusAPI, roots: list[str],
                    mappings: list[str], prefix: str) -> tuple[dict[str, Any], dict[str, str], dict[str, str]]:
-    searches = {module: query(campaign,
-        ("inventory-" if prefix == "support" else "control-inventory-") + str(index),
-        proofaudit.inventory_query(module), mappings).stdout for index, module in enumerate(roots)}
+    inv_prefix = "inventory-" if prefix == "support" else "control-inventory-"
+    search_outputs = _run_parallel(
+        campaign, list(enumerate(roots)),
+        lambda pair: query(campaign, inv_prefix + str(pair[0]),
+                           proofaudit.inventory_query(pair[1]), mappings).stdout,
+        lambda pair: [inv_prefix + str(pair[0])], _jobs())
+    searches = dict(zip(roots, search_outputs, strict=True))
     requests = api.parse_search_requests(searches, expected_modules=roots)
     retained = campaign.upload / (prefix + "-requests.json")
     write(retained, requests)
@@ -639,11 +695,15 @@ def native_dataset(campaign: Campaign, api: CensusAPI, roots: list[str],
     outputs = campaign.root / "native-census-outputs"
     outputs.mkdir(mode=0o700, exist_ok=True)
     output = outputs / (prefix + "-census.json")
-    emitted = query(campaign, prefix + "-native-census",
+    census_label = prefix + "-native-census"
+    emitted = query(campaign, census_label,
                     "Require " + " ".join(roots) + '.\nDeclare ML Module "vos_rocq_census".\n', mappings,
                     census_output=output)
+    with campaign._lock:
+        census_command = next(cmd for cmd in reversed(campaign.report["commands"])
+                              if cmd["label"] == census_label)
     metadata = retain_census_output(emitted.stdout, output, campaign.upload / (prefix + "-census.json"),
-                                    campaign.report["commands"][-1])
+                                    census_command)
     campaign.save()
     readings = native_readings(campaign, api, metadata, roots, mappings, prefix)
     for suffix, value in (("search", searches), ("readings", readings)):
@@ -708,11 +768,12 @@ def audit_sources(campaign: Campaign, found: dict[str, Any], selected: list[Path
     classified = api.census(metadata, searches, readings, expected_modules=modules)
     del metadata, searches, readings
     write(campaign.upload / "support-census-audit.json", classified)
-    audits: dict[str, object] = {}
-    alias_audits: dict[str, object] = {}
-    for index, source in enumerate(selected):
+    jobs = _jobs()
+
+    def check_module_assumptions(pair: tuple[int, Path]) -> tuple[str, list[proofaudit.Symbol]]:
+        index, source = pair
         module = "SailStdpp." + source.stem
-        symbols = classified[module]["symbols"]
+        symbols = cast("list[proofaudit.Symbol]", classified[module]["symbols"])
         checked = query(campaign, "assumptions-" + str(index),
                         proofaudit.assumption_query(module, symbols, fully_qualified=True),
                         candidate_map)
@@ -721,7 +782,11 @@ def audit_sources(campaign: Campaign, found: dict[str, Any], selected: list[Path
             names = {entry.split(" : ", 1)[0] for entry in symbol["assumptions"]}
             if not names <= set(found["support_axioms"]):
                 raise ValueError("native declaration has an undeclared assumption")
-        audits[module] = symbols
+        return module, symbols
+
+    def check_alias_assumptions(pair: tuple[int, Path]) -> tuple[str, dict[str, Any]]:
+        index, source = pair
+        module = "SailStdpp." + source.stem
         bindings = classified[module]["alias_audits"]
         aliases = alias_symbols(bindings)
         checked = query(campaign, "alias-assumptions-" + str(index),
@@ -731,7 +796,14 @@ def audit_sources(campaign: Campaign, found: dict[str, Any], selected: list[Path
         if any({entry.split(" : ", 1)[0] for entry in symbol["assumptions"]} - set(found["support_axioms"])
                for symbol in aliases):
             raise ValueError("native alias target has an undeclared assumption")
-        alias_audits[module] = {"bindings": bindings, "audits": aliases}
+        return module, {"bindings": bindings, "audits": aliases}
+
+    audits = dict(_run_parallel(
+        campaign, list(enumerate(selected)), check_module_assumptions,
+        lambda pair: ["assumptions-" + str(pair[0])], jobs))
+    alias_audits = dict(_run_parallel(
+        campaign, list(enumerate(selected)), check_alias_assumptions,
+        lambda pair: ["alias-assumptions-" + str(pair[0])], jobs))
     if not any(audits.values()):
         raise ValueError("native source inventory enumerated no declaration")
     write(campaign.upload / "native-assumptions.json", audits)
@@ -1028,8 +1100,12 @@ def validate_native_qualification(artifact_root: Path, side: Path, revision: str
     baseline = commands["baseline-build"]
     baseline_source = PurePosixPath(native_path(baseline["cwd"]))
     native_root = PurePosixPath(opam["root"]).parent
+    baseline_tail = executable_tail(baseline)
     if (baseline_source.parent != native_root / "baseline-source"
-            or executable_tail(baseline) != ["dune", "build", "-p", "rocq-sail-stdpp", "-j", "2", "@install"]
+            or len(baseline_tail) != 7
+            or baseline_tail[:5] != ["dune", "build", "-p", "rocq-sail-stdpp", "-j"]
+            or re.fullmatch(r"[1-9][0-9]*", baseline_tail[5]) is None
+            or baseline_tail[6] != "@install"
             or load_paths["baseline"][1] != (baseline_source / "_build/default/src-stdpp").as_posix()):
         raise ValueError("frozen baseline build differs from its locked source/load-path purpose")
     for index, query in enumerate(frozen):
@@ -1182,25 +1258,32 @@ def freeze_sources(campaign: Campaign, found: dict[str, Any], pristine: Path,
                    candidate: Path, mappings: list[str]) -> None:
     root, side = campaign.root, campaign.side
     frozen = load(asset(side, found["frozen_inventory"]))
-    for index, row in enumerate(frozen["queries"]):
+
+    def check_frozen(pair: tuple[int, dict[str, Any]]) -> None:
+        index, row = pair
         if hashlib.sha256(row["query"].encode()).hexdigest() != row["query_sha256"]:
             raise ValueError("frozen query text differs from reviewed query")
-        query = root / ("Frozen_" + str(index) + ".v")
-        query.write_text(row["query"], encoding="utf-8", newline="")
+        query_file = root / ("Frozen_" + str(index) + ".v")
+        query_file.write_text(row["query"], encoding="utf-8", newline="")
         retained = campaign.upload / ("query-frozen-" + str(index) + ".v")
-        shutil.copyfile(query, retained)
+        shutil.copyfile(query_file, retained)
         readings: list[str] = []
         for name, tree in (("baseline", pristine / "_build/default/src-stdpp"),
                            ("candidate", candidate / "src-stdpp")):
-            result = campaign.run("frozen-" + str(index) + "-" + name,
-                campaign.executable(["rocq", "c", *mappings, "-R", str(tree), "SailStdpp", "-q", str(query)]), root)
-            campaign.report["commands"][-1].update(frozen_query_source=retained.name,
-                query_sha256=receipts.digest(query), native_source_name=query.name)
-            campaign.save()
+            label = "frozen-" + str(index) + "-" + name
+            result = campaign.run(label,
+                campaign.executable(["rocq", "c", *mappings, "-R", str(tree), "SailStdpp", "-q", str(query_file)]), root)
+            campaign.update_command(label, frozen_query_source=retained.name,
+                                    query_sha256=receipts.digest(query_file), native_source_name=query_file.name)
             readings.append(result.stdout + result.stderr)
-            query.with_suffix(".vo").unlink(missing_ok=True)
+            query_file.with_suffix(".vo").unlink(missing_ok=True)
         if readings[0] != readings[1] or hashlib.sha256(readings[0].encode()).hexdigest() != row["baseline_sha256"]:
             raise ValueError("frozen elaborated reading differs")
+
+    _run_parallel(
+        campaign, list(enumerate(frozen["queries"])), check_frozen,
+        lambda pair: ["frozen-" + str(pair[0]) + "-baseline", "frozen-" + str(pair[0]) + "-candidate"],
+        _jobs())
 
 
 def qualify(campaign: Campaign, found: dict[str, Any], imported: Path | None) -> None:
@@ -1289,10 +1372,11 @@ def qualify(campaign: Campaign, found: dict[str, Any], imported: Path | None) ->
                 "-Q", str(stdpp), "stdpp"]
     if not all(path.is_dir() for path in (corelib, stdlib, stdpp)):
         raise ValueError("locked dependency load paths absent")
+    jobs = _jobs()
     # The baseline uses its package settings, including warnings; it supplies the
     # frozen reading alone. The candidate uses only the consumer's existing flags.
     campaign.run("baseline-build", campaign.executable(["dune", "build", "-p", "rocq-sail-stdpp",
-                  "-j", "2", "@install"]), pristine)
+                  "-j", str(jobs), "@install"]), pristine)
     candidate_map = [*mappings, "-R", str(candidate / "src-stdpp"), "SailStdpp"]
     order = campaign.run("dependency-order", campaign.executable(["rocq", "dep", "-sort", *candidate_map,
                          *[str(path) for path in sorted((candidate / "src-stdpp").glob("*.v"))
@@ -1309,11 +1393,15 @@ def qualify(campaign: Campaign, found: dict[str, Any], imported: Path | None) ->
     plugin, control_inputs = prepare_native(campaign, candidate_map)
     probes = root / "probes"
     probes.mkdir()
-    for name, entry in found["probes"].items():
-        source = probes / (name + ".v")
-        source.write_bytes(asset(side, entry).read_bytes())
-        campaign.run("probe-compile-" + name, campaign.executable(["rocq", "c", *candidate_map,
-                     "-Q", str(probes), "Qualification", *STRICT, str(source)]), root, strict=True)
+    probe_items = list(found["probes"].items())
+    for name, entry in probe_items:
+        (probes / (name + ".v")).write_bytes(asset(side, entry).read_bytes())
+    _run_parallel(
+        campaign, probe_items,
+        lambda item: campaign.run("probe-compile-" + item[0], campaign.executable([
+            "rocq", "c", *candidate_map, "-Q", str(probes), "Qualification", *STRICT,
+            str(probes / (item[0] + ".v"))]), root, strict=True),
+        lambda item: ["probe-compile-" + item[0]], jobs)
     input_roots = [installed / "bin", installed / "lib", installed / ".opam-switch/build",
                    candidate / "src-stdpp", pristine / "_build/default/src-stdpp", probes, plugin, control_inputs, root / "bin"]
     campaign.report["native_load_paths"] = {"support": candidate_map,
@@ -1325,10 +1413,16 @@ def qualify(campaign: Campaign, found: dict[str, Any], imported: Path | None) ->
     freeze_sources(campaign, found, pristine, candidate, mappings)
     native_controls(campaign, [*candidate_map, "-Q", str(control_inputs), ""])
     support_modules = ["SailStdpp." + path.stem for path in selected]
-    for name, (roots, expected) in kernel_expectations(support_modules, found).items():
+    kernel_items = list(kernel_expectations(support_modules, found).items())
+
+    def check_kernel(item: tuple[str, tuple[list[str], list[str]]]) -> tuple[str, list[str]]:
+        name, (roots, expected) = item
         result = campaign.run("kernel-" + name, campaign.executable(["rocqchk", "-silent", "-o",
                               *candidate_map, "-Q", str(probes), "Qualification", *roots]), root)
-        names = kernel_reading(result.returncode, result.stdout, result.stderr, expected)
+        return name, kernel_reading(result.returncode, result.stdout, result.stderr, expected)
+
+    for name, names in _run_parallel(campaign, kernel_items, check_kernel,
+                                     lambda item: ["kernel-" + item[0]], jobs):
         campaign.report.setdefault("kernel_contexts", {})[name] = names
     publish_native_qualification(campaign, support_modules, input_roots)
     exported = campaign.upload / "sail-support.lock"
