@@ -128,7 +128,8 @@ class Sandbox:
         self.touched.clear()
 
     def check(self, fix: bool = False,
-              through: str | None = None) -> tuple[int, list[str], list[str]]:
+              through: str | None = None,
+              only_rule: str | None = None) -> tuple[int, list[str], list[str]]:
         """Run `tools/check.py` in a subprocess and return `(returncode, lines, failed_rule_ids)`."""
         if fix and not self.fix_ok:
             raise SystemExit("--fix rewrites documents in place, which writes through "
@@ -140,11 +141,14 @@ class Sandbox:
             "import sys; sys.path.insert(0, sys.argv.pop(1)); "
             "import check; raise SystemExit(check.main())",
             str((self.path / CHECKER).parent)] + (["--fix"] if fix else []) + (
-            ["--through", through] if bool(through) else [])
+            ["--through", through] if bool(through) else []) + (
+            ["--only-rule", only_rule] if bool(only_rule) else [])
+        env = ({**os.environ, "VOS_SELFTEST_WORKER": "1", "VOS_RETAINED_WORKERS": "1"}
+               if self.path != self.pristine else None)
         try:
             proc = subprocess.run(argv, cwd=self.path, capture_output=True,
                                   text=True, encoding="utf-8", errors="replace",
-                                  timeout=CHECK_TIMEOUT, check=False)
+                                  timeout=CHECK_TIMEOUT, check=False, env=env)
         except subprocess.TimeoutExpired:
             return 1, [OVERRAN], []
         out: list[str] = [*(proc.stdout or "").splitlines(),
@@ -942,7 +946,10 @@ CASES: list[Case] = [
      _renumber(REGISTER, r"[\w-]+(?= requirements confer a refusal)", 0, "ninety-nine")),
 
     ("K-24", "a multiline prerequisite list loses one enumeration marker",
-     _literal(SPEC, "- (3) A **WCET cost-annotation pass", "- A **WCET cost-annotation pass")),
+     _first_match(SPEC,
+                  r"(\*\*Required but untrusted build prerequisites:\*\*[^\n]*"
+                  r"(?:\n- [^\n]+)*?\n- )\(3\) ",
+                  lambda m: m.group(1))),
 
     ("K-24", "the admission-test lead-in states the wrong count",
      _literal(SPEC, "satisfies all five parts", "satisfies all six parts")),
@@ -1844,7 +1851,7 @@ def _verdict(case: Case, box: Sandbox) -> Verdict:
     if not apply(box):
         return Verdict(seeded, UNSEEDED,
                        "the mutant will not apply; the document it seeds has moved")
-    code, out, failed = box.check(through=rule)
+    code, out, failed = box.check(only_rule=rule)
     if rule not in failed and out != [OVERRAN]:
         code, _, failed = box.check()
     if rule in failed:
