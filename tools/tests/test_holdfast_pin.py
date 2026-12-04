@@ -5,6 +5,7 @@ import hashlib
 import json
 import subprocess
 import tempfile
+from io import StringIO
 from pathlib import Path
 from typing import Any
 from unittest.mock import patch
@@ -585,6 +586,73 @@ def _packet_checksum_requires_checked_program_and_claims() -> None:
             raise AssertionError("accepted incomplete checksum evidence")
 
 
+def _packet_package_binds_active_q25ba_report() -> None:
+    with tempfile.TemporaryDirectory(prefix="vos-hf-package-") as td:
+        root = Path(td)
+        protected = root / "protected"
+        (protected / "compiler").mkdir(parents=True)
+        config = b"test configuration"
+        (root / "configuration.json").write_bytes(config)
+        call_layout = root / holdfast_pin_cli.composition_packet.CALL_LAYOUT_REL
+        call_layout.parent.mkdir()
+        call_layout.write_bytes((_ROOT / holdfast_pin_cli.composition_packet.CALL_LAYOUT_REL).read_bytes())
+        revision = "a" * 40
+        report: dict[str, Any] = {
+            "producer_revision": revision,
+            "producers": {"configuration": {"sha256": hashlib.sha256(config).hexdigest()}},
+            "cases": {},
+        }
+        for name, field in (("packet_component.c", "component_sha256"),
+                            ("compiler/packet_component.i", "preprocessed_sha256"),
+                            ("compiler/packet_component.s", "component_assembly_sha256")):
+            data = name.encode()
+            (protected / name).write_bytes(data)
+            report[field] = hashlib.sha256(data).hexdigest()
+        report_raw = (json.dumps(report, indent=2, sort_keys=True) + "\n").encode()
+        report_sha = hashlib.sha256(report_raw).hexdigest()
+        report_path = protected / "report.json"
+        report_path.write_bytes(report_raw)
+        ev_root = root / holdfast_pin.EVIDENCE_REL
+        baseline = _write_bundle(ev_root, "full", {
+            "comparison.json": {"producer_revision": revision},
+            "handoff-verify.json": {
+                "status": "matched", "git_revision": revision, "protected_entry": {"report_sha256": report_sha},
+            },
+            "protected-entry-report.json": report,
+        })
+        active = "b" * 40
+        reused = _write_bundle(ev_root, "reused", {"comparison.json": {
+            "producer_revision": active, "replay_mode": "reused", "reused_from": {**baseline, "revision": revision},
+        }})
+        (root / "tools").mkdir()
+        holdfast_pin.write_pin(root, {
+            "schema": holdfast_pin.SCHEMA, "revision": active, "replays": {"q25ba": reused},
+        })
+        args = ["packet-package", "--active-q25ba", "--protected-dir", "protected",
+                "--configuration", "configuration.json", "--json"]
+        with (
+            patch.object(holdfast_pin_cli, "find_root", return_value=root),
+            patch.object(holdfast_pin_cli.holdfast_packet_entry, "replay") as replay,
+            patch.object(holdfast_pin_cli.composition_packet, "extract_protected_stream",
+                         return_value=("packet stream", report)) as extract,
+            patch.object(holdfast_pin_cli.composition_packet, "assemble_standalone"),
+            patch.object(holdfast_pin_cli.composition_packet, "export_fixed_package",
+                         return_value={"rx_bytes": 4}),
+            patch("sys.stdout", new_callable=StringIO) as stdout,
+            patch("sys.stderr", new_callable=StringIO) as stderr,
+        ):
+            ensure(holdfast_pin_cli.main(args) == 0, stderr.getvalue())
+            ensure(json.loads(stdout.getvalue()) == {
+                "rx_bytes": 4, "protected_report_sha256": report_sha, "q25ba_pin_revision": active,
+            }, stdout.getvalue())
+            replay.assert_called_once_with(report_path, report_sha, revision)
+            extract.assert_called_once_with(protected, expected_revision=revision, report_bytes=report_raw)
+            report_path.write_bytes(report_raw + b" ")
+            ensure(holdfast_pin_cli.main(args) == 1, "substituted local report was accepted")
+            ensure("SHA-256 differs from the active Q25ba replay" in stderr.getvalue(), stderr.getvalue())
+            replay.assert_called_once()
+
+
 def cases() -> list[Case]:
     return [
         Case("holdfast-pin-live-check-passes", _live_pin_passes),
@@ -603,4 +671,5 @@ def cases() -> list[Case]:
         Case("holdfast-pin-effect-syntax-refuses-substitutions", _effect_syntax_replay_refuses_substitutions),
         Case("holdfast-pin-packet-checksum-requires-checked-program-and-claims",
              _packet_checksum_requires_checked_program_and_claims),
+        Case("holdfast-pin-packet-package-binds-active-q25ba-report", _packet_package_binds_active_q25ba_report),
     ]

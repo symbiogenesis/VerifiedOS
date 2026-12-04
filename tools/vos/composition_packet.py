@@ -120,25 +120,21 @@ def _call_layout_digest(raw: bytes) -> str:
     return _sha256_bytes(raw)
 
 
-def _load_json_object(path: Path) -> dict[str, Any]:
-    if not path.is_file():
-        raise PacketPackageError(f"missing required report: {path}")
-    try:
-        loaded = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique_object)
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError, ValueError) as exc:
-        raise PacketPackageError(f"cannot read JSON object from {path}: {exc}") from exc
-    if not isinstance(loaded, dict):
-        raise PacketPackageError(f"expected JSON object in {path}")
-    return cast(dict[str, Any], loaded)
-
-
 def extract_protected_stream(
     protected_dir: Path,
     *,
     expected_revision: str | None = None,
+    report_bytes: bytes | None = None,
 ) -> tuple[str, dict[str, Any]]:
     """Extract and bind the standalone protected packet assembly stream from a protected-entry directory."""
-    report = _load_json_object(protected_dir / "report.json")
+    report_path = protected_dir / "report.json"
+    try:
+        raw = report_path.read_bytes() if report_bytes is None else report_bytes
+        report = json.loads(raw.decode("utf-8"), object_pairs_hook=unique_object)
+    except (OSError, ValueError) as exc:
+        raise PacketPackageError(f"cannot read JSON object from {report_path}: {exc}") from exc
+    if not isinstance(report, dict):
+        raise PacketPackageError(f"expected JSON object in {report_path}")
     rev = report.get("producer_revision")
     if not isinstance(rev, str) or len(rev) != 40:
         raise PacketPackageError(f"invalid producer_revision in {protected_dir / 'report.json'}")
@@ -157,6 +153,7 @@ def extract_protected_stream(
         if case.get("guard_memory_events") is False:
             raise PacketPackageError(f"protected case {case_name} guard_memory_events must be integer 0")
 
+    inputs: dict[str, bytes] = {}
     for rel, key in (
         ("packet_component.c", "component_sha256"),
         ("compiler/packet_component.i", "preprocessed_sha256"),
@@ -166,15 +163,16 @@ def extract_protected_stream(
         if not target.is_file():
             raise PacketPackageError(f"missing protected input: {target}")
         expected_sha = report.get(key)
-        actual_sha = _sha256_bytes(target.read_bytes())
+        inputs[rel] = target.read_bytes()
+        actual_sha = _sha256_bytes(inputs[rel])
         if actual_sha != expected_sha:
             raise PacketPackageError(f"{rel} SHA-256 {actual_sha} differs from report {expected_sha}")
 
-    comp_s = (protected_dir / "compiler" / "packet_component.s").read_text(encoding="utf-8")
+    comp_s = inputs["compiler/packet_component.s"].decode("utf-8").replace("\r\n", "\n").replace("\r", "\n")
     short_path = protected_dir / "short.s"
     if not short_path.is_file():
         raise PacketPackageError(f"missing protected assembly fixture: {short_path}")
-    short_s = short_path.read_text(encoding="utf-8")
+    short_s = _case_assembly(short_path, cases["short"])
     guard_marker = f"{CHECKED_ENTRY_SYMBOL}:"
     if guard_marker not in short_s or _SOURCE_MARKER not in short_s:
         raise PacketPackageError(f"{short_path} missing guard or source-profile markers")
@@ -189,7 +187,7 @@ def extract_protected_stream(
         sib_path = protected_dir / sibling
         if not sib_path.is_file():
             continue
-        sib_text = sib_path.read_text(encoding="utf-8")
+        sib_text = _case_assembly(sib_path, cases[sib_path.stem])
         if guard_marker not in sib_text or _SOURCE_MARKER not in sib_text:
             raise PacketPackageError(f"{sib_path} missing guard or source-profile markers")
         s_idx = sib_text.index(guard_marker)
@@ -200,6 +198,14 @@ def extract_protected_stream(
     # vos.asm splits mnemonics on spaces, whereas CompCert emits tabs before operands.
     stream = (".text\n" + guard_block + "\n" + comp_s).replace("\t", " ")
     return stream, report
+
+
+def _case_assembly(path: Path, case: Mapping[str, Any]) -> str:
+    contents = path.read_bytes()
+    expected_sha = case.get("assembly_sha256")
+    if expected_sha is not None and _sha256_bytes(contents) != expected_sha:
+        raise PacketPackageError(f"{path.name} SHA-256 differs from the protected-entry report")
+    return contents.decode("utf-8").replace("\r\n", "\n").replace("\r", "\n")
 
 
 def _expected_guard_words(
