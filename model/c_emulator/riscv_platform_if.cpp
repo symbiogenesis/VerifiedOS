@@ -42,8 +42,7 @@ bool PlatformInterface::fast_pma_access_ok(uint64_t, int64_t, int64_t) {
 }
 
 uint64_t PlatformInterface::vos_read_ram_u32(uint64_t addr) {
-  return (read_mem(addr) & UINT64_C(0xFF)) |
-         ((read_mem(addr + UINT64_C(1)) & UINT64_C(0xFF)) << 8) |
+  return (read_mem(addr) & UINT64_C(0xFF)) | ((read_mem(addr + UINT64_C(1)) & UINT64_C(0xFF)) << 8) |
          ((read_mem(addr + UINT64_C(2)) & UINT64_C(0xFF)) << 16) |
          ((read_mem(addr + UINT64_C(3)) & UINT64_C(0xFF)) << 24);
 }

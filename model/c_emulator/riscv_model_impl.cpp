@@ -64,21 +64,20 @@ bool ModelImpl::fast_pma_access_ok(uint64_t addr, int64_t width, int64_t kind) {
   }
   const auto *head = zpma_regions;
   const bool stale =
-      (m_fast_pma_head != head) ||
-      (head != nullptr && (m_fast_pma.empty() || m_fast_pma[0].base != head->hd.zbase ||
-                           m_fast_pma[0].size != head->hd.zsizze ||
-                           m_fast_pma[0].executable != head->hd.zattributes.zexecutable ||
-                           m_fast_pma[0].readable != head->hd.zattributes.zreadable ||
-                           m_fast_pma[0].writable != head->hd.zattributes.zwritable));
+    (m_fast_pma_head != head) || (head != nullptr && (m_fast_pma.empty() || m_fast_pma[0].base != head->hd.zbase ||
+                                                      m_fast_pma[0].size != head->hd.zsizze ||
+                                                      m_fast_pma[0].executable != head->hd.zattributes.zexecutable ||
+                                                      m_fast_pma[0].readable != head->hd.zattributes.zreadable ||
+                                                      m_fast_pma[0].writable != head->hd.zattributes.zwritable));
   if (stale) {
     m_fast_pma.clear();
     for (const auto *node = head; node != nullptr; node = node->tl) {
       m_fast_pma.push_back({
-          node->hd.zbase,
-          node->hd.zsizze,
-          node->hd.zattributes.zexecutable,
-          node->hd.zattributes.zreadable,
-          node->hd.zattributes.zwritable,
+        node->hd.zbase,
+        node->hd.zsizze,
+        node->hd.zattributes.zexecutable,
+        node->hd.zattributes.zreadable,
+        node->hd.zattributes.zwritable,
       });
     }
     m_fast_pma_head = head;

@@ -92,8 +92,7 @@ struct Snapshot {
   }
 
   static bool equal_vec(const Bytes &saved, const hart::zz5vecz8z5bv8z9 &live) {
-    return saved.size() == live.len &&
-      std::memcmp(saved.data(), live.data, saved.size() * sizeof(uint64_t)) == 0;
+    return saved.size() == live.len && std::memcmp(saved.data(), live.data, saved.size() * sizeof(uint64_t)) == 0;
   }
 
   void compare(const hart::Model &m) const {

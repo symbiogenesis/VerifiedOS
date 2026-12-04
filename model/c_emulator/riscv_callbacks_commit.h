@@ -22,11 +22,21 @@ public:
   explicit commit_callbacks(FILE *trace_log);
 
   // callbacks_if
-  bool observes_fetch_mem_reads() const override { return false; }
-  bool observes_mem_writes() const override { return true; }
-  bool observes_mem_write_type() const override { return false; }
-  bool observes_xreg_writes() const override { return true; }
-  bool observes_xreg_write_names() const override { return false; }
+  bool observes_fetch_mem_reads() const override {
+    return false;
+  }
+  bool observes_mem_writes() const override {
+    return true;
+  }
+  bool observes_mem_write_type() const override {
+    return false;
+  }
+  bool observes_xreg_writes() const override {
+    return true;
+  }
+  bool observes_xreg_write_names() const override {
+    return false;
+  }
   void pre_step_callback(ModelImpl &model, bool is_waiting) override;
   void post_step_callback(ModelImpl &model, bool is_waiting) override;
   void fetch_callback(ModelImpl &model, sbits opcode) override;

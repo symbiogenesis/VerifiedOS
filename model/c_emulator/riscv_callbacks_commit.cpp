@@ -7,8 +7,7 @@
 #include <gmp.h>
 #include <inttypes.h>
 
-namespace {
-} // namespace
+namespace {} // namespace
 
 commit_callbacks::commit_callbacks(FILE *trace_log) : trace_log(trace_log) {
   effects.reserve(512);
@@ -77,14 +76,7 @@ void commit_callbacks::access(ModelImpl &model, char kind, uint64_t paddr, int64
   }
   char *raw = mpz_get_str(nullptr, -16, *value.bits);
   const size_t raw_len = std::strlen(raw);
-  append_formatted(
-    "%c %0*" PRIX64 " %" PRId64 " %d ",
-    kind,
-    addr_digits,
-    paddr,
-    width,
-    tag ? 1 : 0
-  );
+  append_formatted("%c %0*" PRIX64 " %" PRId64 " %d ", kind, addr_digits, paddr, width, tag ? 1 : 0);
   if (raw_len < static_cast<size_t>(val_digits)) {
     effects.append(static_cast<size_t>(val_digits) - raw_len, '0');
   }
