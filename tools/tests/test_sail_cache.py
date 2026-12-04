@@ -8,7 +8,6 @@ import io
 import os
 import shutil
 import subprocess
-import sys
 import tempfile
 from collections.abc import Generator
 from contextlib import contextmanager, redirect_stderr, redirect_stdout
@@ -240,9 +239,124 @@ def _cross_worktree_smt2_cache_runs_z3_live() -> None:
                "preserved-mtime project-member .sail change must invalidate .smt2 cache")
 
 
-def _vos_ccache_cross_worktree_depfile_and_cleanup() -> None:
-    if sys.platform == "win32":
-        return
+def _vos_ccache_launcher_and_context_cleanup() -> None:
+    launcher = TOOLS.parent / "model" / "cmake" / "vos_ccache.sh"
+    with tempfile.TemporaryDirectory(prefix="vos-ccache-shim-") as td:
+        root = Path(td)
+        fake_bin = root / "fake-bin"
+        fake_bin.mkdir()
+        shim = fake_bin / "ccache"
+        shim.write_text(
+            "#!/bin/sh\n"
+            'if [ -n "${FAKE_ARGV_LOG:-}" ]; then\n'
+            '    printf "%s\\n" "$@" > "$FAKE_ARGV_LOG"\n'
+            "fi\n"
+            'if [ -n "${FAKE_DEPFILE:-}" ]; then\n'
+            '    printf "%s" "$FAKE_DEP_CONTENT" > "$FAKE_DEPFILE"\n'
+            "fi\n"
+            'exit "${FAKE_CCACHE_RC:-0}"\n',
+            encoding="utf-8",
+            newline="\n",
+        )
+        shim.chmod(0o755)
+
+        src = root / "worktrees" / "lane-a" / "model"
+        hdr_dir = src / "include"
+        hdr_dir.mkdir(parents=True)
+        parent = root / "builds" / "lane-a"
+        build = parent / "verifiedos-model-fast"
+        build.mkdir(parents=True)
+        slink = parent / ".vos_src"
+        slink.symlink_to(src)
+        obj = build / "unit.o"
+        dep = build / "unit.o.d"
+        dep2 = build / "unit2.o.d"
+        argv_log = root / "argv.log"
+
+        base_env = {
+            **os.environ,
+            "PATH": f"{fake_bin}{os.pathsep}{os.environ.get('PATH', '')}",
+            "VOS_CCACHE_SRC_ROOT": str(src),
+            "VOS_CCACHE_SRC_LINK": str(slink),
+            "FAKE_ARGV_LOG": str(argv_log),
+        }
+
+        env1 = {
+            **base_env,
+            "FAKE_DEPFILE": str(dep),
+            "FAKE_DEP_CONTENT": f"{obj}: {slink}/unit.cpp ../.vos_src/include/header.hpp\n",
+        }
+        res1 = subprocess.run(
+            [
+                str(launcher), "clang++", "-std=c++20", "-I", str(hdr_dir),
+                "-MD", "-MT", str(obj), "-MF", str(dep),
+                "-c", str(src / "unit.cpp"), "-o", str(obj),
+            ],
+            cwd=build, env=env1, capture_output=True, text=True, check=False,
+        )
+        ensure(res1.returncode == 0, f"launcher failed on separate -MF: {res1.stderr}")
+        logged_args = argv_log.read_text(encoding="utf-8")
+        ensure(str(slink) in logged_args and str(src) not in logged_args,
+               f"launcher did not rewrite source root args onto .vos_src:\n{logged_args}")
+        dep_text1 = dep.read_text(encoding="utf-8")
+        ensure(".vos_src" not in dep_text1
+               and f"{src}/unit.cpp" in dep_text1
+               and f"{src}/include/header.hpp" in dep_text1,
+               f"depfile rewrite failed for separate -MF:\n{dep_text1}")
+
+        env2 = {
+            **base_env,
+            "FAKE_DEPFILE": str(dep2),
+            "FAKE_DEP_CONTENT": f"{obj}: {slink}/unit.cpp\n",
+        }
+        res2 = subprocess.run(
+            [
+                str(launcher), "clang++", f"-MF{dep2}",
+                "-c", str(src / "unit.cpp"), "-o", str(obj),
+            ],
+            cwd=build, env=env2, capture_output=True, text=True, check=False,
+        )
+        ensure(res2.returncode == 0, f"launcher failed on attached -MF: {res2.stderr}")
+        dep_text2 = dep2.read_text(encoding="utf-8")
+        ensure(".vos_src" not in dep_text2 and f"{src}/unit.cpp" in dep_text2,
+               f"depfile rewrite failed for attached -MF:\n{dep_text2}")
+
+        env3 = {**base_env, "FAKE_CCACHE_RC": "7"}
+        res3 = subprocess.run(
+            [str(launcher), "clang++", "-c", str(src / "unit.cpp"), "-o", str(obj)],
+            cwd=build, env=env3, capture_output=True, text=True, check=False,
+        )
+        ensure(res3.returncode == 7,
+               f"launcher must propagate non-zero ccache exit code 7, got {res3.returncode}")
+
+        from vos import env as vos_env
+        from vos.cli import model as model_cli
+
+        ctx_parent = root / "lane-ctx"
+        ctx_build = ctx_parent / "verifiedos-model-fast"
+        ctx_src = root / "src-ctx" / "model"
+        ctx_src.mkdir(parents=True)
+        e = vos_env.Environment(
+            root=root, model=ctx_src, build_root=root, log_root=root,
+            lane="ctx", cpus=1, mem_available_mb=1024, jobs=1, test_jobs=1,
+        )
+        ctx_link = ctx_parent / ".vos_src"
+
+        def _enter_and_fail() -> None:
+            with model_cli._ccache_build_context(e, ctx_build):
+                ensure(ctx_link.is_symlink(), ".vos_src must exist during build context")
+                raise RuntimeError("boom")
+
+        caught = False
+        try:
+            _enter_and_fail()
+        except RuntimeError:
+            caught = True
+        ensure(caught and not ctx_link.is_symlink() and not ctx_link.exists(),
+               "_ccache_build_context must remove .vos_src on exit")
+
+
+def _vos_ccache_real_cross_worktree_direct_hit() -> None:
     ccache = shutil.which("ccache")
     cxx = shutil.which("clang++") or shutil.which("g++")
     if ccache is None or cxx is None:
@@ -293,38 +407,14 @@ def _vos_ccache_cross_worktree_depfile_and_cleanup() -> None:
                         hits = int(line.split("\t", 1)[1])
                 ensure(hits >= 1, f"expected direct_cache_hit >= 1 across worktrees, got stats:\n{st.stdout}")
 
-        from vos import env as vos_env
-        from vos.cli import model as model_cli
-
-        ctx_parent = root / "lane-ctx"
-        ctx_build = ctx_parent / "verifiedos-model-fast"
-        ctx_src = root / "src-ctx" / "model"
-        ctx_src.mkdir(parents=True)
-        e = vos_env.Environment(
-            root=root, model=ctx_src, build_root=root, log_root=root,
-            lane="ctx", cpus=1, mem_available_mb=1024, jobs=1, test_jobs=1,
-        )
-        slink = ctx_parent / ".vos_src"
-
-        def _enter_and_fail() -> None:
-            with model_cli._ccache_build_context(e, ctx_build):
-                ensure(slink.is_symlink(), ".vos_src must exist during build context")
-                raise RuntimeError("boom")
-
-        caught = False
-        try:
-            _enter_and_fail()
-        except RuntimeError:
-            caught = True
-        ensure(caught and not slink.is_symlink() and not slink.exists(),
-               "_ccache_build_context must remove .vos_src on exit")
-
 
 def cases() -> list[Case]:
     return [
         Case("shared Sail C++ emission cache hits across worktrees and fails closed", _cross_worktree_cpp_cache),
         Case("shared .smt2 emission cache hits across worktrees while solving live with Z3",
              _cross_worktree_smt2_cache_runs_z3_live),
-        Case("vos_ccache.sh gets cross-worktree direct hits, rewrites depfiles, and cleans up .vos_src",
-             _vos_ccache_cross_worktree_depfile_and_cleanup),
+        Case("vos_ccache.sh rewrites args and depfiles, and _ccache_build_context cleans up .vos_src",
+             _vos_ccache_launcher_and_context_cleanup, lane="guest"),
+        Case("vos_ccache.sh gets cross-worktree direct hits and rewrites compiler depfiles",
+             _vos_ccache_real_cross_worktree_direct_hit, lane="toolchain"),
     ]
