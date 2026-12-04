@@ -414,20 +414,20 @@ These figures cover the priced reference-build, assessment and named hardening b
 | Measure | Value |
 | --- | --- |
 | Total estimate midpoint h | 5,064.9 |
-| Total estimate range h | 3,460.3–6,669.5 |
-| Completed scope h | 1,456.5 |
-| Complete by estimate % | 28.8 |
-| Remaining h | 3,608.4 |
-| Committed remaining h | 2,102.4 |
-| Open class I h | 541 |
-| Open class X h | 3,067.4 |
-| Retained completion estimate h | 853.5 |
-| Unmeasured completed items | 78 |
-| Calibrated total h | 6,196.3 |
+| Total estimate range h | 3,467.6–6,662.2 |
+| Completed scope h | 1,470.7 |
+| Complete by estimate % | 29.0 |
+| Remaining h | 3,594.2 |
+| Committed remaining h | 2,094.2 |
+| Open class I h | 540.8 |
+| Open class X h | 3,053.4 |
+| Retained completion estimate h | 867.7 |
+| Unmeasured completed items | 82 |
+| Calibrated total h | 6,190.5 |
 | Committed M8a open h | 67.5 |
 | Committed M8b open h | 104 |
-| Other committed open h | 1,930.9 |
-| Conditional open h | 1,022 |
+| Other committed open h | 1,922.7 |
+| Conditional open h | 1,016 |
 | Unfunded option open h | 484 |
 | Committed M8a open class X h | 16 |
 | Committed M8a open range h | 42–93 |
@@ -517,7 +517,7 @@ The generated view reports M8a leaf joins from [work-order.json](docs/implementa
 | U-26 | blocked: Q35b; checked R-13-016 agreement and R-13-017 rule for the record instance | n/a |
 | Q44-ii | available for authoring | M5.3d-ii: real authenticated storage owner and two-instance target trace |
 | M5.3d-ii | available for authoring | n/a |
-| M7.1a-ii | available for authoring | Q39: qualified locked compiler identity for the final shared target capture; Q43: genuine unchanged compiler reuse before repeated final builds; M5.3d-ii: storage and separate crypto compartment; M7.1b-ii: authenticated target supervisor and full-roster lifecycle observations; M7.1c: image-bound admission record; M7.1d: typed composition input, recipe membership and package graph |
+| M7.1a-ii | available for authoring | Q39-ii: qualified locked compiler identity for the final shared target capture; Q43-ii: genuine unchanged compiler reuse before repeated final builds; M5.3d-ii: storage and separate crypto compartment; M7.1b-ii: authenticated target supervisor and full-roster lifecycle observations; M7.1c: image-bound admission record; M7.1d: typed composition input, recipe membership and package graph |
 | M7.1b-ii | available for authoring | M7.1d: generated immutable manifest from the typed composition input; M7.1a-ii: shared target call, completion and restart observations |
 | M7.1c | blocked: U-26; R-18-018(b) executable TAL profile and checker; Q2c artifact-admission producer and checked installed-artifact records; artifact-local CIC consumer with committed environment and bounds; M5.3d/M5.4 installed storage role split; authenticated current-state and successor publication adapters | M7.1d: real package graph and projected admission request skeleton; M7.1a-ii: real image and member derivation records |
 | M7.1d | available for authoring | M7.1a-ii: real member package descriptors |
@@ -1015,11 +1015,11 @@ HoldFast language design, parser and elaborator qualification, authoring tooling
     * **Estimate basis:** bounded native provenance diagnosis 1–3 h; adapter and refusal controls 0.5–1.5 h; independent review and hosted handoff 0.5–1.5 h; the module census extension adds native grammar/classification 1–3 h, canonical implementation connections 1–3 h and controls/evidence 1–3 h. The combined range is 5–15 h. Unattended runtime, further unsupported forms and Q35n's snapshot campaign remain outside this estimate; a retained refusal does not close the item.
 * [ ] **Q39 · Build the contained compiler in a locked prover switch and bind its toolchain identity**
   * [Q39-i](docs/implementation/completion-log.md#q39-i-qualify-the-locked-compiler-pair-and-target-consumers) accepts the two sealed qualification builds, exact audits, and bound consumer replays.
-  * [ ] **Q39-ii · Accept hosted validation of the locked compiler and its consumers** · 1 h, range 0.5–1.5 · I
-    * **Start:** Q39-i's bound compiler and consumer receipts. **Owns:** the shared hosted acceptance review for Q39 and Q43. **Check:** passing Host CI and cold Guest CI across every lane for the settled inputs. Compare those inputs with the [compiler qualification and consumer receipts](docs/implementation/contained-compiler-port-decisions.md#consumer-qualification-and-restaging-verdict) and replay affected checks after drift. **Join:** the final shared M7.1 capture and its compiler provenance.
   * **Private copy decision:** The user owns the choice of a private backup or remote for the contained compiler source under M1.1a's containment terms. Q39's check consumes no such copy. F-521 retains the decision.
   * Finding: **The locked proof switch's Rocq 9.3.0 carries the cofixpoint guard-checker inconsistencies [#22386](https://github.com/rocq-prover/rocq/issues/22386) and [#22389](https://github.com/rocq-prover/rocq/issues/22389), which Rocq's critical-bug list reports fixed in V9.3.** Their fixes, [#22388](https://github.com/rocq-prover/rocq/pull/22388) and [#22392](https://github.com/rocq-prover/rocq/pull/22392), are milestoned 9.2.1 and entered `master` on 2026-08-27 and 2026-08-26 after the 9.3 branch was cut; neither merge commit is an ancestor of the `V9.3.0` tag, the `v9.3` branch adds only a release-date commit, and `V9.3.0`'s `kernel/inductive.ml` still holds the lines they remove. No authored proof under `proofs/` uses `CoFixpoint`, `CoInductive` or `cofix`. Q38k's audit refuses coinductive types, cofixpoints and the cofix tactics in the sources the gate compiles until a lock move takes a Rocq release carrying both fixes. F-565.
   * Finding: **Rocq 9.3.0 also carries [#22387](https://github.com/rocq-prover/rocq/issues/22387), module subtyping that accepts inductives whose constructor types differ in let-ins, which the critical-bug list reports fixed in 9.2.0 and 9.3.** Its fix, [#22394](https://github.com/rocq-prover/rocq/pull/22394), is milestoned 9.2.1 and entered `master` on 2026-08-22; its merge commit is not an ancestor of the `V9.3.0` tag, which lacks the fix's `test-suite/bugs/bug_22387.v`. Exploiting it needs module subtyping, and the proof audit refuses functors and module signatures in authored sources, which covers that form; dependency sources are outside it. F-525.
+  * [ ] **Q39-ii · Accept hosted validation of the locked compiler and its consumers** · 1 h, range 0.5–1.5 · I
+    * **Start:** Q39-i's bound compiler and consumer receipts. **Owns:** the shared hosted acceptance review for Q39 and Q43. **Check:** passing Host CI and cold Guest CI across every lane for the settled inputs. Compare those inputs with the [compiler qualification and consumer receipts](docs/implementation/contained-compiler-port-decisions.md#consumer-qualification-and-restaging-verdict) and replay affected checks after drift. **Join:** the final shared M7.1 capture and its compiler provenance.
 
 * [ ] **Q41a · Implement environmental sensor cells and the RoT fail-stop boundary**
   * `Q41a-i` formalizes the four sensor families, total topology coverage across `RoT`, `S0`/`S1`, and composed islands, acyclic non-self-justifying monitor dependency graphs, immutable field inequalities, software-unmaskable RoT latches, direct RoT watchdog bites, table-authorized gate intervals, power-loss reset holds, and closed attested trip events in [EnvironmentalSensors.v](proofs/EnvironmentalSensors.v) and delivers the bounded GC-free C17 topology validator and fail-stop controller (`components/env-sensors/`) under ASan/UBSan and compiled mutation controls; `Q41a-ii` retains licensed process-specific analog cells, elaborated RTL/cell integration, M3 firmware wiring, and Q6a supply gating.
@@ -1050,7 +1050,7 @@ HoldFast language design, parser and elaborator qualification, authoring tooling
 
 * [ ] **Q43 · Reuse validated contained compiler builds and complete audits by default**
   * [Q43-i](docs/implementation/completion-log.md#q43-i-qualify-complete-tier-compiler-reuse-by-default) accepts the focused refusal controls and a genuine unchanged default-index hit against Q39-i's compiled and audited inputs.
-  * [ ] **Q43-ii · Accept hosted validation of complete-tier compiler reuse** · 0.75 h, range 0.5–1 · I
+  * [ ] **Q43-ii · Accept hosted validation of complete-tier compiler reuse** · 0.8 h, range 0.6–1 · I
     * **Start:** Q43-i's [complete-tier replay and basis](docs/implementation/contracts/contained-compiler-reuse.md#complete-tier-default-reuse-checkpoint). **Owns:** review the hosted verdicts against the reuse controller, private validator and qualified compiler identities. **Check:** passing Host CI and cold Guest CI across every lane through Q39-ii, with the reuse evidence refreshed if its inputs change. **Join:** the repeated final roster builds. Charge shared hosted batch work to Q39-ii.
 
 * [ ] **Q44 · Qualify bounded resident object reads**
@@ -1152,7 +1152,7 @@ No assessment completion automatically increases a performance estimate. For an 
   * [ ] **Q50k · Replay routed-layout equivalence for one security decision** · 32 h, range 16–48 · X
     * **Start:** [digital equivalence at tapeout](docs/spec.md#r-18-013a), Q50a/Q50d and a frozen library and routed block. **Owns:** first independently extracted digital netlist and replayable certificate for a stateful authority commit across RTL, synthesized gates and routed layout. **Check:** accept the correct block, detect a changed recipient or reset behavior and refuse an unmodeled cell or mismatched extraction. **Join:** all reachable production logic, characterized cells and physical assumptions, layout identity and separate fabrication qualification. Price full-chip extraction and proof engineering against the selected flow before dispatch.
 
-**Q subtotal:** 3,217.4 h · 64% · 598.9 h complete · open range 1,468–3,769 h.
+**Q subtotal:** 3,217.4 h · 64% · 613.1 h complete · open range 1,461.1–3,747.5 h.
 
 ### M0 · Hardware reference
 

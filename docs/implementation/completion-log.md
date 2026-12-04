@@ -1610,6 +1610,8 @@ Retained evidence: [`/root/build/lane-solve-20261010-c/q35m/evidence/receipt.jso
 
 Landed: Tier A. The integrator read the frozen source/interface choices and licences, strict diagnostic refusals, separately scoped Iris and equality probes, explicit unavailable closure fields, preserved switch exports, runner and retained evidence, and the continuation against the permitted refusal endpoint. Focused retained-evidence tests, lint and both type-check platforms pass. Host CI and cold Guest CI supply the settled batch's validation handoff; the guest verdict remains pending until supplied externally.
 
+<a id="q35n-i-complete-the-bounded-strict-sail-support-source-trial"></a>
+
 #### Q35n-i · Complete the bounded strict Sail support source trial
 
 **Archived estimate** · Q · 6 h retained estimate, actual n/a · agent-parallel
@@ -2046,6 +2048,8 @@ Calibration: original estimate 9.5 h, range 7–12, class I; actual 4.8 h, agent
 
 Landed: Tier A. The route's contract is a new normative claim. The integrator's read covers the whole diff against the cell: the workflow and its guards, the plan, staging and join module, `bootstrap_instrument.py`, `instrument-ci` and their tests, K-75's sites and mutants, the route's contract and the restated guides and rows, both reviews' findings with their repairs' dispositions, the merges' resolutions, and every artifact of the seven runs against the receipts and `report.json`.
 
+<a id="q39-i-qualify-the-locked-compiler-pair-and-target-consumers"></a>
+
 ### Q39-i · Qualify the locked compiler pair and target consumers
 
 **Archived estimate** · Q · 5.5 h retained estimate, actual n/a · agent-parallel
@@ -2109,13 +2113,15 @@ Calibration: original estimate 12 h, range 8–16; retained estimate, actual n/a
 
 Landed: Tier A. The integrator read the whole contract against its requirement criteria, particularly export authority, consent-record freshness, authentication/schema zero-write outcomes, crash publication, trusted holder operations, mutual session binding and all three implementation predicates. Focused document and authored whitespace checks passed at handoff `3143a2c620fff3e60065ec95e0f9ca5138d35cf4`, based on `b238c3c5f8c216efa85ec0f413868e810a6aeeb8`; the settled hosted handoff is recorded by fanout. No backup implementation or physical/proof gate result is claimed by this contract landing.
 
+<a id="q43-i-qualify-complete-tier-compiler-reuse-by-default"></a>
+
 ### Q43-i · Qualify complete-tier compiler reuse by default
 
-**Archived estimate** · Q · 0.75 h retained estimate, actual n/a · agent-parallel
+**Archived estimate** · Q · 0.7 h retained estimate, actual n/a · agent-parallel
 
 Two default `status` calls reported complete reuse and created no output directories. The default-index `build` used the sealed Q39-i basis and reported zero seconds of execution for compilation, queries, kernel checking and classification. The original timings and basis digest survived, and the prior compiler and receipts remained byte-identical. Focused controller and private validator controls exercised stale, poisoned or overlapping evidence, explicit cold bypass and interrupted-audit refusal. The complete hit and controls are bound to the [reuse contract and evidence](contracts/contained-compiler-reuse.md#complete-tier-default-reuse-checkpoint). Q43-ii owns the hosted verdicts.
 
-The original 5.5 h allowance (3–8 h) predates the integrated reuse implementation. The subsequent 1–2 h range allocates 0.5–1 h each to warm qualification and closeout review. Complete authoring and verification intervals are unavailable.
+The original 5.5 h allowance (3–8 h) predates the integrated reuse implementation. The subsequent 1–2 h range allocates 0.4–1 h to warm qualification and 0.6–1 h to closeout review. Complete authoring and verification intervals are unavailable.
 
 Landed: Tier A.
 
@@ -2202,6 +2208,8 @@ Landed: Tier A.
 Original range 2–6 h. Complete authoring and integration intervals are unavailable.
 
 Landed: Tier A.
+
+<a id="q48e-i-check-intermediate-proof-workers-with-their-transitive-imports"></a>
 
 ### Q48e-i · Check intermediate proof workers with their transitive imports
 
