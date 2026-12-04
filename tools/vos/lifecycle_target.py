@@ -12,6 +12,7 @@ import json
 import re
 import struct
 import subprocess
+from concurrent.futures import ThreadPoolExecutor
 from itertools import pairwise
 from pathlib import Path
 from typing import Any
@@ -575,12 +576,13 @@ def observations(log: Path, symbols: dict[str, int], windows: tuple[int, int],
     if not isinstance(work_bound, int) or work_bound <= 0:
         raise ValueError("the declared finite work bound must be a positive integer")
     pc = previous_pc = order = 0
-    count = 0
-    digest = hashlib.sha256()
-    buffers = {name: bytearray(size) for name, size in
-               (("request", 512), ("acknowledgment", 256), ("lifecycle_owned_span", 64))}
+    running_digest = trace.CommitDigest()
+    request_buf = bytearray(512)
+    ack_buf = bytearray(256)
+    owned_buf = bytearray(64)
     manifest = ManifestTrace(symbols, expected_manifest) if expected_manifest is not None else None
-    slots = {name: {} for name in ("saved_clear", "restore_context")}
+    saved_slot: dict[int, tuple[int, int]] = {}
+    restore_slot: dict[int, tuple[int, int]] = {}
     requests, acknowledgments, entries, releases, traps = [], [], [], [], []
     caps: dict[str, list[int]] = {}
     checks = {}
@@ -613,114 +615,162 @@ def observations(log: Path, symbols: dict[str, int], windows: tuple[int, int],
     timer_consumption = []
     reaction_steps = []
     reaction_entry = None
-    with log.open(encoding="utf-8") as lines:
+
+    sym_restore_begin = symbols.get("vos_restore_begin")
+    sym_restore_end = symbols.get("vos_restore_end")
+    sym_restore_dispatch = symbols.get("vos_restore_dispatch", -1)
+    sym_timer_entry = symbols.get("lifecycle_timer_entry", -1)
+    sym_supervisor_entry = symbols["supervisor_entry"]
+    sym_retire_finish = symbols.get("k_vos_kernel_lifecycle_retire_finish", -1)
+    sym_prepare = symbols.get("k_vos_kernel_lifecycle_prepare", -1)
+    sym_fault = symbols.get("k_vos_kernel_lifecycle_fault", -1)
+    sym_poll_return = symbols.get("supervisor_poll_return", -1)
+    sym_retire_mepcc = symbols.get("lifecycle_retire_mepcc")
+    sym_resident_obs = symbols.get("lifecycle_resident_observation")
+    sym_old_root_tag = symbols.get("lifecycle_old_root_tag", -1)
+    sym_fresh_root_tag = symbols.get("lifecycle_fresh_root_tag", -1)
+    sym_padding_sample = symbols.get("lifecycle_padding_sample", -1)
+    sym_kernel_priv = symbols.get("kernel_private")
+    sym_kernel_priv_56 = sym_kernel_priv + 56 if sym_kernel_priv is not None else None
+    sym_supervisor_text_base = symbols["supervisor_text_base"]
+    sym_supervisor_text_end = symbols["supervisor_text_end"]
+    sym_request = symbols["request"]
+    sym_supervisor_stack = symbols["supervisor_stack"]
+    sym_acknowledgment = symbols["acknowledgment"]
+    sym_owned_span = symbols.get("lifecycle_owned_span")
+    sym_saved_clear = symbols.get("saved_clear")
+    sym_restore_context = symbols.get("restore_context")
+    sym_seed_owned = symbols.get("seed_owned", -1)
+    sym_supervisor_publish = symbols.get("supervisor_publish", -1)
+    sym_ack_publish = symbols.get("lifecycle_ack_publish")
+    sym_ack_publish_4 = sym_ack_publish + 4 if sym_ack_publish is not None else -1
+    win1 = windows[1]
+    bmp0 = bitmap[0]
+    mepcc_scr = dialect.SCRS["mepcc"]
+    expected_restore_regs = set(range(1, 32))
+    parse_commit = trace.parse_commit_line
+    digest_add = running_digest.add
+
+    with log.open(encoding="utf-8", buffering=1024 * 1024) as lines:
         for raw in lines:
-            text = raw.strip()
-            if not trace.COMMIT_RE.fullmatch(text):
+            parsed = parse_commit(raw, strip_leading=True)
+            if parsed is None:
                 continue
-            normalized = trace.ORDER_RE.sub("I ", text)
-            if count:
-                digest.update(b"\n")
-            digest.update(normalized.encode())
-            count += 1
-            kind, fields = kernelrun.parse_record(normalized)
+            kind, parsed_order, fields, normalized = parsed
+            digest_add(normalized)
             if kind == "I":
                 previous_pc, pc = pc, fields[0]
-                order = int(text.split()[1])
+                order = parsed_order if parsed_order is not None else 0
                 extra_syscall |= fields[1] == 0x73
                 if manifest is not None:
                     manifest.instruction(pc, fields[1])
-                if pc == symbols["vos_restore_begin"]:
+                if pc == sym_restore_begin:
                     restore = {}
-                if pc == symbols["lifecycle_timer_entry"]:
+                if pc == sym_timer_entry:
                     timer_order = order
-                if pc == symbols["supervisor_entry"]:
+                if pc == sym_supervisor_entry:
                     entries.append(order)
                     reaction_entry = order
                     restore_good.append(
-                        set(restore) == set(range(1, 32)) and
+                        set(restore) == expected_restore_regs and
                         all(tag == int(reg in (2, 10, 11, 12)) and
                             (reg in (2, 10, 11, 12, 13) or value == 0)
                             for reg, (tag, value) in restore.items()) and
-                        previous_pc == symbols["vos_restore_dispatch"])
+                        previous_pc == sym_restore_dispatch)
                     if sample is not None and release is not None:
                         releases.append({"expected": release,
                                          "observed": sample[1] + order - sample[0]})
                         sample = None
-                if pc == symbols["k_vos_kernel_lifecycle_retire_finish"]:
+                if pc == sym_retire_finish:
                     retire_order = order
                     cleared_before_retire.append(
-                        mepcc == (0, 0) and all(len(values) == 33 and
-                            all(value == (0, 0) for value in values.values())
-                            for values in slots.values()))
-                if pc == symbols["k_vos_kernel_lifecycle_prepare"]:
+                        mepcc == (0, 0) and
+                        len(saved_slot) == 33 and all(v == (0, 0) for v in saved_slot.values()) and
+                        len(restore_slot) == 33 and all(v == (0, 0) for v in restore_slot.values()))
+                if pc == sym_prepare:
                     timer_consumption.append(last_trap == (1, 7))
-                if pc == symbols["k_vos_kernel_lifecycle_fault"] and requests and any(buffers["request"][:8]):
+                if pc == sym_fault and requests and any(request_buf[:8]):
                     requests[-1]["invalidated"] = True
-                if pc == symbols["supervisor_poll_return"] and reaction_entry is not None:
+                if pc == sym_poll_return and reaction_entry is not None:
                     reaction_steps.append(order - reaction_entry)
                     reaction_entry = None
-                continue
-            if kind == "T":
+            elif kind == "T":
                 traps.append({"order": order, "pc": pc, "interrupt": fields[0], "cause": fields[1]})
                 last_trap = fields
                 if manifest is not None:
                     manifest.end_reaction()
-            if kind == "S" and fields[0] == dialect.SCRS["mepcc"]:
-                mepcc = fields[1:]
-                if symbols["lifecycle_retire_mepcc"] <= pc < symbols["lifecycle_resident_observation"]:
-                    special_zero.append(fields[1:] == (0, 0))
-            if kind == "X":
-                if symbols["vos_restore_begin"] <= pc < symbols["vos_restore_end"]:
+            elif kind == "S":
+                if fields[0] == mepcc_scr:
+                    mepcc = fields[1:]
+                    if (sym_retire_mepcc is not None and sym_resident_obs is not None
+                            and sym_retire_mepcc <= pc < sym_resident_obs):
+                        special_zero.append(fields[1:] == (0, 0))
+            elif kind == "X":
+                if (sym_restore_begin is not None and sym_restore_end is not None
+                        and sym_restore_begin <= pc < sym_restore_end):
                     restore[fields[0]] = fields[1:]
                 if pc in checks and fields[0] == 5:
                     caps[checks[pc][0]].append(fields[2])
-                for label, result, reg in (("lifecycle_old_root_tag", old_tags, 5),
-                        ("lifecycle_fresh_root_tag", fresh_tags, 5),
-                        ("lifecycle_resident_observation", resident_tags, 11)):
-                    if pc == symbols[label] and fields[0] == reg:
-                        result.append(fields[2])
-            if kind == "R":
+                if pc == sym_old_root_tag and fields[0] == 5:
+                    old_tags.append(fields[2])
+                elif pc == sym_fresh_root_tag and fields[0] == 5:
+                    fresh_tags.append(fields[2])
+                elif sym_resident_obs is not None and pc == sym_resident_obs and fields[0] == 11:
+                    resident_tags.append(fields[2])
+            elif kind == "R":
                 if manifest is not None:
                     manifest.read(*fields)
-                if fields[0] == bitmap[0]:
+                if fields[0] == bmp0:
                     bitmap_reads.append(fields[3])
-                if pc == symbols["lifecycle_padding_sample"] and fields[0] == windows[1]:
+                if pc == sym_padding_sample and fields[0] == win1:
                     sample = (order, fields[3])
                     if timer_order is not None:
                         work_steps.append(order - timer_order + 44)
-            if kind != "W":
-                continue
-            address, width, tag, value = fields
-            if manifest is not None:
-                manifest.write(address, width, tag, value)
-            if address == symbols["kernel_private"] + 56:
-                release = value
-            if address == bitmap[0]:
-                bitmap_writes.append(value)
-            if symbols["supervisor_text_base"] <= pc < symbols["supervisor_text_end"]:
-                supervisor_writes_ok &= any(symbols[name] <= address and address + width <= symbols[name] + size
-                                            for name, size in (("request", 512), ("supervisor_stack", STACK)))
-            for name, values in slots.items():
-                offset = address - symbols[name]
-                if 0 <= offset < 264 and width == 8 and offset % 8 == 0:
-                    values[offset // 8] = (tag, value)
-            for name, data in buffers.items():
-                offset = address - symbols[name]
-                if offset >= 0 and offset + width <= len(data):
-                    data[offset:offset + width] = value.to_bytes(width, "little")
-            if pc == symbols["seed_owned"]:
-                owned_seeded |= value == 0x777
-            if address == symbols["request"] and width == 8 and value != 0:
-                words = [int.from_bytes(buffers["request"][i:i + 8], "little") for i in range(0, 512, 8)]
-                requests.append({"order": order, "words": words, "prior_ack": last_ack, "invalidated": False})
-                publication_fences.append(previous_pc == symbols["supervisor_publish"])
-            if address == symbols["acknowledgment"] and width == 8 and pc == symbols["lifecycle_ack_publish"] + 4:
-                words = [int.from_bytes(buffers["acknowledgment"][i:i + 8], "little") for i in range(0, 256, 8)]
-                last_ack = words
-                acknowledgments.append({"order": order, "words": words,
-                                       "owned_zero": not any(buffers["lifecycle_owned_span"])})
-                publication_fences.append(previous_pc == symbols["lifecycle_ack_publish"])
+            elif kind == "W":
+                address, width, tag, value = fields
+                if manifest is not None:
+                    manifest.write(address, width, tag, value)
+                if address == sym_kernel_priv_56:
+                    release = value
+                if address == bmp0:
+                    bitmap_writes.append(value)
+                if sym_supervisor_text_base <= pc < sym_supervisor_text_end:
+                    supervisor_writes_ok &= (
+                        (sym_request <= address and address + width <= sym_request + 512) or
+                        (sym_supervisor_stack <= address and address + width <= sym_supervisor_stack + STACK))
+                if width == 8:
+                    if sym_saved_clear is not None:
+                        off = address - sym_saved_clear
+                        if 0 <= off < 264 and off % 8 == 0:
+                            saved_slot[off // 8] = (tag, value)
+                    if sym_restore_context is not None:
+                        off = address - sym_restore_context
+                        if 0 <= off < 264 and off % 8 == 0:
+                            restore_slot[off // 8] = (tag, value)
+                off = address - sym_request
+                if off >= 0 and off + width <= 512:
+                    request_buf[off:off + width] = value.to_bytes(width, "little")
+                off = address - sym_acknowledgment
+                if off >= 0 and off + width <= 256:
+                    ack_buf[off:off + width] = value.to_bytes(width, "little")
+                if sym_owned_span is not None:
+                    off = address - sym_owned_span
+                    if off >= 0 and off + width <= 64:
+                        owned_buf[off:off + width] = value.to_bytes(width, "little")
+                if pc == sym_seed_owned:
+                    owned_seeded |= value == 0x777
+                if address == sym_request and width == 8 and value != 0:
+                    words = [int.from_bytes(request_buf[i:i + 8], "little") for i in range(0, 512, 8)]
+                    requests.append({"order": order, "words": words, "prior_ack": last_ack, "invalidated": False})
+                    publication_fences.append(previous_pc == sym_supervisor_publish)
+                if address == sym_acknowledgment and width == 8 and pc == sym_ack_publish_4:
+                    words = [int.from_bytes(ack_buf[i:i + 8], "little") for i in range(0, 256, 8)]
+                    last_ack = words
+                    acknowledgments.append({"order": order, "words": words,
+                                           "owned_zero": not any(owned_buf)})
+                    publication_fences.append(previous_pc == sym_ack_publish)
+    buffers = {"request": request_buf, "acknowledgment": ack_buf, "lifecycle_owned_span": owned_buf}
+    count = running_digest.records
     facts = {
         "actual_fresh_bounded_entry": bool(entries) and all(restore_good),
         "all_capability_checks_observed": all(len(caps[name]) == len(entries) and
@@ -773,7 +823,7 @@ def observations(log: Path, symbols: dict[str, int], windows: tuple[int, int],
         facts["permission_fault_at_named_instruction"] = len(traps) == 1 and traps[0]["interrupt"] == 0 and traps[0]["pc"] == symbols["supervisor_permission_control"]
         facts["fault_invalidates_request"] = not any(buffers["request"][:8]) and not acknowledgments
     return {"facts": facts, "ok": all(facts.values()), "records": count,
-            "trace_digest": digest.hexdigest()[:16], "entries": entries,
+            "trace_digest": running_digest.short_digest(), "entries": entries,
             "release_instants": releases, "handler_steps_before_padding": work_steps,
             "reaction_steps": reaction_steps,
             "requests": requests, "acknowledgments": acknowledgments, "traps": traps,
@@ -845,6 +895,7 @@ def run(root: Path, ccomp: Path, config: Path, simulator: Path,
         # This composition's 1-step initial delay is already expired at its next
         # fixed slot. Waiting-phase fault evidence belongs to the comparison run.
         controls = (*(name for name in controls if name != "fault-backoff"), "manifest-write")
+    prepared: list[tuple[str, Path, Path, dict[str, int]]] = []
     for defect in controls:
         text = source(kernel.stream, supervisor_component.stream, windows, bitmap,
                       boundary_steps, defect=defect, initial_empty=generated_manifest)
@@ -854,8 +905,12 @@ def run(root: Path, ccomp: Path, config: Path, simulator: Path,
         sections, symbols, entry = assembler.assemble()
         elf = out / f"{defect}.elf"
         image.write_elf(elf, sections, symbols, entry)
+        prepared.append((defect, emitted, elf, assembler.symbols))
+
+    def _run_control(item: tuple[str, Path, Path, dict[str, int]]) -> tuple[str, dict[str, object]]:
+        defect, emitted, elf, run_symbols = item
         log_path = out / f"{defect}.trace"
-        with log_path.open("w", encoding="utf-8") as log:
+        with log_path.open("w", encoding="utf-8", buffering=1024 * 1024) as log:
             done = subprocess.run([str(simulator), "--config", str(profile_path), "--trace-commit",
                                    "--inst-limit", "20000000", str(elf)], cwd=out,
                                   stdout=log, stderr=subprocess.STDOUT, timeout=timeout, check=False)
@@ -863,12 +918,17 @@ def run(root: Path, ccomp: Path, config: Path, simulator: Path,
             log.seek(max(0, log_path.stat().st_size - 8192))
             tail = log.read().decode("utf-8", errors="replace")
         verdict, code, detail = compiler_diff.htif_verdict(tail, done.returncode)
-        observed = observations(log_path, assembler.symbols, windows, bitmap, bound, defect,
+        observed = observations(log_path, run_symbols, windows, bitmap, bound, defect,
                                 expected_manifest)
-        cases.append({"name": defect, "htif": verdict, "code": code, "detail": detail,
-                      "ok": verdict == "pass" and bool(observed["ok"]),
-                      "elf_sha256": receipts.digest(elf), "source_sha256": receipts.digest(emitted),
-                      "trace_sha256": receipts.digest(log_path), "observations": observed})
+        return verdict, {"name": defect, "htif": verdict, "code": code, "detail": detail,
+                         "ok": verdict == "pass" and bool(observed["ok"]),
+                         "elf_sha256": receipts.digest(elf), "source_sha256": receipts.digest(emitted),
+                         "trace_sha256": receipts.digest(log_path), "observations": observed}
+
+    with ThreadPoolExecutor(max_workers=max(1, len(prepared))) as pool:
+        outcomes = list(pool.map(_run_control, prepared))
+    for verdict, entry_case in outcomes:
+        cases.append(entry_case)
         if verdict != "pass":
             break
     unchanged = (inputs == receipts.inputs(root, *INPUTS) and model == receipts.inputs(root, "model") and

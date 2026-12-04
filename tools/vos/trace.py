@@ -32,8 +32,17 @@ _RE_BY_KIND: Final[dict[str, re.Pattern[str]]] = {
     "S": re.compile(r"^S \d+ [01] [0-9A-F]{16}$"),
     "C": re.compile(r"^C [0-9A-F]{3} [0-9A-F]{16}$"),
     "R": re.compile(r"^R [0-9A-F]+ \d+ [01] [0-9A-F]+$"),
-    "W": re.compile(r"^W [0-9A-F]+ \d+ [01] [0-9A-F]+$"),
+    "W": re.compile(r"^W [0-9A-F]+) \d+ [01] [0-9A-F]+$".replace(")", "")),
     "T": re.compile(r"^T [01] \d+$"),
+}
+_PARSE_BY_KIND: Final[dict[str, re.Pattern[str]]] = {
+    "I": re.compile(r"^I (\d+) ([0-9A-F]{16}) ([0-9A-F]{8})$"),
+    "X": re.compile(r"^X (\d+) ([01]) ([0-9A-F]{16})$"),
+    "S": re.compile(r"^S (\d+) ([01]) ([0-9A-F]{16})$"),
+    "C": re.compile(r"^C ([0-9A-F]{3}) ([0-9A-F]{16})$"),
+    "R": re.compile(r"^R ([0-9A-F]+) (\d+) ([01]) ([0-9A-F]+)$"),
+    "W": re.compile(r"^W ([0-9A-F]+) (\d+) ([01]) ([0-9A-F]+)$"),
+    "T": re.compile(r"^T ([01]) (\d+)$"),
 }
 _FLUSH_BATCH: Final = 4096
 
@@ -53,6 +62,39 @@ def normalize_record(raw: str) -> str | None:
     if line.startswith("I "):
         return "I " + line[line.index(" ", 2) + 1:]
     return line
+
+
+def parse_commit_line(
+    raw: str, *, strip_leading: bool = False
+) -> tuple[str, int | None, tuple[int, ...], str] | None:
+    """Validate and parse one raw commit-trace line in a single pass.
+
+    Returns `(kind, order_or_none, fields, normalized_record)` or `None` for non-commit lines.
+    """
+    line = raw.strip() if strip_leading else raw.rstrip()
+    if not line:
+        return None
+    kind = line[0]
+    pattern = _PARSE_BY_KIND.get(kind)
+    if pattern is None:
+        return None
+    match = pattern.match(line)
+    if match is None:
+        return None
+    if kind == "I":
+        order_s, pc_s, insn_s = match.group(1, 2, 3)
+        return "I", int(order_s), (int(pc_s, 16), int(insn_s, 16)), f"I {pc_s} {insn_s}"
+    if kind in ("X", "S"):
+        a, b, c = match.group(1, 2, 3)
+        return kind, None, (int(a), int(b), int(c, 16)), line
+    if kind == "C":
+        a, b = match.group(1, 2)
+        return "C", None, (int(a, 16), int(b, 16)), line
+    if kind in ("R", "W"):
+        a, b, c, d = match.group(1, 2, 3, 4)
+        return kind, None, (int(a, 16), int(b), int(c), int(d, 16)), line
+    a, b = match.group(1, 2)
+    return "T", None, (int(a), int(b)), line
 
 
 def iter_commit(lines: Iterable[str]) -> Iterator[str]:

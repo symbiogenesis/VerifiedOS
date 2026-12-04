@@ -88,7 +88,7 @@
     },
     {
       "path": "tools/vos/boot.py",
-      "sha256": "c91294f5be86c53ad8c7b4beb0563ff4501cd8f46a750da66db5f054a5f2c3ea"
+      "sha256": "0c6f0b9d4010ff53c21adb42a3305294d0cc626d37b6a8770ae2fff48f48f58f"
     },
     {
       "path": "tools/vos/cli/__init__.py",
@@ -184,7 +184,7 @@
     },
     {
       "path": "tools/vos/trace.py",
-      "sha256": "f7988f6fa9c6340d21e45acc787deaa6d1bd96dc984e5adb932e6beb389c568a"
+      "sha256": "476f1667899198ffdff43537c3b1873f595fb15579d00ade44a742cf120fd6d6"
     }
   ],
   "interfaces": [

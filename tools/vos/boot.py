@@ -1036,19 +1036,21 @@ def project(lines: Iterable[str], entries: dict[int, str], tohost: int, *,
         if member is not None:
             events.insert(index, f"ENTER {member}")
 
+    re_by_kind = trace._RE_BY_KIND
     for number, raw in enumerate(lines, 1):
-        line = raw.rstrip("\n").rstrip()
-        if not trace.COMMIT_RE.match(line):
+        line = raw.rstrip()
+        kind = line[0] if line else ""
+        pattern = re_by_kind.get(kind)
+        if pattern is None or pattern.match(line) is None:
             if line.startswith(("SUCCESS", "FAILURE")):
                 if verdict is None:
                     verdict = line
                 elif strict_trace and trace_finding is None:
                     trace_finding = f"line {number}: repeated emulator verdict"
             elif (strict_trace and trace_finding is None and line
-                  and line[0] in "IXSCRWT" and (len(line) == 1 or line[1].isspace())):
+                  and kind in "IXSCRWT" and (len(line) == 1 or line[1].isspace())):
                 trace_finding = f"line {number}: malformed commit trace record"
             continue
-        kind = line[0]
         if strict_trace and trace_finding is None:
             if verdict is not None:
                 trace_finding = f"line {number}: commit trace record after emulator verdict"
@@ -1058,7 +1060,7 @@ def project(lines: Iterable[str], entries: dict[int, str], tohost: int, *,
                     trace_finding = f"line {number}: commit trace expected instruction order {retired}"
             elif retired == 0:
                 trace_finding = f"line {number}: commit trace effect precedes its instruction"
-        record = trace.ORDER_RE.sub("I ", line)
+        record = ("I " + line[line.index(" ", 2) + 1:]) if kind == "I" else line
         running.add(record)
         if kind == "I" and held is not None:
             # An issued zero word places its entry ahead of the events it produced.
@@ -1142,16 +1144,30 @@ class Observation:
         return digest_bytes(self.console)
 
 
-def _tee(stream: Iterable[str], sink: TextIO) -> Iterator[str]:
+def _tee(stream: Iterable[str], sink: TextIO,
+         line_observer: Callable[[str], None] | None = None) -> Iterator[str]:
+    if line_observer is None:
+        for line in stream:
+            sink.write(line)
+            yield line
+    else:
+        for line in stream:
+            sink.write(line)
+            line_observer(line)
+            yield line
+
+
+def _observe(stream: Iterable[str], line_observer: Callable[[str], None]) -> Iterator[str]:
     for line in stream:
-        sink.write(line)
+        line_observer(line)
         yield line
 
 
 def boot_image(argv: list[str], console_path: Path, entries: dict[int, str], tohost: int,
                timeout: float, trace_path: Path | None = None, *,
                cwd: Path | None = None, image_word: Callable[[int], int | None] | None = None,
-               strict_trace: bool = False) -> Observation:
+               strict_trace: bool = False,
+               line_observer: Callable[[str], None] | None = None) -> Observation:
     """Run one image and project its output as it streams past.
 
     `argv` is the whole emulator command line, the console file among its arguments.
@@ -1174,12 +1190,13 @@ def boot_image(argv: list[str], console_path: Path, entries: dict[int, str], toh
             if stream is None:
                 raise RecipeError("the emulator's standard output was not captured")
             if trace_path is None:
-                projection = project(stream, entries, tohost, image_word=image_word,
+                lines: Iterable[str] = stream if line_observer is None else _observe(stream, line_observer)
+                projection = project(lines, entries, tohost, image_word=image_word,
                                      strict_trace=strict_trace)
             else:
-                with trace_path.open("w", encoding="utf-8", newline="\n") as sink:
-                    projection = project(_tee(stream, sink), entries, tohost, image_word=image_word,
-                                         strict_trace=strict_trace)
+                with trace_path.open("w", encoding="utf-8", newline="\n", buffering=1024 * 1024) as sink:
+                    projection = project(_tee(stream, sink, line_observer), entries, tohost,
+                                         image_word=image_word, strict_trace=strict_trace)
             returncode = proc.wait()
         finally:
             timer.cancel()

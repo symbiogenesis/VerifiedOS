@@ -100,7 +100,7 @@
     },
     {
       "path": "tools/vos/boot.py",
-      "sha256": "c91294f5be86c53ad8c7b4beb0563ff4501cd8f46a750da66db5f054a5f2c3ea"
+      "sha256": "0c6f0b9d4010ff53c21adb42a3305294d0cc626d37b6a8770ae2fff48f48f58f"
     },
     {
       "path": "tools/vos/boot_handoff.py",
@@ -224,11 +224,11 @@
     },
     {
       "path": "tools/vos/kernelrun.py",
-      "sha256": "85f06df190f9460e7f701f8827f6e81766e31c10292a737ab297480e8229766a"
+      "sha256": "457d95fed19061f0151254bf09b9fb10449556f7ede9af78303dbc863cbbef83"
     },
     {
       "path": "tools/vos/lifecycle_target.py",
-      "sha256": "2add2410fbd248252806648918d8aacc4cd104144bc246bde38d02923a00388c"
+      "sha256": "dddbfea1cf7756b0f13408cee857b85d74dc11bd90ac1bc6fd95128c6a041bc8"
     },
     {
       "path": "tools/vos/model_build_receipt.py",
@@ -284,7 +284,7 @@
     },
     {
       "path": "tools/vos/scalar_join.py",
-      "sha256": "869dad12a0c49d958778a6394dd19b26de4f73f8bca92d56e564e1c014c8f6d4"
+      "sha256": "539c65d489e3ddba310693b21dac871183dfad11b22546627dce10311670bf9c"
     },
     {
       "path": "tools/vos/schema.py",
@@ -304,7 +304,7 @@
     },
     {
       "path": "tools/vos/trace.py",
-      "sha256": "f7988f6fa9c6340d21e45acc787deaa6d1bd96dc984e5adb932e6beb389c568a"
+      "sha256": "476f1667899198ffdff43537c3b1873f595fb15579d00ade44a742cf120fd6d6"
     }
   ],
   "interfaces": [

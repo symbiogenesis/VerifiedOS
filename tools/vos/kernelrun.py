@@ -51,6 +51,10 @@ type Record = tuple[str, tuple[int, ...]]
 # record as the emulator spelled it, so a normalized `I` record is the one shape
 # trace.COMMIT_RE no longer matches.
 NORMALIZED_I_RE = re.compile(r"^I [0-9A-F]{16} [0-9A-F]{8}$")
+_NORMALIZED_PARSE_BY_KIND = {
+    "I": re.compile(r"^I ([0-9A-F]{16}) ([0-9A-F]{8})$"),
+    **{k: v for k, v in trace._PARSE_BY_KIND.items() if k != "I"},
+}
 
 
 class TraceError(ValueError):
@@ -59,21 +63,22 @@ class TraceError(ValueError):
 
 def parse_record(text: str) -> Record:
     """One normalized commit record: trace.py's grammar with the order dropped."""
-    parts = text.split()
-    kind = parts[0] if parts else ""
-    if kind == "I":
-        if NORMALIZED_I_RE.fullmatch(text) is None:
+    kind = text[0] if text else ""
+    pattern = _NORMALIZED_PARSE_BY_KIND.get(kind)
+    match = pattern.fullmatch(text) if pattern is not None else None
+    if match is None:
+        if kind == "I":
             raise TraceError(f"not a normalized `I` record: {text!r}")
-        return kind, (int(parts[1], 16), int(parts[2], 16))
-    if trace.COMMIT_RE.fullmatch(text) is None:
         raise TraceError(f"not a normalized commit record: {text!r}")
+    if kind == "I":
+        return "I", (int(match.group(1), 16), int(match.group(2), 16))
     if kind in ("X", "S"):
-        return kind, (int(parts[1]), int(parts[2]), int(parts[3], 16))
+        return kind, (int(match.group(1)), int(match.group(2)), int(match.group(3), 16))
     if kind == "C":
-        return kind, (int(parts[1], 16), int(parts[2], 16))
+        return "C", (int(match.group(1), 16), int(match.group(2), 16))
     if kind in ("R", "W"):
-        return kind, (int(parts[1], 16), int(parts[2]), int(parts[3]), int(parts[4], 16))
-    return kind, (int(parts[1]), int(parts[2]))
+        return kind, (int(match.group(1), 16), int(match.group(2)), int(match.group(3)), int(match.group(4), 16))
+    return "T", (int(match.group(1)), int(match.group(2)))
 
 
 def parse_records(lines: Iterable[str]) -> list[Record]:

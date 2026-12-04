@@ -112,38 +112,40 @@ def wire_trace(lines: Iterable[str], *, request: int, acknowledgment: int,
     last_ack = 0
     request_reactions: dict[int, int] = {}
     for line in lines:
-        for normalized in trace.normalize_commit([line]):
-            kind, fields = kernelrun.parse_record(normalized)
-            if kind == "I":
-                order = int(line.split(maxsplit=2)[1])
-                pc = fields[0]
-                if pc == supervisor_entry:
-                    reaction += 1
-            elif kind == "W":
-                address, width, tag, value = fields
-                if tag or not (request <= address < request + request_words * 8 or
-                               acknowledgment <= address < acknowledgment + acknowledgment_words * 8):
-                    continue
-                for offset in range(width):
-                    memory[address + offset] = (value >> (offset * 8)) & 255
-                if width == 8 and value != 0 and address in (request, acknowledgment):
-                    count = request_words if address == request else acknowledgment_words
-                    words = tuple(sum(memory.get(address + word * 8 + byte, 0) << (byte * 8)
-                                      for byte in range(8)) for word in range(count))
-                    publication = Publication(order, reaction, pc, words)
-                    if address == request:
-                        requests.append(publication)
-                        request_reactions[value] = reaction
-                    elif value != last_ack:
-                        acknowledgments.append(publication)
-                        last_ack = value
-            elif kind == "R":
-                address, width, tag, value = fields
-                if (address == acknowledgment and width == 8 and not tag and value != 0
-                        and supervisor_entry <= pc < supervisor_top
-                        and value in request_reactions and reaction > request_reactions[value]
-                        and value not in reads):
-                    reads.append(value)
+        parsed = trace.parse_commit_line(line)
+        if parsed is None:
+            continue
+        kind, parsed_order, fields, _ = parsed
+        if kind == "I":
+            order = parsed_order if parsed_order is not None else 0
+            pc = fields[0]
+            if pc == supervisor_entry:
+                reaction += 1
+        elif kind == "W":
+            address, width, tag, value = fields
+            if tag or not (request <= address < request + request_words * 8 or
+                           acknowledgment <= address < acknowledgment + acknowledgment_words * 8):
+                continue
+            for offset in range(width):
+                memory[address + offset] = (value >> (offset * 8)) & 255
+            if width == 8 and value != 0 and address in (request, acknowledgment):
+                count = request_words if address == request else acknowledgment_words
+                words = tuple(sum(memory.get(address + word * 8 + byte, 0) << (byte * 8)
+                                  for byte in range(8)) for word in range(count))
+                publication = Publication(order, reaction, pc, words)
+                if address == request:
+                    requests.append(publication)
+                    request_reactions[value] = reaction
+                elif value != last_ack:
+                    acknowledgments.append(publication)
+                    last_ack = value
+        elif kind == "R":
+            address, width, tag, value = fields
+            if (address == acknowledgment and width == 8 and not tag and value != 0
+                    and supervisor_entry <= pc < supervisor_top
+                    and value in request_reactions and reaction > request_reactions[value]
+                    and value not in reads):
+                reads.append(value)
     return WireTrace(tuple(requests), tuple(acknowledgments), tuple(reads))
 
 
@@ -369,297 +371,432 @@ def source(root: Path, kernel: str, supervisor: str, copy: str,
                                       "    li x3, 27", "    bne x5, x6, lifecycle_fail"]))
 
 
+class _ScalarJoinObserver:
+    """Single-pass stateful observer combining monitor and wire-trace decoding."""
+
+    def __init__(self, symbols: dict[str, int], windows: tuple[int, int],
+                 bitmap: tuple[int, int], bound: dict[str, object], defect: str,
+                 expected_manifest: bytes | None = None) -> None:
+        self.symbols = symbols
+        self.windows = windows
+        self.bitmap = bitmap
+        self.bound = bound
+        self.defect = defect
+        self.pc = 0
+        self.previous_pc = 0
+        self.order = 0
+        self.registers: dict[int, tuple[int, int]] = dict.fromkeys(range(32), (0, 0))
+        self.owned = bytearray(copy_partition.OWNED_BYTES)
+        self.acknowledgment = bytearray(256)
+        self.tagged: set[int] = set()
+        self.slots: dict[int, tuple[int, int]] = {}
+        self.manifest = (lifecycle_target.ManifestTrace(symbols, expected_manifest)
+                         if expected_manifest is not None else None)
+        self.entries: list[int] = []
+        self.faults: list[tuple[int, tuple[int, ...]]] = []
+        self.scrubs: list[bool] = []
+        self.retire_clean: list[bool] = []
+        self.releases: list[dict[str, object]] = []
+        self.resets: list[CopyReset] = []
+        self.reset_ends = 0
+        self.retire_finishes: list[int] = []
+        self.bitmap_writes: list[int] = []
+        self.old_tags: list[int] = []
+        self.fresh_tags: list[int] = []
+        self.copy_bases: list[int] = []
+        self.bitmap_effects: list[tuple[int, str, int]] = []
+        self.bitmap_reads = {symbols["lifecycle_bitmap_before_publish"]: "before",
+                             symbols["lifecycle_bitmap_readback"]: "readback"}
+        self.old_mask = bitmap[1] * ((1 << lifecycle_target.GRANTS_PER_GENERATION) - 1)
+        self.generations: list[tuple[int, int]] = []
+        self.payloads: list[int] = []
+        self.notifications: list[int] = []
+        self.saved_captures: list[bool] = []
+        self.fresh_images: list[bool] = []
+        self.save_expected: dict[int, tuple[int, int]] | None = None
+        self.checks: dict[int, tuple[int, list[int]]] = {}
+        for reg, name, extent, perm in ((20, "supervisor_text_base", 65536, 0x1cb),
+                (2, "supervisor_stack", lifecycle_target.STACK, 0xfe),
+                (10, "supervisor_manifest", lifecycle_target.MANIFEST_SLOT, 3),
+                (11, "acknowledgment", 256, 3),
+                (12, "request", 512, 7)):
+            for suffix, expected in (("tag", 1), ("base", symbols[name]),
+                                     ("length", extent), ("permissions", perm)):
+                self.checks[symbols[f"supervisor_cap_{reg}_{suffix}"]] = (expected, [])
+        self.send, _, _ = copy_notification.layout(Path(cast(str, bound["root"])))
+        self.expected_slots = {symbols[name] + offset for name in ("saved_clear", "restore_context")
+                               for offset in range(0, 264, 8)}
+        self.mepcc: tuple[int, ...] | None = None
+        self.sample: tuple[int, int] | None = None
+        self.release: int | None = None
+        self.work_start: int | None = None
+        self.work_steps: list[int] = []
+        self.ack_zero: list[bool] = []
+        self.ack_fences: list[bool] = []
+        self.empty_boundaries: list[int] = []
+        self.initial_empty = False
+        self.request_fences: list[bool] = []
+        self.refreshed_initial: list[tuple[int, int]] = []
+        self.idle_images: list[bool] = []
+        self.consumer_rows: list[bool] = []
+        self.idle_traps: list[int] = []
+        self.refusal_order: int | None = None
+        self.last_trap: tuple[int, ...] | None = None
+        self.tenant = 0
+        self.table: list[tuple[str, int, int]] = []
+        self.programmed_deadline: int | None = None
+        self.phase = 0
+        self.no_ecall = True
+        self.confined = True
+
+        # Inline wire_trace state
+        self.wt_req_addr = symbols["request"]
+        self.wt_ack_addr = symbols["acknowledgment"]
+        self.wt_req_buf = bytearray(64 * 8)
+        self.wt_ack_buf = bytearray(32 * 8)
+        self.wt_requests: list[Publication] = []
+        self.wt_acks: list[Publication] = []
+        self.wt_reads: list[int] = []
+        self.wt_reaction = 0
+        self.wt_last_ack = 0
+        self.wt_req_reactions: dict[int, int] = {}
+
+        # Hoisted symbol addresses
+        self.sym_timer_entry = symbols["lifecycle_timer_entry"]
+        self.sym_trap_save_begin = symbols["lifecycle_trap_save_begin"]
+        self.sym_trap_save_end = symbols["lifecycle_trap_save_end"]
+        self.sym_trap_scrub_end = symbols["lifecycle_trap_scrub_end"]
+        self.sym_supervisor_entry = symbols["supervisor_entry"]
+        self.sym_supervisor_text_base = symbols["supervisor_text_base"]
+        self.sym_supervisor_text_end = symbols["supervisor_text_end"]
+        self.sym_vos_restore_dispatch = symbols["vos_restore_dispatch"]
+        self.sym_copy_entry = symbols["scalar_join_copy_entry"]
+        self.sym_copy_idle = symbols["scalar_join_copy_idle"]
+        self.sym_copy_restore_dispatch = symbols["scalar_join_restore_image_dispatch"]
+        self.sym_prepare = symbols["k_vos_kernel_lifecycle_prepare"]
+        self.sym_clear_begin = symbols["scalar_join_clear_begin"]
+        self.sym_clear_word = symbols["scalar_join_clear_word"]
+        self.sym_clear_end = symbols["scalar_join_clear_end"]
+        self.sym_retire_finish = symbols["k_vos_kernel_lifecycle_retire_finish"]
+        self.sym_saved_clear = symbols["saved_clear"]
+        self.sym_owned_span = symbols["lifecycle_owned_span"]
+        self.sym_copy_base = symbols["scalar_join_copy_base"]
+        self.sym_old_root_tag = symbols["lifecycle_old_root_tag"]
+        self.sym_fresh_root_tag = symbols["lifecycle_fresh_root_tag"]
+        self.sym_padding_lifecycle = symbols["lifecycle_padding_sample"]
+        self.sym_padding_scalar = symbols["scalar_join_padding_sample"]
+        self.sym_kernel_priv_56 = symbols["kernel_private"] + 56
+        self.sym_kernel_priv_120 = symbols["kernel_private"] + 120
+        self.sym_service_state = symbols["service_state"]
+        self.sym_service_state_72 = symbols["service_state"] + 72
+        self.sym_bitmap_publish = symbols["lifecycle_bitmap_publish"]
+        self.sym_supervisor_stack = symbols["supervisor_stack"]
+        self.sym_ack_publish = symbols["lifecycle_ack_publish"]
+        self.sym_supervisor_publish = symbols["supervisor_publish"]
+        self.sym_copy_code = symbols["scalar_join_copy_code"]
+        self.mepcc_scr = dialect.SCRS["mepcc"]
+
+    def feed(self, raw: str) -> None:
+        parsed = trace.parse_commit_line(raw, strip_leading=True)
+        if parsed is None:
+            return
+        kind, parsed_order, fields, _ = parsed
+        manifest = self.manifest
+        if kind == "I":
+            self.previous_pc, self.pc = self.pc, fields[0]
+            pc = self.pc
+            order = parsed_order if parsed_order is not None else 0
+            self.order = order
+            self.no_ecall &= fields[1] != 0x73
+            if manifest is not None:
+                manifest.instruction(pc, fields[1])
+            if pc == self.sym_timer_entry:
+                self.work_start = order
+            if pc == self.sym_trap_save_begin:
+                regs = self.registers
+                save_expected = {self.sym_saved_clear + 8 * r: regs[r] for r in range(32)}
+                if self.mepcc is not None:
+                    save_expected[self.sym_saved_clear + 256] = (self.mepcc[0], self.mepcc[1])
+                self.save_expected = save_expected
+            if pc == self.sym_trap_save_end:
+                save_expected = self.save_expected
+                slots = self.slots
+                self.saved_captures.append(
+                    save_expected is not None and len(save_expected) == 33 and
+                    all(slots.get(address) == value for address, value in save_expected.items()))
+            if pc == self.sym_trap_scrub_end:
+                regs = self.registers
+                self.scrubs.append(all(regs[r] == (0, 0) for r in range(1, 31)))
+            if pc == self.sym_supervisor_entry:
+                self.entries.append(order)
+                self.wt_reaction += 1
+                allowed = {2, 10, 11, 12}
+                self.fresh_images.append(
+                    self.previous_pc == self.sym_vos_restore_dispatch and
+                    all(tag == int(r in allowed) and (r in allowed or r == 13 or value == 0)
+                        for r, (tag, value) in self.registers.items() if r))
+            if pc == self.sym_copy_entry:
+                self.generations.append(self.registers[11])
+                allowed = {2, 10, 12, 13, 14, 15}
+                self.fresh_images.append(
+                    self.previous_pc == self.sym_copy_restore_dispatch and
+                    all(tag == int(r in allowed) and (r in allowed or r == 11 or value == 0)
+                        for r, (tag, value) in self.registers.items() if r))
+            idle_entry = (pc == self.sym_copy_idle and
+                          self.previous_pc == self.sym_copy_restore_dispatch)
+            if idle_entry:
+                self.idle_images.append(all(value == (0, 0) for r, value in self.registers.items() if r))
+            if ((pc == self.sym_supervisor_entry or pc == self.sym_copy_entry or idle_entry)
+                    and self.sample is not None):
+                role = "supervisor" if pc == self.sym_supervisor_entry else "copy"
+                table = self.table
+                releases = self.releases
+                expected_role, expected_release, expected_deadline = (
+                    table[len(releases)] if len(releases) < len(table) else ("exhausted", -1, -1))
+                releases.append({"expected": expected_release, "written": self.release,
+                                 "observed": self.sample[1] + order - self.sample[0],
+                                 "kind": role, "expected_kind": expected_role, "idle": idle_entry,
+                                 "deadline": self.programmed_deadline, "expected_deadline": expected_deadline})
+                self.sample = None
+            if pc == self.sym_prepare:
+                self.consumer_rows.append(self.tenant == 0 and self.last_trap == (1, 7))
+            if pc == self.sym_clear_begin:
+                self.resets.append(CopyReset(self.sym_owned_span, order, order))
+            if pc == self.sym_clear_end:
+                self.reset_ends += 1
+                if self.resets:
+                    self.resets[-1].end_order = order
+            if pc == self.sym_retire_finish:
+                self.retire_finishes.append(order)
+                slots = self.slots
+                self.retire_clean.append(
+                    self.mepcc == (0, 0) and set(slots) == self.expected_slots and
+                    all(value == (0, 0) for value in slots.values()) and
+                    not any(self.owned) and not self.tagged)
+        elif kind == "X":
+            self.registers[fields[0]] = (fields[1], fields[2])
+            pc = self.pc
+            if pc in self.checks and fields[0] == 5:
+                self.checks[pc][1].append(fields[2])
+            if pc == self.sym_copy_base and fields[0] == 6:
+                self.copy_bases.append(fields[2])
+            if pc == self.sym_old_root_tag and fields[0] == 5:
+                self.old_tags.append(fields[2])
+            if pc == self.sym_fresh_root_tag and fields[0] == 5:
+                self.fresh_tags.append(fields[2])
+        elif kind == "S":
+            if fields[0] == self.mepcc_scr:
+                self.mepcc = fields[1:]
+        elif kind == "T":
+            self.last_trap = fields
+            if manifest is not None:
+                manifest.end_reaction()
+            if fields[0] == 0:
+                self.faults.append((self.pc, fields))
+            elif self.tenant == 1 and self.sym_copy_idle <= self.pc <= self.sym_copy_idle + 4:
+                self.idle_traps.append(self.order)
+        elif kind == "R":
+            if manifest is not None:
+                manifest.read(*fields)
+            pc = self.pc
+            order = self.order
+            if pc in self.bitmap_reads:
+                bkind = self.bitmap_reads[pc] if fields[:3] == (self.bitmap[0], 8, 0) else "invalid"
+                self.bitmap_effects.append((order, bkind, fields[3]))
+            if (pc == self.sym_padding_lifecycle or pc == self.sym_padding_scalar) and fields[0] == self.windows[1]:
+                self.sample = (order, fields[3])
+                if self.work_start is not None:
+                    self.work_steps.append(order - self.work_start + 44)
+            address, width, tag, value = fields
+            if (address == self.wt_ack_addr and width == 8 and not tag and value != 0
+                    and self.sym_supervisor_entry <= pc < self.sym_supervisor_text_end
+                    and value in self.wt_req_reactions and self.wt_reaction > self.wt_req_reactions[value]
+                    and value not in self.wt_reads):
+                self.wt_reads.append(value)
+        elif kind == "W":
+            address, width, tag, value = fields
+            pc = self.pc
+            order = self.order
+            if self.resets and self.resets[-1].end_order is None:
+                self.resets[-1].store(order, pc == self.sym_clear_word, fields)
+            if manifest is not None:
+                manifest.write(address, width, tag, value)
+            if address == self.sym_kernel_priv_56:
+                self.release = value
+            if address == self.sym_kernel_priv_120:
+                self.phase = value
+            if address == self.sym_service_state:
+                self.tenant = value
+            if address == self.windows[0]:
+                self.programmed_deadline = value
+                if not self.table:
+                    self.table = table_rows(value, cast(int, self.bound["padded_boundary_steps"]),
+                                            cast(int, self.bound["copy_slot_steps"]))
+            bmp0 = self.bitmap[0]
+            if address < bmp0 + 8 and bmp0 < address + width:
+                self.bitmap_writes.append(value)
+                if pc == self.sym_bitmap_publish and (address, width, tag) == (bmp0, 8, 0):
+                    self.bitmap_effects.append((order, "publish", value))
+            if address == self.send and value == 1:
+                self.notifications.append(order)
+            if address == self.sym_service_state_72 and width == 1 and value == 123:
+                self.payloads.append(order)
+            if self.sym_supervisor_text_base <= pc < self.sym_supervisor_text_end:
+                self.confined &= (
+                    (self.wt_req_addr <= address and address + width <= self.wt_req_addr + 512) or
+                    (self.sym_supervisor_stack <= address and address + width <= self.sym_supervisor_stack + lifecycle_target.STACK))
+            if address in self.expected_slots and width == 8:
+                self.slots[address] = (tag, value)
+            off = address - self.wt_ack_addr
+            if off >= 0 and off + width <= 256:
+                raw_bytes = value.to_bytes(width, "little")
+                self.acknowledgment[off:off + width] = raw_bytes
+                if not tag:
+                    self.wt_ack_buf[off:off + width] = raw_bytes
+            elif not tag:
+                req_off = address - self.wt_req_addr
+                if req_off >= 0 and req_off + width <= 512:
+                    self.wt_req_buf[req_off:req_off + width] = value.to_bytes(width, "little")
+            if (address == self.wt_ack_addr and width == 8 and value == 0 and
+                    self.previous_pc == self.sym_ack_publish):
+                self.initial_empty = True
+            off_owned = address - self.sym_owned_span
+            if off_owned >= 0 and off_owned + width <= len(self.owned):
+                self.owned[off_owned:off_owned + width] = value.to_bytes(width, "little")
+                for slot in range(off_owned // 8, (off_owned + width - 1) // 8 + 1):
+                    self.tagged.discard(slot)
+                if tag:
+                    self.tagged.add(off_owned // 8)
+            if address == self.wt_ack_addr and width == 8 and value != 0:
+                self.ack_fences.append(self.previous_pc == self.sym_ack_publish)
+                if value == 2:
+                    self.ack_zero.append(not any(self.owned) and not self.tagged)
+                self.empty_boundaries.append(value)
+                if value == 1:
+                    self.refreshed_initial.append((int.from_bytes(self.acknowledgment[80:88], "little"), self.phase))
+                if int.from_bytes(self.acknowledgment[8:16], "little") in (2, 3):
+                    self.refusal_order = order
+            if address == self.wt_req_addr and width == 8 and value != 0:
+                self.request_fences.append(self.previous_pc == self.sym_supervisor_publish)
+            if not tag and width == 8 and value != 0:
+                if address == self.wt_req_addr:
+                    buf = self.wt_req_buf
+                    words = tuple(int.from_bytes(buf[i:i + 8], "little") for i in range(0, 64 * 8, 8))
+                    self.wt_requests.append(Publication(order, self.wt_reaction, pc, words))
+                    self.wt_req_reactions[value] = self.wt_reaction
+                elif address == self.wt_ack_addr and value != self.wt_last_ack:
+                    buf = self.wt_ack_buf
+                    words = tuple(int.from_bytes(buf[i:i + 8], "little") for i in range(0, 32 * 8, 8))
+                    self.wt_acks.append(Publication(order, self.wt_reaction, pc, words))
+                    self.wt_last_ack = value
+
+    def finish(self) -> dict[str, object]:
+        wire = WireTrace(tuple(self.wt_requests), tuple(self.wt_acks), tuple(self.wt_reads))
+        expected_entries = 2 if self.defect == "none" else 1
+        reqs = [list(item.words[:6]) for item in wire.requests]
+        acks = [list(item.words[:12]) for item in wire.acknowledgments]
+        manifest = self.manifest
+        if self.defect == "manifest-write":
+            facts = {
+                "actual_supervisor_cap_checks": bool(self.entries) and all(
+                    len(values) == len(self.entries) and all(value == expected for value in values)
+                    for expected, values in self.checks.values()),
+                "supervisor_stores_confined": self.confined,
+                "no_extra_syscall": self.no_ecall,
+                "manifest_write_fault_at_named_instruction":
+                    self.faults == [(self.symbols["supervisor_permission_control"], (0, 28))],
+                "fault_precedes_requests_and_copy": not reqs and not acks and not self.payloads and
+                    not self.notifications and not self.generations and not self.bitmap_writes,
+            }
+            if manifest is not None:
+                facts.update(manifest.facts(require_reads=False))
+            else:
+                facts["exact_generated_manifest_in_target"] = False
+            return {"ok": all(facts.values()), "facts": facts, "requests": reqs, "acknowledgments": acks}
+        facts = {
+            "actual_copy_payload_notification": len(self.payloads) == len(self.notifications) == expected_entries,
+            "fresh_copy_generations": self.generations == [(0, n) for n in range(1, expected_entries + 1)],
+            "exact_copy_pcc_base": self.copy_bases == [self.sym_copy_code] * expected_entries,
+            "completed_copy_faults": self.faults == [(self.symbols["vos_copy_partition_fault"], (0, 28))] * expected_entries,
+            "all_resident_scrubs": bool(self.scrubs) and all(self.scrubs),
+            "all_33_trap_words_and_tags_saved": bool(self.saved_captures) and all(self.saved_captures),
+            "fresh_images_exclude_undeclared_roots": bool(self.fresh_images) and all(self.fresh_images),
+            "save_restore_mepcc_before_completion": self.retire_clean == [True],
+            "whole_owned_zero_at_ack": bool(self.ack_zero) and all(self.ack_zero),
+            "actual_supervisor_cap_checks": bool(self.entries) and all(
+                len(values) == len(self.entries) and all(value == expected for value in values)
+                for expected, values in self.checks.values()),
+            "supervisor_stores_confined": self.confined,
+            "no_extra_syscall": self.no_ecall,
+            "ack_sequence_last_fences": bool(self.ack_fences) and all(self.ack_fences),
+            "request_sequence_last_fences": bool(self.request_fences) and all(self.request_fences),
+            "ack_consumed_in_later_reaction": set(wire.later_reads) >= ({1, 2} if self.defect != "incomplete" else {1}),
+            "fixed_table_releases": bool(self.releases) and all(
+                item["expected"] == item["observed"] == item["written"] and
+                item["kind"] == item["expected_kind"] and item["deadline"] == item["expected_deadline"]
+                for item in self.releases),
+            "idle_copy_zero_authority": bool(self.idle_images) and all(self.idle_images),
+            "only_supervisor_rows_consume_requests": bool(self.consumer_rows) and all(self.consumer_rows),
+            "source_work_account": bool(self.work_steps) and max(self.work_steps) <= cast(int, self.bound["longest_path_steps"]),
+            "bitmap_old_and_fresh": self.bitmap_writes == [self.old_mask] and self.old_tags == [0] and self.fresh_tags == [1],
+        }
+        if manifest is None:
+            facts["refreshed_start_ack_does_not_redispatch"] = (
+                len(self.refreshed_initial) == 2 and
+                self.refreshed_initial[0][0] < cast(int, self.bound["padded_boundary_steps"]) <= self.refreshed_initial[1][0] and
+                self.refreshed_initial[1][1] == 2)
+        else:
+            facts["start_ack_does_not_redispatch"] = len(self.refreshed_initial) == 1
+        if self.defect == "incomplete":
+            facts["incomplete_refusal"] = len(acks) == 2 and acks[-1][0:2] == [2, 3] and self.phase == 2
+        else:
+            facts["actual_start_retire_start"] = [r[:2] for r in reqs] == [[1, 2], [2, 1], [3, 2]]
+            facts["empty_and_occupied_boundaries"] = (self.initial_empty if manifest is not None else
+                                                      self.empty_boundaries.count(2) >= 2)
+            facts["fresh_epoch_or_stale_refusal"] = (
+                len(acks) == 3 and acks[-1][0:2] == [3, 2 if self.defect == "stale" else 0] and acks[-1][3] == 2)
+            facts["final_copy_state"] = self.phase == (2 if self.defect == "stale" else 4)
+        if self.defect != "none":
+            facts["refusal_preserves_next_idle_copy_row"] = (
+                bool(self.releases) and self.releases[-1]["idle"] is True and bool(self.idle_traps) and
+                self.refusal_order is not None and self.idle_traps[-1] > self.refusal_order)
+        if manifest is not None:
+            facts.update(manifest.facts(require_reads=True))
+        retirement_finding = None
+        try:
+            retirements = retirement_acknowledgments(
+                wire, self.bitmap_effects, self.old_mask,
+                supervisor_context.layout(Path(cast(str, self.bound["root"]))))
+        except ValueError as error:
+            retirements = []
+            retirement_finding = str(error)
+        facts["retirement_publication_and_ack_linked"] = (
+            retirement_finding is None and len(retirements) == 1
+            and retirements[0]["status"] == ("INCOMPLETE" if self.defect == "incomplete" else "OK")
+            and sum(kind == "publish" for _, kind, _ in self.bitmap_effects) == len(self.bitmap_writes))
+        copy_reset = (self.resets[0].report(retirements[0], self.retire_finishes[0])
+                      if facts["retirement_publication_and_ack_linked"] and len(self.resets) == len(self.retire_finishes) == self.reset_ends == 1
+                      else None)
+        facts["all_owned_words_and_tags_cleared"] = copy_reset is not None
+        return {"ok": all(facts.values()), "facts": facts, "requests": reqs, "acknowledgments": acks,
+                "later_ack_reads": wire.later_reads, "release_instants": self.releases, "handler_steps": self.work_steps,
+                "retirement_acknowledgments": retirements, "retirement_finding": retirement_finding,
+                "copy_reset": copy_reset}
+
+
 def observations(log: Path, symbols: dict[str, int], windows: tuple[int, int],
                  bitmap: tuple[int, int], bound: dict[str, object], defect: str,
                  expected_manifest: bytes | None = None) -> dict[str, object]:
     """One streaming pass over actual registers, wire cells and complete storage."""
-    pc = previous_pc = order = 0
-    registers = dict.fromkeys(range(32), (0, 0))
-    owned = bytearray(copy_partition.OWNED_BYTES)
-    acknowledgment = bytearray(256)
-    tagged: set[int] = set()
-    slots: dict[int, tuple[int, int]] = {}
-    manifest = (lifecycle_target.ManifestTrace(symbols, expected_manifest)
-                if expected_manifest is not None else None)
-    entries, faults, scrubs, retire_clean, releases = [], [], [], [], []
-    resets: list[CopyReset] = []
-    reset_ends = 0
-    retire_finishes: list[int] = []
-    bitmap_writes, old_tags, fresh_tags, copy_bases = [], [], [], []
-    bitmap_effects: list[tuple[int, str, int]] = []
-    bitmap_reads = {symbols["lifecycle_bitmap_before_publish"]: "before",
-                    symbols["lifecycle_bitmap_readback"]: "readback"}
-    old_mask = bitmap[1] * ((1 << lifecycle_target.GRANTS_PER_GENERATION) - 1)
-    generations, payloads, notifications = [], [], []
-    saved_captures, fresh_images = [], []
-    save_expected: dict[int, tuple[int, int]] | None = None
-    checks: dict[int, tuple[int, list[int]]] = {}
-    for reg, name, extent, perm in ((20, "supervisor_text_base", 65536, 0x1cb),
-            (2, "supervisor_stack", lifecycle_target.STACK, 0xfe),
-            (10, "supervisor_manifest", lifecycle_target.MANIFEST_SLOT, 3),
-            (11, "acknowledgment", 256, 3),
-            (12, "request", 512, 7)):
-        for suffix, expected in (("tag", 1), ("base", symbols[name]),
-                                 ("length", extent), ("permissions", perm)):
-            checks[symbols[f"supervisor_cap_{reg}_{suffix}"]] = (expected, [])
-    send, _, _ = copy_notification.layout(Path(cast(str, bound["root"])))
-    expected_slots = {symbols[name] + offset for name in ("saved_clear", "restore_context")
-                      for offset in range(0, 264, 8)}
-    mepcc = None
-    sample = None
-    release = None
-    work_start = None
-    work_steps = []
-    ack_zero, ack_fences, empty_boundaries = [], [], []
-    initial_empty = False
-    request_fences, refreshed_initial, idle_images, consumer_rows = [], [], [], []
-    idle_traps = []
-    refusal_order = None
-    last_trap = None
-    tenant = 0
-    table: list[tuple[str, int, int]] = []
-    programmed_deadline = None
-    phase = 0
-    no_ecall = confined = True
-
-    def monitor(lines: Iterable[str]) -> Iterable[str]:
-        nonlocal pc, previous_pc, order, mepcc, sample, release, work_start, phase
-        nonlocal no_ecall, confined, save_expected, last_trap, tenant, table, programmed_deadline, refusal_order
-        nonlocal initial_empty, reset_ends
+    observer = _ScalarJoinObserver(symbols, windows, bitmap, bound, defect, expected_manifest)
+    feed = observer.feed
+    with log.open(encoding="utf-8", buffering=1024 * 1024) as lines:
         for raw in lines:
-            text = raw.strip()
-            if not trace.COMMIT_RE.fullmatch(text):
-                continue
-            normalized = trace.ORDER_RE.sub("I ", text)
-            kind, fields = kernelrun.parse_record(normalized)
-            if kind == "I":
-                previous_pc, pc = pc, fields[0]
-                order = int(text.split()[1])
-                no_ecall &= fields[1] != 0x73
-                if manifest is not None:
-                    manifest.instruction(pc, fields[1])
-                if pc == symbols["lifecycle_timer_entry"]:
-                    work_start = order
-                if pc == symbols["lifecycle_trap_save_begin"]:
-                    save_expected = {symbols["saved_clear"] + 8 * r: registers[r] for r in range(32)}
-                    if mepcc is not None:
-                        save_expected[symbols["saved_clear"] + 256] = (mepcc[0], mepcc[1])
-                if pc == symbols["lifecycle_trap_save_end"]:
-                    saved_captures.append(save_expected is not None and len(save_expected) == 33 and
-                                          all(slots.get(address) == value for address, value in save_expected.items()))
-                if pc == symbols["lifecycle_trap_scrub_end"]:
-                    scrubs.append(all(registers[r] == (0, 0) for r in range(1, 31)))
-                if pc == symbols["supervisor_entry"]:
-                    entries.append(order)
-                    allowed = {2, 10, 11, 12}
-                    fresh_images.append(previous_pc == symbols["vos_restore_dispatch"] and
-                        all(tag == int(r in allowed) and (r in allowed or r == 13 or value == 0)
-                            for r, (tag, value) in registers.items() if r))
-                if pc == symbols["scalar_join_copy_entry"]:
-                    generations.append(registers[11])
-                    allowed = {2, 10, 12, 13, 14, 15}
-                    fresh_images.append(previous_pc == symbols["scalar_join_restore_image_dispatch"] and
-                        all(tag == int(r in allowed) and (r in allowed or r == 11 or value == 0)
-                            for r, (tag, value) in registers.items() if r))
-                idle_entry = (pc == symbols["scalar_join_copy_idle"] and
-                              previous_pc == symbols["scalar_join_restore_image_dispatch"])
-                if idle_entry:
-                    idle_images.append(all(value == (0, 0) for r, value in registers.items() if r))
-                if ((pc in (symbols["supervisor_entry"], symbols["scalar_join_copy_entry"]) or idle_entry)
-                        and sample is not None):
-                    role = "supervisor" if pc == symbols["supervisor_entry"] else "copy"
-                    expected_role, expected_release, expected_deadline = (
-                        table[len(releases)] if len(releases) < len(table) else ("exhausted", -1, -1))
-                    releases.append({"expected": expected_release, "written": release,
-                                     "observed": sample[1] + order - sample[0],
-                                     "kind": role, "expected_kind": expected_role, "idle": idle_entry,
-                                     "deadline": programmed_deadline, "expected_deadline": expected_deadline})
-                    sample = None
-                if pc == symbols["k_vos_kernel_lifecycle_prepare"]:
-                    consumer_rows.append(tenant == 0 and last_trap == (1, 7))
-                if pc == symbols["scalar_join_clear_begin"]:
-                    resets.append(CopyReset(symbols["lifecycle_owned_span"], order, order))
-                if pc == symbols["scalar_join_clear_end"]:
-                    reset_ends += 1
-                    if resets:
-                        resets[-1].end_order = order
-                if pc == symbols["k_vos_kernel_lifecycle_retire_finish"]:
-                    retire_finishes.append(order)
-                    retire_clean.append(mepcc == (0, 0) and set(slots) == expected_slots and
-                                        all(value == (0, 0) for value in slots.values()) and
-                                        not any(owned) and not tagged)
-            elif kind == "X":
-                registers[fields[0]] = (fields[1], fields[2])
-                if pc in checks and fields[0] == 5:
-                    checks[pc][1].append(fields[2])
-                if pc == symbols["scalar_join_copy_base"] and fields[0] == 6:
-                    copy_bases.append(fields[2])
-                if pc == symbols["lifecycle_old_root_tag"] and fields[0] == 5:
-                    old_tags.append(fields[2])
-                if pc == symbols["lifecycle_fresh_root_tag"] and fields[0] == 5:
-                    fresh_tags.append(fields[2])
-            elif kind == "S" and fields[0] == dialect.SCRS["mepcc"]:
-                mepcc = fields[1:]
-            elif kind == "T":
-                last_trap = fields
-                if manifest is not None:
-                    manifest.end_reaction()
-                if fields[0] == 0:
-                    faults.append((pc, fields))
-                elif tenant == 1 and symbols["scalar_join_copy_idle"] <= pc <= symbols["scalar_join_copy_idle"] + 4:
-                    idle_traps.append(order)
-            elif kind == "R":
-                if manifest is not None:
-                    manifest.read(*fields)
-                if pc in bitmap_reads:
-                    kind = bitmap_reads[pc] if fields[:3] == (bitmap[0], 8, 0) else "invalid"
-                    bitmap_effects.append((order, kind, fields[3]))
-                if (pc in (symbols["lifecycle_padding_sample"], symbols["scalar_join_padding_sample"])
-                        and fields[0] == windows[1]):
-                    sample = (order, fields[3])
-                    if work_start is not None:
-                        work_steps.append(order - work_start + 44)
-            elif kind == "W":
-                address, width, tag, value = fields
-                if resets and resets[-1].end_order is None:
-                    resets[-1].store(order, pc == symbols["scalar_join_clear_word"], fields)
-                if manifest is not None:
-                    manifest.write(address, width, tag, value)
-                if address == symbols["kernel_private"] + 56:
-                    release = value
-                if address == symbols["kernel_private"] + 120:
-                    phase = value
-                if address == symbols["service_state"]:
-                    tenant = value
-                if address == windows[0]:
-                    programmed_deadline = value
-                    if not table:
-                        table = table_rows(value, cast(int, bound["padded_boundary_steps"]),
-                                           cast(int, bound["copy_slot_steps"]))
-                if address < bitmap[0] + 8 and bitmap[0] < address + width:
-                    bitmap_writes.append(value)
-                    if pc == symbols["lifecycle_bitmap_publish"] and (address, width, tag) == (bitmap[0], 8, 0):
-                        bitmap_effects.append((order, "publish", value))
-                if address == send and value == 1:
-                    notifications.append(order)
-                if address == symbols["service_state"] + 72 and width == 1 and value == 123:
-                    payloads.append(order)
-                if symbols["supervisor_text_base"] <= pc < symbols["supervisor_text_end"]:
-                    confined &= any(symbols[name] <= address and address + width <= symbols[name] + size
-                                    for name, size in (("request", 512), ("supervisor_stack", lifecycle_target.STACK)))
-                if address in expected_slots and width == 8:
-                    slots[address] = (tag, value)
-                offset = address - symbols["acknowledgment"]
-                if offset >= 0 and offset + width <= len(acknowledgment):
-                    acknowledgment[offset:offset + width] = value.to_bytes(width, "little")
-                if (address == symbols["acknowledgment"] and width == 8 and value == 0 and
-                        previous_pc == symbols["lifecycle_ack_publish"]):
-                    initial_empty = True
-                offset = address - symbols["lifecycle_owned_span"]
-                if offset >= 0 and offset + width <= len(owned):
-                    owned[offset:offset + width] = value.to_bytes(width, "little")
-                    for slot in range(offset // 8, (offset + width - 1) // 8 + 1):
-                        tagged.discard(slot)
-                    if tag:
-                        tagged.add(offset // 8)
-                if address == symbols["acknowledgment"] and width == 8 and value != 0:
-                    ack_fences.append(previous_pc == symbols["lifecycle_ack_publish"])
-                    if value == 2:
-                        ack_zero.append(not any(owned) and not tagged)
-                    empty_boundaries.append(value)
-                    if value == 1:
-                        refreshed_initial.append((int.from_bytes(acknowledgment[80:88], "little"), phase))
-                    if int.from_bytes(acknowledgment[8:16], "little") in (2, 3):
-                        refusal_order = order
-                if address == symbols["request"] and width == 8 and value != 0:
-                    request_fences.append(previous_pc == symbols["supervisor_publish"])
-            yield raw
+            feed(raw)
+    return observer.finish()
 
-    with log.open(encoding="utf-8") as lines:
-        wire = wire_trace(monitor(lines), request=symbols["request"], acknowledgment=symbols["acknowledgment"],
-                          request_words=64, acknowledgment_words=32,
-                          supervisor_entry=symbols["supervisor_entry"], supervisor_top=symbols["supervisor_text_end"])
-    expected_entries = 2 if defect == "none" else 1
-    reqs = [list(item.words[:6]) for item in wire.requests]
-    acks = [list(item.words[:12]) for item in wire.acknowledgments]
-    if defect == "manifest-write":
-        facts = {
-            "actual_supervisor_cap_checks": bool(entries) and all(len(values) == len(entries) and
-                all(value == expected for value in values) for expected, values in checks.values()),
-            "supervisor_stores_confined": confined,
-            "no_extra_syscall": no_ecall,
-            "manifest_write_fault_at_named_instruction":
-                faults == [(symbols["supervisor_permission_control"], (0, 28))],
-            "fault_precedes_requests_and_copy": not reqs and not acks and not payloads and
-                not notifications and not generations and not bitmap_writes,
-        }
-        if manifest is not None:
-            facts.update(manifest.facts(require_reads=False))
-        else:
-            facts["exact_generated_manifest_in_target"] = False
-        return {"ok": all(facts.values()), "facts": facts, "requests": reqs, "acknowledgments": acks}
-    facts = {
-        "actual_copy_payload_notification": len(payloads) == len(notifications) == expected_entries,
-        "fresh_copy_generations": generations == [(0, n) for n in range(1, expected_entries + 1)],
-        "exact_copy_pcc_base": copy_bases == [symbols["scalar_join_copy_code"]] * expected_entries,
-        "completed_copy_faults": faults == [(symbols["vos_copy_partition_fault"], (0, 28))] * expected_entries,
-        "all_resident_scrubs": bool(scrubs) and all(scrubs),
-        "all_33_trap_words_and_tags_saved": bool(saved_captures) and all(saved_captures),
-        "fresh_images_exclude_undeclared_roots": bool(fresh_images) and all(fresh_images),
-        "save_restore_mepcc_before_completion": retire_clean == [True],
-        "whole_owned_zero_at_ack": bool(ack_zero) and all(ack_zero),
-        "actual_supervisor_cap_checks": bool(entries) and all(len(values) == len(entries) and
-             all(value == expected for value in values) for expected, values in checks.values()),
-        "supervisor_stores_confined": confined,
-        "no_extra_syscall": no_ecall,
-        "ack_sequence_last_fences": bool(ack_fences) and all(ack_fences),
-        "request_sequence_last_fences": bool(request_fences) and all(request_fences),
-        "ack_consumed_in_later_reaction": set(wire.later_reads) >= ({1, 2} if defect != "incomplete" else {1}),
-        "fixed_table_releases": bool(releases) and all(item["expected"] == item["observed"] == item["written"] and
-              item["kind"] == item["expected_kind"] and item["deadline"] == item["expected_deadline"] for item in releases),
-        "idle_copy_zero_authority": bool(idle_images) and all(idle_images),
-        "only_supervisor_rows_consume_requests": bool(consumer_rows) and all(consumer_rows),
-        "source_work_account": bool(work_steps) and max(work_steps) <= cast(int, bound["longest_path_steps"]),
-        "bitmap_old_and_fresh": bitmap_writes == [old_mask] and old_tags == [0] and fresh_tags == [1],
-    }
-    if manifest is None:
-        facts["refreshed_start_ack_does_not_redispatch"] = (len(refreshed_initial) == 2 and
-            refreshed_initial[0][0] < cast(int, bound["padded_boundary_steps"]) <= refreshed_initial[1][0] and
-            refreshed_initial[1][1] == 2)
-    else:
-        facts["start_ack_does_not_redispatch"] = len(refreshed_initial) == 1
-    if defect == "incomplete":
-        facts["incomplete_refusal"] = len(acks) == 2 and acks[-1][0:2] == [2, 3] and phase == 2
-    else:
-        facts["actual_start_retire_start"] = [r[:2] for r in reqs] == [[1, 2], [2, 1], [3, 2]]
-        facts["empty_and_occupied_boundaries"] = (initial_empty if manifest is not None else
-                                                  empty_boundaries.count(2) >= 2)
-        facts["fresh_epoch_or_stale_refusal"] = len(acks) == 3 and acks[-1][0:2] == [3, 2 if defect == "stale" else 0] and acks[-1][3] == 2
-        facts["final_copy_state"] = phase == (2 if defect == "stale" else 4)
-    if defect != "none":
-        facts["refusal_preserves_next_idle_copy_row"] = bool(releases) and releases[-1]["idle"] is True and bool(idle_traps) and refusal_order is not None and idle_traps[-1] > refusal_order
-    if manifest is not None:
-        facts.update(manifest.facts(require_reads=True))
-    retirement_finding = None
-    try:
-        retirements = retirement_acknowledgments(
-            wire, bitmap_effects, old_mask,
-            supervisor_context.layout(Path(cast(str, bound["root"]))))
-    except ValueError as error:
-        retirements = []
-        retirement_finding = str(error)
-    facts["retirement_publication_and_ack_linked"] = (
-        retirement_finding is None and len(retirements) == 1
-        and retirements[0]["status"] == ("INCOMPLETE" if defect == "incomplete" else "OK")
-        and sum(kind == "publish" for _, kind, _ in bitmap_effects) == len(bitmap_writes))
-    copy_reset = (resets[0].report(retirements[0], retire_finishes[0])
-                  if facts["retirement_publication_and_ack_linked"] and len(resets) == len(retire_finishes) == reset_ends == 1
-                  else None)
-    facts["all_owned_words_and_tags_cleared"] = copy_reset is not None
-    return {"ok": all(facts.values()), "facts": facts, "requests": reqs, "acknowledgments": acks,
-            "later_ack_reads": wire.later_reads, "release_instants": releases, "handler_steps": work_steps,
-            "retirement_acknowledgments": retirements, "retirement_finding": retirement_finding,
-            "copy_reset": copy_reset}
+
+_DEFAULT_OBSERVATIONS = observations
 
 
 @dataclass(frozen=True)
@@ -689,20 +826,43 @@ def execute_case(case: TargetCase) -> dict[str, object]:
     # all entries visible to the projector so an unexpected copy call still fails.
     expected_members = members[:2] if case.name == "manifest-write" else members
     record: dict[str, object] = {"members": expected_members}
-    observation = boot.boot_image(
-        [str(case.simulator), "--config", str(case.profile), "--trace-commit",
-         "--terminal-log", str(console), "--inst-limit", str(case.instruction_limit), str(elf)],
-        console, boot.entries_of({"members": members}), case.symbols["tohost"],
-        case.timeout, log, cwd=case.out)
-    projection = observation.projection
-    events = case.out / f"{case.name}.events"
-    events.write_bytes(projection.event_log())
-    boot_findings = boot.run_findings(observation, record)
-    with log.open(encoding="utf-8") as retained:
-        tail = "".join(deque(retained, maxlen=64))
-    verdict, code, detail = cd.htif_verdict(tail, observation.returncode)
-    observed = observations(log, case.symbols, case.windows, case.bitmap, case.bound, case.name,
-                            case.expected_manifest)
+    if observations is _DEFAULT_OBSERVATIONS:
+        observer = _ScalarJoinObserver(case.symbols, case.windows, case.bitmap, case.bound,
+                                       case.name, case.expected_manifest)
+        tail_lines: deque[str] = deque(maxlen=64)
+        feed = observer.feed
+
+        def _observe_line(line: str) -> None:
+            tail_lines.append(line)
+            feed(line)
+
+        observation = boot.boot_image(
+            [str(case.simulator), "--config", str(case.profile), "--trace-commit",
+             "--terminal-log", str(console), "--inst-limit", str(case.instruction_limit), str(elf)],
+            console, boot.entries_of({"members": members}), case.symbols["tohost"],
+            case.timeout, log, cwd=case.out, line_observer=_observe_line)
+        projection = observation.projection
+        events = case.out / f"{case.name}.events"
+        events.write_bytes(projection.event_log())
+        boot_findings = boot.run_findings(observation, record)
+        tail = "".join(tail_lines)
+        verdict, code, detail = cd.htif_verdict(tail, observation.returncode)
+        observed = observer.finish()
+    else:
+        observation = boot.boot_image(
+            [str(case.simulator), "--config", str(case.profile), "--trace-commit",
+             "--terminal-log", str(console), "--inst-limit", str(case.instruction_limit), str(elf)],
+            console, boot.entries_of({"members": members}), case.symbols["tohost"],
+            case.timeout, log, cwd=case.out)
+        projection = observation.projection
+        events = case.out / f"{case.name}.events"
+        events.write_bytes(projection.event_log())
+        boot_findings = boot.run_findings(observation, record)
+        with log.open(encoding="utf-8") as retained:
+            tail = "".join(deque(retained, maxlen=64))
+        verdict, code, detail = cd.htif_verdict(tail, observation.returncode)
+        observed = observations(log, case.symbols, case.windows, case.bitmap, case.bound, case.name,
+                                case.expected_manifest)
     result: dict[str, object] = {"name": case.name, "verdict": verdict, "code": code, "detail": detail,
         "ok": not boot_findings and verdict == "pass" and observed["ok"] is True,
         "observations": observed,
@@ -813,7 +973,7 @@ def run(root: Path, out: Path, ccomp: Path, arguments: list[str], simulator: Pat
                                 windows, bitmap, bound, instruction_limit, timeout, expected_manifest))
     # Assembly and all file creation above are serial. Workers receive immutable
     # source-bound inputs and own only their distinct trace/receipt paths.
-    with ProcessPoolExecutor(max_workers=3) as pool:
+    with ProcessPoolExecutor(max_workers=max(1, len(cases))) as pool:
         results = list(pool.map(execute_case, cases))
     unchanged = inputs == receipts.inputs(root, *INPUTS) and model == receipts.inputs(root, "model")
     unchanged &= private == compiler_inputs(arguments) and external == {
