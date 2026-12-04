@@ -15,6 +15,7 @@ import stat
 import tarfile
 import tempfile
 from collections.abc import Generator
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
@@ -233,10 +234,19 @@ def _authenticated_archive(archive: Path, dependency: Dependency) -> Generator[t
     with _open_regular(archive) as original, tempfile.TemporaryFile(dir=archive.parent) as snapshot:
         shutil.copyfileobj(original, snapshot)
         snapshot.seek(0)
-        if _stream_digest(snapshot, dependency.algorithm) != dependency.digest:
-            raise ValueError(f"{archive}: cached dependency archive hash mismatch")
-        snapshot.seek(0)
-        archive_sha256 = _stream_digest(snapshot, "sha256")
+        if dependency.algorithm == "sha256":
+            archive_sha256 = _stream_digest(snapshot, "sha256")
+            if archive_sha256 != dependency.digest:
+                raise ValueError(f"{archive}: cached dependency archive hash mismatch")
+        else:
+            primary = hashlib.new(dependency.algorithm)
+            sha256 = hashlib.sha256()
+            while block := snapshot.read(1024 * 1024):
+                primary.update(block)
+                sha256.update(block)
+            if primary.hexdigest() != dependency.digest:
+                raise ValueError(f"{archive}: cached dependency archive hash mismatch")
+            archive_sha256 = sha256.hexdigest()
         snapshot.seek(0)
         with tarfile.open(fileobj=snapshot, mode="r:gz") as bundle:
             yield bundle, archive_sha256
@@ -279,7 +289,7 @@ def _ordinary_directory(path: Path, *, create: bool) -> None:
         except FileNotFoundError:
             if not create:
                 return
-            directory.mkdir()
+            directory.mkdir(exist_ok=True)
             found = directory.lstat()
         if not stat.S_ISDIR(found.st_mode) or directory.is_symlink() or directory.is_junction():
             raise ValueError(f"{directory}: dependency directory must not redirect through a link")
@@ -329,8 +339,10 @@ def prepare(model_root: Path, build_dir: Path, *, offline: bool = False,
         raise ValueError("dependency cache and build paths must not contain parent traversal")
     _ordinary_directory(home, create=True)
     arguments = ["-DFETCHCONTENT_FULLY_DISCONNECTED=ON", "-DVOS_MODEL_OFFLINE=ON"]
+    corpus_version = model_corpus.test_corpus_version(model_root)
     with FileLock(home / ".prepare.lock", timeout=180, fallback_to_soft=False,
                   preserve_lock_file=True):
+        tasks: list[tuple[Dependency, Path, Path]] = []
         for dependency in selected:
             archive = home / f"{dependency.name}-{dependency.algorithm}-{dependency.digest}.tar.gz"
             if not archive.exists() and not archive.is_symlink():
@@ -339,11 +351,23 @@ def prepare(model_root: Path, build_dir: Path, *, offline: bool = False,
                 _download(dependency, archive)
             target = (home / "sources" / f"{dependency.name}-{dependency.digest}"
                       if dependency.source_root else build_dir / "test" /
-                      model_corpus.test_corpus_version(model_root) / dependency.name)
+                      corpus_version / dependency.name)
+            tasks.append((dependency, archive, target))
+
+        def _materialize_one(item: tuple[Dependency, Path, Path]) -> None:
+            dependency, archive, target = item
             try:
                 _materialize(archive, dependency, target)
             except tarfile.TarError as err:
                 raise ValueError(f"{archive}: malformed authenticated archive: {err}") from err
+
+        workers = min(4, max(1, len(tasks)))
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            futures = [pool.submit(_materialize_one, item) for item in tasks]
+            for future in futures:
+                future.result()
+
+        for dependency, _, target in tasks:
             if dependency.source_root:
                 arguments.append(f"-DFETCHCONTENT_SOURCE_DIR_{dependency.name.upper()}={target}")
     return arguments

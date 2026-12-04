@@ -5,12 +5,10 @@
 #include <sstream>
 #include <stdexcept>
 
-#include "config_schema.h"
 #include "default_config.h"
 #include "file_utils.h"
 #include "sail.h"
 #include "sail_config.h"
-#include "sail_riscv_model.h"
 
 namespace {
 
@@ -86,10 +84,6 @@ bool get_config_bool(const std::vector<const char *> &keypath) {
 
 const char *get_default_config() {
   return DEFAULT_JSON;
-}
-
-const char *get_config_schema() {
-  return CONFIG_SCHEMA;
 }
 
 void validate_config_schema(const jsoncons::json &json_config, const std::string &source_desc) {

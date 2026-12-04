@@ -20,7 +20,7 @@ if (Git_FOUND)
   # which model it is cannot supply the model revision a freeze report is
   # required to carry beside its cycle columns.
   execute_process(
-    COMMAND ${GIT_EXECUTABLE} describe --tags --always --dirty --broken
+    COMMAND ${GIT_EXECUTABLE} -c core.checkStat=minimal -c core.filemode=false describe --tags --always --dirty --broken
     WORKING_DIRECTORY ${CMAKE_CURRENT_LIST_DIR}
     RESULT_VARIABLE git_error
     OUTPUT_VARIABLE git_describe

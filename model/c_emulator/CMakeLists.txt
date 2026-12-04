@@ -23,13 +23,50 @@ add_custom_command(
 )
 add_custom_target(generated_config_schema DEPENDS config_schema.h)
 
-## A library that contains the C model and support code.
+## Libraries and emulator targets: keep generated-header-free support code in
+## separate static targets so it compiles in parallel with Sail codegen.
 
-add_library(riscv_model
+add_library(riscv_config_schema STATIC
+    config_schema.cpp
+    "${CMAKE_CURRENT_BINARY_DIR}/config_schema.h"
+)
+
+target_include_directories(riscv_config_schema
+    PUBLIC
+        "${CMAKE_CURRENT_SOURCE_DIR}"
+        "${CMAKE_CURRENT_BINARY_DIR}"
+)
+
+target_link_libraries(riscv_config_schema
+    PRIVATE jsoncons
+)
+
+add_dependencies(riscv_config_schema generated_config_schema)
+
+add_library(riscv_model_support STATIC
     blkdev_image.cpp
     blkdev_image.h
     elf_loader.cpp
     elf_loader.h
+    config_utils.cpp
+    config_utils.h
+    file_utils.cpp
+    file_utils.h
+    symbol_table.cpp
+    symbol_table.h
+    sail_riscv_version.h
+    "${CMAKE_CURRENT_BINARY_DIR}/sail_riscv_version.cpp"
+)
+
+target_include_directories(riscv_model_support
+    PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+
+target_link_libraries(riscv_model_support
+    PUBLIC elfio sail_runtime jsoncons default_config
+)
+
+add_library(riscv_model
     riscv_callbacks_if.cpp
     riscv_callbacks_if.h
     riscv_platform_if.cpp
@@ -40,15 +77,6 @@ add_library(riscv_model
     rot_slow_clock.h
     riscv_softfloat.cpp
     riscv_softfloat.h
-    config_utils.cpp
-    config_utils.h
-    file_utils.cpp
-    file_utils.h
-    symbol_table.cpp
-    symbol_table.h
-    sail_riscv_version.h
-    "${CMAKE_CURRENT_BINARY_DIR}/config_schema.h"
-    "${CMAKE_CURRENT_BINARY_DIR}/sail_riscv_version.cpp"
     "${CMAKE_BINARY_DIR}/sail_riscv_model.cpp"
     "${CMAKE_BINARY_DIR}/sail_riscv_model.h"
 )
@@ -63,30 +91,46 @@ target_include_directories(riscv_model
         "${CMAKE_CURRENT_SOURCE_DIR}"
         # So we can find `sail_riscv_model.h`.
         "${CMAKE_BINARY_DIR}"
-        # So `config_utils.cpp` can find `config_schema.h`
-        "${CMAKE_CURRENT_BINARY_DIR}"
 )
 
 target_link_libraries(riscv_model
-    PUBLIC elfio softfloat sail_runtime jsoncons default_config
+    PUBLIC riscv_model_support riscv_config_schema elfio softfloat sail_runtime jsoncons default_config
 )
 
 add_dependencies(riscv_model generated_sail_riscv_model generated_config_schema)
 
 if (ENABLE_CLANG_TIDY)
-    set_target_properties(riscv_model
+    set_target_properties(riscv_config_schema riscv_model_support riscv_model
         PROPERTIES CXX_CLANG_TIDY "${CLANG_TIDY_PATH}"
     )
 endif()
 
 ## A binary that can load an ELF file into the model and run it.
 
+add_library(sail_riscv_sim_support STATIC
+    cli_options.cpp
+    cli_options.h
+    gdb/gdb_run_info.h
+    gdb/parse_utils.h
+    gdb/parse_utils.cpp
+    gdb/requests.cpp
+    gdb/requests.h
+    gdb/triggers.cpp
+    gdb/triggers.h
+)
+
+target_include_directories(sail_riscv_sim_support
+    PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+
+target_link_libraries(sail_riscv_sim_support
+    PUBLIC CLI11 asio
+)
+
 add_executable(sail_riscv_sim
     sail_riscv_sim.cpp
     riscv_sim.cpp
     riscv_sim.h
-    cli_options.cpp
-    cli_options.h
     rvfi_dii.cpp
     rvfi_dii.h
     riscv_callbacks_commit.cpp
@@ -97,23 +141,16 @@ add_executable(sail_riscv_sim
     riscv_callbacks_rvfi.h
     traploop_detector.cpp
     traploop_detector.h
-    gdb/gdb_run_info.h
     gdb/gdbserver.cpp
     gdb/gdbserver.h
     gdb/connection.cpp
     gdb/connection.h
-    gdb/parse_utils.h
-    gdb/parse_utils.cpp
     gdb/protocol_handler.cpp
     gdb/protocol_handler.h
-    gdb/requests.cpp
-    gdb/requests.h
     gdb/responses.cpp
     gdb/responses.h
     gdb/target_regs.cpp
     gdb/target_regs.h
-    gdb/triggers.cpp
-    gdb/triggers.h
 )
 
 # The generated C model is not warnings-clean, silence them.
@@ -131,11 +168,11 @@ set_source_files_properties(
 add_dependencies(sail_riscv_sim generated_sail_riscv_model)
 
 target_link_libraries(sail_riscv_sim
-    PRIVATE CLI11 riscv_model asio
+    PRIVATE sail_riscv_sim_support CLI11 riscv_model asio
 )
 
 if (ENABLE_CLANG_TIDY)
-    set_target_properties(sail_riscv_sim
+    set_target_properties(sail_riscv_sim_support sail_riscv_sim
         PROPERTIES CXX_CLANG_TIDY "${CLANG_TIDY_PATH}"
     )
 endif()
@@ -152,22 +189,27 @@ foreach (config_filename IN LISTS generated_config_filenames)
     )
 endforeach()
 
-target_compile_options(sail_riscv_sim PRIVATE
-  -Wall
-  -Wextra
-  -Wno-unused-parameter
-  # For Sail generated code that uses extra parentheses.
-  -Wno-parentheses-equality
-)
+foreach(_sim_target IN ITEMS sail_riscv_sim_support sail_riscv_sim)
+    target_compile_options(${_sim_target} PRIVATE
+      -Wall
+      -Wextra
+      -Wno-unused-parameter
+      # For Sail generated code that uses extra parentheses.
+      -Wno-parentheses-equality
+    )
+endforeach()
 
 option(WARNINGS_AS_ERRORS "Treat C++ compiler warnings as errors." FALSE)
 
 if(WARNINGS_AS_ERRORS)
-  set_property(TARGET sail_riscv_sim PROPERTY COMPILE_WARNING_AS_ERROR TRUE)
+  set_property(TARGET sail_riscv_sim_support sail_riscv_sim PROPERTY COMPILE_WARNING_AS_ERROR TRUE)
 endif()
 
 # Enable Sail coverage collection.
 if (COVERAGE)
+    target_compile_definitions(sail_riscv_sim_support
+        PRIVATE "SAILCOV"
+    )
     target_compile_definitions(sail_riscv_sim
         PRIVATE "SAILCOV"
     )
