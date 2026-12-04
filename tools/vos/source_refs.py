@@ -97,9 +97,14 @@ def _docstring(tokens: list[tokenize.TokenInfo], value: str, fallback: int) -> _
     return _Prose(_normal(value), lines)
 
 
+_LINK_SYNTAX = re.compile(
+    r"\][ \t\r\n]*(?:\(|\[|:)|<[A-Za-z][A-Za-z0-9+.-]*:|<[^>\s]+@[^>\s]+>",
+)
+
+
 def _has_link_syntax(text: str) -> bool:
-    """Quick prefilter: CommonMark links/images/autolinks require `]` or `<`."""
-    return "]" in text or "<" in text
+    """Quick prefilter: CommonMark links/images/ref-defs/autolinks require link syntax."""
+    return _LINK_SYNTAX.search(text) is not None
 
 
 def _iter_docstring_owners(tree: ast.Module) -> Iterator[ast.Module | ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef]:
@@ -142,7 +147,8 @@ def _python(text: str, *, only_candidates: bool = False) -> Iterator[_Prose]:
                                (first.value.end_lineno, first.value.end_col_offset), first.value.value, []))
     source_lines = text.split("\n")
     if only_candidates and not docstrings and not any(
-        "#" in line and _has_link_syntax(line) for line in source_lines
+        (at := line.find("#")) >= 0 and _has_link_syntax(line[at + 1:])
+        for line in source_lines
     ):
         return
     # A single projected comment document allows reference definitions on adjacent

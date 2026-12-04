@@ -53,9 +53,10 @@ def findings(root: Path, names: list[str], gitlinks: dict[str, str]) -> list[str
     exclusions = [part for name in sorted(gitlinks)
                   for part in ("--exclude", "^" + re.escape((root / name).as_uri()) + r"/?(?:#.*)?$")]
     # An explicit empty configuration prevents ambient/user exclusions or preprocessors.
+    threads = str(min(8, os.process_cpu_count() or 1))
     command = [str(executable()), "--config", os.devnull,
                "--offline", "--include-fragments", "--no-progress", "--no-ignore",
-               "--hidden", "--cache=false", "--threads", "2", "--format", "json",
+               "--hidden", "--cache=false", "--threads", threads, "--format", "json",
                *exclusions, "--files-from", "-"]
     done = subprocess.run(command, cwd=root, input="\n".join(str(path) for path in inputs) + "\n",
                           capture_output=True, text=True, encoding="utf-8", check=False,

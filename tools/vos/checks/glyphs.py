@@ -80,6 +80,21 @@ def _texts(ctx: Context) -> Iterator[tuple[str, str]]:
     names: tuple[str, ...] | None = None
     sensitive, folded = archive_needles()
     glyph_needles = tuple(mark.encode("utf-8") for mark in MOJIBAKE_MARKS)
+    gz_files = [rel for rel in ctx.corpus.tracked
+                if rel.startswith(corpus.COMPRESSED_EVIDENCE) and rel.endswith(".gz")]
+    gz_blobs: dict[str, bytes] = {}
+    if gz_files:
+        names = tuple(needle for needle, _, _ in
+                      pins.spellings(pins.read_record(ctx.text(pins.RECORD)).rows))
+        cache = cast(retained.Cache, ctx.shared.setdefault("retained_scan", retained.Cache()))
+        if len(gz_files) > 1:
+            for rel in gz_files:
+                try:
+                    gz_blobs[rel] = (ctx.root / rel).read_bytes()
+                except OSError:
+                    continue
+            cache.prescan_many(list(gz_blobs.items()), names, sensitive, folded,
+                               glyphs=glyph_needles)
     for rel in ctx.corpus.tracked:
         doc = ctx.corpus.get(rel)
         if doc is not None:
@@ -87,7 +102,9 @@ def _texts(ctx: Context) -> Iterator[tuple[str, str]]:
             continue
         try:
             if rel.startswith(corpus.COMPRESSED_EVIDENCE) and rel.endswith(".gz"):
-                blob = (ctx.root / rel).read_bytes()
+                blob = gz_blobs.pop(rel, None)
+                if blob is None:
+                    blob = (ctx.root / rel).read_bytes()
                 if names is None:
                     names = tuple(needle for needle, _, _ in
                                   pins.spellings(pins.read_record(ctx.text(pins.RECORD)).rows))
