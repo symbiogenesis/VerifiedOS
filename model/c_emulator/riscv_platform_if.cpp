@@ -41,10 +41,41 @@ bool PlatformInterface::fast_pma_access_ok(uint64_t, int64_t, int64_t) {
   return false;
 }
 
+bool PlatformInterface::fast_ram_access_ok(uint64_t, int64_t, int64_t) {
+  return false;
+}
+
 uint64_t PlatformInterface::vos_read_ram_u32(uint64_t addr) {
   return (read_mem(addr) & UINT64_C(0xFF)) | ((read_mem(addr + UINT64_C(1)) & UINT64_C(0xFF)) << 8) |
          ((read_mem(addr + UINT64_C(2)) & UINT64_C(0xFF)) << 16) |
          ((read_mem(addr + UINT64_C(3)) & UINT64_C(0xFF)) << 24);
+}
+
+uint64_t PlatformInterface::vos_read_ram_u64(uint64_t addr, int64_t width) {
+  uint64_t out = 0;
+  for (int64_t i = 0; i < width; ++i) {
+    out |= (read_mem(addr + static_cast<uint64_t>(i)) & UINT64_C(0xFF)) << (static_cast<unsigned>(i) * 8U);
+  }
+  return out;
+}
+
+unit PlatformInterface::vos_write_ram_u64(uint64_t addr, int64_t width, uint64_t value) {
+  for (int64_t i = 0; i < width; ++i) {
+    write_mem(addr + static_cast<uint64_t>(i), (value >> (static_cast<unsigned>(i) * 8U)) & UINT64_C(0xFF));
+  }
+  return UNIT;
+}
+
+bool PlatformInterface::vos_read_tag_for_paddr(uint64_t paddr) {
+  return read_tag_bool(paddr >> 3U);
+}
+
+unit PlatformInterface::vos_write_tag_for_paddr(uint64_t paddr, bool tag) {
+  write_tag_bool(paddr >> 3U, tag);
+  return UNIT;
+}
+
+void PlatformInterface::decode_instruction_uncached(void *, uint64_t) {
 }
 
 unit PlatformInterface::fetch_callback([[maybe_unused]] sbits opcode) {
@@ -77,6 +108,26 @@ unit PlatformInterface::mem_read_callback(
   [[maybe_unused]] uint64_t paddr,
   [[maybe_unused]] int64_t width,
   [[maybe_unused]] lbits value,
+  [[maybe_unused]] bool tag
+) {
+  return UNIT;
+}
+
+unit PlatformInterface::mem_write_u64_callback(
+  [[maybe_unused]] const char *type,
+  [[maybe_unused]] uint64_t paddr,
+  [[maybe_unused]] int64_t width,
+  [[maybe_unused]] uint64_t value,
+  [[maybe_unused]] bool tag
+) {
+  return UNIT;
+}
+
+unit PlatformInterface::mem_read_u64_callback(
+  [[maybe_unused]] const char *type,
+  [[maybe_unused]] uint64_t paddr,
+  [[maybe_unused]] int64_t width,
+  [[maybe_unused]] uint64_t value,
   [[maybe_unused]] bool tag
 ) {
   return UNIT;

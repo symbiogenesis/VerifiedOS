@@ -28,7 +28,7 @@ let default_meta : mem_meta = false
 type tagaddrbits = bits(physaddrbits_len - log2_cap_size)
 
 function addr_to_tag_addr(addr : physaddrbits) -> tagaddrbits =
-  truncateLSB(addr, physaddrbits_len - log2_cap_size)
+  addr[physaddrbits_len - 1 .. log2_cap_size]
 
 function tag_addr_to_addr(tag_addr : tagaddrbits) -> physaddrbits =
   tag_addr @ zeros(log2_cap_size)

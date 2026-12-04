@@ -55,6 +55,24 @@ public:
     bool tag
   );
 
+  virtual void mem_write_u64_callback(
+    ModelImpl &model,
+    const char *type,
+    uint64_t paddr,
+    int64_t width,
+    uint64_t value,
+    bool tag
+  );
+
+  virtual void mem_read_u64_callback(
+    ModelImpl &model,
+    const char *type,
+    uint64_t paddr,
+    int64_t width,
+    uint64_t value,
+    bool tag
+  );
+
   virtual void mem_exception_callback(ModelImpl &model, uint64_t paddr, uint64_t num_of_exception);
 
   virtual void xreg_full_write_callback(

@@ -261,7 +261,22 @@ function clause execute LOAD(imm, rs1, rd, is_unsigned, width) = {
   // This is checked during decoding.
   assert(width <= xlen_bytes);
 
-  match data_read(rs1, offset, width, Load(Data), false, false) {
+  let vaddr : virtaddr = match get_transformed_data_addr(rs1, offset, Load(Data), width) {
+    Ext_DataAddr_OK(va)    => va,
+    Ext_DataAddr_Error(e)  => return Ext_DataAddr_Check_Failure(e),
+  };
+  let vaddr_bits = bits_of(vaddr);
+  if vos_is_aligned64(vaddr_bits, width) then {
+    let paddr_bits = bits_of(physical_address(vaddr));
+    if fast_ram_access_ok(paddr_bits, width, 1) then {
+      let raw = vos_read_ram_u64(paddr_bits, width);
+      if has_mem_read_callbacks() then mem_read_u64_callback("R", paddr_bits, width, raw, false);
+      X(rd) = vos_extend_loaded_u64(raw, width, is_unsigned);
+      return RETIRE_SUCCESS;
+    };
+  };
+
+  match data_read_addr(vaddr, width, Load(Data), false, false) {
     Ok(data) => {
       X(rd) = extend_value(is_unsigned, data);
       RETIRE_SUCCESS
@@ -296,8 +311,27 @@ function clause execute STORE(imm, rs2, rs1, width) = {
   // `mem_write_ea` of the effective address.
   // See https://github.com/riscv/sail-riscv/issues/1761.
 
-  let data = X(rs2)[width * 8 - 1 .. 0];
-  match data_write(rs1, offset, width, data, Store(Data), false, false) {
+  let val64 : xlenbits = X(rs2);
+  let vaddr : virtaddr = match get_transformed_data_addr(rs1, offset, Store(Data), width) {
+    Ext_DataAddr_OK(va)    => va,
+    Ext_DataAddr_Error(e)  => return Ext_DataAddr_Check_Failure(e),
+  };
+  let vaddr_bits = bits_of(vaddr);
+  if vos_is_aligned64(vaddr_bits, width) then {
+    let paddr_bits = bits_of(physical_address(vaddr));
+    if fast_ram_access_ok(paddr_bits, width, 2) then {
+      vos_write_ram_u64(paddr_bits, width, val64);
+      vos_write_tag_for_paddr(paddr_bits, false);
+      if has_mem_write_callbacks() then {
+        let access_str : string = if has_mem_write_type_callbacks() then "W" else "";
+        mem_write_u64_callback(access_str, paddr_bits, width, vos_mask_u64(val64, width), false);
+      };
+      return RETIRE_SUCCESS;
+    };
+  };
+
+  let data = val64[width * 8 - 1 .. 0];
+  match data_write_addr(vaddr, width, data, Store(Data), false, false) {
     Ok(_) => RETIRE_SUCCESS,
     Err(e) => e,
   }
