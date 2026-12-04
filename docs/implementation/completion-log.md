@@ -2198,6 +2198,22 @@ while full-model acceptance remained pending.
 
 Landed: Tier A.
 
+<a id="q49d-exercise-real-shared-ring-c-against-bounded-concurrency-schedules"></a>
+
+### Q49d · Exercise real shared-ring C against bounded concurrency schedules
+
+**Archived estimate** · Q · 10 h retained estimate, actual n/a · agent-parallel
+
+At `fdc7d88e`, the harness used the tracked copy-service C, host atomic interface and generated ring declaration. Strict Clang 21.1.8 pthread runs passed all five cases. GenMC 0.20.0 completed all bounded RC11 explorations with race detection enabled and zero errors. The before-arm, after-arm, concurrent wake, wrap and unarmed transfer cases explored 1, 1, 3, 5 and 2 complete executions respectively. The original run records the warning about competing sequentially consistent writes in the concurrent wake case. [Original baseline](retained-evidence/q49d-rc11-baseline-20261202/manifest.json), SHA256 `bd00835e7fd441947603bb56bf15a6004d10345fd86063c02b436b2b6b0c22b8`.
+
+The targeted wake witness places publication between arm and recheck. The wrap witness uses the real 64-slot ring, reclaims and reuses a slot, checks FIFO identity and exact bytes, and observes both indices cross 255 to 0. The unarmed witness reaches a successful concurrent take without extra producer-to-consumer synchronization. Both separately compiled test controls reached their deciding diagnostic. Suppressing the recheck permits a quiet consumer with outstanding work and no hint. Relaxing head publication loses the ordering edge for the consumer's slot read and produces an RC11 data race. Finite source calls bound the search. Each checker invocation finished within its 15-second deadline. The bundle binds the prepared sources, tools, arguments, graphs and refusal diagnostics. [Bounded RC11 ring campaign](retained-evidence/q49d-rc11-campaign-20261204/manifest.json), SHA256 `4bf8b1b3984a744445ca34d29647f16bf2bd4966cfa8388ead677d18e83135a7`.
+
+The [two-cell Ztso comparison and executed scalar adapter](../../components/copy-service/README.md#scalar-target-comparison) supply the existing target comparison. The native experiment covers complete calls within its one-producer, one-consumer bounds. Multicore ISA correspondence, delivery and scheduled progress remain with their machine and Q49e-ii owners. [Actual-source campaign contract](../assurance/proof-reuse/systems.md#sys-actual-source-rings-bounded-concurrency-evidence)
+
+The original midpoint was 10 h, range 5–15 h, class X. The initial harness construction, tool setup and baseline review intervals are unavailable. The completion weight retains the estimate, with actual n/a.
+
+Landed: Tier A.
+
 <a id="q49g-generate-and-check-paired-ordinary-fetch-capability-workloads"></a>
 
 ### Q49g · Generate and check paired ordinary-fetch capability workloads
@@ -4016,6 +4032,20 @@ The [retained copy-service replay](retained-evidence/m71a-retained-copy-fixed-re
 The scope is the fixed-package observer and bounded development artifacts. Qualified compiler and complete model evidence, installed authority wiring, authenticated handoff, production admission and full-roster replay remain with M7.1a-ii and its producers. Hosted verdicts are pending.
 
 Calibration: the prior M7.1a estimate was 18 h, range 12–24. Fixed composition observation and reproducible replay carry 3 h, range 2–4. The authenticated roster retains 15 h, range 10–20. Earlier observer and fixture authoring intervals are unavailable, so the completed weight retains its estimate and the actual is n/a.
+
+Landed: Tier A.
+
+<a id="m71b-i-qualify-the-generated-manifest-on-the-scalar-target"></a>
+
+#### M7.1b-i · Qualify the generated manifest on the scalar target
+
+**Archived estimate** · M7 · 3.5 h retained estimate, actual n/a · agent-parallel
+
+The [supervisor target and copy-service join](../../components/supervisor/README.md#joined-scalar-manifest-consumer) use the checked generated C and JSON policy, the contained supervisor, and the kernel's lifecycle effects. The retained 2026-12-03 campaign used the `qual-v2-1` compiler. All ten generated-manifest supervisor target controls passed. Both observers passed the four combined Sail cases for normal operation, stale grant, incomplete completion and a refused manifest write. The standalone and combined bounds were 159,440 of 262,144 steps and 3,678,764 of 4,194,304 steps, respectively. The reaction account charged all four backoff entries. The report binds the compiler and emulator and records per-case source, image and trace hashes. [Retained target report](retained-evidence/m71b-qualified-scalar-join-20261203/manifest.json), SHA256 `728234a19e213a63131c4701db407686183ed891f1789d9b50de26f676ba3d6a`.
+
+The original receipts bind the scalar run to `59e9ff42`. Their input inventories match the Git blobs at that revision, including both generated manifest files and the model. The condensed report was recorded at `beee1f5d`. At review base `2bc15bf3`, the generated C initializer and JSON policy matched the run. The C binding comment, JSON binding metadata and model inputs had changed. Focused manifest and lifecycle controls passed in WSL, and scalar observer controls passed on Windows. M7.1b-ii still requires the authenticated installed manifest and full-roster lifecycle observations, including replay of affected cases on changed inputs. [Original supervisor and join receipts](retained-evidence/m71b-scalar-source-receipts-20261203/manifest.json), SHA256 `0c58bdf03bcc9b3cc8d023fffc86522bac6a5e245ab4ce5a44fa6c5d6964376c` · [Supervisor transport](contracts/supervisor-context.md#timing-faults-and-acceptance)
+
+The previous M7.1b estimate was 7 h, range 4–10 h, class I, with two specified 2–5 h phases. The accepted scalar campaign and the open authenticated join each carry 3.5 h. The historical authoring and review intervals are unavailable, so the scalar campaign carries its estimate with actual n/a.
 
 Landed: Tier A.
 

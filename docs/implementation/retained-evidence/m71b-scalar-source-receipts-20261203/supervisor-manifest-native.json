@@ -1,0 +1,79 @@
+{
+  "compiler": {
+    "path": "/usr/bin/cc",
+    "reported_version": "cc (Ubuntu 15.2.0-16ubuntu1) 15.2.0",
+    "sha256": "5b06a5b85cab901e2af3e8f351a6d4e8e6a93af24797bd8c01e5391ac6b4e63b"
+  },
+  "controls": [
+    {
+      "binary_sha256": "387c9361ccbfd924349d18ce680b8a559acd5f1a41ae76c367e6c77b3b572595",
+      "compiled_manifest_sha256": "a0726ed199ec5f71b1b557d76f134a1e203bcaa0e5fa946c524690d3ebe32238",
+      "emitted_layout_sha256": "685b740bb8a8e2e875283c431bdf393ef31e350f05786212043cb34795562661",
+      "exit_code": 0,
+      "layout_matches": true,
+      "mutated": false
+    },
+    {
+      "binary_sha256": "820218012a217df4f50fc8590dabf6fc07b49ab0df7b5670cb04fd4768e2bda9",
+      "compiled_manifest_sha256": "80c1c3887dbf2bf9fd99dc9a9272fba930141f9c2946e6943d0207c4108f63dd",
+      "emitted_layout_sha256": "54a1c053f2e0fb2a9342d737f0baf030de2b45c69c3660a0cb6b313f0aeb2e06",
+      "exit_code": 0,
+      "layout_matches": false,
+      "mutated": true
+    }
+  ],
+  "evidence": "native C wrapper and independently computed object layout",
+  "expected_layout_sha256": "685b740bb8a8e2e875283c431bdf393ef31e350f05786212043cb34795562661",
+  "manifest": {
+    "manifest.c": "a0726ed199ec5f71b1b557d76f134a1e203bcaa0e5fa946c524690d3ebe32238",
+    "manifest.json": "cda098f390ddf79c516e6aba8998d6c8489fe3edfbc2147342538cf63296facd"
+  },
+  "milestone_acceptance": "open",
+  "ok": true,
+  "production_admission": false,
+  "sources": {
+    "components/supervisor/include/vos_context_layout.h": "321964764103d0f48fedad126547e9f3d3af4a148efce43a89cae18a34776dc6",
+    "components/supervisor/include/vos_supervisor.h": "9b21363299a00b5b872db57922ac0b49bdf7d4d72b20b726fc0ca5c15b7a3c28",
+    "components/supervisor/include/vos_supervisor_context.h": "100d8d0744e7596f8cc91d86af6c583687cd55e1a667d02776317ed03a402799",
+    "components/supervisor/include/vos_supervisor_effects.h": "d4788e16aa95049351527f631b040f5dd5c97986d82a52ff075e19954b5ec1cd",
+    "components/supervisor/src/context.c": "3bd1d2cf74cd4af8ec1b5c1258eba36a18a30bf015660f0a8491caa92758c62b",
+    "components/supervisor/src/effects.c": "9d3210b48773ac08218e761e48abbca5e1d9e4507cb40e37074090e72c5cb375",
+    "components/supervisor/src/manifest.c": "825bf58cb0c62d82a4e56dcea8156ab65212dbeef41d7085751a47d08421630d",
+    "components/supervisor/src/supervisor.c": "a571613c4b13de70b2b513658446b19a5f15884eb305fc06584b35f06e877d66",
+    "components/supervisor/test/context_join.c": "5045a359d6961792e3b6c5872f1b4e97718a2b1f7bfd31b2050e39e245da544c",
+    "kernel/include/vos_copy_loan.h": "ad3d491b7c445e20317ed165f2ca67f9f67543a80d0b127c57054a9a965d16f3",
+    "kernel/include/vos_effects.h": "eac8a5f3bc0c54ad88beafecc984def2f658a635c9a8175a1e52c5ce16a266f4",
+    "kernel/include/vos_elastic_exec.h": "67358ae3feaf455c9b873f2bef391df836633ae8379024865efe6e41d44b76c6",
+    "kernel/include/vos_handoff.h": "93e92e98ca5270a2da8c2f6959a3e74c51d60341afae34576abce808289cfe58",
+    "kernel/include/vos_kernel.h": "ed1c0d71d198d501501340b6c9f38e3f5e5b1e59c2384abe5d20621fd474d908",
+    "kernel/include/vos_lifecycle.h": "99dbdb2c4d4a36e62183e28e2d5987831de3618213900f3b5b0251e2e6327554",
+    "kernel/include/vos_platform.h": "23eeb34f4c6c239391dbec8a304a9eb0af0aa4b55153b633b523478bfcbaf2b0",
+    "kernel/include/vos_target.h": "14c38d70509fd999b8e4376cd7db7ef992ab4d2c2b4b49b9f63cd844ff3a5429",
+    "kernel/src/context.c": "d20394f087e8bd8047e60c797f11fef2d7ed058c15b0033845f10956b5a91ea9",
+    "kernel/src/copy_loan.c": "2e923b2d3b6052129dcb5b49153ee81c72d3cb1a0210d61047610ec2bc0fc08f",
+    "kernel/src/effects.c": "8dcae5d0ad78dc2670cbd435f8a717c4a2a6d1f32a9699c45d85fdb69b5c7fa3",
+    "kernel/src/elastic_exec.c": "edcab51f5ba23b1a1a4bd1ae084fcdb0e052ff9abefcc42b7c3c867f43b70d99",
+    "kernel/src/executive.c": "18468b18d37b35e1ec6c2c8163946dec44f24c588579f902e0146703fc091403",
+    "kernel/src/handoff.c": "0c862b6e9622acff90784a4a24539ccd8ed4425c054d0c858ae260199763f196",
+    "kernel/src/lifecycle.c": "0e131822a6427e95e5eebda95586992129494b1c03e5d28d93aced9b49d50af5",
+    "kernel/src/partition.c": "f34ae497fd962865eaecc19d27cba3a5c17bfb52d688e39769d8dfb597ba5d3c",
+    "kernel/src/target.c": "2ee292a2da65d47abb3484792a2ce5e459dc7d8add8b11cb865cbf97d13150e7",
+    "tools/tests/test_lifecycle_target.py": "77f4ae5d2563e4f05fc9d75c288da28d0618bbc0c072897e790e581b71b4be95",
+    "tools/vos/asm.py": "89aa4fd77963291609a6756bc872c97f26aca61a4815fa0727a54b756da7de0b",
+    "tools/vos/boot_handoff.py": "e0a5db6d1ad49917bc5e99a35cdf0b57c24dec4370f67bc16b37bac6d324c7d8",
+    "tools/vos/compiler_diff.py": "6721079d2d47e5dbdb93e8ac40947b1da7259d65c8b9c7bc1eb9d9daaed0cfca",
+    "tools/vos/dialect.py": "65fe9d83f372d22b71363759f67884f2fc500c40da6f06739a2bb51314d2ea49",
+    "tools/vos/image.py": "439cae4cfba6c5924dacd1d97fc30618fb694520b21ce25b6e78042fed6a6f17",
+    "tools/vos/jsonc.py": "b2eec47f4fe73284e7cd69799c8b0405053e79a4bed146faa2fabd4d320f0d7a",
+    "tools/vos/kernel_effects.py": "56b2bf54cd4e253e08ee4c0320f0898cd8955131bfe113d0761d72a8a46f3baa",
+    "tools/vos/kernel_restore.py": "fc02aff24ceac32c67f14b8a2fab256dd922e0b8ebc7846326cc7af7a985baec",
+    "tools/vos/kernel_target.py": "a96460958fd800bc69d482451f1d23950af8cdd1625eeb44ea557e3d80175d4e",
+    "tools/vos/kernelrun.py": "457d95fed19061f0151254bf09b9fb10449556f7ede9af78303dbc863cbbef83",
+    "tools/vos/lifecycle_target.py": "0e1efaae9e015a98723cf237b4e7ec8ec733028eb9a7afda161aba9265284cc2",
+    "tools/vos/model_build_receipt.py": "46724250e7ec7e80bed9028dc789c1cd96f5664beae77c3cbe76c34a25f4fb49",
+    "tools/vos/receipts.py": "39d60d611b8262f2e362b680a85ef47274a3a29380ab70c994289ddb50ff508e",
+    "tools/vos/supervisor.py": "87b81f29528a556c3c4ba6990596bd9f65d7b6d80fbed1171e7fd7a3a39b15fa",
+    "tools/vos/trace.py": "476f1667899198ffdff43537c3b1873f595fb15579d00ade44a742cf120fd6d6"
+  },
+  "target_execution": false
+}

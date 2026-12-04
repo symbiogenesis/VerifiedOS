@@ -12,7 +12,8 @@
       "M6.1b-i",
       "M7.1a-i",
       "M7.1a-ii",
-      "M7.1b",
+      "M7.1b-i",
+      "M7.1b-ii",
       "M7.1c",
       "M7.1d",
       "M7.1e",
@@ -262,7 +263,7 @@
       "unmet": [],
       "join": [
         {
-          "item": "M7.1b",
+          "item": "M7.1b-i",
           "output": "real supervisor using the scalar effect bindings"
         },
         {
@@ -395,8 +396,8 @@
           "output": "storage and separate crypto compartment"
         },
         {
-          "item": "M7.1b",
-          "output": "target supervisor"
+          "item": "M7.1b-ii",
+          "output": "authenticated target supervisor and full-roster lifecycle observations"
         },
         {
           "item": "M7.1c",
@@ -417,13 +418,33 @@
       ]
     },
     {
-      "item": "M7.1b",
+      "item": "M7.1b-i",
       "start": [
         "M6.1a",
         "M6.1b-i"
       ],
       "artifacts": [
         "proofs/SupervisionTree.v",
+        "docs/implementation/contracts/supervisor-context.md",
+        "docs/implementation/retained-evidence/m71b-qualified-scalar-join-20261203/manifest.json"
+      ],
+      "unmet": [],
+      "join": [
+        {
+          "item": "M4.4b-i",
+          "output": "trusted scalar lifecycle effects and completion bindings"
+        }
+      ]
+    },
+    {
+      "item": "M7.1b-ii",
+      "start": [
+        "M7.1b-i",
+        "M6.1b-i"
+      ],
+      "artifacts": [
+        "proofs/SupervisionTree.v",
+        "docs/implementation/contracts/supervisor-context.md",
         "docs/implementation/contracts/boot-roster.md"
       ],
       "unmet": [],
