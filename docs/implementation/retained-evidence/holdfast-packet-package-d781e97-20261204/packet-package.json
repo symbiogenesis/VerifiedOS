@@ -1,0 +1,107 @@
+{
+  "checked_code_bases": [
+    2147483648,
+    2148532224,
+    2151677952
+  ],
+  "component_assembly_sha256": "56c602e23b40f72a1da06065b956b84cdf526103ba306560e0be1a0562a5f572",
+  "composed_image": {
+    "artifact": "a1557e0545569daedffbf30e28e541876eb4da0623eb1027e4d69ce28094fc39",
+    "image": {
+      "path": "out/holdfast-route-dec04/composed/packet.elf",
+      "sha256": "c054464a1735453f8566afda301d3a715bceeb92e55298e24572ff60401c9bf8"
+    },
+    "recipe": "out/holdfast-route-dec04/composed/recipe.json",
+    "recipe_sha256": "56266fdfd48983b8c4ed8af96c48ac5221b70930d53f20cf0c1705c9c56807f7",
+    "static_storage": {
+      "loaded_bytes_by_memory_class": {
+        "FirstClass": {
+          "code": 3248,
+          "initializer": 0,
+          "rodata": 0
+        },
+        "SecondClass": {
+          "code": 0,
+          "initializer": 0,
+          "rodata": 0
+        }
+      },
+      "package_reservations": {
+        "holdfast-packet-validator": {
+          "artifact": "a1557e0545569daedffbf30e28e541876eb4da0623eb1027e4d69ce28094fc39",
+          "base": 2147483648,
+          "bytes": 3248
+        }
+      }
+    },
+    "store": "out/holdfast-route-dec04/composed/store"
+  },
+  "fixed_package": {
+    "alignment": 4,
+    "context": {
+      "decoder": "b7ef01a9756f4e461963bf2a5405309b1daaf7e7006d406289d0458df8230467",
+      "descriptor": "b72f47acd5ef92f6cee384b66f4555a016acb3afa9aaa8d6a9fcbce7ad5c2ebc",
+      "dictionary": "efcb5ed09418a921b5e5258761b10e287bed5300b56ddf73c5ecc6c47949298e",
+      "model": "7ff6f9dec6fbe0c164d52eea4862cc2cd29fd5d73fe59f498ca6011a1b6f88c2",
+      "profile": "7ff6f9dec6fbe0c164d52eea4862cc2cd29fd5d73fe59f498ca6011a1b6f88c2",
+      "specification": "8a973d4d5f387b7561b48ff518cfe69b4564d6ef0a13240bb2f7d90dc0ba01b1",
+      "target": "708b59c251dcd6c3896bc532d015744293301e89da12feb71385e8750fccd700"
+    },
+    "contract": {
+      "bytes": 19448,
+      "sha256": "0f769b0be38fc87b0ecb90d065a49f57d509173082a079202bdc78d19baacfd5"
+    },
+    "entry": 0,
+    "exports": [
+      {
+        "name": "holdfast_packet_checked_entry",
+        "offset": 0
+      }
+    ],
+    "package_id": "holdfast-packet-validator",
+    "proofs": {
+      "correspondence": {
+        "bytes": 25187,
+        "sha256": "3a85e6a10e5791d21599598dab6f7e6212f6293a62765353e7ad9f233f37712f"
+      },
+      "derivation_template": {
+        "bytes": 11005,
+        "sha256": "1a7ebfc1180eddc30e754e4f87a06ec1d485b0cb6cc83675e33ac6e24162a927"
+      },
+      "hyperproperties": []
+    },
+    "regions": [
+      {
+        "alignment": 4,
+        "kind": "code",
+        "memory_class": 0,
+        "name": "text",
+        "object": {
+          "bytes": 3248,
+          "sha256": "6d6c6600957a802e5c9e5a543bd91badb0c90fb9f61d0ca5dce8ed3edff19609"
+        },
+        "offset": 0
+      }
+    ],
+    "schema_version": 1,
+    "source_closure": {
+      "bytes": 22413,
+      "sha256": "e27f3499b2cec00a368905cc8d844828d9bcc5e1c689f31d676be7707c69d9ef"
+    },
+    "span": 3248
+  },
+  "fixed_package_sha256": "a1557e0545569daedffbf30e28e541876eb4da0623eb1027e4d69ce28094fc39",
+  "installed_wiring": "pending-import-sentry-and-caller-derivation",
+  "producer_revision": "d781e97e8e7571f08ae4be7e80ac9689eaca19a3",
+  "production_admission": false,
+  "raw_entry_excluded_from_exports": true,
+  "raw_entry_internal_offset": 3200,
+  "rx_bytes": 3248,
+  "rx_sha256": "6d6c6600957a802e5c9e5a543bd91badb0c90fb9f61d0ca5dce8ed3edff19609",
+  "scalar_profile": {
+    "disallowed_words": 0,
+    "instruction_count": 812,
+    "scalar_profile_verified": true
+  },
+  "schema": "verifiedos-holdfast-packet-package/1"
+}

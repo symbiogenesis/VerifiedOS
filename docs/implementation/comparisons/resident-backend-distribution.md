@@ -1,6 +1,6 @@
 # Resident backend distribution screening
 
-This screening compares the distribution routes for [M1.10](../../../PLAN.md), which selects a resident backend after the M8a gate. The comparison uses HoldFast revision [`6cb9e01`](https://github.com/symbiogenesis/VelaLang/tree/6cb9e015187a61a3718d066ba51c12c1ba194923). HoldFast's [Q25ba](https://github.com/symbiogenesis/VelaLang/blob/6cb9e015187a61a3718d066ba51c12c1ba194923/PLAN.md#q25ba) and [Q25bb](https://github.com/symbiogenesis/VelaLang/blob/6cb9e015187a61a3718d066ba51c12c1ba194923/PLAN.md#q25bb) evaluations use the contained CHERI-CompCert/Sail route.
+This screening compares the distribution routes for [M1.10](../../../PLAN.md), which qualifies the resident backend after the M8a gate. The comparison uses HoldFast revision [`6cb9e01`](https://github.com/symbiogenesis/VelaLang/tree/6cb9e015187a61a3718d066ba51c12c1ba194923). HoldFast's [Q25ba](https://github.com/symbiogenesis/VelaLang/blob/6cb9e015187a61a3718d066ba51c12c1ba194923/PLAN.md#q25ba) and [Q25bb](https://github.com/symbiogenesis/VelaLang/blob/6cb9e015187a61a3718d066ba51c12c1ba194923/PLAN.md#q25bb) evaluations use the contained CHERI-CompCert/Sail route.
 
 ## 1. Routes screened
 
@@ -100,9 +100,13 @@ it can replace the contained route. `Q25dk` additionally needs a qualified
 native compiler definition and an offline rebuild of its declared closure.
 [Native compiler contract](https://github.com/symbiogenesis/VelaLang/blob/6cb9e015187a61a3718d066ba51c12c1ba194923/docs/extensions/unified-source-contract.md#native-verified-compiler-and-self-hosting) · [VerifiedOS producer dependencies](../../../PLAN.md#sequencing)
 
-## 7. Non-commissioning disposition
+## 7. Resident route decision
 
-M1.10 still owns backend selection. Before porting, assign the selected route's
-backend, proof and bootstrap work or commercial-licensing obligations to their
-owning items. The [sequencing plan](../../../PLAN.md#sequencing) governs the
-contained first-slice and copy-service evaluations.
+Proceed with Route A for resident distribution. HoldFast's `Q25dd`–`Q25dj` own
+native emission, final-byte preservation and the distributable runtime closure.
+`Q25dk` owns the verified bootstrap. The Stage 0 IR trial provides local
+proof and refusal evidence. `Q25dd` starts when the source interpretation,
+target contract and replacement duties are accepted. M1.10 qualifies the
+resident closure after M8a. The contained CHERI-CompCert/Sail route supports
+the first-slice and copy-service evaluations during that work.
+[Native backend plan](https://github.com/symbiogenesis/VelaLang/blob/6cb9e015187a61a3718d066ba51c12c1ba194923/PLAN.md#q25dd) · [VerifiedOS sequencing](../../../PLAN.md#sequencing)
