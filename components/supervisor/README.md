@@ -199,28 +199,16 @@ next fixed slot. An initial empty publication covers the empty padded release;
 faults before and after publication have separate empty reactions. Waiting-phase
 fault coverage belongs to the long-delay comparison policy.
 
-[Native layout and target-refusal evidence](../../docs/implementation/retained-evidence/m71b-generated-manifest-20261013/manifest.json),
+[Q39-qualified target evidence](../../docs/implementation/retained-evidence/m71b-qualified-scalar-join-20261203/manifest.json),
+SHA256 `728234a19e213a63131c4701db407686183ed891f1789d9b50de26f676ba3d6a`, records
+passing target compilation and Sail simulation under `qual-v2-1` (`ok: true`,
+all 10 controls including `manifest-write`, `bound` `159,440` / padded `262,144`
+steps, reaction bound `154,074` steps for 4 backoff entries). The prior
+[native layout and target-refusal evidence](../../docs/implementation/retained-evidence/m71b-generated-manifest-20261013/manifest.json),
 SHA256 `883342b839f8c893af56718c4e0e9f9afa03aedc873641dec4f29c37a99df294`,
-binds regenerated projections, final source/header identities and native C wrapper
-execution. The focused `test_lifecycle_target` case compares every manifest-copy
-byte with the independent layout. A second object, which successfully compiles,
-changes the initial backoff from one to two and is detected by that comparison.
-Its receipt binds compiler path, executable digest and version, projection and
-executable identities and emitted-layout digests, with `target_execution: false`
-and `production_admission: false`.
-
-Other focused controls cover field offsets, roster mismatch, C/JSON/wrapper drift,
-compiler preflight refusal, generated and maximum backoff-table lengths, and a
-reaction that the former one-entry charge incorrectly admitted beyond the slot.
-These establish preparation and native consumer behavior, with target execution
-still owed. The retained target attempt stopped at `compiler-provenance`:
-
-> contained compiler toolchain does not bind the recorded lock
-
-No target compilation or simulation followed, and the model receipt was not
-assessed after that refusal. Final M7.1b acceptance requires Q39's qualified locked
-compiler for the shared capture, authenticated manifest admission and boot handoff,
-and observed start/fault order through the full real
+binds regenerated projections, final source/header identities and the native C
+wrapper controls. Final M7.1b acceptance still requires authenticated manifest
+admission and boot handoff and observed start/fault order through the full real
 [boot roster](../../docs/implementation/contracts/boot-roster.md).
 
 ### Joined scalar manifest consumer
@@ -239,11 +227,15 @@ later write restores the bytes. The named store through the read-only manifest
 capability must fault before the reaction publishes a request or starts copy work.
 An initial empty publication covers the short-backoff policy's empty boundary.
 
-Host controls exercise source generation, the byte oracle, snapshot refusals and
-compiler preflight; they execute no target image. Ordinary comparison mode retains
-its handwritten manifest. Qualified compiler provenance and actual target traces
-remain required; reset initialization and the copy-only body leave authenticated
-handoff, storage/crypto execution and full-roster acceptance open.
+Under `qual-v2-1` in [the retained target bundle](../../docs/implementation/retained-evidence/m71b-qualified-scalar-join-20261203/manifest.json)
+(SHA256 `728234a19e213a63131c4701db407686183ed891f1789d9b50de26f676ba3d6a`),
+all four joined target cases (`none`, `stale`, `incomplete`, `manifest-write`)
+pass both observers on Sail (`htif_exit: 0`, `boot_observation.findings: []`,
+`bound` `3,678,764` / padded `4,194,304` steps). Host controls also exercise source
+generation, the byte oracle, snapshot refusals and compiler preflight. Ordinary
+comparison mode retains its handwritten manifest; reset initialization and the
+copy-only body leave authenticated handoff, storage/crypto execution and
+full-roster acceptance open.
 
 ### Shared boot observations for the scalar join
 
@@ -261,11 +253,12 @@ retains the partial trace and a timeout finding even if the process printed succ
 
 Focused scripted-process controls exercise the actual streaming observer with an
 unterminated final commit record, console disagreement, wrong or missing entries,
-exit disagreement, process failure and timeout. They also check that the lifecycle
-reader receives the complete trace. This is host integration evidence; the target,
-authenticated handoff, storage/crypto and full-roster joins above remain open. The
-bounded reset composition supplies no production admission or accepted full-roster
-measurement identity.
+exit disagreement, process failure and timeout. Together with the `qual-v2-1`
+target traces in [the retained scalar-join bundle](../../docs/implementation/retained-evidence/m71b-qualified-scalar-join-20261203/manifest.json)
+(SHA256 `728234a19e213a63131c4701db407686183ed891f1789d9b50de26f676ba3d6a`), these
+remain bounded reset composition evidence; authenticated handoff, storage/crypto
+and full-roster joins above remain open and supply no production admission or
+accepted full-roster measurement identity.
 
 ## Focused comparison
 

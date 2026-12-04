@@ -1,0 +1,614 @@
+{
+  "compiler_provenance": {
+    "build_receipt": "present",
+    "compiler_sha256": "72f7895dafb721732fbc31c8cd48fd0ac9d900dadc4f704405a5bd5d133cce7a",
+    "kind": "fresh clean build with post-compilation pre-query seal and fresh complete kernel audit",
+    "revision": "916797e3d57b71d659f54ef0dbf72927357c543d",
+    "source_count": 571,
+    "toolchain": {
+      "lock_sha256": "982f22ed4165415d83b9fc73fd0337b6c49e9db732dd930c00e1d53726506cdf",
+      "menhir": {
+        "executable_sha256": "2f76189c74d9628b13f5970fa51b662f535c3b90fe8777243f048ccea5e3be16",
+        "package": "menhir",
+        "reported_version": "menhir, version 20260209",
+        "version": "20260209"
+      },
+      "ocaml": {
+        "executable_sha256": "8cdaa808b53af2d8bcefecc51d632ca65babd1c0318798aa3fea77ea91d0cf95",
+        "package": "ocaml-base-compiler",
+        "reported_version": "4.14.4",
+        "version": "4.14.4"
+      },
+      "prover": {
+        "executable_sha256": "ef64deb234272eaf236610d0e8f30978d682e9fc4daf1dce4349ed6c2256f404",
+        "package": "rocq-core",
+        "reported_version": "The Rocq Prover, version 9.3.0\ncompiled with OCaml 4.14.4",
+        "version": "9.3.0"
+      }
+    }
+  },
+  "date": "2026-12-03",
+  "expected_manifest_sha256": "685b740bb8a8e2e875283c431bdf393ef31e350f05786212043cb34795562661",
+  "generated_manifest": true,
+  "milestone_acceptance": "open",
+  "open_clauses": "Bounded reset scalar composition with copy-service body only; authenticated manifest handoff, storage/crypto compartments, CHERI-TAL/M1.4/CIC admission consumers, and full-roster boot/fault observations remain open.",
+  "production_admission": false,
+  "production_manifest": {
+    "manifest.c": "a0726ed199ec5f71b1b557d76f134a1e203bcaa0e5fa946c524690d3ebe32238",
+    "manifest.json": "cda098f390ddf79c516e6aba8998d6c8489fe3edfbc2147342538cf63296facd"
+  },
+  "scalar_join_generated": {
+    "bound": {
+      "copy_reaction_steps": 253824,
+      "copy_slot_steps": 262144,
+      "joined_hook_steps": 308452,
+      "longest_path_steps": 3678764,
+      "padded_boundary_steps": 4194304,
+      "supervisor_reaction_backoff_count": 4,
+      "supervisor_reaction_longest_path_steps": 154074,
+      "supervisor_reaction_slot_steps": 200000
+    },
+    "cases": [
+      {
+        "boot_observation": {
+          "console_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "emulator_verdict": "SUCCESS",
+          "event_sha256": "2a6d1715f9d09e3506b2fc7e8af76534b7cc8159bc9849bffc20bac4fe0e6f26",
+          "findings": [],
+          "htif_exit": 0,
+          "image_sha256": "471c082eb6ed92e4db1e2208e71a0da6d9784820e951ded8548144aee758d069",
+          "members": [
+            {
+              "entry": "0x80200000",
+              "id": "kernel"
+            },
+            {
+              "entry": "0x80220000",
+              "id": "supervisor"
+            },
+            {
+              "entry": "0x802321cc",
+              "id": "copy-service"
+            }
+          ],
+          "records": 59529719,
+          "retired": 38643062,
+          "returncode": 0,
+          "timed_out": false,
+          "trace_digest": "d3b78775a6a06054",
+          "wall_seconds": 554.4960881970001
+        },
+        "code": 0,
+        "facts": {
+          "ack_consumed_in_later_reaction": true,
+          "ack_sequence_last_fences": true,
+          "actual_copy_payload_notification": true,
+          "actual_start_retire_start": true,
+          "actual_supervisor_cap_checks": true,
+          "actual_supervisor_manifest_reads": true,
+          "all_33_trap_words_and_tags_saved": true,
+          "all_owned_words_and_tags_cleared": true,
+          "all_resident_scrubs": true,
+          "bitmap_old_and_fresh": true,
+          "completed_copy_faults": true,
+          "empty_and_occupied_boundaries": true,
+          "exact_copy_pcc_base": true,
+          "exact_generated_manifest_in_target": true,
+          "final_copy_state": true,
+          "fixed_table_releases": true,
+          "fresh_copy_generations": true,
+          "fresh_epoch_or_stale_refusal": true,
+          "fresh_images_exclude_undeclared_roots": true,
+          "idle_copy_zero_authority": true,
+          "manifest_unchanged_after_entry": true,
+          "no_extra_syscall": true,
+          "only_supervisor_rows_consume_requests": true,
+          "request_sequence_last_fences": true,
+          "retirement_publication_and_ack_linked": true,
+          "save_restore_mepcc_before_completion": true,
+          "source_work_account": true,
+          "start_ack_does_not_redispatch": true,
+          "supervisor_stores_confined": true,
+          "whole_owned_zero_at_ack": true
+        },
+        "image_sha256": "471c082eb6ed92e4db1e2208e71a0da6d9784820e951ded8548144aee758d069",
+        "name": "none",
+        "ok": true,
+        "source_sha256": "74ebc501d4a0b6fb14a970596b21bc37f3c15daa8f4ae73c309e64a4eaff45c4",
+        "trace_sha256": "0880adcf517b38f0230494bcb04ade86af7e2a5bd6b9e55184eeb5ae3e05ac01",
+        "verdict": "pass"
+      },
+      {
+        "boot_observation": {
+          "console_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "emulator_verdict": "SUCCESS",
+          "event_sha256": "35b44ef925a4fce3191f4fef8f8970266f277a5e3027ffd82fbbff85cce8c1df",
+          "findings": [],
+          "htif_exit": 0,
+          "image_sha256": "238f9aea752a20bed66b819757f3a775a78a119265f3d32885e7e161a79ce3e8",
+          "members": [
+            {
+              "entry": "0x80200000",
+              "id": "kernel"
+            },
+            {
+              "entry": "0x80220000",
+              "id": "supervisor"
+            },
+            {
+              "entry": "0x802321cc",
+              "id": "copy-service"
+            }
+          ],
+          "records": 59556604,
+          "retired": 38679283,
+          "returncode": 0,
+          "timed_out": false,
+          "trace_digest": "6d414d10686577c5",
+          "wall_seconds": 556.6667137679979
+        },
+        "code": 0,
+        "facts": {
+          "ack_consumed_in_later_reaction": true,
+          "ack_sequence_last_fences": true,
+          "actual_copy_payload_notification": true,
+          "actual_start_retire_start": true,
+          "actual_supervisor_cap_checks": true,
+          "actual_supervisor_manifest_reads": true,
+          "all_33_trap_words_and_tags_saved": true,
+          "all_owned_words_and_tags_cleared": true,
+          "all_resident_scrubs": true,
+          "bitmap_old_and_fresh": true,
+          "completed_copy_faults": true,
+          "empty_and_occupied_boundaries": true,
+          "exact_copy_pcc_base": true,
+          "exact_generated_manifest_in_target": true,
+          "final_copy_state": true,
+          "fixed_table_releases": true,
+          "fresh_copy_generations": true,
+          "fresh_epoch_or_stale_refusal": true,
+          "fresh_images_exclude_undeclared_roots": true,
+          "idle_copy_zero_authority": true,
+          "manifest_unchanged_after_entry": true,
+          "no_extra_syscall": true,
+          "only_supervisor_rows_consume_requests": true,
+          "refusal_preserves_next_idle_copy_row": true,
+          "request_sequence_last_fences": true,
+          "retirement_publication_and_ack_linked": true,
+          "save_restore_mepcc_before_completion": true,
+          "source_work_account": true,
+          "start_ack_does_not_redispatch": true,
+          "supervisor_stores_confined": true,
+          "whole_owned_zero_at_ack": true
+        },
+        "image_sha256": "238f9aea752a20bed66b819757f3a775a78a119265f3d32885e7e161a79ce3e8",
+        "name": "stale",
+        "ok": true,
+        "source_sha256": "7ccb49b63c087b0afcb7a34a37ed81c86c4cda9694265b5fad3bc5f29de1b37e",
+        "trace_sha256": "f2edfa2b762c95a7c6c10f3e4e563065527851f0dd35f26e37a0e669641ff8e1",
+        "verdict": "pass"
+      },
+      {
+        "boot_observation": {
+          "console_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "emulator_verdict": "SUCCESS",
+          "event_sha256": "6ec7b7aa9be6d7f857272d53ec34f3531509ad9dccfa93069f5a10aa710d3260",
+          "findings": [],
+          "htif_exit": 0,
+          "image_sha256": "d91d88456ec3cc01ec47384e3f18933a6271f85af86202d9869f87c3d174c7d7",
+          "members": [
+            {
+              "entry": "0x80200000",
+              "id": "kernel"
+            },
+            {
+              "entry": "0x80220000",
+              "id": "supervisor"
+            },
+            {
+              "entry": "0x802321cc",
+              "id": "copy-service"
+            }
+          ],
+          "records": 34188866,
+          "retired": 21736434,
+          "returncode": 0,
+          "timed_out": false,
+          "trace_digest": "6e4ef124f28ce48b",
+          "wall_seconds": 317.2644442130004
+        },
+        "code": 0,
+        "facts": {
+          "ack_consumed_in_later_reaction": true,
+          "ack_sequence_last_fences": true,
+          "actual_copy_payload_notification": true,
+          "actual_supervisor_cap_checks": true,
+          "actual_supervisor_manifest_reads": true,
+          "all_33_trap_words_and_tags_saved": true,
+          "all_owned_words_and_tags_cleared": true,
+          "all_resident_scrubs": true,
+          "bitmap_old_and_fresh": true,
+          "completed_copy_faults": true,
+          "exact_copy_pcc_base": true,
+          "exact_generated_manifest_in_target": true,
+          "fixed_table_releases": true,
+          "fresh_copy_generations": true,
+          "fresh_images_exclude_undeclared_roots": true,
+          "idle_copy_zero_authority": true,
+          "incomplete_refusal": true,
+          "manifest_unchanged_after_entry": true,
+          "no_extra_syscall": true,
+          "only_supervisor_rows_consume_requests": true,
+          "refusal_preserves_next_idle_copy_row": true,
+          "request_sequence_last_fences": true,
+          "retirement_publication_and_ack_linked": true,
+          "save_restore_mepcc_before_completion": true,
+          "source_work_account": true,
+          "start_ack_does_not_redispatch": true,
+          "supervisor_stores_confined": true,
+          "whole_owned_zero_at_ack": true
+        },
+        "image_sha256": "d91d88456ec3cc01ec47384e3f18933a6271f85af86202d9869f87c3d174c7d7",
+        "name": "incomplete",
+        "ok": true,
+        "source_sha256": "53e1e7f39729375131e924ec57fdbc16aa2a2c97638515e27deb6bb284e79e49",
+        "trace_sha256": "59db84ff99b60c4372155f73a45a1d7d1efe76e5a61135fe99ada1421b49a126",
+        "verdict": "pass"
+      },
+      {
+        "boot_observation": {
+          "console_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "emulator_verdict": "SUCCESS",
+          "event_sha256": "009624bf25c813b8c9f954e24572f08e5548fdedebdb537a7ac8442f2268d5f6",
+          "findings": [],
+          "htif_exit": 0,
+          "image_sha256": "3b1998e61f0edf114a13e10a9affdc4249ad5b90380374474965958b5fe6cbed",
+          "members": [
+            {
+              "entry": "0x80200000",
+              "id": "kernel"
+            },
+            {
+              "entry": "0x80220000",
+              "id": "supervisor"
+            }
+          ],
+          "records": 527711,
+          "retired": 298255,
+          "returncode": 0,
+          "timed_out": false,
+          "trace_digest": "b83271f6c6871210",
+          "wall_seconds": 7.066445856002247
+        },
+        "code": 0,
+        "facts": {
+          "actual_supervisor_cap_checks": true,
+          "actual_supervisor_manifest_reads": true,
+          "exact_generated_manifest_in_target": true,
+          "fault_precedes_requests_and_copy": true,
+          "manifest_unchanged_after_entry": true,
+          "manifest_write_fault_at_named_instruction": true,
+          "no_extra_syscall": true,
+          "supervisor_stores_confined": true
+        },
+        "image_sha256": "3b1998e61f0edf114a13e10a9affdc4249ad5b90380374474965958b5fe6cbed",
+        "name": "manifest-write",
+        "ok": true,
+        "source_sha256": "eadf622ad3a3215126887a91049ca70ba88b2d7eef42704eba325673a9e64a2e",
+        "trace_sha256": "dfb2becf184a88a32f8073c6a6c0b64e829c3d3d8b48e9f55dff1d7608407fff",
+        "verdict": "pass"
+      }
+    ],
+    "command": "copy-service join --generated-manifest",
+    "external": {
+      "build_receipt": "f61078326d1339e27cd24de7eb5463bc34afeb38b37c8d7f801e82bcd2c5239f",
+      "compiler": "72f7895dafb721732fbc31c8cd48fd0ac9d900dadc4f704405a5bd5d133cce7a",
+      "simulator": "9e2f7b21699d2697704b547f4ce939887ab2229a7fddc268e82616dfdba49262"
+    },
+    "inputs_unchanged": true,
+    "limits": "Explicit reset composition; persistent private copy allocation, separate small retired grant slots. No external clients, physical WCET, full boot roster or ring bitmap claim.",
+    "ok": true
+  },
+  "schema_version": 1,
+  "supervisor_target_generated": {
+    "bound": {
+      "longest_path_steps": 159440,
+      "owned_bytes": 64,
+      "padded_boundary_steps": 262144
+    },
+    "cases": [
+      {
+        "code": 0,
+        "elf_sha256": "83bf59f55725fb25f50c99ca9e7581514ccb6acfc3392d9f54c96d94471563ea",
+        "facts": {
+          "actual_fresh_bounded_entry": true,
+          "actual_supervisor_manifest_reads": true,
+          "all_capability_checks_observed": true,
+          "backoff_uses_ack_clock": true,
+          "bitmap_and_fresh_roots": true,
+          "exact_generated_manifest_in_target": true,
+          "exact_start_retire_start": true,
+          "fixed_release_empty_and_occupied": true,
+          "manifest_unchanged_after_entry": true,
+          "no_ecall": true,
+          "post_replenish_epoch": true,
+          "reaction_within_slot": true,
+          "real_owned_bytes_cleared": true,
+          "resident_old_root_cleared": true,
+          "saved_context_and_mepcc_cleared": true,
+          "sequence_last_fences": true,
+          "supervisor_stores_confined": true,
+          "timer_only_consumption": true,
+          "work_within_account": true
+        },
+        "htif": "pass",
+        "name": "none",
+        "ok": true,
+        "records": 2376419,
+        "source_sha256": "5c227b56d43366abb25aebce4a6114ec000b0a6df0eb2867d13dc5d3d1616dc6",
+        "trace_digest": "fbc9467eb650084d",
+        "trace_sha256": "5108f185e95a043a1ddf8d05e6d537cf68a5db5233caf09a26f1654b2b13125b"
+      },
+      {
+        "code": 0,
+        "elf_sha256": "c870de380644b602ace9f52c7ac9438a354512359b5b2d1ee2ea0539c7010125",
+        "facts": {
+          "actual_fresh_bounded_entry": true,
+          "actual_supervisor_manifest_reads": true,
+          "all_capability_checks_observed": true,
+          "exact_generated_manifest_in_target": true,
+          "manifest_unchanged_after_entry": true,
+          "no_ecall": true,
+          "sequence_last_fences": true,
+          "stale_definitive_refusal": true,
+          "supervisor_stores_confined": true
+        },
+        "htif": "pass",
+        "name": "stale",
+        "ok": true,
+        "records": 616232,
+        "source_sha256": "1fbea4dd52fb31e4fa052e4f3356ae40719c2e76b57f252ec90b99b4d21222a7",
+        "trace_digest": "62caa30474421900",
+        "trace_sha256": "b6c5fe32d0504ffc01b36e3bffbdd110e7d8ca8fbb3cfa8d829fbbd000c65ec4"
+      },
+      {
+        "code": 0,
+        "elf_sha256": "bbe9d84603c6b3f4cb73d019a9403c8e3f39a26a4a71eaa0f557b1ae15efe1b7",
+        "facts": {
+          "actual_fresh_bounded_entry": true,
+          "actual_supervisor_manifest_reads": true,
+          "all_capability_checks_observed": true,
+          "exact_generated_manifest_in_target": true,
+          "incomplete_prevents_dispatch": true,
+          "manifest_unchanged_after_entry": true,
+          "no_ecall": true,
+          "resident_completion_refused": true,
+          "sequence_last_fences": true,
+          "supervisor_stores_confined": true
+        },
+        "htif": "pass",
+        "name": "incomplete",
+        "ok": true,
+        "records": 1089315,
+        "source_sha256": "b9e01ca4af7976b37328706ef394285607e9fa07fb04fe823c987ac4d653bb3a",
+        "trace_digest": "08c9019533f953a8",
+        "trace_sha256": "87c8584c8e3b31707d7d272ffcd02edfc51721da0daecd0d49f8eb8115dd1124"
+      },
+      {
+        "code": 0,
+        "elf_sha256": "d5850dec92385a5450537b87b7cfce3ec42da0e1692aa11305a32916957aaf62",
+        "facts": {
+          "actual_fresh_bounded_entry": true,
+          "actual_supervisor_manifest_reads": true,
+          "all_capability_checks_observed": true,
+          "exact_generated_manifest_in_target": true,
+          "fault_invalidates_request": true,
+          "manifest_unchanged_after_entry": true,
+          "no_ecall": true,
+          "permission_fault_at_named_instruction": true,
+          "sequence_last_fences": true,
+          "supervisor_stores_confined": true
+        },
+        "htif": "pass",
+        "name": "ack-write",
+        "ok": true,
+        "records": 68924,
+        "source_sha256": "7b4b2731acdad1796c0598e8d8a0e86892707b88d072aa551764f0b102c6614c",
+        "trace_digest": "4da4ab4109dae504",
+        "trace_sha256": "5462c95924858d0118bbf0262ae340f8221504affafbf7c9a445df265d90b5f2"
+      },
+      {
+        "code": 0,
+        "elf_sha256": "b641059ee9a5b21f15b52845d583e80b05b0d5953f51c380468c3b2b8ea1c2ff",
+        "facts": {
+          "actual_fresh_bounded_entry": true,
+          "actual_supervisor_manifest_reads": true,
+          "all_capability_checks_observed": true,
+          "exact_generated_manifest_in_target": true,
+          "fault_invalidates_request": true,
+          "manifest_unchanged_after_entry": true,
+          "no_ecall": true,
+          "permission_fault_at_named_instruction": true,
+          "sequence_last_fences": true,
+          "supervisor_stores_confined": true
+        },
+        "htif": "pass",
+        "name": "asr",
+        "ok": true,
+        "records": 68924,
+        "source_sha256": "fcdf67c6d695adf07a9039def585b05b36118d71903b5cffc1c877298893541d",
+        "trace_digest": "226f59c0421117c2",
+        "trace_sha256": "aff3a4956e89b70d07561558b487b44e7c5f335024ad777e07d66bcc206288d1"
+      },
+      {
+        "code": 0,
+        "elf_sha256": "83bf59f55725fb25f50c99ca9e7581514ccb6acfc3392d9f54c96d94471563ea",
+        "facts": {
+          "actual_fresh_bounded_entry": true,
+          "actual_supervisor_manifest_reads": true,
+          "all_capability_checks_observed": true,
+          "backoff_uses_ack_clock": true,
+          "bitmap_and_fresh_roots": true,
+          "exact_generated_manifest_in_target": true,
+          "exact_start_retire_start": true,
+          "fixed_release_empty_and_occupied": true,
+          "manifest_unchanged_after_entry": true,
+          "no_ecall": true,
+          "post_replenish_epoch": true,
+          "reaction_within_slot": true,
+          "real_owned_bytes_cleared": true,
+          "resident_old_root_cleared": true,
+          "saved_context_and_mepcc_cleared": true,
+          "sequence_last_fences": true,
+          "supervisor_stores_confined": true,
+          "timer_only_consumption": true,
+          "unpublished_fields_do_not_advance": true,
+          "work_within_account": true
+        },
+        "htif": "pass",
+        "name": "partial",
+        "ok": true,
+        "records": 2376419,
+        "source_sha256": "5c227b56d43366abb25aebce4a6114ec000b0a6df0eb2867d13dc5d3d1616dc6",
+        "trace_digest": "fbc9467eb650084d",
+        "trace_sha256": "5108f185e95a043a1ddf8d05e6d537cf68a5db5233caf09a26f1654b2b13125b"
+      },
+      {
+        "code": 0,
+        "elf_sha256": "d2b79912447410e96d9b20965a0b933a9c196b33c7ad3a1e16081aaaba15a9ed",
+        "facts": {
+          "actual_fresh_bounded_entry": true,
+          "actual_supervisor_manifest_reads": true,
+          "all_capability_checks_observed": true,
+          "backoff_uses_ack_clock": true,
+          "bitmap_and_fresh_roots": true,
+          "exact_generated_manifest_in_target": true,
+          "exact_start_retire_start": true,
+          "fixed_release_empty_and_occupied": true,
+          "manifest_unchanged_after_entry": true,
+          "no_ecall": true,
+          "phase_fault_actual_and_recovered": true,
+          "post_replenish_epoch": true,
+          "reaction_within_slot": true,
+          "real_owned_bytes_cleared": true,
+          "resident_old_root_cleared": true,
+          "saved_context_and_mepcc_cleared": true,
+          "sequence_last_fences": true,
+          "supervisor_stores_confined": true,
+          "timer_only_consumption": true,
+          "work_within_account": true
+        },
+        "htif": "pass",
+        "name": "fault-before",
+        "ok": true,
+        "records": 2376919,
+        "source_sha256": "315f4600eda3b51e7a3a686e354f6b462a9a6dfe14ef19a93b15583d3480729a",
+        "trace_digest": "0168c81d794cc74f",
+        "trace_sha256": "ba9d6fdc9b0299f5f3396b0f06c2e788b420a1a7b5d6854f232787fcf82f6e3a"
+      },
+      {
+        "code": 0,
+        "elf_sha256": "29e104ebaae1e6632a0fa251041543625f9cc0674a2c98b482e5a571d850772d",
+        "facts": {
+          "actual_fresh_bounded_entry": true,
+          "actual_supervisor_manifest_reads": true,
+          "all_capability_checks_observed": true,
+          "backoff_uses_ack_clock": true,
+          "bitmap_and_fresh_roots": true,
+          "exact_generated_manifest_in_target": true,
+          "exact_start_retire_start": true,
+          "fault_after_sequence_invalidated": true,
+          "fixed_release_empty_and_occupied": true,
+          "manifest_unchanged_after_entry": true,
+          "no_ecall": true,
+          "phase_fault_actual_and_recovered": true,
+          "post_replenish_epoch": true,
+          "reaction_within_slot": true,
+          "real_owned_bytes_cleared": true,
+          "resident_old_root_cleared": true,
+          "saved_context_and_mepcc_cleared": true,
+          "sequence_last_fences": true,
+          "supervisor_stores_confined": true,
+          "timer_only_consumption": true,
+          "work_within_account": true
+        },
+        "htif": "pass",
+        "name": "fault-after",
+        "ok": true,
+        "records": 2376922,
+        "source_sha256": "c6382fe9bce84fcf9ca226957cdef21b78c1fe9db870f8c9b7303b3543e3ae8d",
+        "trace_digest": "e113f71eea645cb9",
+        "trace_sha256": "785a7f61a59daa32879dd94fbaf16d66845daf53062faf7990310cba624ea058"
+      },
+      {
+        "code": 0,
+        "elf_sha256": "0ebdefd0a52246f4e2f838dc794182610138aa8216aa08717987b2d7e8c83324",
+        "facts": {
+          "actual_fresh_bounded_entry": true,
+          "actual_supervisor_manifest_reads": true,
+          "all_capability_checks_observed": true,
+          "exact_generated_manifest_in_target": true,
+          "incomplete_prevents_dispatch": true,
+          "manifest_unchanged_after_entry": true,
+          "no_ecall": true,
+          "old_running_state_is_not_dispatchable": true,
+          "sequence_last_fences": true,
+          "supervisor_stores_confined": true
+        },
+        "htif": "pass",
+        "name": "publication",
+        "ok": true,
+        "records": 1071930,
+        "source_sha256": "148934297ed06c2377f8cc743a1ea8859b16c76c6627e02db6cba34c3bb22f31",
+        "trace_digest": "68604f0deb433c6b",
+        "trace_sha256": "e74de285750c8d9356bd2ba2f6819f24633d445a56c43c20e2a66889be24f7c4"
+      },
+      {
+        "code": 0,
+        "elf_sha256": "e845ea435847ec5f78f5a821b487ace3929cbc619dc684030945e3923edc87d3",
+        "facts": {
+          "actual_fresh_bounded_entry": true,
+          "actual_supervisor_manifest_reads": true,
+          "all_capability_checks_observed": true,
+          "exact_generated_manifest_in_target": true,
+          "fault_invalidates_request": true,
+          "manifest_unchanged_after_entry": true,
+          "no_ecall": true,
+          "permission_fault_at_named_instruction": true,
+          "sequence_last_fences": true,
+          "supervisor_stores_confined": true
+        },
+        "htif": "pass",
+        "name": "manifest-write",
+        "ok": true,
+        "records": 68924,
+        "source_sha256": "4eebac63f9d37ae22439ceb6a48900ec6cae6de725bdb7c509de2394c4abab6d",
+        "trace_digest": "f1369cb41596acbf",
+        "trace_sha256": "a3f410a36c58c11866cadf137577062431fefeea49d27798c1ac6b7ed9dd6fae"
+      }
+    ],
+    "command": "supervisor target --generated-manifest",
+    "external": {
+      "ccomp": "72f7895dafb721732fbc31c8cd48fd0ac9d900dadc4f704405a5bd5d133cce7a",
+      "config": "e0efcb8f02d749b406ed243e21408307f2189af136ae562a48b0d2044581550f",
+      "model_receipt": "f61078326d1339e27cd24de7eb5463bc34afeb38b37c8d7f801e82bcd2c5239f",
+      "simulator": "9e2f7b21699d2697704b547f4ce939887ab2229a7fddc268e82616dfdba49262"
+    },
+    "inputs_unchanged": true,
+    "limits": [
+      "explicit reset initialization, not firmware or boot",
+      "three service lifecycle states; service bodies not executed",
+      "one64-byte owned span; no copy ring teardown claim",
+      "logical instruction clock; no physical WCET claim",
+      "remaining finite decision controls are separately bound target receipts",
+      "waiting-phase faults retain the separate long-delay comparison policy"
+    ],
+    "ok": true,
+    "reaction_bound": {
+      "backoff_count": 4,
+      "longest_path_steps": 154074,
+      "slot_steps": 200000
+    },
+    "status": "complete"
+  }
+}
