@@ -80,7 +80,7 @@
     },
     {
       "path": "tools/generated/sail_riscv_model.json",
-      "sha256": "def74f3934490762bd2227239e50a48fc00f9160ddb187f2a4166da6dd60af6a"
+      "sha256": "3d009b3a8c6a29c057d03530e5232d63653fac49e9639d6f4960585e5b04cec8"
     },
     {
       "path": "tools/vos/__init__.py",
