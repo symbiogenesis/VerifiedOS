@@ -548,24 +548,27 @@ def scan(ctx: Context, excluded: dict[str, str], snapshots: bool = False) -> Sca
         anchors = _ANCHORS[rel](doc) if doc is not None else []
         if doc is not None:
             read.anchors[rel] = set(anchors)
-        passed: set[int] = set()
-        previous = index = 0
+        line_end = -1
+        index = 0
+        text = ""
+        pin = False
         for at, tok in hits(blob):
-            index += blob.count(b"\n", previous, at)
-            previous = at
-            start = blob.rfind(b"\n", 0, at) + 1
-            end = blob.find(b"\n", at)
-            line = blob[start:end if end >= 0 else len(blob)]
-            text = line.decode("utf-8", errors="replace").rstrip("\r")
-            if snapshots and _snapshot_pin(rel, text):
-                passed.add(index)
+            if at > line_end:
+                index += blob.count(b"\n", max(line_end, 0), at)
+                line_start = blob.rfind(b"\n", 0, at) + 1
+                line_end = blob.find(b"\n", at)
+                if line_end < 0:
+                    line_end = len(blob)
+                text = blob[line_start:line_end].decode("utf-8", errors="replace").rstrip("\r")
+                pin = snapshots and _snapshot_pin(rel, text)
+                read.pins += pin
+            if pin:
                 continue
             read.citations.append(Citation(
                 path=rel, line=index + 1,
                 anchor=anchors[index] if index < len(anchors) else "",
                 token=blob[at:at + len(tok.needle)].decode("utf-8", errors="replace"),
                 interim=tok.interim, text=text))
-        read.pins += len(passed)
     read.unmatched = [row for row in excluded if row not in used]
     return read
 
