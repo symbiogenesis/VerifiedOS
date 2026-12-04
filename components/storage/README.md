@@ -159,6 +159,18 @@ selector and still refuses the full C core's volatile temporary wipes.
 Protected entry and installed slot authority remain open.
 [Qualified core-bound erasure replay](../../docs/implementation/retained-evidence/m53d-crypto-core-authority-20261204/manifest.json), SHA256 `ef9ab894152179566bf5e28babf7482c757896a0e2882d0081e9015fa9e4405f`.
 
+The Q39 typed compiler lowers ordinary writes to caller-owned byte storage and
+typed aggregate fields. It refuses volatile field stores with `source builtin
+has no admitted typed operation`, and a direct call from C to a separate wipe
+routine with `external call has no admitted implementation`. Replacing the
+volatile loop in the full core with ordinary byte stores still refuses its
+aggregate-to-byte views with `pointer cast changes the retained effective
+object type`. The full-core target route needs a compiler-visible erasure
+effect or a checked final-byte binding for each typed extent. The evidence must
+show complete physical stores and tag effects despite optimization, including
+every temporary covered by the operation. The return path still owes erasure
+of secret copies in registers and spills. [Scalar memory operations](../../docs/implementation/contracts/compiler-source-values.md#4-memory-copies-and-destructive-overlap) · [Secret erasure](../../docs/spec.md#r-05-126d)
+
 ### Storage calls to the crypto core
 
 [The storage-facing declarations](include/vos_crypto_client.h) make the
