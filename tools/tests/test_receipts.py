@@ -6,6 +6,7 @@ import io
 import json
 import subprocess
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import IO
 from unittest.mock import patch
@@ -203,6 +204,32 @@ def _manifest_boundaries() -> None:
         raise AssertionError("a manifest cannot escape its declared root")
 
 
+def _digest_bytes_and_streams() -> None:
+    samples = (
+        b"",
+        b"x",
+        b"\x00abc\x00def\x00",
+        b"verified" * 17,
+        bytes(range(256)) * 300,
+        bytes(range(256)) * 9000,
+    )
+    for sample in samples:
+        expected = hashlib.sha256(sample).hexdigest()
+        ensure(receipts.digest_bytes(sample) == expected, "digest_bytes must match hashlib.sha256")
+        ensure(receipts.digest_bytes(bytearray(sample)) == expected,
+               "digest_bytes must support bytearray inputs")
+        ensure(receipts.digest_bytes(memoryview(sample)) == expected,
+               "digest_bytes must support memoryview inputs")
+        ensure(receipts.digest_stream(io.BytesIO(sample), chunk_size=1024) == (expected, len(sample)),
+               "digest_stream must match hashlib.sha256 and byte count across chunk boundaries")
+    large = bytes(range(256)) * 5000
+    expected_large = hashlib.sha256(large).hexdigest()
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        results = list(pool.map(receipts.digest_bytes, [large] * 16))
+    ensure(all(item == expected_large for item in results),
+           "concurrent digest_bytes calls must produce identical SHA-256 digests")
+
+
 def cases() -> list[Case]:
     return [Case("download-integrity", _download_integrity),
             Case("corrupt-download", _bad_download_never_published),
@@ -213,4 +240,5 @@ def cases() -> list[Case]:
             Case("input-conflicts", _input_conflicts),
             Case("atomic-failure", _atomic_failure),
             Case("nonfinite-values-refuse", _nonfinite_values_refuse),
-            Case("manifest-boundaries", _manifest_boundaries)]
+            Case("manifest-boundaries", _manifest_boundaries),
+            Case("digest-bytes-and-streams", _digest_bytes_and_streams)]

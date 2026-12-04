@@ -18,6 +18,7 @@ import tempfile
 import unicodedata
 import zlib
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import BinaryIO, cast
@@ -93,14 +94,14 @@ class _Identity:
 
 
 def _bytes_identity(data: bytes) -> _Identity:
-    return _Identity(hashlib.sha256(data).hexdigest(), len(data))
+    return _Identity(receipts.digest_bytes(data), len(data))
 
 
 def _gzip_identity(source: BinaryIO) -> _Identity:
     try:
         with gzip.GzipFile(fileobj=source) as decoded:
-            digest = hashlib.file_digest(decoded, "sha256").hexdigest()
-            return _Identity(digest, decoded.tell())
+            digest, size = receipts.digest_stream(decoded)
+            return _Identity(digest, size)
     except (OSError, EOFError, zlib.error):
         # Preserve the one-shot decoder's error classification and diagnostics.
         source.seek(0)
@@ -141,6 +142,13 @@ def _distinct_member(root: Path, owner: str, path: object, targets: set[str]) ->
     return member
 
 
+def _check_member(blob: bytes, copy_id: _Identity, entry: dict[str, object]) -> tuple[int, str | None]:
+    try:
+        return _member_bytes(blob, copy_id, entry), None
+    except (OSError, ValueError, EOFError, zlib.error) as error:
+        return 0, str(error)
+
+
 def _bundles(root: Path, names: set[str], data: dict[str, bytes], copies: dict[str, _Identity],
              roots: set[str]) -> tuple[list[str], set[str], int]:
     """Only independently linked, SHA-bound manifests confer member citation.
@@ -151,6 +159,7 @@ def _bundles(root: Path, names: set[str], data: dict[str, bytes], copies: dict[s
     findings: list[str] = []
     seen: set[str] = set()
     compared = 0
+    checks: list[tuple[str, str, str, bytes, _Identity, dict[str, object]]] = []
     for owner in sorted(name for name in names if PurePosixPath(name).name == "manifest.json"):
         if owner not in roots:
             findings.append(f"{owner}: bundle has no externally linked SHA-bound root")
@@ -168,18 +177,137 @@ def _bundles(root: Path, names: set[str], data: dict[str, bytes], copies: dict[s
                 continue
             try:
                 member = _distinct_member(root, owner, entry.get("path", key), targets)
-                blob = data.get(member) if member in names else None
-                if blob is None:
-                    findings.append(f"{owner}: member {key!r} names no indexed readable copy: {member}")
-                    continue
-                checked = _member_bytes(blob, copies[member], entry)
-            except (OSError, ValueError, EOFError, zlib.error) as error:
+            except ValueError as error:
                 findings.append(f"{owner}: member {key!r} is invalid ({error})")
                 continue
-            compared += checked
-            if owner in roots:
-                seen.add(_cited(member))
+            blob = data.get(member) if member in names else None
+            if blob is None:
+                findings.append(f"{owner}: member {key!r} names no indexed readable copy: {member}")
+                continue
+            checks.append((owner, key, member, blob, copies[member], entry))
+    if len(checks) > 1:
+        workers = min(8, os.process_cpu_count() or 1, len(checks))
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            results = list(pool.map(
+                lambda task: _check_member(task[3], task[4], task[5]), checks,
+            ))
+    else:
+        results = [_check_member(task[3], task[4], task[5]) for task in checks]
+    for (owner, key, member, _blob, _copy_id, _entry), (checked, err) in zip(
+        checks, results, strict=True,
+    ):
+        if err is not None:
+            findings.append(f"{owner}: member {key!r} is invalid ({err})")
+            continue
+        compared += checked
+        if owner in roots:
+            seen.add(_cited(member))
     return findings, seen, compared
+
+
+def _read_copy(path: Path, rel: str) -> tuple[bytes | None, _Identity | None, list[str]]:
+    local_findings: list[str] = []
+    try:
+        blob = path.read_bytes()
+    except OSError as error:
+        local_findings.append(f"{rel}: retained copy cannot be read ({error})")
+        return None, None, local_findings
+    identity = _bytes_identity(blob)
+    if rel.endswith(".json"):
+        try:
+            json.loads(blob.decode("utf-8"))
+        except ValueError as err:
+            local_findings.append(f"{rel}: not valid JSON ({err})")
+    return blob, identity, local_findings
+
+
+def _scan_tracked_file(
+    root: Path,
+    name: str,
+    evidence: Path,
+    prefix: str,
+    by_cited: dict[str, str],
+    top_groups: dict[str, list[tuple[str, list[str]]]],
+    copies: dict[str, _Identity],
+) -> tuple[list[str], set[str], set[str], int]:
+    text = (root / name).read_text(encoding="utf-8", errors="replace")
+    # An exact citation must contain its directory prefix, including the slash.
+    present = {
+        cited
+        for top, dirs in top_groups.items()
+        if not top or top in text
+        for directory, members in dirs
+        if directory in text
+        for cited in members
+        if cited in text
+    }
+    local_findings: list[str] = []
+    local_seen: set[str] = set()
+    local_roots: set[str] = set()
+    local_compared = 0
+    if name.endswith(".json"):
+        if not present:
+            return local_findings, local_seen, local_roots, local_compared
+        try:
+            document = json.loads(text)
+        except ValueError as error:
+            local_findings.append(f"{name}: not valid JSON ({error})")
+            return local_findings, local_seen, local_roots, local_compared
+        local_seen.update(present)
+        for path, sha in _bindings(document):
+            if path in by_cited:
+                local_compared += 1
+                copy = copies.get(by_cited[path])
+                if copy is None or sha != copy.sha256:
+                    local_findings.append(f"{name}: binds {path} to {sha}, "
+                                          f"not its retained copy's bytes")
+                else:
+                    local_roots.add(by_cited[path])
+        return local_findings, local_seen, local_roots, local_compared
+    local_seen.update(present)
+    doc_parent = PurePosixPath(name).parent
+    for match in _LINK.finditer(text):
+        named = unquote(match["target"].strip("<>").split("#", 1)[0])
+        if not named or named.startswith(("http://", "https://", "mailto:")):
+            continue
+        if ("\\" not in named and not named.startswith("/")
+                and ":" not in named.split("/", 1)[0]):
+            parts = list(doc_parent.parts)
+            escaped = False
+            for part in named.split("/"):
+                if part == "..":
+                    if not parts:
+                        escaped = True
+                        break
+                    parts.pop()
+                elif part not in ("", "."):
+                    parts.append(part)
+            if not escaped:
+                lexical = "/".join(parts)
+                if lexical != EVIDENCE and not lexical.startswith(prefix):
+                    continue
+        target = ((root / name).parent / named).resolve()
+        if not target.is_relative_to(evidence):
+            continue
+        rel = target.relative_to(evidence).as_posix()
+        if rel == "README.md":
+            continue  # The directory's guide is documentation, not retained evidence.
+        if rel not in copies:
+            local_findings.append(f"{name}: links {match['target']}, which is not a retained copy")
+            continue
+        local_seen.add(_cited(rel))
+        if match["sha"]:
+            local_compared += 1
+            if match["sha"] != copies[rel].sha256:
+                local_findings.append(f"{name}: records SHA256 {match['sha']} beside "
+                                      f"{_cited(rel)}, not its retained copy's bytes")
+            else:
+                local_roots.add(rel)
+    if present:
+        local_findings.extend(f"{name}: cites {cited} without linking its retained copy"
+                              for cited in by_cited if cited in present
+                              if re.search(r"(?<!\[)" + re.escape(f"`{cited}`"), text))
+    return local_findings, local_seen, local_roots, local_compared
 
 
 def findings(root: Path) -> tuple[list[str], int]:
@@ -190,78 +318,63 @@ def findings(root: Path) -> tuple[list[str], int]:
              if name.startswith(prefix) and name != prefix + "README.md"}
     findings: list[str] = []
     data: dict[str, bytes] = {}
+    copies: dict[str, _Identity] = {}
+    safe_dirs: set[Path] = set()
+    readable: list[str] = []
     for rel in sorted(names):
         try:
-            _no_links(root / prefix / rel)
-            data[rel] = (root / prefix / rel).read_bytes()
+            _no_links(root / prefix / rel, safe_dirs)
         except (OSError, ValueError) as error:
             findings.append(f"{rel}: retained copy cannot be read ({error})")
-    copies = {rel: _bytes_identity(blob) for rel, blob in data.items()}
+        else:
+            readable.append(rel)
+    if len(readable) > 8:
+        workers = min(8, os.process_cpu_count() or 1, len(readable))
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            read_results = list(pool.map(
+                lambda rel: _read_copy(root / prefix / rel, rel), readable,
+            ))
+    else:
+        read_results = [_read_copy(root / prefix / rel, rel) for rel in readable]
+    for rel, (blob, identity, local_findings) in zip(readable, read_results, strict=True):
+        if blob is not None and identity is not None:
+            data[rel] = blob
+            copies[rel] = identity
+        findings.extend(local_findings)
     by_cited = {_cited(rel): rel for rel in names}
     by_directory: dict[str, list[str]] = {}
     for name in by_cited:
         directory, slash, _ = name.rpartition("/")
         by_directory.setdefault(directory + slash, []).append(name)
+    top_groups: dict[str, list[tuple[str, list[str]]]] = {}
+    for directory, members in by_directory.items():
+        top = directory.partition("/")[0] + "/" if "/" in directory else ""
+        top_groups.setdefault(top, []).append((directory, members))
     evidence = (root / EVIDENCE).resolve()
     compared = 0
-    for rel in copies:
-        if rel.endswith(".json"):
-            try:
-                json.loads(data[rel].decode("utf-8"))
-            except ValueError as err:
-                findings.append(f"{rel}: not valid JSON ({err})")
     seen: set[str] = set()
     roots: set[str] = set()
-    for name in tracked:
-        if name.startswith(prefix) or not name.endswith((".md", ".json")):
-            continue
-        text = (root / name).read_text(encoding="utf-8", errors="replace")
-        # An exact citation must contain its directory prefix, including the slash.
-        present = {cited for directory, members in by_directory.items() if directory in text
-                   for cited in members if cited in text}
-        if name.endswith(".json"):
-            if not present:
-                continue
-            try:
-                document = json.loads(text)
-            except ValueError as error:
-                findings.append(f"{name}: not valid JSON ({error})")
-                continue
-            seen.update(present)
-            for path, sha in _bindings(document):
-                if path in by_cited:
-                    compared += 1
-                    copy = copies.get(by_cited[path])
-                    if copy is None or sha != copy.sha256:
-                        findings.append(f"{name}: binds {path} to {sha}, "
-                                        f"not its retained copy's bytes")
-                    else:
-                        roots.add(by_cited[path])
-            continue
-        seen.update(present)
-        for match in _LINK.finditer(text):
-            named = unquote(match["target"].strip("<>").split("#", 1)[0])
-            target = ((root / name).parent / named).resolve()
-            if not target.is_relative_to(evidence):
-                continue
-            rel = target.relative_to(evidence).as_posix()
-            if rel == "README.md":
-                continue  # The directory's guide is documentation, not retained evidence.
-            if rel not in copies:
-                findings.append(f"{name}: links {match['target']}, which is not a retained copy")
-                continue
-            seen.add(_cited(rel))
-            if match["sha"]:
-                compared += 1
-                if match["sha"] != copies[rel].sha256:
-                    findings.append(f"{name}: records SHA256 {match['sha']} beside "
-                                    f"{_cited(rel)}, not its retained copy's bytes")
-                else:
-                    roots.add(rel)
-        if present:
-            findings.extend(f"{name}: cites {cited} without linking its retained copy"
-                            for cited in by_cited if cited in present
-                            if re.search(r"(?<!\[)" + re.escape(f"`{cited}`"), text))
+    scan_names = [name for name in tracked
+                  if not name.startswith(prefix) and name.endswith((".md", ".json"))]
+    if len(scan_names) > 32:
+        workers = min(8, os.process_cpu_count() or 1, len(scan_names))
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            scan_results = list(pool.map(
+                lambda name: _scan_tracked_file(
+                    root, name, evidence, prefix, by_cited, top_groups, copies,
+                ),
+                scan_names,
+            ))
+    else:
+        scan_results = [
+            _scan_tracked_file(root, name, evidence, prefix, by_cited, top_groups, copies)
+            for name in scan_names
+        ]
+    for local_findings, local_seen, local_roots, local_compared in scan_results:
+        findings.extend(local_findings)
+        seen.update(local_seen)
+        roots.update(local_roots)
+        compared += local_compared
     bundled, members, hashes = _bundles(root, names, data, copies, roots)
     findings += bundled
     seen |= members
@@ -306,11 +419,23 @@ def _portable(path: str) -> str:
     return path
 
 
-def _no_links(path: Path) -> None:
+def _no_links(path: Path, safe_dirs: set[Path] | None = None) -> None:
     """Refuse symbolic links and Windows junctions in any path component."""
-    for component in (path, *path.parents):
+    if path.is_symlink() or path.is_junction():
+        raise ValueError(f"symlink or junction in retained path {path}")
+    if safe_dirs is None:
+        for component in path.parents:
+            if component.is_symlink() or component.is_junction():
+                raise ValueError(f"symlink or junction in retained path {component}")
+        return
+    unverified: list[Path] = []
+    for component in path.parents:
+        if component in safe_dirs:
+            break
         if component.is_symlink() or component.is_junction():
             raise ValueError(f"symlink or junction in retained path {component}")
+        unverified.append(component)
+    safe_dirs.update(unverified)
 
 
 def _publish(pending: Path, destination: Path) -> None:

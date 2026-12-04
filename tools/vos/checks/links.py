@@ -13,6 +13,7 @@
 import re
 import subprocess
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
 
@@ -124,10 +125,6 @@ def run(ctx: Context) -> None:
     rep, corpus = ctx.rep, ctx.corpus
     rep.line(HEADING)
 
-    try:
-        dead = lychee.findings(ctx.root, [doc.name for doc in corpus.docs], corpus.gitlinks)
-    except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError) as exc:
-        dead = [f"ordinary link validation could not complete: {exc}"]
     bundle = ctx.shared.get("bundle")
     sail_id = ctx.shared.get("sail_source_identity")
     sail_arg = (
@@ -138,7 +135,17 @@ def run(ctx: Context) -> None:
             and sailbundle.SOURCE_IDENTITY not in ctx.fixed)
         else None
     )
-    dead += source_refs.findings(ctx.root, corpus, sail_bundle=sail_arg)
+
+    def run_lychee() -> list[str]:
+        try:
+            return lychee.findings(ctx.root, [doc.name for doc in corpus.docs], corpus.gitlinks)
+        except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError) as exc:
+            return [f"ordinary link validation could not complete: {exc}"]
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        lychee_future = pool.submit(run_lychee)
+        source_future = pool.submit(source_refs.findings, ctx.root, corpus, sail_bundle=sail_arg)
+        dead = lychee_future.result() + source_future.result()
     rep.report("K-12", "dead link(s):", dead,
                "Markdown and source-comment links resolve; fragments name headings, "
                "anchors or supported source declarations")
