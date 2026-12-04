@@ -1,0 +1,150 @@
+from pathlib import Path
+import hashlib
+import json
+import subprocess
+import sys
+from vos import asm, compiler_diff, compiler_provenance, image, model_build_receipt, receipts, trace
+
+root = Path.cwd()
+out, compiler, simulator, receipt = (Path(text).resolve() for text in sys.argv[1:])
+out.mkdir(parents=True, exist_ok=True)
+model_id = model_build_receipt.bind(receipt, receipts.digest(simulator), receipts.inputs(root, 'model'))
+configuration = root / 'model/config/verifiedos.json'
+selector = out / 'selector.s'
+adapter = root / 'components/storage/src/crypto_erase_target.s'
+sha = lambda p: hashlib.sha256(p.read_bytes()).hexdigest()
+provenance, producer_receipts = compiler_provenance.read(compiler, root / compiler_provenance.LOCK)
+sources = (adapter, root / 'components/storage/src/crypto_erase_target.c',
+           root / 'components/storage/src/crypto_core.c', root / 'components/storage/include/vos_crypto_erase.h',
+           root / 'components/storage/include/vos_crypto_core.h',
+           root / 'components/storage/include/vos_crypto_client.h', configuration)
+source_id = {str(path.relative_to(root)): sha(path) for path in sources}
+ccomp_args = [str(compiler), '-conf', str(compiler.with_name('compcert.ini')),
+              '-stdlib', str(compiler.parent / 'runtime'), '-fverifiedos-typed',
+              f'-I{root / "components/storage/include"}', '-S']
+subprocess.run([*ccomp_args, str(sources[1]), '-o', str(selector)], cwd=out, check=True, timeout=25)
+selector_id = sha(selector)
+full = subprocess.run([*ccomp_args, str(sources[2]), '-o', str(out / 'full-core.s')],
+                      cwd=out, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=25)
+refusal = 'source builtin has no admitted typed operation'
+assert full.returncode == 2 and refusal in full.stdout and not (out / 'full-core.s').exists(), full.stdout
+start = '''.text
+.globl _start
+_start:
+ cmove c4, c1
+ la c5, stack
+ cgetaddr x5, c5
+ csetaddr c2, c4, x5
+ li x5, 4096
+ csetbounds c2, c2, x5
+ li x5, 4064
+ cincoffset c2, c2, x5
+ la c5, tohost
+ cgetaddr x5, c5
+ csetaddr c31, c4, x5
+ li x5, 8
+ csetbounds c31, c31, x5
+ cspecialrw cnull, mtdc, c31
+ sc c31, 8(c2)
+ la c5, core
+ cgetaddr x5, c5
+ csetaddr c10, c4, x5
+ li x5, 2048
+ csetbounds c10, c10, x5
+ sc c10, 0(c2)
+ sc c10, 384(c10)
+ sc c10, 1152(c10)
+ sc c10, 1536(c10)
+ cmove c4, cnull
+'''
+end = ''' li x5, 1
+ j finish
+fail:
+ li x5, 3
+finish:
+ lc c31, 8(c2)
+ sd x5, 0(c31)
+halt:
+ j halt
+.data
+.balign 4096
+stack: .space 4096
+core:
+'''
+data = '.dword 0xa5a5a5a5a5a5a5a5\n' * 256 + 'tohost: .dword 0\n'
+results = {}
+for name, operation, expected, off, count in (
+    ('lock', 'li x11, 1\ncall vos_crypto_target_lock_domain\n', 1, 384, 384),
+    ('erase', 'call vos_crypto_target_erase_all\n', 1, 0, 1536),
+    ('bad_slot', 'li x11, 4\ncall vos_crypto_target_lock_domain\n', 0, 0, 0),
+    ('null_core', 'cmove c10, cnull\ncall vos_crypto_target_erase_all\n', 0, 0, 0),
+    ('rounded_core', 'li x6, 1816\ncsetbounds c10, c10, x6\nli x11, 3\ncall vos_crypto_target_lock_domain\n', 1, 1152, 384),
+    ('slot_only', 'li x6, 384\ncsetbounds c10, c10, x6\nli x11, 0\ncall vos_crypto_target_lock_domain\n', 0, 0, 0),
+    ('without_metadata', 'li x6, 1536\ncsetbounds c10, c10, x6\ncall vos_crypto_target_erase_all\n', 0, 0, 0),
+    ('read_only', 'li x6, 3\ncandperm c10, c10, x6\ncall vos_crypto_target_erase_all\n', 0, 0, 0),
+    ('sealed', 'la c10, _start\ncsealentry c10, c10\ncall vos_crypto_target_erase_all\n', 0, 0, 0),
+    ('short_core', 'li x6, 384\ncsetbounds c10, c10, x6\nli x11, 1\ncall vos_crypto_target_lock_domain\n', 0, 0, 0),
+):
+    checks = f'check_return:\nli x6, {expected}\nbne x10, x6, fail\nlc c10, 0(c2)\n'
+    for marker in (384, 1152, 1536):
+        tag = 0 if off <= marker < off + count else 1
+        checks += f'lc c5, {marker}(c10)\ncgettag x6, c5\nli x7, {tag}\nbne x6, x7, fail\n'
+        checks += f'lbu x6, {marker + 8}(c10)\nli x7, {0 if tag == 0 else 165}\nbne x6, x7, fail\n'
+    source = start + operation + checks + end + data + '\n' + adapter.read_text() + '\n' + compiler_diff.normalize(selector.read_text())
+    (out / f'{name}.s').write_text(source)
+    sections, symbols, entry = asm.Assembler(source, name).assemble()
+    elf = out / f'{name}.elf'
+    image.write_elf(elf, sections, symbols, entry)
+    log = out / f'{name}.trace'
+    with log.open('wb') as output:
+        cmd = [str(simulator),'--config',str(configuration),'--trace-commit','--inst-limit','30000', '--terminal-log', str(out / f'{name}.term'),str(elf)]
+        done = subprocess.run(cmd,cwd=out,stdout=output,stderr=subprocess.STDOUT,timeout=25)
+    base = symbols['core'][1]
+    store_pc = symbols['vos_crypto_target_erase_byte'][1]
+    in_call = False
+    stores = []
+    traps = []
+    status = None
+    for line in log.read_text().splitlines():
+        item = trace.parse_commit_line(line)
+        if item is None:
+            continue
+        kind, _, fields, _ = item
+        if kind == 'I':
+            pc = fields[0]
+            if pc in (symbols['vos_crypto_target_lock_domain'][1], symbols['vos_crypto_target_erase_all'][1]):
+                in_call = True
+            if pc == symbols['check_return'][1]:
+                in_call = False
+        if kind == 'W':
+            addr, size, tag, value = fields
+            if in_call and (pc == store_pc or base <= addr < base + 2048):
+                assert pc == store_pc and (size, tag, value) == (1, 0, 0), (name, fields, pc)
+                stores.append(addr)
+            if addr == symbols['tohost'][1]:
+                status = value
+        if kind == 'T':
+            traps.append(fields)
+    assert done.returncode == 0 and status == 1 and not traps, (name, done.returncode, status, traps, str(log))
+    assert stores == list(range(base+off, base+off+count)), (name, len(stores), stores[:5], stores[-5:])
+    results[name] = {'core_store_bytes':len(stores), 'htif_exit':0, 'verified_marker_tags':3, 'trace_sha256':sha(log), 'elf_sha256':sha(elf)}
+    print(name, len(stores), 'zero byte stores; marker tags and guard bytes verified')
+assert model_id == model_build_receipt.bind(receipt, receipts.digest(simulator), receipts.inputs(root, 'model'))
+assert selector_id == sha(selector)
+assert source_id == {str(path.relative_to(root)): sha(path) for path in sources}
+assert (provenance, producer_receipts) == compiler_provenance.read(compiler, root / compiler_provenance.LOCK)
+report = {
+    'scope': 'standalone target erasure and tag controls',
+    'source_sha256': source_id,
+    'replay_driver_sha256': sha(Path(__file__)),
+    'selector_sha256': selector_id,
+    'simulator_sha256': sha(simulator),
+    'build_receipt_sha256': model_id,
+    'compiler_provenance': provenance,
+    'compiler_receipts_sha256': producer_receipts,
+    'full_core_typed_lowering': {'exit': full.returncode, 'refusal': refusal},
+    'protected_compartment_integration': False,
+    'production_admission': False,
+    'results': results,
+}
+(out / 'report.json').write_text(json.dumps(report, indent=2, sort_keys=True) + '\n')

@@ -8,11 +8,11 @@
     },
     {
       "path": "components/storage/src/crypto_erase_target.c",
-      "sha256": "20e878c66beaa1a6959e4593cd107d367c8002a89f1e0d25513baec828b7bdd0"
+      "sha256": "a23a3f94a0f70a29999cfa972086e373e2967f594384f29fe862d3aa7865a130"
     },
     {
       "path": "components/storage/src/crypto_erase_target.s",
-      "sha256": "17bc4d10e7f04a6345d76e5081c77960f0f9be323b14516ba4ea33572f956d2f"
+      "sha256": "fadeaf153acf5365956c1a95eaff9ba0b10b3a0ea6e83a351ff559c0cb7af85a"
     },
     {
       "path": "components/storage/include/vos_crypto_erase.h",
@@ -48,7 +48,7 @@
       "id": "storage-crypto-boundary",
       "source": {
         "path": "components/storage/README.md",
-        "sha256": "1b2237c440974a21acf80e6de5e501a78936a498b5d757149e822a6aacdba097"
+        "sha256": "ad94dd51bb6eef992e7236d28efd55887fe0461aa8942fa7848c6e07602139b7"
       }
     },
     {

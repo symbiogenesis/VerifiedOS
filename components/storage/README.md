@@ -145,8 +145,19 @@ lock/erase; rebinding a sealed slot or aliasing its identity requires a separate
 authorized retirement/rotation protocol and is refused by this bounded API.
 `python tools/run.py test --only storage_crypto` checks independent generated
 AES/GCM vectors, interleaved seals, digest substitutions and key/cache lifecycle
-controls. These source changes establish no target constant-time, masking or
-instruction-lowering verdict.
+controls. Target constant-time and masking remain open.
+
+The [scalar erase adapter](src/crypto_erase_target.s) requires a tagged,
+unsealed store capability covering the complete C core object at its cursor.
+It narrows that authority to the selected slot or slot array before the first
+byte store. In ten focused Sail cases, one-slot and all-slot erasure issued
+exactly 384 and 1,536 stores of a single zero byte and cleared the affected
+tags. A rounded containing capability also passed. Invalid slots, null,
+sealed and read-only capabilities, and grants missing part of the core returned
+refusal without changing core bytes or tags. The Q39 compiler emits the layout
+selector and still refuses the full C core's volatile temporary wipes.
+Protected entry and installed slot authority remain open.
+[Qualified core-bound erasure replay](../../docs/implementation/retained-evidence/m53d-crypto-core-authority-20261204/manifest.json), SHA256 `ef9ab894152179566bf5e28babf7482c757896a0e2882d0081e9015fa9e4405f`.
 
 ### Storage calls to the crypto core
 
