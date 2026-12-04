@@ -910,6 +910,14 @@ Definition first_draw_updating_first : list bool * DrbgState :=
   generate_core_updating_before_it_emits (instantiate no_reseed_entropy no_reseed_nonce nil)
                                          corpus_draw_bits nil.
 
+(* Share the normalized draw across the three checks of the pre-draw update. *)
+Local Definition first_draw_updating_first_literal : list bool * DrbgState :=
+  Eval vm_compute in first_draw_updating_first.
+
+Local Lemma first_draw_updating_first_is_its_literal :
+  first_draw_updating_first = first_draw_updating_first_literal.
+Proof. unfold first_draw_updating_first_literal. vm_reflexivity. Qed.
+
 Definition blocks_of_output (out : list bool) : list (list bool) :=
   chunks_of (blocks_for (length_of out)) outlen_bits out.
 
@@ -929,11 +937,7 @@ Qed.
 Example the_draw_that_updates_first_leaves_its_last_block_as_its_value :
   bits_eqb (last_of (blocks_of_output (fst first_draw_updating_first)) nil)
            (value (snd first_draw_updating_first)) = true.
-Proof.
-  change (let d := first_draw_updating_first in
-          bits_eqb (last_of (blocks_of_output (fst d)) nil) (value (snd d)) = true).
-  vm_reflexivity.
-Qed.
+Proof. rewrite first_draw_updating_first_is_its_literal. vm_reflexivity. Qed.
 
 Example the_draw_that_updates_first_keeps_the_length_and_the_counter :
   andb (Nat.eqb (length_of (fst first_draw_updating_first)) corpus_draw_bits)
@@ -942,12 +946,15 @@ Example the_draw_that_updates_first_keeps_the_length_and_the_counter :
 Proof.
   assert (Hc : Nat.eqb (reseed_counter (snd first_draw_updating_first))
                        (reseed_counter (snd first_draw)) = true) by reflexivity.
-  rewrite Hc. vm_reflexivity.
+  rewrite Hc, first_draw_updating_first_is_its_literal. vm_reflexivity.
 Qed.
 
 Example the_draw_that_updates_first_misses_the_published_answer :
   bits_eqb (fst first_draw_updating_first) (output_at no_reseed_run 0) = false.
-Proof. rewrite no_reseed_run_is_its_literal. vm_reflexivity. Qed.
+Proof.
+  rewrite first_draw_updating_first_is_its_literal, no_reseed_run_is_its_literal.
+  vm_reflexivity.
+Qed.
 
 (* -------------------------------------------------------------------------
    Prediction resistance across a reseed, as a computed property: two
