@@ -210,7 +210,8 @@ def _exclusions_are_exact() -> None:
            f"a row ending in a slash excludes the directory: {found!r}")
 
     evidence = "docs/implementation/retained-evidence/run.json"
-    pin = '    "upstream/hacl-star": "gitlink:' + "0" * 40 + '",\n'
+    pin = '    "upstream/hacl-star-libcrux": "gitlink:' + "0" * 40 + '",\n'
+    ensure(_names(pin.encode()) == ["hacl", "libcrux"], "the pin line carries two hits")
     twice = "{\n" + pin + pin + "}\n"
     found, ok = _decide({evidence: twice}, snapshots=True)
     ensure(not found and "2 snapshot pin entries passed over" in ok,

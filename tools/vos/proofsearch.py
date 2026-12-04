@@ -268,6 +268,7 @@ def search(root: Path, query: str = "", *, tactics: tuple[str, ...] = (),
     terms = _words(query)
     tactic_terms = {word.casefold() for word in tactics}
     wanted = set(requirements)
+    filter_score = 2 * len(tactic_terms) + len(wanted)
     matches: list[Match] = []
     sources = _sources(root)
     names = {path.relative_to(root).as_posix() for path in sources}
@@ -293,26 +294,30 @@ def search(root: Path, query: str = "", *, tactics: tuple[str, ...] = (),
             continue
         digest = hashlib.sha256(raw).hexdigest()
         for declaration in _declarations(code):
-            name_words = _words(declaration.name)
-            statement_words = _words(code[declaration.start:declaration.statement_end])
-            script = code[declaration.statement_end:declaration.end]
-            script_tokens = set(_TOKEN.findall(script.casefold()))
-            if not tactic_terms.issubset(script_tokens):
+            script = (code[declaration.statement_end:declaration.end].casefold()
+                      if terms or tactic_terms else "")
+            script_words: set[str] = set(_TOKEN.findall(script)) if script else set()
+            if not tactic_terms.issubset(script_words):
                 continue
-            body_words = _words(script)
-            found = terms & (name_words | statement_words | body_words)
-            if terms and not found:
-                continue
-            score = sum(8 if word in name_words else 4 if word in statement_words else 1
-                        for word in found) + 2 * len(tactic_terms) + len(wanted)
-            excerpt = text[declaration.start:declaration.end]
+            found: set[str] = set()
+            score = filter_score
+            if terms:
+                name_words = _words(declaration.name)
+                statement_words = _words(code[declaration.start:declaration.statement_end])
+                script_words.update(_WORD.findall(script))
+                found = terms & (name_words | statement_words | script_words)
+                if not found:
+                    continue
+                score += sum(8 if word in name_words else 4 if word in statement_words else 1
+                             for word in found)
+            excerpt_end = min(declaration.end, declaration.start + max_chars)
             matches.append(Match(
                 path=rel, line=proofcites.line_at(text, declaration.start),
                 column=declaration.start - text.rfind("\n", 0, declaration.start),
                 end_line=proofcites.line_at(text, declaration.end - 1),
                 name=declaration.name, kind=declaration.kind, status=declaration.status,
-                source_sha256=digest, requirements=cited, excerpt=excerpt[:max_chars],
-                excerpt_truncated=len(excerpt) > max_chars, score=score,
+                source_sha256=digest, requirements=cited, excerpt=text[declaration.start:excerpt_end],
+                excerpt_truncated=excerpt_end < declaration.end, score=score,
                 matched_terms=sorted(found | tactic_terms | wanted)))
     matches.sort(key=lambda hit: (-hit["score"], hit["path"], hit["line"], hit["column"], hit["name"]))
     return Report(version=1, advisory_only=True, notice=ADVISORY, query=query,

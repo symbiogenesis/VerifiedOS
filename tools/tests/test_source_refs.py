@@ -79,6 +79,12 @@ def _comment_dialects_and_reference_links() -> None:
     refs = list(source_refs.references("main.c", continued))
     ensure(len(refs) == 1 and refs[0].target == "target.py#Worker",
            f"C backslash-newline comments retain their continued prose: {refs}")
+    grouped = ("/* [first](a.h) */ int x; /* [second](b.h) */\r\n\r\n"
+               "/* third line of source follows.\r\n * [third](c.h) */")
+    refs = list(source_refs.references("main.c", grouped))
+    ensure(refs == [source_refs.Reference(1, "a.h"), source_refs.Reference(1, "b.h"),
+                    source_refs.Reference(4, "c.h")],
+           f"comments on shared lines and after CRLF retain their physical origins: {refs}")
     for rel, text in (("main.c", "/* [decoy] */ int x; /* (missing.py) */"),
                       ("proof.v", "(* [decoy] *) Definition x := 0. (* (missing.py) *)")):
         ensure(not list(source_refs.references(rel, text)),

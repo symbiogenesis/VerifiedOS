@@ -13,7 +13,6 @@ import io
 import re
 import textwrap
 import tokenize
-from bisect import bisect_right
 from collections.abc import Iterator
 from dataclasses import dataclass
 from functools import cache
@@ -47,7 +46,7 @@ class Reference:
 @dataclass(frozen=True)
 class _Prose:
     text: str
-    lines: tuple[int, ...]
+    lines: range | tuple[int, ...]
 
 
 def is_source(rel: str) -> bool:
@@ -175,7 +174,7 @@ def _python(text: str, *, only_candidates: bool = False) -> Iterator[_Prose]:
                     break
     for first, _last, value, tokens in docstrings:
         yield _docstring(tokens, value, first[0])
-    yield _Prose("\n".join(comments), tuple(range(1, len(comments) + 1)))
+    yield _Prose("\n".join(comments), range(1, len(comments) + 1))
 
 
 def _c_comments(text: str, *, chars: bool, nested: bool, cpp: bool) -> Iterator[tuple[int, str]]:
@@ -222,16 +221,19 @@ def _prose_blocks(rel: str, text: str, *, only_candidates: bool) -> Iterator[_Pr
     else:
         regions = list(_c_comments(text, chars=suffix not in {".sail", ".sv", ".svh"},
                                    nested=suffix == ".sail", cpp=suffix in {".cc", ".cpp", ".hpp"}))
-    projected = [""] * len(text.split("\n"))
-    starts = [0, *(match.end() for match in re.finditer("\n", text))]
+    if only_candidates and not regions:
+        return
+    projected = [""] * (text.count("\n") + 1)
+    previous = line = 0
     for start, body in regions:
-        line = bisect_right(starts, start) - 1
+        line += text.count("\n", previous, start)
+        previous = start
         for offset, value in enumerate(_normal(body).split("\n")):
             # Conventional block-comment '*' margins have no Markdown meaning.
             marginless = re.sub(r"^[ \t]*\* ?", "", value)
             separator = " " if projected[line + offset] else ""
             projected[line + offset] += separator + marginless
-    yield _Prose("\n".join(projected), tuple(range(1, len(projected) + 1)))
+    yield _Prose("\n".join(projected), range(1, len(projected) + 1))
 
 
 def prose(rel: str, text: str) -> Iterator[_Prose]:
