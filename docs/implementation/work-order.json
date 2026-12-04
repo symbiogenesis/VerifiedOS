@@ -423,9 +423,14 @@
       ],
       "artifacts": [
         "proofs/AdmissionPath.v",
-        "docs/implementation/contracts/boot-roster.md"
+        "docs/implementation/contracts/boot-roster.md",
+        "docs/implementation/contracts/production-admission.md"
       ],
-      "unmet": [],
+      "unmet": [
+        "R-18-018(b) executable TAL profile and checker",
+        "artifact-local source correspondence and CIC consumer",
+        "authenticated generation state and installed storage role split"
+      ],
       "join": [
         {
           "item": "M7.1d",

@@ -1,0 +1,16 @@
+{
+  "files": {
+    "source-record.json": {
+      "bytes": 9442,
+      "encoding": "identity",
+      "path": "source-record.json",
+      "sha256": "1bb4589593a36ecbb98843281833774bd6f68ad2dccc08cc41d09c79ee570fd6"
+    },
+    "target-record.json": {
+      "bytes": 5074,
+      "encoding": "identity",
+      "path": "target-record.json",
+      "sha256": "6ffd9027671affe5371c6e9ff8add2486e564dcf892670316a5beaf141a5ce7d"
+    }
+  }
+}
