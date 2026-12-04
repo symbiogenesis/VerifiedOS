@@ -1,0 +1,10 @@
+{
+  "wakeup": {
+    "ordering_assumptions": "The before case joins the producer before starting the consumer. The after case joins the consumer before starting the producer. The race case starts both workers before joining either. The fixture keeps the producer signal sticky for a single wake attempt and checks the result after both joins.",
+    "during": "The retained complete WAKE_RACE witness has a compatible sequentially consistent order from the arm (2,1) through head publication (1,23) to the recheck (2,2). The recheck reads the published head and the exchange (1,24) reads the arm, which permits backlog and a pending signal."
+  },
+  "wrap_and_reuse": "The generated geometry has 64 live slots and a 256-position wire counter. The equal seed indices are 190 in an initialized empty ring. Sixty-four completed and reclaimed FIFO transfers precede reuse, then requests 65 and 66 are accepted at the boundary. In a complete TRANSFER_WRAP witness the head advances from (0,4069) = 255 to (1,25) = 0, and the tail from (2,37) = 255 to (2,77) = 0. The consumer has taken both requests before the main thread joins and verifies exact payloads, sequence and reclamation.",
+  "suppressed_recheck": "The producer exchange (1,24) reads the initial zero before the consumer arms. The consumer returns quiet with work outstanding, so its assertion fails with no pending signal.",
+  "relaxed_publication": "The consumer load (2,14) reads the relaxed head write (1,23), with no extra synchronization before the consuming read. GenMC flags the ordinary slot-state read (2,16) and the producer write (1,22), which shows the missing publication edge into the submitted slot before the copy reads payload bytes.",
+  "limits": "These bounded host C observations use the generated ring declaration under RC11. They establish no target Ztso, hardware notification, multi-producer, unbounded progress or CHERI lifecycle result."
+}
