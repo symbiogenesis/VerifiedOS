@@ -10,15 +10,19 @@ from collections.abc import Callable
 from dataclasses import replace
 from hashlib import sha256
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 from unittest.mock import patch
 
-from tests.harness import Case, ensure
+from tests.harness import TOOLS, Case, ensure
 from tests.test_package_artifacts import fixture_request
 from vos import (
+    asm,
+    compiler_provenance,
     composer,
     composition_copy,
     copy_envelope,
+    copy_package,
+    dialect,
     fixed_composition,
     image,
     package_artifacts,
@@ -144,20 +148,107 @@ def _archive(root: Path) -> tuple[Path, Path, str]:
     compiled = archive / "standalone-2" / "direct.s"
     compiled.write_bytes((lines[0] + "\n").encode())
     elf = compiled.with_name("standalone-notification.elf")
-    report = composer.canonical_bytes({
+    report = {
         "qualified_producer": False, "installed_entry": None, "production_admission": False,
         "source_record_sha256": sha256(record).hexdigest(), "adapters": adapter_digests,
         "assembled_member_ranges_in_harness": ranges,
         "artifacts": {path.name: sha256(path.read_bytes()).hexdigest() for path in (compiled, elf)},
-    })
-    receipt = root / composition_copy.RECEIPT
+    }
+    return archive, compiled, _retained(root / composition_copy.RECEIPT, report)
+
+
+def _retained(receipt: Path, report: dict[str, object]) -> str:
+    raw = composer.canonical_bytes(report)
     receipt.parent.mkdir(parents=True)
-    receipt.write_bytes(report)
+    receipt.write_bytes(raw)
     manifest = composer.canonical_bytes({
-        "files": {receipt.name: {"path": receipt.name, "sha256": sha256(report).hexdigest(), "bytes": len(report)}},
+        "files": {receipt.name: {"path": receipt.name, "sha256": sha256(raw).hexdigest(), "bytes": len(raw)}},
     })
     receipt.with_name("manifest.json").write_bytes(manifest)
-    return archive, compiled, sha256(manifest).hexdigest()
+    return sha256(manifest).hexdigest()
+
+
+def _qualified_copy_handoff() -> None:
+    with tempfile.TemporaryDirectory(prefix="vos-copy-qualified-") as directory:
+        root = Path(directory).resolve()
+        archive, compiled, _ = _archive(root)
+        prepared, target = archive / "prepared", archive / "qualified"
+        target.mkdir()
+        source = root / "member.c"
+        source.write_bytes(b"/* package source fixture */\n")
+        record_path = prepared / copy_package.RECORD
+        record = json.loads(record_path.read_bytes())
+        record["sources"] = {source.name: sha256(source.read_bytes()).hexdigest()}
+        record_path.write_bytes(composer.canonical_bytes(record))
+        for relative in (dialect.TABLE_PATH, compiler_provenance.LOCK):
+            destination = root / relative
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            destination.write_bytes((TOOLS.parent / relative).read_bytes())
+        components = {"compiled_c": sha256(compiled.read_bytes()).hexdigest(), **record["outputs"]}
+        raw = b"\n".join(path.read_bytes() for path in (compiled, *(prepared / name for name in ADAPTERS)))
+        stream = target / copy_package.TARGET_STREAM
+        stream.write_bytes(raw)
+        _, _, ranges = _fixture()
+        offsets = {name: address - BASE - 4 for row in ranges.values()
+                   for name, address in row["vos_copy_symbols"].items()
+                   if name in copy_envelope.PUBLIC_ENTRIES}
+        code = NOP * 9
+        producer = {"compiler_sha256": "a" * 64, "revision": "b" * 40, "source_count": 1,
+                    "build_receipt": "present"}
+        target_record = target / copy_package.TARGET_RECORD
+        target_record.write_bytes(composer.canonical_bytes({
+            "format": "verifiedos-copy-package-target-1", "member": "copy-service",
+            "installed_entry_set": None, "production_admission": False,
+            "assembly_sha256": sha256(raw).hexdigest(), "compiler_provenance": producer,
+            "source_record_sha256": sha256(record_path.read_bytes()).hexdigest(), "components_sha256": components,
+            "assembly_observation": {
+                "dialect_table_sha256": sha256((root / dialect.TABLE_PATH).read_bytes()).hexdigest(),
+                "instructions": 9, "public_entry_offsets": offsets,
+                "sections": {name: {"address": base, "bytes": len(data), "sha256": sha256(data).hexdigest()}
+                             for name, base, data in ((".text", asm.TEXT_BASE, code), (".data", asm.DATA_BASE, b""))},
+            },
+        }))
+        bases = [BASE + 0x10000, BASE + 0x20000]
+        activation = _retained(root / composition_copy.QUALIFIED_ACTIVATION, {
+            "inputs_sha256": {path.name: sha256(path.read_bytes()).hexdigest() for path in (target_record, stream)},
+            "results": {name: {"htif_exit": 0, "code_sha256": sha256(code).hexdigest(), "code_bytes": len(code),
+                               "copy_base": hex(base)} for name, base in zip(("lower", "upper"), bases, strict=True)},
+        })
+        qualification = _retained(root / composition_copy.COMPILER_QUALIFICATION, {
+            "compiler_provenance_read_verdict": {"fixture": {**producer, "passed": True}},
+        })
+        output = "out/qualified.bin"
+        args = ["export-qualified-copy", str(prepared), str(target)]
+        with (
+            patch.object(composition_copy, "QUALIFIED_ACTIVATION_SHA256", activation),
+            patch.object(composition_copy, "COMPILER_QUALIFICATION_SHA256", qualification),
+            patch.object(copy_package, "source_paths", return_value=(source.name,)),
+            patch.object(compiler_provenance, "portable", return_value=producer) as provenance,
+            patch.object(composer_cli.corpus, "find_root", return_value=root),
+            contextlib.redirect_stdout(io.StringIO()) as log,
+        ):
+            ensure(composer_cli.main([*args, "--code-object", output]) == 0, log.getvalue())
+            report = json.loads(log.getvalue())
+            ensure((root / output).read_bytes() == code and report["checked_code_bases"] == bases
+                   and report["public_entry_offsets"] == offsets, "bind the complete qualified emission")
+            ensure(report["qualified_producer"] is True and report["installed_entry"] is None
+                   and report["production_admission"] is False, "withhold installed and admission evidence")
+            candidate = _composed_fixture(root, bases[0], code, offsets)
+            bound = cast("dict[str, Any]", composition_copy.export_qualified(
+                root, prepared, target, composed_image=candidate))
+            ensure(bound["composed_image"]["copy_service"]["code_base"] == bases[0], "bind the observed placement")
+            provenance.return_value = {**producer, "compiler_sha256": "c" * 64}
+            _refused(lambda: composition_copy.export_qualified(root, prepared, target, code_object=output),
+                     "differs from the qualified Q39 compiler")
+            provenance.return_value = producer
+            stream.write_bytes(raw + b" ")
+            _refused(lambda: composition_copy.export_qualified(root, prepared, target, code_object=output),
+                     "differs from its retained digest")
+            stream.write_bytes(raw)
+            source.write_bytes(b"changed")
+            _refused(lambda: composition_copy.export_qualified(root, prepared, target, code_object=output),
+                     "differs from its retained digest")
+            ensure((root / output).read_bytes() == code, "refusals preserve the original code object")
 
 
 def _raw_code_handoff() -> None:
@@ -419,6 +510,7 @@ def cases() -> list[Case]:
             Case("translated-placements-preserve-retained-bytes", _translated_placements),
             Case("translated-placement-refuses-address-sensitive-bytes", _address_sensitive_emission),
             Case("publish-and-replay-development-code-object", _raw_code_handoff),
+            Case("bind-qualified-copy-stream-compiler-source-and-placements", _qualified_copy_handoff),
             Case("refuse-code-publication-drift-and-alias", _raw_code_publication_refusals),
             Case("bind-complete-copy-code-and-abi-to-two-composed-images", _composed_image_binding),
             Case("refuse-composed-copy-load-entry-exports-permissions-and-member-substitution",

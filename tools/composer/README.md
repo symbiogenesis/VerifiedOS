@@ -429,6 +429,27 @@ loaded code, read-only data and initializer bytes by memory class, and records
 each package's artifact and reserved span. Loaded totals exclude reservation
 gaps. Run-time peak storage and per-case cycles require separate observations.
 
+### Qualified copy-service bytes
+
+`composer export-qualified-copy PREPARED TARGET` takes the retained
+`copy-package-input` and `copy-package-target` directories from the
+[qualified activation run](../../docs/implementation/retained-evidence/m71a-qualified-copy-activation-20261204/manifest.json).
+It checks the exact source closure and adapter bytes, joins the compiler
+provenance to the [Q39 qualification](../../docs/implementation/retained-evidence/q39/validator-repair-qualification-20261203/manifest.json),
+then reassembles the complete target stream. The RX bytes, empty initializer,
+instruction count and public ABI must agree with the lowering receipt. Both
+recorded activation bases must preserve the code bytes and symbol offsets.
+
+Use `--code-object PATH` to publish the verified bytes under `out/` or
+`--check-code-object PATH` to verify them on replay. Use
+`--check-composed RECIPE STORE ELF` to bind the copy load and its exports to a
+fixed-package image at one of the two observed bases. Optional
+`--configuration CONFIG` checks the actual memory classes as in the retained
+development export. Source drift, mismatched evidence, or changed layout or
+code refuse. This handoff supplies qualified producer bytes and concrete ABI
+offsets. The final roster still needs authenticated activation, installed
+authority, and the artifact-local admission evidence.
+
 ### Placement and build bindings
 
 Image entries may be unresolved; a declared entry follows the boot contract's
