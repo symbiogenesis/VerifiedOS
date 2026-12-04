@@ -22,6 +22,7 @@ public:
   explicit commit_callbacks(FILE *trace_log);
 
   // callbacks_if
+  bool observes_fetch_mem_reads() const override { return false; }
   void pre_step_callback(ModelImpl &model, bool is_waiting) override;
   void post_step_callback(ModelImpl &model, bool is_waiting) override;
   void fetch_callback(ModelImpl &model, sbits opcode) override;
@@ -53,7 +54,7 @@ public:
   void trap_callback(ModelImpl &model, bool is_interrupt, fbits cause) override;
 
 private:
-  void record(const std::string &line);
+  void append_formatted(const char *format, ...);
   void access(ModelImpl &model, char kind, uint64_t paddr, int64_t width, lbits value, bool tag);
 
   FILE *trace_log;

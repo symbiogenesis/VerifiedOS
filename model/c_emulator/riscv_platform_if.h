@@ -1,5 +1,6 @@
 #pragma once
 
+#include "riscv_fast_ops.h"
 #include "sail.h"
 
 class callbacks_if;
@@ -23,6 +24,9 @@ struct zMemoryAccessTypezIEmem_payloadz5zK;
 
 class PlatformInterface {
 public:
+  virtual bool has_mem_read_callbacks(unit);
+  virtual bool has_fetch_mem_read_callbacks(unit);
+
   virtual unit fetch_callback(sbits opcode);
 
   virtual unit entropy_draw_callback(bool available, uint64_t value);

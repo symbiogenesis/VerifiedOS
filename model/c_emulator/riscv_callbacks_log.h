@@ -16,6 +16,8 @@ public:
   );
 
   // callbacks_if
+  bool observes_mem_reads() const override { return config_print_mem_access; }
+  bool observes_fetch_mem_reads() const override { return config_print_mem_access; }
   void mem_write_callback(
     ModelImpl &model,
     const char *type,

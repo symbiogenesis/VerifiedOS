@@ -7,24 +7,45 @@
 #include "riscv_callbacks_if.h"
 #include "symbol_table.h"
 
+void ModelImpl::recompute_callback_masks() {
+  bool mem_reads = false;
+  bool fetch_reads = false;
+  for (const auto &c : m_callbacks) {
+    mem_reads = mem_reads || c->observes_mem_reads();
+    fetch_reads = fetch_reads || c->observes_fetch_mem_reads();
+  }
+  m_has_mem_read_callbacks = mem_reads;
+  m_has_fetch_mem_read_callbacks = fetch_reads;
+}
+
+bool ModelImpl::has_mem_read_callbacks(unit) {
+  return m_has_mem_read_callbacks;
+}
+
+bool ModelImpl::has_fetch_mem_read_callbacks(unit) {
+  return m_has_fetch_mem_read_callbacks;
+}
+
 void ModelImpl::register_callback(std::shared_ptr<callbacks_if> cb) {
   if (std::find(m_callbacks.begin(), m_callbacks.end(), cb) == m_callbacks.end()) {
     m_callbacks.push_back(cb);
+    recompute_callback_masks();
   }
 }
 
 void ModelImpl::remove_callback(std::shared_ptr<callbacks_if> cb) {
   m_callbacks.erase(std::remove(m_callbacks.begin(), m_callbacks.end(), cb), m_callbacks.end());
+  recompute_callback_masks();
 }
 
 void ModelImpl::call_pre_step_callbacks(bool is_waiting) {
-  for (auto c : m_callbacks) {
+  for (const auto &c : m_callbacks) {
     c->pre_step_callback(*this, is_waiting);
   }
 }
 
 void ModelImpl::call_post_step_callbacks(bool is_waiting) {
-  for (auto c : m_callbacks) {
+  for (const auto &c : m_callbacks) {
     c->post_step_callback(*this, is_waiting);
   }
 }
@@ -34,104 +55,104 @@ void ModelImpl::set_enable_experimental_extensions(bool en) {
 }
 
 unit ModelImpl::fetch_callback(sbits opcode) {
-  for (auto c : m_callbacks) {
+  for (const auto &c : m_callbacks) {
     c->fetch_callback(*this, opcode);
   }
   return UNIT;
 }
 
 unit ModelImpl::entropy_draw_callback(bool available, uint64_t value) {
-  for (auto c : m_callbacks) {
+  for (const auto &c : m_callbacks) {
     c->entropy_draw_callback(*this, available, value);
   }
   return UNIT;
 }
 
 unit ModelImpl::mem_write_callback(const char *type, uint64_t paddr, int64_t width, lbits value, bool tag) {
-  for (auto c : m_callbacks) {
+  for (const auto &c : m_callbacks) {
     c->mem_write_callback(*this, type, paddr, width, value, tag);
   }
   return UNIT;
 }
 unit ModelImpl::mem_read_callback(const char *type, uint64_t paddr, int64_t width, lbits value, bool tag) {
-  for (auto c : m_callbacks) {
+  for (const auto &c : m_callbacks) {
     c->mem_read_callback(*this, type, paddr, width, value, tag);
   }
   return UNIT;
 }
 
 unit ModelImpl::mem_exception_callback(uint64_t paddr, uint64_t num_of_exception) {
-  for (auto c : m_callbacks) {
+  for (const auto &c : m_callbacks) {
     c->mem_exception_callback(*this, paddr, num_of_exception);
   }
   return UNIT;
 }
 
 unit ModelImpl::xreg_full_write_callback(const_sail_string abi_name, sbits reg, uint64_t value, bool tag) {
-  for (auto c : m_callbacks) {
+  for (const auto &c : m_callbacks) {
     c->xreg_full_write_callback(*this, abi_name, reg, value, tag);
   }
   return UNIT;
 }
 
 unit ModelImpl::scr_full_write_callback(const_sail_string name, fbits scr, uint64_t value, bool tag) {
-  for (auto c : m_callbacks) {
+  for (const auto &c : m_callbacks) {
     c->scr_full_write_callback(*this, name, scr, value, tag);
   }
   return UNIT;
 }
 
 unit ModelImpl::csr_full_write_callback(const_sail_string csr_name, unsigned reg, uint64_t value) {
-  for (auto c : m_callbacks) {
+  for (const auto &c : m_callbacks) {
     c->csr_full_write_callback(*this, csr_name, reg, value);
   }
   return UNIT;
 }
 
 unit ModelImpl::csr_full_read_callback(const_sail_string csr_name, unsigned reg, uint64_t value) {
-  for (auto c : m_callbacks) {
+  for (const auto &c : m_callbacks) {
     c->csr_full_read_callback(*this, csr_name, reg, value);
   }
   return UNIT;
 }
 
 unit ModelImpl::vreg_write_callback(unsigned reg, lbits value) {
-  for (auto c : m_callbacks) {
+  for (const auto &c : m_callbacks) {
     c->vreg_write_callback(*this, reg, value);
   }
   return UNIT;
 }
 
 unit ModelImpl::pc_write_callback(uint64_t new_pc) {
-  for (auto c : m_callbacks) {
+  for (const auto &c : m_callbacks) {
     c->pc_write_callback(*this, new_pc);
   }
   return UNIT;
 }
 
 unit ModelImpl::redirect_callback(uint64_t new_pc) {
-  for (auto c : m_callbacks) {
+  for (const auto &c : m_callbacks) {
     c->redirect_callback(*this, new_pc);
   }
   return UNIT;
 }
 
 unit ModelImpl::trap_callback(bool is_interrupt, fbits cause) {
-  for (auto c : m_callbacks) {
+  for (const auto &c : m_callbacks) {
     c->trap_callback(*this, is_interrupt, cause);
   }
   return UNIT;
 }
 
 unit ModelImpl::xret_callback(bool is_mret) {
-  for (auto c : m_callbacks) {
+  for (const auto &c : m_callbacks) {
     c->xret_callback(*this, is_mret);
   }
   return UNIT;
 }
 
 unit ModelImpl::instret_callback(unit) {
-  for (auto c : m_callbacks) {
+  for (const auto &c : m_callbacks) {
     c->instret_callback(*this);
   }
   return UNIT;
@@ -272,6 +293,7 @@ void ModelImpl::set_term_fd(int fd) {
 
 void ModelImpl::set_trace_log(FILE *log) {
   assert(log != nullptr);
+  setvbuf(log, nullptr, _IOFBF, 1 << 20);
   m_trace_log = log;
 }
 

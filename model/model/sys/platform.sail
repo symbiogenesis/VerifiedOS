@@ -22,21 +22,13 @@ function enable_htif(tohost_addr : bits(64)) -> unit = htif_tohost_base = Some(t
 
 private function within_clint forall 'n, 0 < 'n <= max_mem_access . (Physaddr(addr) : physaddr, width : int('n)) -> bool = {
   if not(plat_have_clint) then return false;
-
-  // To avoid overflow issues when physical memory extends to the end
-  // of the addressable range, we need to perform address bound checks
-  // on unsigned unbounded integers.
-  let addr_int       = unsigned(addr);
-  let clint_base_int = unsigned(plat_clint_base);
-  let clint_size_int = unsigned(plat_clint_size);
-    clint_base_int <= addr_int
-  & (addr_int + sizeof('n)) <= (clint_base_int + clint_size_int)
+  vos_within_window64(addr, width, plat_clint_base, plat_clint_size)
 }
 
 private function within_htif_writable forall 'n, 0 < 'n <= max_mem_access . (Physaddr(addr) : physaddr, width : int('n)) -> bool =
   match htif_tohost_base {
     None() => false,
-    Some(base) => (addr <_u base + htif_tohost_size) & (addr + width >_u base)
+    Some(base) => vos_within_htif_writable(addr, width, base)
   }
 
 private function within_htif_readable forall 'n, 0 < 'n <= max_mem_access . (addr : physaddr, width : int('n)) -> bool =
@@ -125,7 +117,7 @@ function clint_load(access, paddr, width) = {
 // Its callback reports a change only when this dispatch changes the bit.
 function clint_dispatch() -> unit = {
   let old_mip = mip.bits;
-  if boundary_timer_armed & (mtimecmp <=_u mtime) then {
+  if boundary_timer_armed & vos_lteq_u64(mtimecmp, mtime) then {
     mip[MTI] = 0b1;
     boundary_timer_armed = false
   };
@@ -231,11 +223,7 @@ let IMSIC_EIP       : physaddrbits = zero_extend(0x008)
 
 private function within_imsic forall 'n, 0 < 'n <= max_mem_access . (Physaddr(addr) : physaddr, width : int('n)) -> bool = {
   if not(plat_have_imsic) then return false;
-  let addr_int = unsigned(addr);
-  let base_int = unsigned(plat_imsic_base);
-  let size_int = unsigned(plat_imsic_size);
-    base_int <= addr_int
-  & (addr_int + sizeof('n)) <= (base_int + size_int)
+  vos_within_window64(addr, width, plat_imsic_base, plat_imsic_size)
 }
 
 private val imsic_load : forall 'n, 'n > 0. (MemoryAccessType(mem_payload), physaddr, int('n)) -> MemoryOpResult(bits(8 * 'n))
@@ -287,12 +275,11 @@ function imsic_store(paddr, width, data) = {
 // Doublewords only. The sweep and the kernel's retire path both work a word at
 // a time, and a narrower access would name a sub-word of a structure whose
 // index is a granule.
+private let REVOCATION_BITMAP_BYTES_64 : bits(64) = to_bits(64, revocation_bitmap_bytes)
+
 private function within_revocation forall 'n, 0 < 'n <= max_mem_access . (Physaddr(addr) : physaddr, width : int('n)) -> bool = {
   if not(plat_have_revocation) then return false;
-  let addr_int = unsigned(addr);
-  let base_int = unsigned(plat_revocation_base);
-    base_int <= addr_int
-  & (addr_int + sizeof('n)) <= (base_int + revocation_bitmap_bytes)
+  vos_within_window64(addr, width, plat_revocation_base, REVOCATION_BITMAP_BYTES_64)
 }
 
 private function revocation_word_index(Physaddr(addr) : physaddr) -> option(range(0, revocation_words - 1)) = {
@@ -340,11 +327,7 @@ function revocation_store(paddr, width, data) =
 // which is silence and not a refusal.
 private function within_memory_sequencer forall 'n, 0 < 'n <= max_mem_access . (Physaddr(addr) : physaddr, width : int('n)) -> bool = {
   if not(plat_have_memory_sequencer) then return false;
-  let addr_int = unsigned(addr);
-  let base_int = unsigned(plat_memory_sequencer_base);
-  let size_int = unsigned(plat_memory_sequencer_size);
-    base_int <= addr_int
-  & (addr_int + sizeof('n)) <= (base_int + size_int)
+  vos_within_window64(addr, width, plat_memory_sequencer_base, plat_memory_sequencer_size)
 }
 
 private val memory_sequencer_load : forall 'n, 'n > 0. (MemoryAccessType(mem_payload), physaddr, int('n)) -> MemoryOpResult(bits(8 * 'n))
@@ -383,11 +366,7 @@ private function within_rot_window forall 'n, 0 < 'n <= max_mem_access .
     (declared : bool, base : physaddrbits, size : physaddrbits,
      Physaddr(addr) : physaddr, width : int('n)) -> bool = {
   if not(declared) then return false;
-  let addr_int = unsigned(addr);
-  let base_int = unsigned(base);
-  let size_int = unsigned(size);
-    base_int <= addr_int
-  & (addr_int + sizeof('n)) <= (base_int + size_int)
+  vos_within_window64(addr, width, base, size)
 }
 
 private function within_otp forall 'n, 0 < 'n <= max_mem_access . (addr : physaddr, width : int('n)) -> bool =

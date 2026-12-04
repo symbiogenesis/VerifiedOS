@@ -179,6 +179,20 @@ private function checked_mem_read forall 'n, 0 < 'n <= max_mem_access . (
   // and `split_width` == `width`.
   let ('N, 'split_width) = split_misaligned(paddr, width, access_info.granule_size_exp, access_info.splittable);
 
+  let rk = read_kind_of_flags(aq, rl, access);
+
+  if N == 1 then {
+    if within_mmio_readable(paddr, width) then {
+      match mmio_read(access, paddr, width) {
+        Err(e) => return Err(e),
+        Ok(mmio_data) => return Ok((mmio_data, false)),
+      }
+    } else {
+      let (ram_data, ram_meta) = read_ram(rk, paddr, width, meta);
+      return Ok((ram_data, meta & ram_meta));
+    }
+  };
+
   let paddr_bits = bits_of(paddr);
 
   var data = zeros(8 * N * split_width);
@@ -196,8 +210,6 @@ private function checked_mem_read forall 'n, 0 < 'n <= max_mem_access . (
   let (first, last, step) = misaligned_order(N);
   var i : range(0, 'N - 1) = first;
   var finished : bool = false;
-
-  let rk = read_kind_of_flags(aq, rl, access);
 
   repeat {
     let offset = i;
@@ -247,7 +259,13 @@ function mem_read_meta (access, paddr, width, aq, rl, meta) = {
     (_, _)        => checked_mem_read(access, paddr, width, aq, rl, meta)
   };
   match result {
-    Ok(value, tag) => mem_read_callback(to_str(access), bits_of(paddr), width, value, tag),
+    Ok(value, tag) => {
+      let observe : bool = match access {
+        InstructionFetch() => has_fetch_mem_read_callbacks(),
+        _                  => has_mem_read_callbacks(),
+      };
+      if observe then mem_read_callback(to_str(access), bits_of(paddr), width, value, tag);
+    },
     Err(addr, e) => mem_exception_callback(bits_of(addr), exceptionType_bits(e)),
   };
   result

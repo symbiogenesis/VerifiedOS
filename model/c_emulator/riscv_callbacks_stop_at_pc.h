@@ -14,6 +14,9 @@ public:
     return m_stop_requested;
   }
 
+  bool observes_mem_reads() const override { return false; }
+  bool observes_fetch_mem_reads() const override { return false; }
+
   void pc_write_callback(ModelImpl &, uint64_t new_pc) override {
     if (new_pc == m_pc) {
       m_stop_requested = true;

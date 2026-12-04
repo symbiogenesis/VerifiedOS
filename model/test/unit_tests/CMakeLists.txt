@@ -121,3 +121,8 @@ add_executable(bf16_nan "bf16_nan.cpp")
 target_include_directories(bf16_nan PRIVATE
     "../../dependencies/softfloat/berkeley-softfloat-3/source/include")
 add_test(NAME "bf16_nan" COMMAND $<TARGET_FILE:bf16_nan>)
+
+# Validate inline C++ fast-path helpers against Sail-exact reference arithmetic.
+add_executable(fast_ops "fast_ops.cpp")
+target_include_directories(fast_ops PRIVATE "../../c_emulator")
+add_test(NAME "fast_ops" COMMAND $<TARGET_FILE:fast_ops>)
