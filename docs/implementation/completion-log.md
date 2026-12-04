@@ -2099,6 +2099,20 @@ Calibration: original estimate 2 h, range 1–3; retained estimate, actual n/a �
 
 Landed: Tier A. Completion rests on reading the assembler/composer implementation against the contract alongside `typecheck` and focused host controls.
 
+<a id="q46b-i-qualify-the-executive-clock-horizon-on-the-scalar-target"></a>
+
+### Q46b-i · Qualify the executive clock horizon on the scalar target
+
+**Archived estimate** · Q · 1.5 h retained estimate, actual n/a · agent-parallel
+
+The [clock repair](contracts/executive-clock-repair.md) preserves releases at zero and `UINT64_MAX` and refuses unrepresentable release or deadline arithmetic without changing caller outputs. On base `fdec3157`, the sealed Q39 compiler and source-bound Sail simulator passed the standalone and signed two-slot purecap replays. All four compiled C mutants, fourteen kernel controls and two composed clock controls reached their expected outcomes. Epoch overflow returned HTIF 22 before any `mtimecmp` write or partition entry. The report binds the inputs and preserves the replay driver's hosted-acceptance refusal. Both offline `test --only kernel_clock_target` controls passed. Q46b-ii owns the hosted verdicts. [Qualified clock replay](retained-evidence/q46b-qualified-target-20261204/manifest.json), SHA256 `5cce11cddbe869b6b693d0e2b07115446e3b41917c26f7f7da7b0bafb41d3984`.
+
+The earlier replay used the development compiler. [Development clock replay](retained-evidence/q46b-kernel-clock-target-20261126/manifest.json), SHA256 `661a74f0b42612a05ecddfc178530d220117ed4ab4912b21f93ed08221f18bde`.
+
+Calibration. The prior Q46b range of 1–3 h assigns 1–2 h to the arithmetic repair and qualified scalar replay and 0–1 h to the hosted evidence review. The earlier implementation and replay authoring intervals are unavailable.
+
+Landed: Tier A.
+
 <a id="q46c-bind-apex-transport-to-executable-observations"></a>
 
 ### Q46c · Bind apex transport to executable observations
@@ -4150,6 +4164,20 @@ Model build/targeted behavior, profile refusal sweep, corpus, generated DTB/sche
     * **The evidence sweep's model revision is a stamp taken at cmake configure, not a reading of the tree it prints from.**
 
   * Landed: Tier B under **K-94**.
+
+<a id="r1c-ii-a-qualify-standalone-rtl-block-image-persistence"></a>
+
+#### R1c-ii-a · Qualify standalone RTL block-image persistence
+
+**Archived estimate** · RTL · 1.5 h retained estimate, actual n/a · agent-parallel
+
+The [block-image adapter](../../tools/cheri-equiv/vos_block_image.h) binds the authored RTL block wrapper to `blkdev::image`. The adapter services the wrapper's final-step request before clocking the completion and uses the same image lock, geometry and synchronous persistence as the backend owner. The RTL maintains its own protocol transitions. [Host-image contract](../hardware/platform-device-contracts.md#host-image-implementation)
+
+At `24748c1a`, `run.py rtl block-image-check` passed on pinned Verilator 5.054. The bench checks actual write and flush synchronization before DONE, raw reopen and neighbor preservation, invalid geometry and concurrent-open refusals, misplaced and failed reads, write and reset tears, and sticky host I/O failure. An injected sync failure on reset prevents the edge. The existing direct device bench passed 259 assertions using checked-in constants. Q49c's RTL wrapper lint passed. R1c-ii-b owns the integrated UART and block backends, core and tag wiring, whole-SoC elaboration and integrated comparison. [Focused bench](../../tools/cheri-equiv/vos_block_image_test.cpp)
+
+Calibration. The previous R1c-ii range of 6–12 h assigns 1–2 h to the standalone wrapper and persistence boundary and 5–10 h to integration. This retains the estimate for the standalone scope because the earlier wrapper authoring interval is unavailable.
+
+Landed: Tier A.
 
 <a id="r4-second-class-macro-architecture-specification"></a>
 
