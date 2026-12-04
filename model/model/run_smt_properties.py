@@ -61,7 +61,7 @@ def _plugin_files(library_dir: Path) -> dict[str, str]:
         resolved_dir = path.resolve(strict=True)
         for item in sorted(resolved_dir.glob("*.cmxs")):
             resolved = item.resolve(strict=True)
-            plugins[str(resolved)] = _sha256(resolved)
+            plugins[resolved.name] = _sha256(resolved)
     return dict(sorted(plugins.items()))
 
 
@@ -85,13 +85,23 @@ def _library_files(library_dir: Path) -> dict[str, str]:
     return dict(sorted(files.items()))
 
 
+_PATH_FLAGS = ("-o", "--memo-z3-path", "--config")
+
+
+def _portable_path(path: Path, base: Path) -> str:
+    resolved = path.resolve(strict=True)
+    if resolved.is_relative_to(base):
+        return resolved.relative_to(base).as_posix()
+    return resolved.as_posix()
+
+
 def _source_files(
     work_dir: Path,
     project_file: Path,
-    config_file: Path,
     sail_args: list[str],
 ) -> dict[str, str]:
-    candidates: list[Path] = [project_file, config_file]
+    base = work_dir.resolve(strict=True)
+    candidates: list[Path] = [project_file]
     for token in sail_args:
         if token.endswith((".sail", ".sail_project")):
             path = Path(token)
@@ -99,8 +109,33 @@ def _source_files(
     sources: dict[str, str] = {}
     for candidate in candidates:
         resolved = candidate.resolve(strict=True)
-        sources[f"{candidate.as_posix()} -> {resolved.as_posix()}"] = _sha256(resolved)
+        sources[_portable_path(resolved, base)] = _sha256(resolved)
     return dict(sorted(sources.items()))
+
+
+def _normalized_args(work_dir: Path, sail_args: list[str]) -> list[str]:
+    base = work_dir.resolve(strict=True)
+    normalized: list[str] = []
+    skip_next = False
+    for token in sail_args:
+        if skip_next:
+            normalized.append("<PATH>")
+            skip_next = False
+            continue
+        if token in _PATH_FLAGS:
+            normalized.append(token)
+            skip_next = True
+            continue
+        matched_eq = next((flag for flag in _PATH_FLAGS if token.startswith(f"{flag}=")), None)
+        if matched_eq is not None:
+            normalized.append(f"{matched_eq}=<PATH>")
+            continue
+        if token.endswith((".sail", ".sail_project")):
+            candidate = Path(token) if Path(token).is_absolute() else work_dir / token
+            normalized.append(_portable_path(candidate, base))
+            continue
+        normalized.append(token)
+    return normalized
 
 
 def _collect_inputs(
@@ -116,14 +151,12 @@ def _collect_inputs(
     runner = Path(__file__).resolve(strict=True)
     return {
         "schema": 1,
-        "work_dir": str(work_dir.resolve(strict=True)),
-        "sail_bin": str(resolved_sail),
         "sail_sha256": _sha256(resolved_sail),
-        "sail_lib_dir": str(lib_dir),
         "library": _library_files(lib_dir),
         "plugins": _plugin_files(lib_dir),
-        "sources": _source_files(work_dir, project_file, config_file, sail_args),
-        "sail_args": list(sail_args),
+        "config_sha256": _sha256(config_file.resolve(strict=True)),
+        "sources": _source_files(work_dir, project_file, sail_args),
+        "sail_args": _normalized_args(work_dir, sail_args),
         "runner_sha256": _sha256(runner),
     }
 
@@ -212,6 +245,86 @@ def _resolve_z3(candidate: str) -> str:
     return str(Path(found).resolve(strict=True))
 
 
+def _cache_key(inputs: dict[str, object]) -> str:
+    payload = json.dumps(inputs, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    return hashlib.sha256(payload).hexdigest()
+
+
+def _resolve_cache_dir(cli_cache_dir: Path | None) -> Path | None:
+    if cli_cache_dir is not None:
+        return cli_cache_dir
+    raw = os.environ.get("VOS_SAIL_CACHE_DIR", "").strip()
+    return Path(raw) if raw else None
+
+
+def _atomic_copy(src: Path, dst: Path) -> None:
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(prefix=f".{dst.name}.", dir=dst.parent)
+    tmp_path = Path(tmp_name)
+    try:
+        with os.fdopen(fd, "wb") as out_stream, src.open("rb") as in_stream:
+            shutil.copyfileobj(in_stream, out_stream, 1024 * 1024)
+        os.replace(tmp_path, dst)
+    except BaseException:
+        tmp_path.unlink(missing_ok=True)
+        raise
+
+
+def _try_restore_shared(
+    entry_dir: Path,
+    inputs: dict[str, object],
+    out_dir: Path,
+    prefix: str,
+) -> dict[str, Path] | None:
+    manifest = entry_dir / "manifest.json"
+    if manifest.is_symlink() or not manifest.is_file():
+        return None
+    try:
+        data = json.loads(manifest.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(data, dict) or data.get("schema") != 1 or data.get("inputs") != inputs:
+        return None
+    outputs = data.get("outputs")
+    if not isinstance(outputs, dict) or not outputs:
+        return None
+    verified: list[tuple[str, Path, str]] = []
+    for name, digest in sorted(outputs.items()):
+        if not isinstance(name, str) or not isinstance(digest, str):
+            return None
+        if not (name.startswith(prefix) and name.endswith(".smt2")):
+            return None
+        cached = entry_dir / name
+        if cached.is_symlink() or not cached.is_file():
+            return None
+        try:
+            if _sha256(cached) != digest:
+                return None
+        except OSError:
+            return None
+        verified.append((name, cached, digest))
+    restored: dict[str, Path] = {}
+    for name, cached, digest in verified:
+        dest = out_dir / name
+        _atomic_copy(cached, dest)
+        if _sha256(dest) != digest:
+            return None
+        restored[name] = dest
+    return restored
+
+
+def _publish_shared(
+    entry_dir: Path,
+    inputs: dict[str, object],
+    emitted: dict[str, Path],
+    digests: dict[str, str],
+) -> None:
+    entry_dir.mkdir(parents=True, exist_ok=True)
+    for name, path in emitted.items():
+        _atomic_copy(path, entry_dir / name)
+    _write_stamp(entry_dir / "manifest.json", {"schema": 1, "inputs": inputs, "outputs": digests})
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--sail", required=True)
@@ -221,6 +334,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--work-dir", type=Path, required=True)
     parser.add_argument("--project-file", type=Path, required=True)
     parser.add_argument("--config", type=Path, required=True)
+    parser.add_argument("--cache-dir", type=Path, default=None)
     args, remainder = parser.parse_known_args(argv)
     sail_args = remainder[1:] if remainder and remainder[0] == "--" else remainder
     if not sail_args:
@@ -235,6 +349,8 @@ def main(argv: list[str] | None = None) -> int:
         config_file=args.config,
         sail_args=sail_args,
     )
+    cache_root = _resolve_cache_dir(args.cache_dir)
+    shared_entry = (cache_root / "smt" / _cache_key(inputs_before)) if cache_root is not None else None
 
     try:
         existing = _discover_smt2(args.out_prefix)
@@ -249,32 +365,51 @@ def main(argv: list[str] | None = None) -> int:
         args.stamp.unlink(missing_ok=True)
         for old_path in existing.values():
             old_path.unlink(missing_ok=True)
-        emit_start = time.perf_counter()
-        emit = subprocess.run([args.sail, *sail_args], cwd=args.work_dir, check=False)
-        if emit.returncode != 0:
-            return emit.returncode
-        inputs_after = _collect_inputs(
-            sail_bin=args.sail,
-            work_dir=args.work_dir,
-            project_file=args.project_file,
-            config_file=args.config,
-            sail_args=sail_args,
-        )
-        if inputs_after != inputs_before:
-            print("smt_properties inputs changed while emitting .smt2 files", file=sys.stderr)
-            return 1
-        emitted = _discover_smt2(args.out_prefix)
-        if not emitted:
-            print(f"Sail emitted no {args.out_prefix.name}_*.smt2 files", file=sys.stderr)
-            return 1
-        outputs = {name: _sha256(path) for name, path in emitted.items()}
-        _write_stamp(args.stamp, {"schema": 1, "inputs": inputs_before, "outputs": outputs})
-        smt2_files = list(emitted.values())
-        print(
-            f"[smt_properties] emitted {len(smt2_files)} .smt2 file(s) in "
-            f"{time.perf_counter() - emit_start:.2f}s",
-            flush=True,
-        )
+        restored: dict[str, Path] | None = None
+        if shared_entry is not None:
+            restored = _try_restore_shared(
+                shared_entry,
+                inputs_before,
+                args.out_prefix.parent,
+                f"{args.out_prefix.name}_",
+            )
+        if restored is not None:
+            outputs = {name: _sha256(path) for name, path in restored.items()}
+            _write_stamp(args.stamp, {"schema": 1, "inputs": inputs_before, "outputs": outputs})
+            smt2_files = list(restored.values())
+            print(
+                f"[smt_properties] reusing {len(smt2_files)} verified .smt2 file(s) from shared cache",
+                flush=True,
+            )
+        else:
+            emit_start = time.perf_counter()
+            emit = subprocess.run([args.sail, *sail_args], cwd=args.work_dir, check=False)
+            if emit.returncode != 0:
+                return emit.returncode
+            inputs_after = _collect_inputs(
+                sail_bin=args.sail,
+                work_dir=args.work_dir,
+                project_file=args.project_file,
+                config_file=args.config,
+                sail_args=sail_args,
+            )
+            if inputs_after != inputs_before:
+                print("smt_properties inputs changed while emitting .smt2 files", file=sys.stderr)
+                return 1
+            emitted = _discover_smt2(args.out_prefix)
+            if not emitted:
+                print(f"Sail emitted no {args.out_prefix.name}_*.smt2 files", file=sys.stderr)
+                return 1
+            outputs = {name: _sha256(path) for name, path in emitted.items()}
+            _write_stamp(args.stamp, {"schema": 1, "inputs": inputs_before, "outputs": outputs})
+            if shared_entry is not None:
+                _publish_shared(shared_entry, inputs_before, emitted, outputs)
+            smt2_files = list(emitted.values())
+            print(
+                f"[smt_properties] emitted {len(smt2_files)} .smt2 file(s) in "
+                f"{time.perf_counter() - emit_start:.2f}s",
+                flush=True,
+            )
 
     workers = min(len(smt2_files), max(1, os.cpu_count() or 1))
     solve_start = time.perf_counter()

@@ -228,7 +228,14 @@ def _ccache_args() -> list[str]:
         return []
     os.environ.setdefault("CCACHE_DIR", "/root/.ccache")
     os.environ.setdefault("CCACHE_MAXSIZE", "25G")
-    return ["-DCMAKE_C_COMPILER_LAUNCHER=ccache", "-DCMAKE_CXX_COMPILER_LAUNCHER=ccache"]
+    os.environ.setdefault("CCACHE_NOHASHDIR", "1")
+    os.environ.setdefault("CCACHE_SLOPPINESS", "include_file_mtime,time_macros")
+    launcher = Path(__file__).resolve().parents[2] / "model" / "cmake" / "vos_ccache.sh"
+    selected = str(launcher) if launcher.is_file() else "ccache"
+    return [
+        f"-DCMAKE_C_COMPILER_LAUNCHER={selected}",
+        f"-DCMAKE_CXX_COMPILER_LAUNCHER={selected}",
+    ]
 
 
 def _compiler_args() -> list[str]:

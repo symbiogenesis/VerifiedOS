@@ -216,7 +216,9 @@ def _snapshot(paths: set[Path], build: Path) -> tuple[dict[str, str], dict[str, 
     parent_cache: dict[Path, Path] = {}
     candidates: list[tuple[Path, str]] = []
     for selected in sorted(paths):
-        path = selected.absolute()
+        # Collapse any parent-directory `..` segments (e.g. a sibling source
+        # symlink beside `build`) before testing `is_relative_to(build)`.
+        path = Path(os.path.normpath(str(selected.absolute())))
         # Source and dependency inputs are bound; generated intermediates are not
         # immutable inputs and must not invalidate their own build's evidence.
         configuration = path.name in {"CMakeCache.txt", "CMakeCCompiler.cmake",
