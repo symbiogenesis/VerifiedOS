@@ -50,11 +50,21 @@ def _git(root: Path, *args: str) -> str:
     return worktree._git(root, *args).decode("utf-8").strip()
 
 
-def _no_git_op(root: Path) -> None:
+def _dirty_git_op(root: Path) -> str | None:
     admin = Path(_git(root, "rev-parse", "--absolute-git-dir"))
     for name in ("MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "rebase-merge", "rebase-apply"):
         if (admin / name).exists():
-            raise ValueError(f"finish or abort the existing Git operation first: {name}")
+            return name
+    return None
+
+
+def _no_git_op(root: Path) -> None:
+    if (name := _dirty_git_op(root)) is not None:
+        raise ValueError(f"finish or abort the existing Git operation first: {name}")
+
+
+def _is_clean(root: Path) -> bool:
+    return not _git(root, "status", "--porcelain", "--untracked-files=all") and _dirty_git_op(root) is None
 
 
 def _clean(root: Path) -> None:
@@ -215,8 +225,8 @@ def _reading_settled(root: Path, state: Batch, revision: str) -> None:
 def _checkout(root: Path, state: Batch) -> None:
     if state["branch"] != "main":
         raise ValueError("completion requires main; initialize a new batch on main")
-    if _git(root, "rev-parse", "--show-toplevel") != root.as_posix() and Path(
-            _git(root, "rev-parse", "--show-toplevel")).resolve() != root:
+    top = _git(root, "rev-parse", "--show-toplevel")
+    if top != root.as_posix() and Path(top).resolve() != root:
         raise ValueError("integration root is no longer a checkout")
     if _git(root, "symbolic-ref", "--short", "HEAD") != state["branch"]:
         raise ValueError("integration branch changed since batch initialization")
@@ -282,7 +292,7 @@ def integrate(root: Path, state: Batch, path: Path) -> None:
     _save(path, state)
 
 
-def _prepare(root: Path, paths: list[str], message: str | None) -> None:
+def _prepare(root: Path, paths: list[str], message: str | None, *, require_clean: bool = True) -> None:
     """Repair arithmetic; leave co-read and other judgment failures to the integrator."""
     if bool(paths) != bool(message):
         raise ValueError("--path and --message must be supplied together")
@@ -322,10 +332,11 @@ def _prepare(root: Path, paths: list[str], message: str | None) -> None:
         _git(root, "--literal-pathspecs", "add", "--", *normalized)
         if _git(root, "diff", "--cached", "--name-only"):
             _git(root, "commit", "-m", cast("str", message))
-    try:
-        _clean(root)
-    except ValueError as err:
-        raise ValueError(f"{err}\nInspect diffs and commit explicitly by path before rerunning fanout finish.") from err
+    if require_clean:
+        try:
+            _clean(root)
+        except ValueError as err:
+            raise ValueError(f"{err}\nInspect diffs and commit explicitly by path before rerunning fanout finish.") from err
 
 
 _ALL_PRECOMPLETION: tuple[tuple[str, ...], ...] = (
@@ -436,33 +447,80 @@ def finish(root: Path, state: Batch, path: Path, args: argparse.Namespace) -> bo
     ci = state["ci"]
     prepared = state.get("revision") or (
         ci["revision"] if retiring and ci is not None else None)
+    head = _git(root, "rev-parse", "HEAD")
     # A retirement fix may itself need a new local revision. Already removed workers
     # resume through the retirement module's durable removal receipts; an unchanged
     # retiring resume skips repeating check --fix while still requiring a clean tree.
-    if retiring and not args.path and not args.message and prepared == _git(root, "rev-parse", "HEAD"):
+    if retiring and not args.path and not args.message and prepared == head:
         _clean(root)
+        revision = head
+        _reading_settled(root, state, revision)
+        _freeze_selection(root, state, revision, path)
+    elif not args.path and not args.message and prepared != head and _is_clean(root):
+        revision = head
+        _reading_settled(root, state, revision)
+        selection = _freeze_selection(root, state, revision, path)
+        if selection["host_full"]:
+            def run_prepare() -> None:
+                _prepare(root, [], None, require_clean=False)
+
+            def run_precompletion() -> None:
+                _precompletion(root, selection)
+
+            prep_err: BaseException | None = None
+            precomp_err: BaseException | None = None
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                prep_future = pool.submit(run_prepare)
+                precomp_future = pool.submit(run_precompletion)
+                try:
+                    prep_future.result()
+                except BaseException as err:
+                    prep_err = err
+                try:
+                    precomp_future.result()
+                except BaseException as err:
+                    precomp_err = err
+            if prep_err is not None:
+                raise prep_err
+            _checkout(root, state)
+            try:
+                _clean(root)
+            except ValueError as err:
+                raise ValueError(
+                    f"{err}\nInspect diffs and commit explicitly by path before rerunning fanout finish."
+                ) from err
+            if _git(root, "rev-parse", "HEAD") != revision:
+                raise ValueError("integration revision changed during local preparation or retirement")
+            if precomp_err is not None:
+                raise precomp_err
+        else:
+            _prepare(root, [], None)
+            print("Prose-only changes: omit unchanged Python preparation checks", flush=True)
+            _settled(root, state, revision)
     else:
         _prepare(root, args.path, args.message)
-    revision = _git(root, "rev-parse", "HEAD")
-    _reading_settled(root, state, revision)
-    selection = _freeze_selection(root, state, revision, path)
-    if prepared != revision:
-        if selection["host_full"]:
-            _precompletion(root, selection)
-        else:
-            print("Prose-only changes: omit unchanged Python preparation checks", flush=True)
-    _settled(root, state, revision)
+        revision = _git(root, "rev-parse", "HEAD")
+        _reading_settled(root, state, revision)
+        selection = _freeze_selection(root, state, revision, path)
+        if prepared != revision:
+            if selection["host_full"]:
+                _precompletion(root, selection)
+            else:
+                print("Prose-only changes: omit unchanged Python preparation checks", flush=True)
+        _settled(root, state, revision)
     state["revision"] = revision
     state["status"] = "retiring"
     _save(path, state)
-    for raw in state["lanes"]:
-        _settled(root, state, revision)
+    for index, raw in enumerate(state["lanes"]):
+        if index > 0:
+            _settled(root, state, revision)
         lane = fanout_retire.validate_record(raw)
         if lane.path not in state["retired"]:
             state["retired"][lane.path] = fanout_retire.retire(
                 root, lane, revision, path.parent / "retained")
             _save(path, state)
-    _settled(root, state, revision)
+    if state["lanes"]:
+        _settled(root, state, revision)
     state["status"] = "complete"
     _save(path, state)
     return True

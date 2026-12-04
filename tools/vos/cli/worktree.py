@@ -130,9 +130,9 @@ def registered(root: Path) -> list[Worktree]:
     return result
 
 
-def primary(root: Path) -> Path:
+def primary(root: Path, *, records: list[Worktree] | None = None) -> Path:
     """Git lists the main checkout first, even when invoked in a linked checkout."""
-    first = registered(root)[0]
+    first = (records if records is not None else registered(root))[0]
     if first.bare:
         raise WorktreeError("a bare repository has no primary checkout for .worktrees")
     path = Path(first.path)
@@ -189,12 +189,14 @@ def _isolated(path: Path, records: list[Worktree]) -> None:
 
 
 def verify(root: Path, path: Path, base: str, *, branch: str | None = None,
-           exact: bool = False) -> dict[str, str | bool | None]:
+           exact: bool = False,
+           records: list[Worktree] | None = None) -> dict[str, str | bool | None]:
     """Accept a registered dedicated checkout, including one supplied by an application."""
     if not path.is_absolute():
         raise WorktreeError("verification requires the assigned absolute checkout path")
     path = path.resolve(strict=True)
-    records = registered(root)
+    if records is None:
+        records = registered(root)
     found = next((record for record in records[1:] if Path(record.path) == path), None)
     if found is None or found.bare:
         raise WorktreeError(f"not an available dedicated worktree of this repository: {path}")
