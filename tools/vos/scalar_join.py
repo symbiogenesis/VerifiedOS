@@ -922,12 +922,12 @@ def run(root: Path, out: Path, ccomp: Path, arguments: list[str], simulator: Pat
     counts = lifecycle_target.instruction_counts(kernel.stream)
     bound = lifecycle_target.longest_path(counts, copy_partition.OWNED_BYTES, 1 << 26)
     copy_counts = lifecycle_target.instruction_counts(copy.stream)
-    # In this immutable entry only initialization loops64 times, two one-byte
+    # In this immutable entry only initialization loops 64 times, two one-byte
     # stages run, and the empty submit scan executes zero iterations. The most
-    # repeated leaf, occupancy, is called ten times. The uniform1024 multiplier
-    # exceeds every whole-body traversal count, including65 initialization
+    # repeated leaf, occupancy, is called ten times. The uniform 128 multiplier
+    # exceeds every whole-body traversal count, including 65 initialization
     # traversals and all branch paths. It does not model arbitrary input loads.
-    copy_steps = 1024 * sum(copy_counts.values()) + 16384
+    copy_steps = 128 * sum(copy_counts.values()) + 16384
     service_slot = 1 << copy_steps.bit_length()
     hooks = 4 * (copy_partition.OWNED_BYTES // 8 + 33) + 4096
     hooks += 4 * sum(counts.values())  # actual fault helper and dispatch predicates

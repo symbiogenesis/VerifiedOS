@@ -13,8 +13,24 @@ static void effect_clear_unit(struct vos_kernel_unit *unit)
     uint8_t *bytes = unit->bytes;
     for (uint32_t i = 0; i < VOS_KERNEL_PRIVATE_BYTES; ++i)
         bytes[i] = 0;
-    for (uint32_t i = 0; i < unit->owned_length; ++i)
-        unit->owned_bytes[i] = 0;
+    uint8_t *owned = unit->owned_bytes;
+    uint32_t remaining = unit->owned_length;
+    while (remaining >= 8U) {
+        owned[0] = 0U;
+        owned[1] = 0U;
+        owned[2] = 0U;
+        owned[3] = 0U;
+        owned[4] = 0U;
+        owned[5] = 0U;
+        owned[6] = 0U;
+        owned[7] = 0U;
+        owned += 8;
+        remaining -= 8U;
+    }
+    while (remaining > 0U) {
+        *owned++ = 0U;
+        --remaining;
+    }
     effect_clear_caps(unit->owned_caps, unit->owned_count);
     effect_clear_caps(unit->saved, 33);
     for (uint32_t depth = 0; depth < VOS_KERNEL_FRAME_DEPTH; ++depth)

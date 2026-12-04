@@ -471,31 +471,45 @@ def instruction_counts(stream: str) -> dict[str, int]:
             counts[preceding[-1]] += 1
     if "effect_clear_unit" not in counts:
         return counts
-    # Recognize the owned-byte loop, whose runtime count is supplied only for
-    # unit 2. Refuse compiler shape drift instead of silently reusing its cost.
+    # Recognize the 8-byte unrolled owned-byte loop and its 1-byte tail loop, whose
+    # runtime counts are supplied only for unit 2. Refuse compiler shape drift
+    # instead of silently reusing their costs.
     body = compiler_diff.normalize(stream).split("effect_clear_unit:", 1)[1].split(".globl", 1)[0]
     body_lines = [line.strip() for line in body.splitlines() if line.strip()]
     labels = {line[:-1]: i for i, line in enumerate(body_lines) if line.endswith(":")}
-    owned_loops = []
+    expected_8 = ["mv", "addiw", "bltu", *(["cmove", "addi", "cincoffset", "addiw", "sb"] * 8),
+                  "cmove", "addi", "cincoffset", "mv", "addiw", "j"]
+    expected_1 = ["mv", "bgeu", "cmove", "cmove", "addi", "cincoffset",
+                  "cmove", "addiw", "sb", "mv", "addiw", "j"]
+    owned_loops_8: list[int] = []
+    owned_loops_1: list[int] = []
+    tail_label: str | None = None
     for i, line in enumerate(body_lines):
         parts = line.split()
         if len(parts) == 2 and parts[0] == "j" and parts[1] in labels and labels[parts[1]] < i:
             loop = body_lines[labels[parts[1]] + 1:i + 1]
             opcodes = [item.split()[0] for item in loop]
-            if "sb" in opcodes and "lw" in opcodes:
-                expected = ["mv", "lc", "cmove", "addi", "cincoffset", "lw", "bgeu",
-                            "lc", "cmove", "addi", "cincoffset", "lc", "mv", "slli",
-                            "srli", "cincoffset", "addiw", "sb", "mv", "addiw", "j"]
-                if opcodes != expected or i + 1 >= len(body_lines) or not body_lines[i + 1].endswith(":"):
+            if opcodes.count("sb") == 8:
+                if opcodes != expected_8 or i + 1 >= len(body_lines) or not body_lines[i + 1].endswith(":"):
                     raise ValueError("owned-byte clear loop changed; a fresh finite account is required")
                 exit_label = body_lines[i + 1][:-1]
-                if loop[6].split(",")[-1].strip() != exit_label:
+                if loop[2].split(",")[-1].strip() != exit_label:
                     raise ValueError("owned-byte loop no longer exits after its counted body")
                 start, end = assembled.symbols[parts[1]], assembled.symbols[exit_label]
-                owned_loops.append(sum(start <= site.address < end for site in assembled.sites))
-    if len(owned_loops) != 1:
-        raise ValueError("expected exactly one bounded owned-byte clear loop")
-    counts["effect_clear_unit.owned_byte_loop"] = owned_loops[0]
+                owned_loops_8.append(sum(start <= site.address < end for site in assembled.sites))
+                tail_label = exit_label
+            elif tail_label is not None and parts[1] == tail_label:
+                if opcodes != expected_1 or i + 1 >= len(body_lines) or not body_lines[i + 1].endswith(":"):
+                    raise ValueError("owned-byte tail clear loop changed; a fresh finite account is required")
+                exit_label = body_lines[i + 1][:-1]
+                if loop[1].split(",")[-1].strip() != exit_label:
+                    raise ValueError("owned-byte tail loop no longer exits after its counted body")
+                start, end = assembled.symbols[parts[1]], assembled.symbols[exit_label]
+                owned_loops_1.append(sum(start <= site.address < end for site in assembled.sites))
+    if len(owned_loops_8) != 1 or len(owned_loops_1) != 1:
+        raise ValueError("expected exactly one bounded 8-byte and one 1-byte owned-byte clear loop")
+    counts["effect_clear_unit.owned_byte_loop_8"] = owned_loops_8[0]
+    counts["effect_clear_unit.owned_byte_loop_1"] = owned_loops_1[0]
     return counts
 
 
@@ -517,7 +531,8 @@ def longest_path(counts: dict[str, int], owned_bytes: int = 64,
     put = cost("lifecycle_put", 9)
     clear_caps = cost("effect_clear_caps", 34)
     clear_unit = cost("effect_clear_unit", 1 + 64 + 2) + 5 * clear_caps
-    owned_clear = cost("effect_clear_unit.owned_byte_loop", owned_bytes)
+    owned_clear = (cost("effect_clear_unit.owned_byte_loop_8", owned_bytes // 8) +
+                   cost("effect_clear_unit.owned_byte_loop_1", owned_bytes % 8))
     request = cost("join_kernel_request_current")
     prepare = cost("vos_kernel_lifecycle_prepare", 1 + 26 + 16 + 3 + 3) + 65 * word
     prepare += 6 * request + cost("vos_kernel_acquire") + cost("vos_kernel_retirement_mask")
