@@ -12,7 +12,7 @@ The product owner records a deployment identity, which data remains sensitive af
 | Release a production laptop | The R-15-200a construction covers the complete sensitive working set and meets the frozen recovery bound on the production revision and lot | Charge its capacity, energy, physical circuitry, latency and proof costs against the laptop workload floor |
 | Decline that deployment | The required window cannot be supported by the available construction/evidence | The product does not serve that deployment; this is scope control, not hardening |
 
-Exposure in ordinary bulk is acceptable only for public data or data that has already crossed its authorized delivery boundary. A production composition unable to place its entire protected workload on qualified paths fails the product gate. A prototype can still measure the unqualified path.
+The [powered placement rule](../spec.md#r-15-200b) excludes protected plaintext from ordinary refreshed bulk even when a loss-triggered clear would qualify after power-off. Delivering content to an authorized recipient leaves local copies under the original placement policy. A production composition unable to place its entire protected workload on qualified paths fails the product gate. A prototype can still measure the unqualified path.
 
 ## 2. Retention is not recoverability
 
@@ -26,7 +26,7 @@ R-15-247c prohibits a sanitization or containment guarantee resting on decay. R-
 
 Constrain sensitive working state to identified storage and transfer paths with an autonomous loss response. Show by construction that each sensitive storage element clears or becomes inaccessible to the specified acquisition methods before their earliest access, and that repower cannot expose an uncleared copy. For an active clear, qualify the loss detector, worst-case independent energy, maximum clear time and response to partial or back-powered rails. A copy on a path with no adequate construction invalidates the composition. The footprint includes frames, spills, pipelines, keys and derivation state. Qualify persistent roots separately against the post-loss adversary. Recipients of an authorized delivery have their own declared custody.
 
-R-15-200a requires this construction for the production laptop. The register specifies its release tests. Physical evidence remains outstanding.
+During powered operation, enumerate each continuously refreshed or scanned path. Reconcile the software placement inventory to physical storage and every effectful agent, including firmware, DMA, display, partial frames, crash buffers and pad provisioning. For an intentional display, identify the authorized projection and where plaintext must appear to produce it, then qualify the incidental observations on that path. Inject a mapping of a private framebuffer to refreshed memory as a negative control and exercise private media and document placement at peak simultaneous load. [Production placement](../spec.md#r-15-200b) · [Joint physical qualification](../spec.md#r-17-058j)
 
 ### Reduced retained sensitive bulk
 
