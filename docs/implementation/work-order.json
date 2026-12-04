@@ -137,7 +137,8 @@
       "Q35c",
       "Q35e",
       "Q35f",
-      "Q39",
+      "Q39-i",
+      "Q39-ii",
       "Q40",
       "Q41",
       "Q42",
@@ -151,7 +152,8 @@
       "Q42b-ii",
       "Q42c-i",
       "Q42c-ii",
-      "Q43",
+      "Q43-i",
+      "Q43-ii",
       "Q45"
     ],
     "conditional": [
@@ -378,11 +380,11 @@
       "unmet": [],
       "join": [
         {
-          "item": "Q39",
+          "item": "Q39-ii",
           "output": "qualified locked compiler identity for the final shared target capture"
         },
         {
-          "item": "Q43",
+          "item": "Q43-ii",
           "output": "genuine unchanged compiler reuse before repeated final builds"
         },
         {

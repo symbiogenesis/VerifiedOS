@@ -2506,11 +2506,11 @@ A defect this repository's own work introduced and the same item closed is a `me
 
 **F-522** upstream-defect: the pin's `common/Events.v` declares an unused axiom that implies `False`, which `Print Assumptions` on the compiler's theorems cannot report and only a whole-environment summary names
 · Raised: M1.2g
-· Disposition: open, Q39 reading the contained file, removing the axiom where it stands and stating each contained proof receipt's audit scope
+· Disposition: closed for the qualified contained compiler. Private commit `63819df` removes the axiom and the two sealed whole-environment audits confirm its absence. [Q39-i evidence](../implementation/completion-log.md#q39-i-qualify-the-locked-compiler-pair-and-target-consumers)
 
 **F-523** upstream-defect: the pin's `riscV/TargetPrinter.ml` has no arm for the load that reads a stack-passed parameter, so `ccomp` fails on any function reading an argument past the eighth, and M1.2b's float deletion edited that file
 · Raised: M1.2d
-· Disposition: open, Q39 naming the contained printer's arm for that load or, where it has none, the printer the accepted output takes and adding SECOMP#31's arm, and replaying through its rebuilt compiler a call reading a parameter past the eighth
+· Disposition: closed for the qualified contained compiler. The restored `Pld_arg` printer and the separate typed lowering pass the 270-argument replay and its distinguishing control. [Q39-i evidence](../implementation/completion-log.md#q39-i-qualify-the-locked-compiler-pair-and-target-consumers)
 
 **F-524** upstream-defect: the pin's `backend/Regalloc.ml` requires every argument of a builtin other than an annotation or debug record in a register and fails an assertion on an external or runtime builtin with more arguments than allocatable registers, which reaches the allocator only under `-interp-asm` and in the back-translation, compiled output carrying none and `riscV/Asmexpand.ml` failing an assertion on one after allocation
 · Raised: M1.2d

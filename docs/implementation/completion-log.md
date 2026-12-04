@@ -2034,6 +2034,18 @@ Calibration: original estimate 9.5 h, range 7–12, class I; actual 4.8 h, agent
 
 Landed: Tier A. The route's contract is a new normative claim. The integrator's read covers the whole diff against the cell: the workflow and its guards, the plan, staging and join module, `bootstrap_instrument.py`, `instrument-ci` and their tests, K-75's sites and mutants, the route's contract and the restated guides and rows, both reviews' findings with their repairs' dispositions, the merges' resolutions, and every artifact of the seven runs against the receipts and `report.json`.
 
+### Q39-i · Qualify the locked compiler pair and target consumers
+
+**Archived estimate** · Q · 5.5 h retained estimate, actual n/a · agent-parallel
+
+On private compiler revision `916797e3`, two independently imported Rocq 9.3.0 and OCaml 4.14.4 switches produced sealed builds. Each complete kernel audit covered 215 roots with the same 171 classified axioms, including 62 admits, and no unsafe summary entries or `ec_public_first_order`. The frozen readings agree and 334 extracted files match across the builds and baseline. Both compiler provenance reads passed. [Sealed qualification](contained-compiler-port-decisions.md#qualification-and-reuse-verdict) · [Retained qualification](retained-evidence/q39/validator-repair-qualification-20261203/manifest.json), SHA256 `11c6b271505f330f6ab3576c557edc8acacf8e8ed222c32b1a9c259f9ef016e9`.
+
+The consumer handoff at `4cf8b837` passed the typed and untyped 270-argument control, the paired generated campaigns and their perturbations, purecap IPC, dual-checkout HELLO, and all 16 focused suites. Firmware restaging supplied the qualified identity and preserved all six signed images. Private commit `63819df` removes the extra axiom from `common/Events.v` and restores the stack-argument printer. Direct inspection of the qualified revision and both whole-environment audits confirm F-522's absence check. The printer inspection and replay close F-523. Q39-ii owns Host CI and cold Guest CI. The user retains F-521's private copy decision. [Consumer checks and image restaging](contained-compiler-port-decisions.md#consumer-qualification-and-restaging-verdict) · [Retained consumer report](retained-evidence/q39/consumer-qualification-20261203/manifest.json), SHA256 `40bb52c296d7b3f896d8f97680219fbac6c9ba5a0e2f93718596d28b2cc9c688`.
+
+The original 19 h allowance (11–27 h) predates the bounded port and audit replans. The subsequent 3–10 h range allocates 2.5–8.5 h to the local qualification and consumer work and 0.5–1.5 h to shared closure and hosted review. The complete qualification and integration intervals are unavailable.
+
+Landed: Tier A.
+
 <a id="q40-re-derive-the-fiat-crypto-field-headers-with-the-generator-checked-by-the-locked-kernel"></a>
 
 ### Q40 · Re-derive the Fiat-Crypto field headers with the generator checked by the locked kernel
@@ -2084,6 +2096,16 @@ Migration binds mutual appraisal, channel credentials, receiver roots and source
 Calibration: original estimate 12 h, range 8–16; retained estimate, actual n/a · agent-parallel. Discovery and complete author/review intervals are missing; the partial interval is not a full actual and is excluded from measured calibration.
 
 Landed: Tier A. The integrator read the whole contract against its requirement criteria, particularly export authority, consent-record freshness, authentication/schema zero-write outcomes, crash publication, trusted holder operations, mutual session binding and all three implementation predicates. Focused document and authored whitespace checks passed at handoff `3143a2c620fff3e60065ec95e0f9ca5138d35cf4`, based on `b238c3c5f8c216efa85ec0f413868e810a6aeeb8`; the settled hosted handoff is recorded by fanout. No backup implementation or physical/proof gate result is claimed by this contract landing.
+
+### Q43-i · Qualify complete-tier compiler reuse by default
+
+**Archived estimate** · Q · 0.75 h retained estimate, actual n/a · agent-parallel
+
+Two default `status` calls reported complete reuse and created no output directories. The default-index `build` used the sealed Q39-i basis and reported zero seconds of execution for compilation, queries, kernel checking and classification. The original timings and basis digest survived, and the prior compiler and receipts remained byte-identical. Focused controller and private validator controls exercised stale, poisoned or overlapping evidence, explicit cold bypass and interrupted-audit refusal. The complete hit and controls are bound to the [reuse contract and evidence](contracts/contained-compiler-reuse.md#complete-tier-default-reuse-checkpoint). Q43-ii owns the hosted verdicts.
+
+The original 5.5 h allowance (3–8 h) predates the integrated reuse implementation. The subsequent 1–2 h range allocates 0.5–1 h each to warm qualification and closeout review. Complete authoring and verification intervals are unavailable.
+
+Landed: Tier A.
 
 <a id="q46a-key-dictionary-placement-by-canonical-instruction-words"></a>
 
