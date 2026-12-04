@@ -7,6 +7,7 @@ Subcommands:
 - `filelist`: compose the curated elaboration file list and validate `SUBSTITUTIONS`.
 - `lint`: run Verilator `--lint-only` over standalone authored and generated sources in `rtl/`.
 - `widthcheck` / `device-regs` / `devicescheck`: verify scalar transport widths and standalone device wrappers.
+- `block-image-check`: run the RTL block device against the synchronous host image.
 - `vectors` / `crosscheck`: emit capability-format vectors from Sail and replay them through
   `rtl/vos_cheri_pkg.sv`.
 - `elaborate` / `wait`: elaborate the imported CVA6 core at the curated and stock configurations
@@ -16,9 +17,11 @@ Subcommands:
 import argparse
 import json
 import re
+import shlex
 import shutil
 import subprocess
 import tarfile
+import tempfile
 from collections import Counter
 from collections.abc import Iterator
 from dataclasses import dataclass
@@ -417,6 +420,36 @@ def cmd_devicescheck(_args: argparse.Namespace) -> int:
     (work / "check.log").write_text(checked.stdout + checked.stderr, encoding="utf-8")
     print(checked.stdout + checked.stderr)
     return checked.returncode
+
+
+def cmd_block_image_check(_args: argparse.Namespace) -> int:
+    """Check persistent block effects through the standalone RTL slave."""
+    root = find_root()
+    findings: list[str] = []
+    binary = _require_verilator(findings)
+    if binary is None:
+        print("\n".join(findings))
+        return 1
+    owner = root / "model/c_emulator"
+    sources = (
+        device_regs.ARTIFACT, device_registers.RTL_ARTIFACT, "rtl/vos_block_device.sv",
+        "tools/cheri-equiv/vos_block_image_test.cpp", "model/c_emulator/blkdev_image.cpp",
+    )
+    with tempfile.TemporaryDirectory(prefix="block-image-", dir=_equiv_dir(env.load())) as directory:
+        work = Path(directory)
+        build = subprocess.run([
+            binary, "--cc", "--exe", "--build", "-j", "2", "-Wall",
+            "-Wno-UNUSEDPARAM", "-Wno-UNUSEDSIGNAL", "--top-module", "vos_block_device",
+            "-CFLAGS", shlex.join(("-std=c++20", f"-I{owner}")),
+            "-LDFLAGS", "-Wl,--wrap=fdatasync", "--Mdir", str(work / "obj"),
+            *(str(root / source) for source in sources),
+        ], cwd=work, capture_output=True, text=True, check=False)
+        if build.returncode:
+            print(build.stdout + build.stderr)
+            return build.returncode
+        return subprocess.run(
+            [str(work / "obj/Vvos_block_device"), str(work)], cwd=work, check=False,
+        ).returncode
 
 
 def cmd_widthcheck(_args: argparse.Namespace) -> int:
@@ -1088,6 +1121,7 @@ COMMANDS: cli.Table = {
     "widthcheck": (cmd_widthcheck, "frozen transport widths and every store rotation bit/lane"),
     "device-regs": (cmd_device_regs, "emit wrapper register constants from their owners"),
     "devicescheck": (cmd_devicescheck, "check register constants and execute standalone devices"),
+    "block-image-check": (cmd_block_image_check, "exercise standalone RTL against a persistent host image"),
     "vectors": (cmd_vectors,
                 "the model's own answers about the capability format, as text"),
     "crosscheck": (cmd_crosscheck,

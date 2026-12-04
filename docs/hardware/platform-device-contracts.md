@@ -82,8 +82,9 @@ service steps are explicit parameters validated at elaboration. The external
 backend supplies exactly the declared backing image and owns host persistence.
 The wrapper does not initialize or recreate the medium on reset.
 
-Backend effects occur only on explicit synchronous boundary outputs. A final
-step samples `backend_error_i` and read data, publishes a normal read/write/flush
+Backend effects occur only on explicit synchronous boundary outputs.
+`backend_request_o` exposes the final step independently of the backend result.
+The next edge samples `backend_error_i` and read data, publishes a normal read/write/flush
 commit when successful, or publishes a write-tear request on failed WRITE. Reset
 of a pending WRITE publishes a tear request and suppresses commit. The backend
 applies the contract's supplied mask to its immediately preceding medium and
@@ -119,9 +120,17 @@ state transitions and event generation, and neither comparison derives its
 expected medium from the other's result. Keep explicit inputs for partial writes,
 reset/final-step ordering, media faults, misplaced reads and read/write/flush
 errors. Check reopened raw image bytes with an independent reader, including
-unchanged neighboring blocks; a shared backend or its receipt cannot by itself
-establish that either device issued the right operation. This adapter remains
-implementation work and supplies no new durability or RTL evidence here.
+unchanged neighboring blocks. Independent transition evidence remains required.
+
+The [standalone adapter](../../tools/cheri-equiv/vos_block_image.h) services the
+final request or reset tear before raising the clock. A host write or sync
+failure supplies no durable tear evidence. The image keeps the failure sticky,
+and the adapter stops before clocking a reset whose tear could not persist.
+`run.py rtl block-image-check` uses the pinned Verilator release and exercises
+reopen, geometry and locking refusals, write-through and flush ordering, error
+and reset tears, misplaced reads, and sticky host I/O failure. The SoC top must
+connect this boundary to the integrated device and retain the separately
+observed route and device effects.
 
 ## Focused acceptance
 
