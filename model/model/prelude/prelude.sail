@@ -260,3 +260,38 @@ function hex_bits_str forall 'n, 'n >= 0 . (x : bits('n)) -> string =
 // of them can't be proven but it doesn't say which. If that happens you can
 // add static_assert() calls for each property to find out which one it is.
 function static_assert forall ('b : Bool), 'b . (_ : bool('b)) -> unit = ()
+
+val has_mem_read_callbacks = pure {cpp: "has_mem_read_callbacks"} : unit -> bool
+function has_mem_read_callbacks() = true
+
+val has_fetch_mem_read_callbacks = pure {cpp: "has_fetch_mem_read_callbacks"} : unit -> bool
+function has_fetch_mem_read_callbacks() = true
+
+val vos_within_window64 = pure {cpp: "vos_within_window64"} : (bits(64), mem_access_width, bits(64), bits(64)) -> bool
+function vos_within_window64(addr, width, base, size) = {
+  let addr_int = unsigned(addr);
+  let base_int = unsigned(base);
+  let size_int = unsigned(size);
+  base_int <= addr_int & (addr_int + width) <= (base_int + size_int)
+}
+
+val vos_within_htif_writable = pure {cpp: "vos_within_htif_writable"} : (bits(64), mem_access_width, bits(64)) -> bool
+function vos_within_htif_writable(addr, width, base) =
+  (addr <_u (base + 8)) & ((addr + width) >_u base)
+
+val vos_range_subset64 = pure {cpp: "vos_range_subset64"} : (bits(64), bits(64), bits(64), bits(64)) -> bool
+function vos_range_subset64(a_begin, a_size, b_begin, b_size) = {
+  let a_end = (a_begin + a_size) - b_begin;
+  let b_end = (b_begin + b_size) - b_begin;
+  let a_rel = a_begin - b_begin;
+  a_rel <=_u b_end & a_end <=_u b_end & a_rel <=_u a_end
+}
+
+val vos_bits64_of_width = pure {cpp: "vos_bits64_of_width"} : mem_access_width -> bits(64)
+function vos_bits64_of_width(width) = to_bits(64, width)
+
+val vos_lteq_u64 = pure {cpp: "vos_lteq_u64"} : (bits(64), bits(64)) -> bool
+function vos_lteq_u64(a, b) = a <=_u b
+
+val vos_ltu_u64 = pure {cpp: "vos_ltu_u64"} : (bits(64), bits(64)) -> bool
+function vos_ltu_u64(a, b) = a <_u b

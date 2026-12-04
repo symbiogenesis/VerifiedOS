@@ -8,6 +8,14 @@
 // A better solution is to allow passing in `hart::Model&` to `model_test()`.
 // See https://github.com/rems-project/sail/issues/1556
 
+bool PlatformInterface::has_mem_read_callbacks(unit) {
+  return false;
+}
+
+bool PlatformInterface::has_fetch_mem_read_callbacks(unit) {
+  return false;
+}
+
 unit PlatformInterface::fetch_callback([[maybe_unused]] sbits opcode) {
   return UNIT;
 }

@@ -8,40 +8,24 @@
 #include <inttypes.h>
 
 namespace {
-
-// A bitvector as fixed-width uppercase hex. The width is the vector's, not the
-// value's, so a store of zero and a store of the same zero at another width are
-// different records rather than the same one.
-std::string hex_of(lbits value) {
-  char *raw = mpz_get_str(nullptr, -16, *value.bits);
-  std::string out(raw);
-  void (*release)(void *, size_t) = nullptr;
-  mp_get_memory_functions(nullptr, nullptr, &release);
-  release(raw, std::strlen(raw) + 1);
-
-  const size_t digits = static_cast<size_t>((value.len + 3) / 4);
-  if (out.size() < digits) {
-    out.insert(0, digits - out.size(), '0');
-  }
-  return out;
-}
-
-std::string formatted(const char *format, ...) {
-  va_list args;
-  va_start(args, format);
-  char buffer[160];
-  vsnprintf(buffer, sizeof(buffer), format, args);
-  va_end(args);
-  return std::string(buffer);
-}
-
 } // namespace
 
 commit_callbacks::commit_callbacks(FILE *trace_log) : trace_log(trace_log) {
+  effects.reserve(512);
+  if (trace_log != nullptr) {
+    setvbuf(trace_log, nullptr, _IOFBF, 1 << 20);
+  }
 }
 
-void commit_callbacks::record(const std::string &line) {
-  effects += line;
+void commit_callbacks::append_formatted(const char *format, ...) {
+  va_list args;
+  va_start(args, format);
+  char buffer[160];
+  int len = vsnprintf(buffer, sizeof(buffer), format, args);
+  va_end(args);
+  if (len > 0) {
+    effects.append(buffer, static_cast<size_t>(len) < sizeof(buffer) ? static_cast<size_t>(len) : sizeof(buffer) - 1);
+  }
 }
 
 // A step's records are buffered and emitted together, so the instruction record
@@ -58,8 +42,14 @@ void commit_callbacks::post_step_callback(ModelImpl &, bool is_waiting) {
   if (trace_log == nullptr || is_waiting) {
     return;
   }
-  fprintf(trace_log, "I %" PRIu64 " %016" PRIX64 " %08" PRIX64 "\n", order, pc, insn);
-  fputs(effects.c_str(), trace_log);
+  char header[96];
+  int len = snprintf(header, sizeof(header), "I %" PRIu64 " %016" PRIX64 " %08" PRIX64 "\n", order, pc, insn);
+  if (len > 0) {
+    fwrite(header, 1, static_cast<size_t>(len), trace_log);
+  }
+  if (!effects.empty()) {
+    fwrite(effects.data(), 1, effects.size(), trace_log);
+  }
   effects.clear();
   ++order;
 }
@@ -69,15 +59,40 @@ void commit_callbacks::fetch_callback(ModelImpl &, sbits opcode) {
 }
 
 void commit_callbacks::access(ModelImpl &model, char kind, uint64_t paddr, int64_t width, lbits value, bool tag) {
-  record(formatted(
-    "%c %0*" PRIX64 " %" PRId64 " %d %s\n",
+  const int addr_digits = static_cast<int>((model.physaddrbits_len() + 3) / 4);
+  const int val_digits = static_cast<int>((value.len + 3) / 4);
+  if (val_digits <= 16 && mpz_sgn(*value.bits) >= 0 && mpz_fits_ulong_p(*value.bits)) {
+    const unsigned long v = mpz_get_ui(*value.bits);
+    append_formatted(
+      "%c %0*" PRIX64 " %" PRId64 " %d %0*lX\n",
+      kind,
+      addr_digits,
+      paddr,
+      width,
+      tag ? 1 : 0,
+      val_digits,
+      v
+    );
+    return;
+  }
+  char *raw = mpz_get_str(nullptr, -16, *value.bits);
+  const size_t raw_len = std::strlen(raw);
+  append_formatted(
+    "%c %0*" PRIX64 " %" PRId64 " %d ",
     kind,
-    static_cast<int>((model.physaddrbits_len() + 3) / 4),
+    addr_digits,
     paddr,
     width,
-    tag ? 1 : 0,
-    hex_of(value).c_str()
-  ));
+    tag ? 1 : 0
+  );
+  if (raw_len < static_cast<size_t>(val_digits)) {
+    effects.append(static_cast<size_t>(val_digits) - raw_len, '0');
+  }
+  effects.append(raw, raw_len);
+  effects.push_back('\n');
+  void (*release)(void *, size_t) = nullptr;
+  mp_get_memory_functions(nullptr, nullptr, &release);
+  release(raw, raw_len + 1);
 }
 
 void commit_callbacks::mem_write_callback(
@@ -111,17 +126,17 @@ void commit_callbacks::mem_read_callback(
 }
 
 void commit_callbacks::xreg_full_write_callback(ModelImpl &, const_sail_string, sbits reg, uint64_t value, bool tag) {
-  record(formatted("X %" PRIu64 " %d %016" PRIX64 "\n", reg.bits, tag ? 1 : 0, value));
+  append_formatted("X %" PRIu64 " %d %016" PRIX64 "\n", reg.bits, tag ? 1 : 0, value);
 }
 
 void commit_callbacks::scr_full_write_callback(ModelImpl &, const_sail_string, fbits scr, uint64_t value, bool tag) {
-  record(formatted("S %" PRIu64 " %d %016" PRIX64 "\n", scr, tag ? 1 : 0, value));
+  append_formatted("S %" PRIu64 " %d %016" PRIX64 "\n", scr, tag ? 1 : 0, value);
 }
 
 void commit_callbacks::csr_full_write_callback(ModelImpl &, const_sail_string, unsigned reg, uint64_t value) {
-  record(formatted("C %03X %016" PRIX64 "\n", reg, value));
+  append_formatted("C %03X %016" PRIX64 "\n", reg, value);
 }
 
 void commit_callbacks::trap_callback(ModelImpl &, bool is_interrupt, fbits cause) {
-  record(formatted("T %d %" PRIu64 "\n", is_interrupt ? 1 : 0, cause));
+  append_formatted("T %d %" PRIu64 "\n", is_interrupt ? 1 : 0, cause);
 }

@@ -339,7 +339,7 @@ function capToMemBits(cap : Capability) -> CapBits = capToBits(cap) ^ null_cap_b
 function memBitsToCapability(tag : bool, b : CapBits) -> Capability =
   capBitsToCapability(tag, b ^ null_cap_bits)
 
-function getCapBoundsBits(c : Capability) -> (CapAddrBits, CapLenBits) = {
+private function getCapBoundsBits_sail(c : Capability) -> (CapAddrBits, CapLenBits) = {
   let E = min(cap_max_E, unsigned(c.E));
   let a : CapAddrBits = c.address;
   // The bits needed for the top correction and the representable limit.
@@ -366,6 +366,32 @@ function getCapBoundsBits(c : Capability) -> (CapAddrBits, CapLenBits) = {
   };
   (base[cap_addr_width - 1 .. 0], top)
 }
+
+val vos_cap_bounds_base = pure {cpp: "vos_cap_bounds_base"} : (bits(cap_E_width), bits(cap_mantissa_width), bits(cap_mantissa_width), CapAddrBits) -> CapAddrBits
+function vos_cap_bounds_base(e, b, t, addr) = {
+  let dummy : Capability = struct { tag = false, perms = zeros(), normalized = false, E = e, B = b, T = t, otype = zeros(), address = addr };
+  let (base, _top) = getCapBoundsBits_sail(dummy);
+  base
+}
+
+val vos_cap_bounds_top = pure {cpp: "vos_cap_bounds_top"} : (bits(cap_E_width), bits(cap_mantissa_width), bits(cap_mantissa_width), CapAddrBits) -> CapLenBits
+function vos_cap_bounds_top(e, b, t, addr) = {
+  let dummy : Capability = struct { tag = false, perms = zeros(), normalized = false, E = e, B = b, T = t, otype = zeros(), address = addr };
+  let (_base, top) = getCapBoundsBits_sail(dummy);
+  top
+}
+
+val vos_in_cap_bounds = pure {cpp: "vos_in_cap_bounds"} : (bits(cap_E_width), bits(cap_mantissa_width), bits(cap_mantissa_width), CapAddrBits, xlenbits, CapLen) -> bool
+function vos_in_cap_bounds(e, b, t, cap_addr, addr, size) = {
+  let dummy : Capability = struct { tag = false, perms = zeros(), normalized = false, E = e, B = b, T = t, otype = zeros(), address = cap_addr };
+  let (base, top) = getCapBoundsBits_sail(dummy);
+  let a = unsigned(addr);
+  (a >= unsigned(base)) & ((a + size) <= unsigned(top))
+}
+
+function getCapBoundsBits(c : Capability) -> (CapAddrBits, CapLenBits) =
+  (vos_cap_bounds_base(c.E, c.B, c.T, c.address),
+   vos_cap_bounds_top(c.E, c.B, c.T, c.address))
 
 function getCapBounds(cap : Capability) -> (CapAddrInt, CapLen) = {
   let (base, top) = getCapBoundsBits(cap);
@@ -476,11 +502,8 @@ function getCapLength(c : Capability) -> CapLen = {
 // The bounds check is stated over the *effective* address, which is wider than
 // the address field, so an out-of-range integer fails it rather than aliasing
 // into range: no path runs from an integer above 2^36 to an access (R-15-002a).
-function inCapBounds(cap : Capability, addr : xlenbits, size : CapLen) -> bool = {
-  let (base, top) = getCapBounds(cap);
-  let a = unsigned(addr);
-  (a >= base) & ((a + size) <= top)
-}
+function inCapBounds(cap : Capability, addr : xlenbits, size : CapLen) -> bool =
+  vos_in_cap_bounds(cap.E, cap.B, cap.T, cap.address, addr, size)
 
 function getCapCursor(cap : Capability) -> CapAddrInt = unsigned(cap.address)
 

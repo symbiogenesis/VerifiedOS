@@ -7,6 +7,9 @@ class callbacks_if {
 public:
   virtual ~callbacks_if() = default;
 
+  virtual bool observes_mem_reads() const { return true; }
+  virtual bool observes_fetch_mem_reads() const { return true; }
+
   // Callback invoked before each step
   virtual void pre_step_callback(ModelImpl &model, bool is_waiting);
 

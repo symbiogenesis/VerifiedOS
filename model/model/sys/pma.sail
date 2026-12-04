@@ -261,7 +261,7 @@ function matching_pma_region_bits_range(regions : list(PMA_Region), base : bits(
   match regions {
     [||] => None(),
     region :: rest => {
-      if range_subset(base, size, region.base, region.size)
+      if vos_range_subset64(base, size, region.base, region.size)
       then Some(region)
       else matching_pma_region_bits_range(rest, base, size)
     }
@@ -271,7 +271,7 @@ function matching_pma_region_bits_range(regions : list(PMA_Region), base : bits(
 // Get the first PMA region that matches a given address range.
 // Delegate to matching_pma_region_bits_range to avoid duplicating the range logic.
 function matching_pma_region(regions : list(PMA_Region), addr : physaddr, width : mem_access_width) -> option(PMA_Region) = {
-  matching_pma_region_bits_range(regions, zero_extend(bits_of(addr)), to_bits(width))
+  matching_pma_region_bits_range(regions, zero_extend(bits_of(addr)), vos_bits64_of_width(width))
 }
 
 function pma_misaligned_to_str(m : PMAMisalignedExceptions) -> string =

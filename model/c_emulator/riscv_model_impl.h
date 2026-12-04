@@ -132,6 +132,8 @@ private:
   // These functions are called by the Sail code.
 
   unit fetch_callback(sbits opcode) override;
+  bool has_mem_read_callbacks(unit) override;
+  bool has_fetch_mem_read_callbacks(unit) override;
   unit entropy_draw_callback(bool available, uint64_t value) override;
   unit mem_write_callback(const char *type, uint64_t paddr, int64_t width, lbits value, bool tag) override;
   unit mem_read_callback(const char *type, uint64_t paddr, int64_t width, lbits value, bool tag) override;
@@ -192,6 +194,9 @@ private:
   int m_term_fd = 1;
 
   std::vector<std::shared_ptr<callbacks_if>> m_callbacks;
+  bool m_has_mem_read_callbacks = false;
+  bool m_has_fetch_mem_read_callbacks = false;
+  void recompute_callback_masks();
 
   // The block device's host image, when the run binds one.
   std::unique_ptr<blkdev::image> m_blkdev_image;
