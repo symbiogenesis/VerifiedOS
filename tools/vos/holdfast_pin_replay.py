@@ -39,7 +39,7 @@ from vos import (
     trace,
 )
 
-DEFAULT_COMPILER: Final = Path("/root/build/lane-hf-q25ba-85b9462-20261127/ccomp-readonly/compiler/ccomp")
+DEFAULT_COMPILER: Final = Path(holdfast_pin.DEFAULT_REPLAY_COMPILER)
 DEFAULT_SIMULATOR_BUILD: Final = Path("/root/build/q25b-simulator-1125/build")
 DEFAULT_SIMULATOR: Final = DEFAULT_SIMULATOR_BUILD / "c_emulator/sail_riscv_sim"
 DEFAULT_MENHIR_CACHE: Final = Path("/root/build/holdfast-menhir-fork")
@@ -2743,6 +2743,28 @@ def replay_q25bb(
     pkg_cases_raw = (work / "package-cases.json").read_bytes()
     pkg_cases = json.loads(pkg_cases_raw.decode("utf-8"))
     prior_pkg_cases = _bundle_member_json(prev_dir, prev_manifest, "package-cases.json")
+    native_observations = pkg_cases["cases"][0]["observations"]
+    prior_native = prior_pkg_cases["cases"][0]["observations"]
+    native_compiler = native_observations["compcert_sail"]
+    prior_native_compiler = prior_native["compcert_sail"]
+    if native_compiler.get("available") is True:
+        _require(native_compiler.get("ccomp") == str(compiler.resolve())
+                 and native_compiler.get("exit_code") == 0,
+                 "package case did not compile with the replay compiler")
+        native_compiler = _without(native_compiler, "ccomp")
+        prior_native_compiler = _without(prior_native_compiler, "ccomp")
+        if compiler_change and prior_native_compiler.get("available") is False:
+            _require(
+                native_compiler == {
+                    "available": True,
+                    "exit_code": 0,
+                    "assembly_line_count": 10,
+                    "assembly_sha256": "bfb2c2dc8660eefcab8a1f4c40b4d0314cfb18c365e265c3ad93cd52820b5dab",
+                    "output": "",
+                },
+                "new Q39 package case assembly differs from the reviewed output",
+            )
+            prior_native_compiler = native_compiler
     pkg_case_match = (
         _without(pkg_cases["cases"][1], "gallina_sha256") == _without(prior_pkg_cases["cases"][1], "gallina_sha256")
         if allow_gallina_change
@@ -2750,7 +2772,8 @@ def replay_q25bb(
     )
     _require(
         pkg_case_match
-        and pkg_cases["cases"][0]["observations"] == prior_pkg_cases["cases"][0]["observations"]
+        and _without(native_observations, "compcert_sail") == _without(prior_native, "compcert_sail")
+        and native_compiler == prior_native_compiler
         and pkg_cases["cases"][1]["checked_claims"] == 111
         and pkg_cases["cases"][1]["kernel_assumptions"] == [],
         "Q25bb package cases drifted",

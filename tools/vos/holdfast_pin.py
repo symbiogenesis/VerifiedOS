@@ -14,6 +14,7 @@ from vos import copy_q25bb_client
 PIN_FILE: Final = "tools/holdfast-pin.json"
 SCHEMA: Final = "verifiedos-holdfast-pin/1"
 EVIDENCE_REL: Final = "docs/implementation/retained-evidence"
+DEFAULT_REPLAY_COMPILER: Final = "/root/build/lane-q39-replan-20261203/qual-v2-1/qualified/compiler/ccomp"
 REPLAY_KINDS: Final[tuple[str, ...]] = ("q25ba", "q25bb", "q35")
 DEFAULT_DOCS: Final[tuple[str, ...]] = (
     "PLAN.md",
@@ -397,15 +398,15 @@ def _render_pin_region(
         focused_total = sum(
             int(val["cases"]) for val in cast(Mapping[str, Mapping[str, Any]], report["focused_tests"]).values()
         )
-        inputs_clause = "the frozen emitter and private caller inputs, and both emulator toolchain identities. "
+        inputs_clause = ", the frozen emitter and private caller inputs, and both emulator toolchain identities. "
         if report.get("emulator_pair_model_inputs"):
             inputs_clause = (
-                "and passes the current emitter preflight. The paired emulator identities and private caller inputs "
+                " and passes the current emitter preflight. The paired emulator identities and private caller inputs "
                 "still bind the historical model sources. "
             )
         return (
             f"At `{short}`, the native Q35 handoff matches the {contracts} producer contracts' Owner, Start and Check clauses"
-            f"{(' ' if report.get('emulator_pair_model_inputs') else ', ')}{inputs_clause}"
+            f"{inputs_clause}"
             f"Those identities carry forward the development audit of {closed_decls:,} closed declarations and both recursive "
             f"kernel contexts with {fp_axioms} classified floating-point axioms. "
             f"Both substitution controls refuse and all {focused_total} focused emitter and tag-outcome checks pass. "
