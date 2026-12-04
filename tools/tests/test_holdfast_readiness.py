@@ -18,6 +18,7 @@ from vos.corpus import find_root
 
 INDEPENDENT_CASES = True
 ROOT = find_root()
+PRE_LENGTH_REVISION = "6b58087420739a35ba504bf8bf3f9f0f121c8961"
 
 
 def _expect_readiness_error(pattern: str, fn: Callable[[], object], label: str) -> None:
@@ -234,7 +235,7 @@ def _refuses_premature_deployed_claim_or_acceptance() -> None:
 
 
 def _portable_bundle_positive_and_tamper_refusals() -> None:
-    rev = "a" * 40
+    rev = PRE_LENGTH_REVISION
     with tempfile.TemporaryDirectory() as tmp:
         bundle = Path(tmp) / "portable"
         _write_portable_bundle(bundle, revision=rev)
@@ -460,6 +461,8 @@ def _source_core_coverage_matches_retained_reports() -> None:
         has_header = "header_program" in core["core"]
         if has_header:
             ensure(audits["Q25at_source_core"]["header_sites"] == 4, "both header reads and comparisons are bound")
+        if "length_program" in core["core"]:
+            ensure(audits["Q25at_source_core"]["length_sites"] == 5, "all length sites are bound")
 
         for field, message in (
             ("tools/rocq/packet_authored_core.v", "packet_authored_core.v"),
@@ -516,15 +519,12 @@ def _source_core_coverage_matches_retained_reports() -> None:
             ensure("handoff_bound" not in legacy_audits["Q25at_source_core"], "legacy source-core receipt stays unbound")
 
 
-def _header_source_core_refusals() -> None:
-    with tempfile.TemporaryDirectory() as tmp:
-        bundle = Path(tmp)
-        _write_portable_bundle(bundle, revision="a" * 40)
-        handoff = json.loads((bundle / "handoff.json").read_bytes())
+def _source_core_handoff(bundle: Path, *, revision: str, producer_sha: str) -> dict[str, Any]:
+    _write_portable_bundle(bundle, revision=revision)
+    handoff = json.loads((bundle / "handoff.json").read_bytes())
     source_path = "examples/first_slice.hf"
     producer_path = "tools/toolchain/packet_source_core.py"
     proof_path = "tools/rocq/packet_authored_core.v"
-    producer_sha = "608ddf8d42875283d9eb6e3256d148743db6c28d4eb208c4281c0f0c38b72797"
     source_sha = "b" * 64
     handoff["source_closure"] = {source_path: source_sha, producer_path: producer_sha, proof_path: "c" * 64}
     handoff["run_live_checks"] = handoff["replay_rocq"] = True
@@ -557,6 +557,20 @@ def _header_source_core_refusals() -> None:
         "example_sources": {source_path: source_sha}, "packet_source_core": coverage,
     }
     handoff["local_producers"] = {"Q25at": {"live_check": live, "optional_sibling_modules": {producer_path: producer_sha}}}
+    return handoff
+
+
+def _header_source_core_refusals() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        handoff = _source_core_handoff(
+            Path(tmp), revision=PRE_LENGTH_REVISION,
+            producer_sha="608ddf8d42875283d9eb6e3256d148743db6c28d4eb208c4281c0f0c38b72797",
+        )
+    live = handoff["local_producers"]["Q25at"]["live_check"]
+    coverage = live["packet_source_core"]
+    core = coverage["core"]
+    rocq = coverage["rocq"]
+    program = core["header_program"]
 
     def verify() -> dict[str, Any]:
         handoff["manifest_sha256"] = holdfast_readiness.canonical_handoff_digest(handoff)
@@ -579,6 +593,77 @@ def _header_source_core_refusals() -> None:
     _expect_readiness_error("missing packet source-core coverage", verify, "omitted source-core audit with a bound header producer")
 
 
+def _length_source_core_refusals() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        bundle = Path(tmp)
+        revision = "a" * 40
+        handoff = _source_core_handoff(bundle, revision=revision, producer_sha="e" * 64)
+        coverage = handoff["local_producers"]["Q25at"]["live_check"]["packet_source_core"]
+        core = coverage["core"]
+        core["length_program"] = {"byte_offset": 1, "payload_limit": 4, "packet_offset": 4, "destination_offset": 4}
+        core["length_sites"] = [
+            {"operation": "length byte read", "span": [28, 30]},
+            {"operation": "length widening", "span": [38, 42]},
+            {"operation": "payload limit", "span": [104, 110]},
+            {"operation": "packet extent", "span": [114, 123]},
+            {"operation": "destination extent", "span": [126, 135]},
+        ]
+        core["steps"].extend([
+            {"step": "StepCheckLength", "span": [100, 150]},
+            {"step": "StepCheckChecksum", "span": [160, 175]},
+        ])
+        core["return_paths"].append({"exit": "LengthOutOfBounds", "predicate_span": [104, 135]})
+        coverage["rocq"]["core_theorems"].extend([
+            "authored_length_matches_reference",
+            "authored_length_read_present",
+            "authored_length_guards_payload_extents",
+            "authored_length_case_controls",
+        ])
+        coverage["rocq"]["binding_theorems"].extend([
+            "binding_length_matches_reference",
+            "binding_length_read_present",
+            "binding_length_guards_payload_extents",
+        ])
+
+        def verify(candidate: dict[str, Any]) -> dict[str, Any]:
+            candidate["manifest_sha256"] = holdfast_readiness.canonical_handoff_digest(candidate)
+            (bundle / "handoff.json").write_text(json.dumps(candidate), encoding="utf-8")
+            return holdfast_readiness.verify_portable_bundle(bundle, expected_revision=revision)
+
+        verdict = verify(handoff)
+        ensure(verdict["source_core"]["length_sites"] == 5, "all five length sites are verified")
+        ensure(verdict["source_core"]["length_program"] == core["length_program"], "the checked length program is reported")
+
+        for message, label, mutate in (
+            ("length program", "Boolean length-byte offset", lambda c, r: c["length_program"].update(byte_offset=True)),
+            ("length program", "substituted destination offset", lambda c, r: c["length_program"].update(destination_offset=5)),
+            ("read and widen after framing", "read before framing",
+             lambda c, r: c["length_sites"][0].update(span=[10, 17])),
+            ("read and widen after framing", "widen after the header check",
+             lambda c, r: c["length_sites"][1].update(span=[101, 104])),
+            ("inside the guard before checksum", "extent comparison outside the predicate",
+             lambda c, r: c["length_sites"][4].update(span=[131, 138])),
+            ("inside the guard before checksum", "checksum before the length guard finishes",
+             lambda c, r: c["steps"][3].update(span=[140, 160])),
+            ("length proof inventory", "omitted length theorem",
+             lambda c, r: r["binding_theorems"].remove("binding_length_guards_payload_extents")),
+        ):
+            altered = deepcopy(handoff)
+            proof = altered["local_producers"]["Q25at"]["live_check"]["packet_source_core"]
+            mutate(proof["core"], proof["rocq"])
+            _expect_readiness_error(message, lambda candidate=altered: verify(candidate), label)
+
+        altered = deepcopy(handoff)
+        proof = altered["local_producers"]["Q25at"]["live_check"]["packet_source_core"]
+        del proof["core"]["length_program"], proof["core"]["length_sites"]
+        del proof["rocq"]["core_theorems"][3:], proof["rocq"]["binding_theorems"][2:]
+        _expect_readiness_error("length program", lambda: verify(altered), "omitted length proof with a new producer digest")
+
+        missing = deepcopy(handoff)
+        del missing["local_producers"], missing["source_closure"]
+        _expect_readiness_error("missing packet source-core coverage", lambda: verify(missing), "omitted all source-core evidence")
+
+
 def cases() -> list[Case]:
     return [
         Case("holdfast-readiness-live-pin-passes", _live_pin_readiness_passes),
@@ -590,5 +675,6 @@ def cases() -> list[Case]:
         Case("holdfast-readiness-tampered-audit-receipts-refused", _refuses_tampered_readiness_audit_receipts),
         Case("holdfast-readiness-source-core-coverage-bound", _source_core_coverage_matches_retained_reports),
         Case("holdfast-readiness-header-source-core-refusals", _header_source_core_refusals),
+        Case("holdfast-readiness-length-source-core-refusals", _length_source_core_refusals),
         Case("holdfast-readiness-portable-bundle-positive-and-refusals", _portable_bundle_positive_and_tamper_refusals),
     ]

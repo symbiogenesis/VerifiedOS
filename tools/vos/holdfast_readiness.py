@@ -52,6 +52,29 @@ _PACKET_HEADER_CLAIMS: Final = {
     ),
     "binding_theorems": ("binding_header_matches_reference", "binding_header_reads_present_bytes"),
 }
+# The retained Q25ba handoffs at these revisions predate the length proof.
+_PRE_LENGTH_REVISIONS: Final = frozenset({
+    "f64137a5f3c71def5f28e432054cb1635306afd8",
+    "fed50ab17284e0e077467f183abef6658e4aeecc",
+    "6b58087420739a35ba504bf8bf3f9f0f121c8961",
+})
+_PACKET_LENGTH_PROGRAM: Final = {"byte_offset": 1, "payload_limit": 4, "packet_offset": 4, "destination_offset": 4}
+_PACKET_LENGTH_OPERATIONS: Final = (
+    "length byte read", "length widening", "payload limit", "packet extent", "destination extent",
+)
+_PACKET_LENGTH_CLAIMS: Final = {
+    "core_theorems": (
+        "authored_length_matches_reference",
+        "authored_length_read_present",
+        "authored_length_guards_payload_extents",
+        "authored_length_case_controls",
+    ),
+    "binding_theorems": (
+        "binding_length_matches_reference",
+        "binding_length_read_present",
+        "binding_length_guards_payload_extents",
+    ),
+}
 
 
 class ReadinessError(ValueError):
@@ -152,15 +175,16 @@ def _source_byte_span(value: object, label: str) -> tuple[int, int]:
     raise ReadinessError(f"{label}: expected a nonempty half-open source byte span")
 
 
-def _packet_header_event_span(
-    events: object, field: str, event: str, span_field: str = "span",
+def _packet_event_span(
+    events: object, field: str, event: str, span_field: str = "span", *, program: str,
 ) -> tuple[int, int]:
+    label = f"packet source-core {program} sites"
     if not isinstance(events, list):
-        raise ReadinessError(f"packet source-core header sites: expected events containing {event}")
+        raise ReadinessError(f"{label}: expected events containing {event}")
     spans = [item.get(span_field) for item in events if isinstance(item, dict) and item.get(field) == event]
     if len(spans) != 1:
-        raise ReadinessError(f"packet source-core header sites require one {event} event")
-    return _source_byte_span(spans[0], f"packet source-core header sites.{event}.{span_field}")
+        raise ReadinessError(f"{label} require one {event} event")
+    return _source_byte_span(spans[0], f"{label}.{event}.{span_field}")
 
 
 def _verify_packet_header(core: Mapping[str, Any], rocq: Mapping[str, Any], *, required: bool) -> None:
@@ -194,10 +218,10 @@ def _verify_packet_header(core: Mapping[str, Any], rocq: Mapping[str, Any], *, r
     magic_read, magic_comparison, flags_read, flags_comparison = spans
     first_read, second_read = sorted((magic_read, flags_read))
     steps = core.get("steps")
-    _, framing_end = _packet_header_event_span(steps, "step", "StepCheckFraming")
-    header_start, header_end = _packet_header_event_span(steps, "step", "StepCheckHeader")
-    predicate_start, predicate_end = _packet_header_event_span(
-        core.get("return_paths"), "exit", "BadMagicOrFlags", "predicate_span",
+    _, framing_end = _packet_event_span(steps, "step", "StepCheckFraming", program="header")
+    header_start, header_end = _packet_event_span(steps, "step", "StepCheckHeader", program="header")
+    predicate_start, predicate_end = _packet_event_span(
+        core.get("return_paths"), "exit", "BadMagicOrFlags", "predicate_span", program="header",
     )
     if not (framing_end <= first_read[0] and first_read[1] <= second_read[0] and second_read[1] <= header_start):
         raise ReadinessError("packet source-core header sites must place both distinct reads after framing and before the guard")
@@ -206,6 +230,52 @@ def _verify_packet_header(core: Mapping[str, Any], rocq: Mapping[str, Any], *, r
         and flags_comparison[1] <= predicate_end <= header_end
     ):
         raise ReadinessError("packet source-core header sites must place both comparisons inside the guard predicate")
+
+
+def _verify_packet_length(core: Mapping[str, Any], rocq: Mapping[str, Any], *, required: bool) -> None:
+    inventories = {
+        field: items if isinstance(items := rocq.get(field), list) else [] for field in _PACKET_LENGTH_CLAIMS
+    }
+    has_claims = any(
+        claim in inventories[field] for field, claims in _PACKET_LENGTH_CLAIMS.items() for claim in claims
+    )
+    if not (required or "length_program" in core or "length_sites" in core or has_claims):
+        return
+
+    program = core.get("length_program")
+    if (
+        not isinstance(program, dict) or program != _PACKET_LENGTH_PROGRAM
+        or any(type(value) is not int for value in program.values())
+    ):
+        raise ReadinessError("packet source-core length program must identify the checked byte, limit and span offsets")
+    if any(claim not in inventories[field] for field, claims in _PACKET_LENGTH_CLAIMS.items() for claim in claims):
+        raise ReadinessError("packet source-core length proof inventory is incomplete")
+
+    sites = core.get("length_sites")
+    if not isinstance(sites, list) or len(sites) != len(_PACKET_LENGTH_OPERATIONS):
+        raise ReadinessError("packet source-core length sites must identify the read, widening and three checks")
+    spans: list[tuple[int, int]] = []
+    for site, operation in zip(sites, _PACKET_LENGTH_OPERATIONS, strict=True):
+        if not isinstance(site, dict) or site.get("operation") != operation:
+            raise ReadinessError(f"packet source-core length sites: expected {operation}")
+        spans.append(_source_byte_span(site.get("span"), f"packet source-core length sites.{operation}"))
+
+    read, widening, limit, packet_extent, destination_extent = spans
+    steps = core.get("steps")
+    _, framing_end = _packet_event_span(steps, "step", "StepCheckFraming", program="length")
+    header_start, header_end = _packet_event_span(steps, "step", "StepCheckHeader", program="length")
+    length_start, length_end = _packet_event_span(steps, "step", "StepCheckLength", program="length")
+    checksum_start, _ = _packet_event_span(steps, "step", "StepCheckChecksum", program="length")
+    predicate_start, predicate_end = _packet_event_span(
+        core.get("return_paths"), "exit", "LengthOutOfBounds", "predicate_span", program="length",
+    )
+    if not (framing_end <= read[0] and read[1] <= widening[0] and widening[1] <= header_start):
+        raise ReadinessError("packet source-core length sites must read and widen after framing and before the header guard")
+    if not (
+        header_end <= length_start <= predicate_start <= limit[0] and limit[1] <= packet_extent[0]
+        and packet_extent[1] <= destination_extent[0] and destination_extent[1] <= predicate_end <= length_end <= checksum_start
+    ):
+        raise ReadinessError("packet source-core length sites must order all three checks inside the guard before checksum")
 
 
 def _verify_handoff_source_core(handoff: Mapping[str, Any], *, required: bool) -> dict[str, Any] | None:
@@ -218,8 +288,12 @@ def _verify_handoff_source_core(handoff: Mapping[str, Any], *, required: bool) -
     header_required = isinstance(source_closure, dict) and any(
         source_closure.get(path) == digest for path, digest in _PACKET_HEADER_INPUTS.items()
     )
+    source_core_present = isinstance(source_closure, dict) and any(
+        path in source_closure for path in (_PACKET_SOURCE_CORE, _PACKET_SOURCE_CORE_PROOF)
+    )
+    length_required = handoff.get("git_revision") not in _PRE_LENGTH_REVISIONS and (required or source_core_present)
     if not isinstance(live, dict) or "packet_source_core" not in live:
-        if required or header_required:
+        if required or header_required or length_required:
             raise ReadinessError(f"{label}: missing packet source-core coverage")
         return None
     if (
@@ -264,7 +338,8 @@ def _verify_handoff_source_core(handoff: Mapping[str, Any], *, required: bool) -
     if rocq.get("rocq_verified") is not True or rocq.get("axioms") != []:
         raise ReadinessError(f"{label}: packet source-core binding requires Rocq replay with zero axioms")
     _require_sha256(rocq.get("binding_sha256"), f"{label}.packet_source_core.rocq.binding_sha256")
-    _verify_packet_header(core, rocq, required=header_required)
+    _verify_packet_header(core, rocq, required=header_required or length_required)
+    _verify_packet_length(core, rocq, required=length_required)
     return coverage
 
 
@@ -324,7 +399,10 @@ def verify_handoff_payload(
         "verifiedos_tools": tools,
         "deployed_claims": normalized_claims,
         "non_acceptance": dict.fromkeys(_NON_ACCEPTANCE_TOP_FLAGS, False),
-        "packet_source_core": _verify_handoff_source_core(payload, required=require_packet_source_core),
+        "packet_source_core": _verify_handoff_source_core(
+            payload,
+            required=require_packet_source_core or (expected_revision is not None and revision not in _PRE_LENGTH_REVISIONS),
+        ),
     }
 
 
@@ -393,6 +471,12 @@ def verify_portable_bundle(
         "deployed_claims": verified["deployed_claims"],
         "primetime_ready": False,
     }
+    coverage = verified["packet_source_core"]
+    if coverage is not None and "length_program" in coverage["core"]:
+        result["source_core"] = {
+            "length_program": coverage["core"]["length_program"],
+            "length_sites": len(coverage["core"]["length_sites"]),
+        }
     if (protected_dir / "short.s").is_file():
         stream, prot_report = composition_packet.extract_protected_stream(
             protected_dir, expected_revision=revision
@@ -529,11 +613,17 @@ def _verify_readiness_audits(
         sc_core = _as_dict(sc.get("core", {}), "q25ba.packet-source-core.core")
         if coverage is None:
             _verify_packet_header(sc_core, sc_rocq, required=False)
+            _verify_packet_length(sc_core, sc_rocq, required=False)
             if "header_program" in sc_core:
                 raise ReadinessError("q25ba: missing packet source-core coverage for the retained header program")
+            if "length_program" in sc_core:
+                raise ReadinessError("q25ba: missing packet source-core coverage for the retained length program")
         if "header_program" in sc_core:
             audits_out["Q25at_source_core"]["header_program"] = sc_core["header_program"]
             audits_out["Q25at_source_core"]["header_sites"] = len(sc_core["header_sites"])
+        if "length_program" in sc_core:
+            audits_out["Q25at_source_core"]["length_program"] = sc_core["length_program"]
+            audits_out["Q25at_source_core"]["length_sites"] = len(sc_core["length_sites"])
 
     st_path = q25ba_dir / "smt-trial.json"
     if st_path.is_file() or (isinstance(meta, Mapping) and "Q25fe_smt_trial" in meta):
