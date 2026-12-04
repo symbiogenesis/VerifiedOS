@@ -73,8 +73,9 @@ whole destination on framing refusal, and the successful view's copied extent
 and read-only permission. The destination's work area is zeroed on protocol
 rejection. On success it contains the header and payload followed by zero
 padding. The in-bounds suffix past the work area is preserved on every exit.
-These results use the abstract span model. Q25at still owes correspondence
-from authored source through the parser and erasure.
+These results use the abstract span model. Q25at checks the authored checksum
+and the magic and flags byte reads after successful framing. Full
+correspondence from authored source through parsing and erasure remains open.
 
 HoldFast's packet replay checks live-stack write-before-read, capability spills
 and reloads, and scalar accesses against the retired instructions. It checks
@@ -113,13 +114,15 @@ the first-slice and copy-service evaluations during that work.
 
 ### VerifiedOS inputs for native IR review
 
-The `fed50ab` Stage 0 replay binds the packet validator and copy-service sources,
-the lowering, and the Rocq module to the live Q25dd handoff. It checks both
+The `6b58087` Stage 0 replay binds the packet validator and copy-service sources,
+the lowering, and the Rocq module to the live Q25dd handoff. The report reproduces
+the previous replay byte for byte and binds the reviewed scalar profile, model
+configuration and purecap ABI. It checks both
 clients across nine IR rule families with zero unknown sites and byte-identical
 proof erasure. Rocq and `rocqchk` check eight theorems with zero axioms. All five
 controls refuse, covering an unknown operation, widened capability bounds, a
 capability spill to an integer slot, an unbounded loop, and a missing loan
-restoration on error. [Pinned Q25dd Stage 0 replay](../retained-evidence/holdfast-native-ir-fed50ab-20261204/manifest.json), SHA256 `1eb2a225f2d9dd3ca854fed5f9cc88c7e3a100a1cf053ddc481f97b4389ae3ad`.
+restoration on error. [Pinned Q25dd Stage 0 replay](../retained-evidence/holdfast-native-ir-6b58087-20261204/manifest.json), SHA256 `f5ee2e7ebcd1b20f821326bce94f5c9ab591e1c7aac0cb4e02559051d79d8424`.
 
 The trial checks the abstract Rocq evaluator separately from the two clients'
 lowered IR. Q25dd still needs a checked interpretation of those emitted terms.
