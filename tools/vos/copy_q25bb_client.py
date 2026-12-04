@@ -56,6 +56,8 @@ FROZEN_MEMBERS: Final[dict[str, tuple[int, str]]] = {
     ),
 }
 COMPILER_SHA256: Final = "3dae6ac7bd5a074053130fdcaaab84c42030bdc24be9fff6a4b244db272252f8"
+# [Q39's primary qualified compiler](../../docs/implementation/contained-compiler-port-decisions.md#qualification-and-reuse-verdict)
+Q39_COMPILER_SHA256: Final = "72f7895dafb721732fbc31c8cd48fd0ac9d900dadc4f704405a5bd5d133cce7a"
 COMPCERT_INI_SHA256: Final = "e0efcb8f02d749b406ed243e21408307f2189af136ae562a48b0d2044581550f"
 RING_BYTES: Final = copy_target.RING_BYTES
 DATA_BASE: Final = 0x80200000
@@ -780,14 +782,22 @@ def _replay(
     prepared_source_sha256 = _sha256((prepared / copy_package.RECORD).read_bytes())
 
     config_path = compiler.with_name("compcert.ini")
-    _require(_sha256(compiler.read_bytes()) == COMPILER_SHA256, "retained compiler binary differs")
+    compiler_sha = _sha256(compiler.read_bytes())
+    _require(compiler_sha in (COMPILER_SHA256, Q39_COMPILER_SHA256), "retained compiler binary differs")
     _require(_sha256(config_path.read_bytes()) == COMPCERT_INI_SHA256, "retained compcert.ini differs")
-    try:
-        compiler_provenance.read(compiler, lock=root / compiler_provenance.LOCK)
-    except ValueError as err:
-        producer_refusal = str(err)
+    lock = root / compiler_provenance.LOCK
+    producer_files: dict[str, str] = {}
+    producer_evidence: dict[str, object]
+    if compiler_sha == Q39_COMPILER_SHA256:
+        provenance, producer_files = compiler_provenance.read(compiler, lock=lock)
+        producer_evidence = {"compiler_provenance": provenance}
     else:
-        raise ValueError("expected retained compiler provenance refusal")
+        try:
+            compiler_provenance.read(compiler, lock=lock)
+        except ValueError as err:
+            producer_evidence = {"qualified_target_entry_producer_refusal": str(err)}
+        else:
+            raise ValueError("expected retained compiler provenance refusal")
 
     client_c = holdfast_sources / HOLDFAST_CLIENT_C
     client_h = holdfast_sources / HOLDFAST_CLIENT_H
@@ -964,6 +974,12 @@ def _replay(
         positive_code,
         controls_out,
     )
+    _require(
+        _sha256(compiler.read_bytes()) == compiler_sha
+        and _sha256(config_path.read_bytes()) == COMPCERT_INI_SHA256
+        and compiler_provenance.unchanged(producer_files),
+        "compiler inputs changed during the Q25bb replay",
+    )
 
     envelope_bytes = (json.dumps(envelope, indent=2, sort_keys=True) + "\n").encode("utf-8")
     controls_bytes = (json.dumps(controls_doc, indent=2, sort_keys=True) + "\n").encode("utf-8")
@@ -980,9 +996,9 @@ def _replay(
         "holdfast_revision": holdfast_rev,
         "holdfast_client_c_sha256": _sha256(client_c.read_bytes()),
         "holdfast_client_h_sha256": _sha256(client_h.read_bytes()),
-        "compiler_sha256": COMPILER_SHA256,
+        "compiler_sha256": compiler_sha,
         "compcert_ini_sha256": COMPCERT_INI_SHA256,
-        "qualified_target_entry_producer_refusal": producer_refusal,
+        **producer_evidence,
         "simulator_sha256": _sha256(simulator.read_bytes()),
         "profile_sha256": _sha256(profile.read_bytes()),
         "frozen_members_matched": True,
@@ -1003,10 +1019,9 @@ def _replay(
         "native_parity_matched": True,
         **NON_ACCEPTANCE_FLAGS,
     }
+    validate_bundle(report, envelope, controls_doc, native_parity_doc, compiler_lock=lock)
     report_bytes = (json.dumps(report, indent=2, sort_keys=True) + "\n").encode("utf-8")
     (output / "report.json").write_bytes(report_bytes)
-
-    validate_bundle(report, envelope, controls_doc, native_parity_doc)
     return report
 
 
@@ -1156,6 +1171,7 @@ def validate_bundle(
     expected_controls: Mapping[str, tuple[str, tuple[int, ...], str]] = NEGATIVE_CONTROL_SPECS,
     require_native_parity: bool = True,
     expected_revision: str | None = None,
+    compiler_lock: Path | None = None,
 ) -> None:
     """Validate `report.json`, `envelope.json`, `controls.json`, and `native-parity.json` invariants."""
     _check_non_acceptance(report, "report")
@@ -1183,16 +1199,26 @@ def validate_bundle(
         envelope.get("prepared_source_sha256") == prepared_sha,
         "report: prepared_source_sha256 disagrees with envelope",
     )
-    _require(report.get("compiler_sha256") == COMPILER_SHA256, "report: compiler_sha256 mismatch")
+    compiler_sha = report.get("compiler_sha256")
+    _require(compiler_sha in (COMPILER_SHA256, Q39_COMPILER_SHA256), "report: compiler_sha256 mismatch")
     _require(
         report.get("compcert_ini_sha256") == COMPCERT_INI_SHA256,
         "report: compcert_ini_sha256 mismatch",
     )
-    refusal = report.get("qualified_target_entry_producer_refusal")
-    _require(
-        isinstance(refusal, str) and bool(refusal.strip()),
-        "report: missing qualified_target_entry_producer_refusal",
-    )
+    if compiler_sha == Q39_COMPILER_SHA256:
+        _require("qualified_target_entry_producer_refusal" not in report,
+                 "report: qualified compiler includes a producer refusal")
+        producer = compiler_provenance.portable(
+            report.get("compiler_provenance"), compiler_lock or corpus.find_root() / compiler_provenance.LOCK,
+        )
+        _require(producer["compiler_sha256"] == compiler_sha, "report: compiler provenance digest mismatch")
+    else:
+        _require("compiler_provenance" not in report, "report: historical compiler includes qualified provenance")
+        refusal = report.get("qualified_target_entry_producer_refusal")
+        _require(
+            isinstance(refusal, str) and bool(refusal.strip()),
+            "report: missing qualified_target_entry_producer_refusal",
+        )
     _require(report.get("frozen_members_matched") is True, "report: frozen_members_matched must be True")
     _check_frozen_members_map(report.get("frozen_members"), "report.frozen_members")
     _require(
