@@ -4,7 +4,7 @@
   "sources": [
     {
       "path": "tools/vos/source_bindings.py",
-      "sha256": "a25fee469e0fcdfdc938883050a497b8719541c61b91e081b214adef3eb1a40c"
+      "sha256": "6fca5cbc2e000cd006237352adcf57f5510e69be26ab8ffb74ec2ec9301bdeb8"
     },
     {
       "path": "proofs/ProofSupport.v",
@@ -36,7 +36,7 @@
     },
     {
       "path": "tools/vos/composition.py",
-      "sha256": "0bc2600f4e45091ba0e96f6dcf924c66950fc19b9bb1bf7ca45bd061d802964a"
+      "sha256": "e340a9580b06fc37ef1b37c43e7484f1206633873db2911c0591b95b5c51d94d"
     },
     {
       "path": "tools/composer/composition.schema.json",
@@ -160,7 +160,7 @@
     },
     {
       "path": "tools/vos/receipts.py",
-      "sha256": "6e0b20c050b3c416843316dede3b38a93f5b8c31bff124e28e6ddcabcf317a6d"
+      "sha256": "f8a610ba6dbc6c2ab69fa18506f974cfa71decdb58278c3fb6765e9e08560ca0"
     },
     {
       "path": "tools/vos/register.py",

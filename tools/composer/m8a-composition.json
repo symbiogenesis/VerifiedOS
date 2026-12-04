@@ -12,7 +12,7 @@
       "sources": [
         {
           "path": "tools/vos/source_bindings.py",
-          "sha256": "a25fee469e0fcdfdc938883050a497b8719541c61b91e081b214adef3eb1a40c"
+          "sha256": "6fca5cbc2e000cd006237352adcf57f5510e69be26ab8ffb74ec2ec9301bdeb8"
         },
         {
           "path": "proofs/ProofSupport.v",
@@ -76,7 +76,7 @@
         },
         {
           "path": "tools/vos/receipts.py",
-          "sha256": "6e0b20c050b3c416843316dede3b38a93f5b8c31bff124e28e6ddcabcf317a6d"
+          "sha256": "f8a610ba6dbc6c2ab69fa18506f974cfa71decdb58278c3fb6765e9e08560ca0"
         },
         {
           "path": "tools/vos/rocqterm.py",
@@ -93,7 +93,7 @@
       "sources": [
         {
           "path": "tools/vos/source_bindings.py",
-          "sha256": "a25fee469e0fcdfdc938883050a497b8719541c61b91e081b214adef3eb1a40c"
+          "sha256": "6fca5cbc2e000cd006237352adcf57f5510e69be26ab8ffb74ec2ec9301bdeb8"
         },
         {
           "path": "proofs/ProofSupport.v",
@@ -197,7 +197,7 @@
         },
         {
           "path": "tools/vos/receipts.py",
-          "sha256": "6e0b20c050b3c416843316dede3b38a93f5b8c31bff124e28e6ddcabcf317a6d"
+          "sha256": "f8a610ba6dbc6c2ab69fa18506f974cfa71decdb58278c3fb6765e9e08560ca0"
         },
         {
           "path": "tools/vos/rocqterm.py",
@@ -410,7 +410,7 @@
       "sources": [
         {
           "path": "tools/vos/source_bindings.py",
-          "sha256": "a25fee469e0fcdfdc938883050a497b8719541c61b91e081b214adef3eb1a40c"
+          "sha256": "6fca5cbc2e000cd006237352adcf57f5510e69be26ab8ffb74ec2ec9301bdeb8"
         },
         {
           "path": "proofs/ProofSupport.v",
@@ -546,7 +546,7 @@
         },
         {
           "path": "tools/vos/composition.py",
-          "sha256": "0bc2600f4e45091ba0e96f6dcf924c66950fc19b9bb1bf7ca45bd061d802964a"
+          "sha256": "e340a9580b06fc37ef1b37c43e7484f1206633873db2911c0591b95b5c51d94d"
         },
         {
           "path": "tools/vos/config.py",
@@ -558,7 +558,7 @@
         },
         {
           "path": "tools/vos/copy_package.py",
-          "sha256": "1d14239bace1ef0a9b1b2eee0d1985c51e6907649ee5d02db114a39718406c54"
+          "sha256": "7113a8f4e488d6348e2adb58948bd6b84601820b11aa0d70b61d2e3c3a529d59"
         },
         {
           "path": "tools/vos/copy_package_sources.py",
@@ -666,7 +666,7 @@
         },
         {
           "path": "tools/vos/receipts.py",
-          "sha256": "6e0b20c050b3c416843316dede3b38a93f5b8c31bff124e28e6ddcabcf317a6d"
+          "sha256": "f8a610ba6dbc6c2ab69fa18506f974cfa71decdb58278c3fb6765e9e08560ca0"
         },
         {
           "path": "tools/vos/register.py",
@@ -715,7 +715,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/copy-service.json",
-        "sha256": "9ac68eaf3574842755ea9933b108af6224ef1c37149eae06b171a66dfb357154"
+        "sha256": "0af78c898a5d1188a74b308913ed203bc4a854b02374925e7d1c8953b3de88b7"
       },
       "artifact_slot": "copy-service-artifact",
       "entry": null,
@@ -734,7 +734,7 @@
       "sources": [
         {
           "path": "tools/vos/source_bindings.py",
-          "sha256": "a25fee469e0fcdfdc938883050a497b8719541c61b91e081b214adef3eb1a40c"
+          "sha256": "6fca5cbc2e000cd006237352adcf57f5510e69be26ab8ffb74ec2ec9301bdeb8"
         },
         {
           "path": "proofs/ProofSupport.v",
@@ -758,7 +758,7 @@
         },
         {
           "path": "tools/vos/composition.py",
-          "sha256": "0bc2600f4e45091ba0e96f6dcf924c66950fc19b9bb1bf7ca45bd061d802964a"
+          "sha256": "e340a9580b06fc37ef1b37c43e7484f1206633873db2911c0591b95b5c51d94d"
         },
         {
           "path": "tools/composer/composition.schema.json",
@@ -954,7 +954,7 @@
         },
         {
           "path": "tools/vos/receipts.py",
-          "sha256": "6e0b20c050b3c416843316dede3b38a93f5b8c31bff124e28e6ddcabcf317a6d"
+          "sha256": "f8a610ba6dbc6c2ab69fa18506f974cfa71decdb58278c3fb6765e9e08560ca0"
         },
         {
           "path": "tools/vos/rocqterm.py",
@@ -979,7 +979,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/composer.json",
-        "sha256": "6bf3784b18a56eb7953d62dc5968ba9447ddcfdcea2605cdd4fd7dd385633434"
+        "sha256": "7c3f3dbb243041b8b03f6714245e61f3ee95c943f6cf7c05034bc7c86498d126"
       },
       "artifact_slot": "composer-artifact",
       "entry": null,
@@ -998,7 +998,7 @@
       "sources": [
         {
           "path": "tools/vos/source_bindings.py",
-          "sha256": "a25fee469e0fcdfdc938883050a497b8719541c61b91e081b214adef3eb1a40c"
+          "sha256": "6fca5cbc2e000cd006237352adcf57f5510e69be26ab8ffb74ec2ec9301bdeb8"
         },
         {
           "path": "proofs/ProofSupport.v",
@@ -1030,7 +1030,7 @@
         },
         {
           "path": "tools/vos/composition.py",
-          "sha256": "0bc2600f4e45091ba0e96f6dcf924c66950fc19b9bb1bf7ca45bd061d802964a"
+          "sha256": "e340a9580b06fc37ef1b37c43e7484f1206633873db2911c0591b95b5c51d94d"
         },
         {
           "path": "tools/composer/composition.schema.json",
@@ -1154,7 +1154,7 @@
         },
         {
           "path": "tools/vos/receipts.py",
-          "sha256": "6e0b20c050b3c416843316dede3b38a93f5b8c31bff124e28e6ddcabcf317a6d"
+          "sha256": "f8a610ba6dbc6c2ab69fa18506f974cfa71decdb58278c3fb6765e9e08560ca0"
         },
         {
           "path": "tools/vos/register.py",
@@ -1183,7 +1183,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/admission.json",
-        "sha256": "6fc275c4e0bd3bd3557f3c617b35d0419b18ef32a6dc03a750657226fce987ca"
+        "sha256": "28cb2583a1ff6219a5df8a9aa7b4509105e6cf02466602b04568eaa8012a0eec"
       },
       "artifact_slot": "admission-artifact",
       "entry": null,
