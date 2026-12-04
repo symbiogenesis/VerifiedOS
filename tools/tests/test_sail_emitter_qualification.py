@@ -184,7 +184,7 @@ def frozen_emission_join() -> None:
            "hosted result omitted frozen comparison inputs")
 
     stale_stock = deepcopy(stock)
-    stale_stock["inputs"] = emitter.load(root / emitter.REPLAY / "original-generation.json")["inputs"]
+    stale_stock["inputs"]["sources"]["aggregate"] = "0" * 64
     changed_stock = deepcopy(stock)
     changed_stock["outputs"][rocqterm.OUTPUTS[0]]["sha256"] = "different stock"
     changed_candidate = deepcopy(candidate)
