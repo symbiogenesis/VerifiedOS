@@ -512,6 +512,8 @@ def _campaign_restore_faults(gates: str, campaign: str, setup: str) -> list[str]
         faults.append("the campaign's recipe identity must select the Sail layer alone")
     restore = (_workflow_step(gates, "Restore the Sail toolchain"),
                _workflow_step(campaign, "Restore the Sail toolchain"))
+    if "        id: sail-toolchain\n" not in restore[1]:
+        faults.append("the campaign's Sail toolchain restore is not identified as sail-toolchain")
     keys = _with(restore[0], "key")
     key = keys[0].replace("steps.recipe.outputs.sail", "steps.recipe.outputs.identity") if len(keys) == 1 else ""
     if not key or _with(restore[1], "key") != [key]:
@@ -522,6 +524,24 @@ def _campaign_restore_faults(gates: str, campaign: str, setup: str) -> list[str]
     if (_with(restore[0], "path") != ["${{ env.GUEST_SAIL_PATHS }}"] or not paths
             or _block(restore[1], "          path: |") != paths):
         faults.append("the campaign's toolchain paths differ from the Sail layer's")
+    downloads = (_workflow_step(gates, "Cache guest source downloads"),
+                 _workflow_step(campaign, "Restore guest source downloads"))
+    download_paths = _block(gates, "      GUEST_DOWNLOAD_PATHS: |")
+    if (_with(downloads[0], "path") != ["${{ env.GUEST_DOWNLOAD_PATHS }}"] or not download_paths
+            or _block(downloads[1], "          path: |") != download_paths):
+        faults.append("the campaign's download cache paths differ from GUEST_DOWNLOAD_PATHS")
+    if (_conjuncts(downloads[1]) != {"steps.sail-toolchain.outputs.cache-hit != 'true'"}
+            or "      - name: Restore guest source downloads\n" not in campaign
+            or "      - name: Bootstrap the Sail toolchain\n" not in campaign
+            or campaign.index("      - name: Restore the Sail toolchain\n")
+            > campaign.index("      - name: Restore guest source downloads\n")
+            or campaign.index("      - name: Restore guest source downloads\n")
+            > campaign.index("      - name: Bootstrap the Sail toolchain\n")):
+        faults.append("the campaign's download restore must precede bootstrap on a toolchain miss")
+    for field in ("key", "restore-keys"):
+        stated = [value.replace("${{ matrix.lane }}", "model") for value in _with(downloads[0], field)]
+        if len(stated) != 1 or _with(downloads[1], field) != stated:
+            faults.append(f"the campaign's download {field} differs from the model lane's {stated}")
     memo = (_workflow_step(gates, "Restore the Sail memo"),
             _workflow_step(campaign, "Restore the Sail memo"))
     memo_paths = _block(memo[0], "          path: |")
@@ -532,6 +552,23 @@ def _campaign_restore_faults(gates: str, campaign: str, setup: str) -> list[str]
         stated = _with(memo[0], field)
         if len(stated) != 1 or _with(memo[1], field) != stated:
             faults.append(f"the campaign's Sail memo {field} differs from the model lane's {stated}")
+    ccache = (_workflow_step(gates, "Restore the compiler cache"),
+              _workflow_step(campaign, "Restore the compiler cache"))
+    ccache_paths = _block(ccache[0], "          path: |")
+    if (ccache_paths[:1] != ["${{ env.CCACHE_DIR }}"] or not ccache_paths
+            or _block(ccache[1], "          path: |") != ccache_paths):
+        faults.append("the campaign's compiler cache paths differ from the model lane's")
+    if ("      - name: Restore the compiler cache\n" not in campaign
+            or "      - name: Bootstrap the Sail toolchain\n" not in campaign
+            or campaign.index("      - name: Restore the compiler cache\n")
+            < campaign.index("      - name: Bootstrap the Sail toolchain\n")):
+        faults.append("the campaign must restore the compiler cache after bootstrap exports CCACHE_DIR")
+    for field in ("key", "restore-keys"):
+        raw = _with(ccache[0], field)
+        stated = [value.replace("steps.recipe.outputs.sail", "steps.recipe.outputs.identity")
+                  for value in raw if "steps.recipe.outputs.sail" in value]
+        if len(stated) != 1 or _with(ccache[1], field) != stated:
+            faults.append(f"the campaign's compiler cache {field} differs from the model lane's {stated}")
     solver = [[line.strip() for line in body.splitlines() if "identity=" in line]
               for body in (_workflow_step(gates, "Identify the Sail solver"),
                            _target_setup_step(campaign, setup, "Identify the Sail solver", "solver"))]
@@ -548,10 +585,20 @@ def _campaign_restores_the_model_lane() -> None:
     ensure(not found, f"the campaign's restores miss installed Sail or its memo: {found}")
     for side, old, new in (
             ("campaign", "key: guest-toolchains-v2-sail-", "key: guest-toolchains-v3-sail-"),
+            ("campaign", "        id: sail-toolchain\n", ""),
             ("gates", "steps.recipe.outputs.sail }}", "steps.recipe.outputs.rtl }}"),
             ("campaign", "            !~/verifiedos-guest/opam/log\n", ""),
             ("gates", "        !~/verifiedos-guest/opam/log\n", ""),
+            ("campaign", "key: guest-downloads-v2-model-", "key: guest-downloads-v3-model-"),
+            ("campaign", "restore-keys: guest-downloads-v2-model-", "restore-keys: guest-downloads-v3-model-"),
+            ("campaign", "            ~/verifiedos-guest/opam/download-cache\n", ""),
+            ("campaign", "if: ${{ steps.sail-toolchain.outputs.cache-hit != 'true' }}\n", ""),
             ("campaign", "restore-keys: guest-sail-memo-v2-", "restore-keys: guest-sail-memo-v3-"),
+            ("campaign", "key: guest-ccache-v1-", "key: guest-ccache-v2-"),
+            ("campaign", "restore-keys: guest-ccache-v1-", "restore-keys: guest-ccache-v2-"),
+            ("campaign", "            !${{ env.CCACHE_DIR }}/tmp\n", ""),
+            ("gates", "key: guest-ccache-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.image.outputs.version }}-${{ steps.recipe.outputs.sail }}-",
+             "key: guest-ccache-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.image.outputs.version }}-${{ steps.recipe.outputs.identity }}-"),
             ("setup", "--toolchain sail)", "--toolchain sail --toolchain rtl)"),
             ("gates", "sail_smt_cache.identity.json", "sail_smt_cache.other.json"),
             ("setup", "['snapshots']['sail'][:16]", "['snapshots']['sail'][:12]"),
@@ -561,14 +608,29 @@ def _campaign_restores_the_model_lane() -> None:
         ensure(mutant[side] != original[side]
                and bool(_campaign_restore_faults(**mutant)),
                f"the cache restore must refuse changing {old!r} to {new!r} in {side}")
+    bootstrap_line = "      - name: Bootstrap the Sail toolchain\n"
+    download_step = "      - name: Restore guest source downloads\n" + _workflow_step(
+        original["campaign"], "Restore guest source downloads")
+    moved_download = original["campaign"].replace(download_step, "", 1).replace(
+        bootstrap_line, bootstrap_line + "\n" + download_step, 1)
+    ensure(moved_download != original["campaign"]
+           and bool(_campaign_restore_faults(**dict(original, campaign=moved_download))),
+           "download restore after bootstrap must be refused")
+    ccache_step = "      - name: Restore the compiler cache\n" + _workflow_step(
+        original["campaign"], "Restore the compiler cache")
+    moved_ccache = original["campaign"].replace("\n" + ccache_step, "", 1).replace(
+        bootstrap_line, ccache_step + "\n" + bootstrap_line, 1)
+    ensure(moved_ccache != original["campaign"]
+           and bool(_campaign_restore_faults(**dict(original, campaign=moved_ccache))),
+           "compiler cache restore before bootstrap must be refused")
 
 
 # The compiler cache's steps, in workflow order, and its lineage: the runner, its image
-# and the model lane's toolchain recipe, which the model's hash follows in the key.
+# and the Sail toolchain recipe, which the model's hash follows in the key.
 CCACHE_STEPS = ("Restore the compiler cache", "Count this run's compiler cache use",
                 "Model evidence", "Trim the compiler cache", "Save the compiler cache")
 CCACHE_LINEAGE = ("guest-ccache-v1-${{ runner.os }}-${{ runner.arch }}-"
-                  "${{ steps.image.outputs.version }}-${{ steps.recipe.outputs.identity }}-")
+                  "${{ steps.image.outputs.version }}-${{ steps.recipe.outputs.sail }}-")
 # The count's commands, which zero the statistics and mark the build's start, and the
 # trim's, which evict every entry older than that mark, the entries this build left unused.
 CCACHE_COUNT = ["ccache --zero-stats", 'date +%s > "$RUNNER_TEMP/ccache-start"']
@@ -646,6 +708,8 @@ def _compiler_cache_steps() -> None:
             ("Restore the compiler cache", "restore-keys: guest-ccache-v1-${{ runner.os }}-"
              "${{ runner.arch }}-${{ steps.image.outputs.version }}-",
              "restore-keys: guest-ccache-v1-${{ runner.os }}-${{ runner.arch }}-"),
+            ("Restore the compiler cache", "${{ steps.recipe.outputs.sail }}",
+             "${{ steps.recipe.outputs.identity }}"),
             ("Save the compiler cache", "            !${{ env.CCACHE_DIR }}/tmp\n", ""),
             ("Save the compiler cache", "github.ref == 'refs/heads/main' && ", ""),
             ("Save the compiler cache", " && steps.ccache-trim.outcome == 'success'", ""),

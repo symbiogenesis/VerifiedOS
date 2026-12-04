@@ -184,6 +184,19 @@ def _shared_setup() -> None:
     gates = guest.WORKFLOW.read_text(encoding="utf-8")
     script = guest.TARGET_SETUP_SCRIPT.read_text(encoding="utf-8")
     ensure(not guest._campaign_restore_faults(gates, action, script), "shared setup keeps model cache identities")
+    ensure("      - name: Restore guest source downloads\n" in action
+           and "      - name: Restore the compiler cache\n" in action,
+           "shared setup restores guest downloads and compiler cache read-only")
+    ccache_step = guest._workflow_step(gates, "Restore the compiler cache")
+    drifted_ccache = ccache_step.replace("steps.recipe.outputs.sail", "steps.recipe.outputs.identity")
+    ensure(drifted_ccache != ccache_step
+           and bool(guest._campaign_restore_faults(gates.replace(ccache_step, drifted_ccache, 1), action, script)),
+           "model compiler cache sharing must bind to the Sail recipe alone")
+    for old, new in (("Restore guest source downloads", "Restore unrelated downloads"),
+                     ("Restore the compiler cache", "Restore unrelated ccache")):
+        mutated = action.replace(old, new, 1)
+        ensure(mutated != action and bool(guest._campaign_restore_faults(gates, mutated, script)),
+               f"shared setup must refuse missing {old!r}")
     bootstrap = guest._target_setup_step(action, script, "Bootstrap the Sail toolchain", "bootstrap")
     ensure("using: composite" in action and "actions/cache/save@" not in action
            and "timeout --kill-after=60s 120m python3 tools/ci/bootstrap_guest.py" in bootstrap

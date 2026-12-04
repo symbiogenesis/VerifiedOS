@@ -122,10 +122,7 @@ jobs:
       fail-fast: false
       matrix:
         platform: [Ubuntu, Windows]
-        shard: [1, 2, 3, 4, 5, 6, 7, 8]
-        exclude:
-          - {platform: Ubuntu, shard: 7}
-          - {platform: Ubuntu, shard: 8}
+        shard: [1, 2, 3, 4]
         # Each of the first two includes adds its platform's image label and partition
         # count to that platform's combinations. Explicit labels make an image move a
         # reviewed edit; the job names carry the platform alone, so moving an image
@@ -133,8 +130,8 @@ jobs:
         # adds a combination of its own, spelled in full with the label its platform's
         # shards take: that platform's unpartitioned job, which takes no partition count.
         include:
-          - {platform: Ubuntu, runner: ubuntu-26.04, shards: 6}
-          - {platform: Windows, runner: windows-2025-vs2026, shards: 8}
+          - {platform: Ubuntu, runner: ubuntu-26.04, shards: 4}
+          - {platform: Windows, runner: windows-2025-vs2026, shards: 4}
           - {platform: Ubuntu, shard: unpartitioned, runner: ubuntu-26.04}
           - {platform: Windows, shard: unpartitioned, runner: windows-2025-vs2026}
     steps:
