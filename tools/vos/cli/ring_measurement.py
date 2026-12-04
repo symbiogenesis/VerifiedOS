@@ -4,12 +4,13 @@
 import argparse
 import hashlib
 import json
+import sys
 from dataclasses import asdict
 from pathlib import Path
 
 from vos import corpus
 from vos import ring as ring_owner
-from vos.ring_measurement import SCOPE, analyze
+from vos.ring_measurement import SCOPE, analyze, project_scalar
 
 
 def _display(value: str) -> str:
@@ -24,13 +25,40 @@ def _evidence(report: dict[str, object]) -> None:
             print(f"  {field}: {json.dumps(report[field], sort_keys=True)}")
 
 
+def _project_scalar(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(
+        suggest_on_error=True, prog="run.py ring-measurement --project-scalar",
+        description="Project one bounded copy-ring replay and its independently supplied charges.",
+    )
+    parser.add_argument("evidence", type=Path, help="scalar ring layout and expected identities")
+    parser.add_argument("--charges", type=Path, required=True, help="independent scalar charge evidence")
+    parser.add_argument("--elf", type=Path, required=True, help="exact scalar ELF")
+    parser.add_argument("--trace", type=Path, required=True, help="exact scalar commit trace")
+    args = parser.parse_args(argv)
+    try:
+        report = project_scalar(args.evidence.read_bytes(), args.charges.read_bytes(),
+                                args.elf.read_bytes(), args.trace.read_bytes(), corpus.find_root())
+        rendered = json.dumps(report, indent=2)
+    except (OSError, ValueError, RecursionError) as error:
+        print(f"FAIL ring-measurement scalar projection: {_display(str(error))}", file=sys.stderr)
+        return 2
+    print(rendered)
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(suggest_on_error=True, prog="run.py ring-measurement", description=__doc__)
+    args_list = sys.argv[1:] if argv is None else argv
+    if args_list[:1] == ["--project-scalar"]:
+        return _project_scalar(args_list[1:])
+    parser = argparse.ArgumentParser(
+        suggest_on_error=True, prog="run.py ring-measurement", description=__doc__,
+        epilog="Use --project-scalar --help to project a bounded scalar copy-ring replay.",
+    )
     parser.add_argument("capture", type=Path, help="ring capture JSON under roster-measurement")
     parser.add_argument("--expected-identity", type=Path, required=True,
                         help="independent roster, image, composition and capture identities")
     parser.add_argument("--json", action="store_true", help="emit identities, accounting and exact rates")
-    args = parser.parse_args(argv)
+    args = parser.parse_args(args_list)
     root = corpus.find_root()
     report: dict[str, object] = {"scope": SCOPE, "milestone_acceptance": "open"}
     try:
