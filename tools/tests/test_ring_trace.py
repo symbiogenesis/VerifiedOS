@@ -11,6 +11,7 @@ from dataclasses import replace
 from io import StringIO
 from pathlib import Path
 from typing import Any
+from unittest.mock import patch
 
 from tests.harness import TOOLS, Case, ensure
 from vos import asm, copy_notification, copy_service, corpus, image
@@ -448,17 +449,36 @@ def _capture_projection() -> None:
         trace_path.write_bytes(raw)
         args = ["--project-scalar", str(evidence_path), "--charges", str(charges_path),
                 "--elf", str(elf_path), "--trace", str(trace_path)]
+        read_bytes = Path.read_bytes
+
+        def read_small_input(path: Path) -> bytes:
+            if path == trace_path:
+                raise AssertionError("the raw trace must be streamed")
+            return read_bytes(path)
+
         stdout, stderr = StringIO(), StringIO()
-        with redirect_stdout(stdout), redirect_stderr(stderr):
+        with patch.object(Path, "read_bytes", read_small_input), redirect_stdout(stdout), redirect_stderr(stderr):
             code = cli.main(args)
         ensure(code == 0 and json.loads(stdout.getvalue()) == result and not stderr.getvalue(),
                "the public command must emit the bound projection")
-        trace_path.write_bytes(trailing)
-        stdout, stderr = StringIO(), StringIO()
-        with redirect_stdout(stdout), redirect_stderr(stderr):
-            code = cli.main(args)
-        ensure(code == 2 and not stdout.getvalue() and "raw scalar trace differs" in stderr.getvalue(),
-               "the public command must withhold a projection after input drift")
+
+        cutoff = "\n".join(_trace(effects[:-1])).encode()
+        cutoff_digest = hashlib.sha256(cutoff).hexdigest()
+        controls = (
+            (raw + b"\nlate non-commit output\n", encode(charges), "raw scalar trace differs"),
+            (trailing, encode(charges), "raw scalar trace differs"),
+            (cutoff, encode({**charges, "raw_trace_sha256": cutoff_digest}, raw_trace_sha256=cutoff_digest),
+             "completed drain and terminal write"),
+        )
+        for traced, (descriptor, charge_bytes), refusal in controls:
+            trace_path.write_bytes(traced)
+            evidence_path.write_bytes(descriptor)
+            charges_path.write_bytes(charge_bytes)
+            stdout, stderr = StringIO(), StringIO()
+            with redirect_stdout(stdout), redirect_stderr(stderr):
+                code = cli.main(args)
+            ensure(code == 2 and not stdout.getvalue() and refusal in stderr.getvalue(),
+                   f"the public command must withhold the projection: {refusal}")
 
 
 def _split_loads() -> None:

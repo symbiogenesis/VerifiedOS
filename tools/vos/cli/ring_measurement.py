@@ -37,7 +37,7 @@ def _project_scalar(argv: list[str]) -> int:
     args = parser.parse_args(argv)
     try:
         report = project_scalar(args.evidence.read_bytes(), args.charges.read_bytes(),
-                                args.elf.read_bytes(), args.trace.read_bytes(), corpus.find_root())
+                                args.elf.read_bytes(), args.trace, corpus.find_root())
         rendered = json.dumps(report, indent=2)
     except (OSError, ValueError, RecursionError) as error:
         print(f"FAIL ring-measurement scalar projection: {_display(str(error))}", file=sys.stderr)

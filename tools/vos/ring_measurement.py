@@ -316,7 +316,7 @@ def _scalar_layout(value: Json) -> CopyRingLayout:
     )
 
 
-def project_scalar(descriptor: bytes, charge_bytes: bytes, elf_bytes: bytes, trace_bytes: bytes,
+def project_scalar(descriptor: bytes, charge_bytes: bytes, elf_bytes: bytes, raw_trace: bytes | Path,
                    root: Path) -> dict[str, Json]:
     """Join the bounded replay to supplied charges and project one analyzer ring entry."""
     bindings = {"elf_sha256", "raw_trace_sha256", "declaration_sha256"}
@@ -351,7 +351,7 @@ def project_scalar(descriptor: bytes, charge_bytes: bytes, elf_bytes: bytes, tra
     expected = CopyRingInputs(_digest(evidence["elf_sha256"], "elf_sha256"),
                               _digest(evidence["raw_trace_sha256"], "raw_trace_sha256"),
                               layout, ring["capacity"], ring["index_span"])
-    observation = observe_bound_copy_ring(elf_bytes, trace_bytes, expected)
+    observation = observe_bound_copy_ring(elf_bytes, raw_trace, expected)
     if (observation.trailing_takes or observation.trailing_notification_orders
             or observation.trailing_queue_high_water):
         raise ValueError("scalar copy ring has activity or outstanding work after its last checkpoint")

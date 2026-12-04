@@ -3,9 +3,10 @@
 
 import hashlib
 from collections import deque
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from itertools import pairwise
+from pathlib import Path
 
 from vos import copy_envelope, image, trace
 from vos.kernelrun import parse_record
@@ -105,12 +106,12 @@ class CopyRingInputs:
     span: int
 
 
-def observe_bound_copy_ring(elf_bytes: bytes, raw_trace: bytes,
+def observe_bound_copy_ring(elf_bytes: bytes, raw_trace: bytes | Path,
                             expected: CopyRingInputs) -> CopyRingObservation:
-    """Replay one scalar image and trace against an independently supplied layout."""
+    """Replay one scalar image and trace, streaming a trace supplied as a file."""
     if hashlib.sha256(elf_bytes).hexdigest() != expected.elf_sha256:
         raise ValueError("scalar ELF differs from its expected digest")
-    if hashlib.sha256(raw_trace).hexdigest() != expected.raw_trace_sha256:
+    if isinstance(raw_trace, bytes) and hashlib.sha256(raw_trace).hexdigest() != expected.raw_trace_sha256:
         raise ValueError("raw scalar trace differs from its expected digest")
 
     elf = copy_envelope.read_fixed_loads(elf_bytes)
@@ -144,8 +145,22 @@ def observe_bound_copy_ring(elf_bytes: bytes, raw_trace: bytes,
             or any(send < segment.address + len(segment.data) and segment.address < send + 8
                    for segment in elf.segments)):
         raise ValueError("copy notification word requires aligned MMIO outside loaded extents")
-    return _observe_copy_ring(raw_trace.decode("utf-8").splitlines(), layout,
-                              capacity=expected.capacity, span=expected.span, elf=elf)
+    if isinstance(raw_trace, bytes):
+        return _observe_copy_ring(raw_trace.decode("utf-8").splitlines(), layout,
+                                  capacity=expected.capacity, span=expected.span, elf=elf)
+
+    digest = hashlib.sha256()
+    with raw_trace.open("rb") as stream:
+        def traced_lines() -> Iterator[str]:
+            for line in stream:
+                digest.update(line)
+                yield line.decode("utf-8")
+
+        result = _observe_copy_ring(traced_lines(), layout, capacity=expected.capacity,
+                                    span=expected.span, elf=elf)
+    if digest.hexdigest() != expected.raw_trace_sha256:
+        raise ValueError("raw scalar trace differs from its expected digest")
+    return result
 
 
 def observe_copy_ring(lines: Iterable[str], layout: CopyRingLayout, *, capacity: int,
