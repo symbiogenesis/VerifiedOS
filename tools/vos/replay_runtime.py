@@ -20,6 +20,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import IO, Never
 
+from vos import env
 from vos.receipts import digest
 from vos.replay_envelope import EnvelopeLimits, create, verify
 from vos.replay_record import (
@@ -97,8 +98,9 @@ class _Pipe:
     _deadline: float
 
     def __init__(self, executable: Path, configuration: Path, work: Path, mode: str) -> None:
-        if (sys.platform == "win32" or not work.is_absolute() or not work.is_dir()
-                or not work.is_relative_to(Path("/root/build"))):
+        build_root = env.load(toolchain=False).build_root.resolve()
+        if (sys.platform == "win32" or not work.is_absolute() or work.is_symlink()
+                or not work.is_dir() or not work.resolve().is_relative_to(build_root)):
             _fail("native work directory must be an existing assigned build lane")
         self._process = subprocess.Popen([str(executable), mode, str(configuration)], cwd=work,
                                          stdin=subprocess.PIPE, stdout=subprocess.PIPE,

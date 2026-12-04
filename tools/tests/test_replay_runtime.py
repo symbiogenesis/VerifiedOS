@@ -3,6 +3,7 @@
 
 import hashlib
 import json
+import os
 import secrets
 import shutil
 import subprocess
@@ -11,7 +12,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import replace
 from pathlib import Path
 from typing import override
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from tests.harness import Case, ensure
 from vos import env, receipts, replay_runtime
@@ -473,7 +474,41 @@ def _native() -> None:
     (work / "receipt.json").write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8", newline="")
 
 
+def _custom_build_root() -> None:
+    """Accept an assigned lane under a custom `VOS_BUILD_ROOT` while refusing escapes."""
+    with tempfile.TemporaryDirectory(prefix="vos-replay-root-") as directory:
+        root = Path(directory).resolve()
+        build_root = root / "custom-build"
+        work = build_root / "lane-test"
+        outside = root / "outside"
+        work.mkdir(parents=True)
+        outside.mkdir()
+        link = build_root / "symlink-lane"
+        link.symlink_to(outside)
+        fake_process = MagicMock(spec=subprocess.Popen)
+        fake_process.stdout = MagicMock()
+        fake_process.stdout.fileno.return_value = 0
+        fake_process.stdin = MagicMock()
+        fake_process.poll.return_value = 0
+        with (patch.dict(os.environ, {"VOS_BUILD_ROOT": str(build_root)}),
+              patch.object(subprocess, "Popen", return_value=fake_process) as popen,
+              patch.object(os, "set_blocking"),
+              patch.object(replay_runtime.selectors, "DefaultSelector")):
+            pipe = replay_runtime._Pipe(root / "exe", root / "cfg", work, "capture")
+            popen.assert_called_once()
+            pipe.close()
+            for bad in (outside, work / ".." / ".." / "outside", link,
+                        Path("relative"), build_root / "missing"):
+                try:
+                    replay_runtime._Pipe(root / "exe", root / "cfg", bad, "capture")
+                except ReplayRuntimeError:
+                    pass
+                else:
+                    raise AssertionError(f"work path outside VOS_BUILD_ROOT was admitted: {bad}")
+
+
 def cases() -> list[Case]:
     return [Case("development-keys-modes-and-inputs", _parameters),
             Case("buffered-second-frame-stays-bounded", _buffered_bound),
+            Case("custom-build-root-bounds-native-work", _custom_build_root, lane="guest"),
             Case("actual-generated-sail-capture-replay-and-refusals", _native, slow=True, lane="toolchain")]

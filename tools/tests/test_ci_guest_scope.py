@@ -14,6 +14,12 @@ from tests.harness import TOOLS, Case, ensure
 
 WORKFLOW = TOOLS.parent / ".github/workflows/guest-gates.yml"
 LANES = ("model", "rtl", "proofs")
+TOOLCHAINS = {
+    "model": "--toolchain sail --toolchain rocq",
+    "rtl": "--toolchain sail --toolchain rtl",
+    "proofs": "--toolchain rocq",
+}
+SAVERS = {"sail": "model", "rocq": "proofs", "rtl": "rtl"}
 
 
 def _plan() -> str:
@@ -55,6 +61,25 @@ def _wiring() -> None:
     for lane in LANES:
         ensure(f'grep -q "^guest-{lane}-$GITHUB_SHA-"' in previous[0],
                f"a partial manual run cannot supply the {lane} lane's scheduled evidence")
+    gate_steps = workflows._step_texts(gates)
+    for layer, saver in SAVERS.items():
+        key_line = f"          key: ${{{{ steps.{layer}-toolchain.outputs.cache-primary-key }}}}"
+        savers = [
+            step for step in gate_steps
+            if any("actions/cache/save@" in value
+                   for value in workflows._step_values(step, "uses"))
+            and key_line in workflows._step_block(step, "with")
+        ]
+        ensure(len(savers) == 1,
+               f"toolchain layer {layer} must have exactly one cache-save step")
+        expected_if = (
+            f"${{{{ github.ref == 'refs/heads/main' && matrix.lane == '{saver}' "
+            f"&& steps.bootstrap.outcome == 'success' "
+            f"&& steps.{layer}-toolchain.outputs.cache-hit != 'true' }}}}"
+        )
+        ensure(workflows._step_values(savers[0], "if") == [expected_if],
+               f"toolchain layer {layer} must save only on {saver}: "
+               f"{workflows._step_values(savers[0], 'if')!r}")
 
 
 def _run(lanes: str, *, event: str = "workflow_dispatch", force_all: bool = False
@@ -84,10 +109,9 @@ def _selection() -> None:
                f"requested {requested!r} allocated the wrong lanes: {rows!r}")
         for row in rows:
             lane = row["lane"]
-            ensure(row["cache_lane"] == ("proofs" if lane == "proofs" else "model")
-                   and row["toolchains"] == ("--toolchain rocq" if lane == "proofs" else
-                                              "--toolchain sail --toolchain rtl --toolchain rocq"),
-                   f"selection changed {lane}'s toolchain or cache ownership")
+            ensure(set(row) == {"lane", "toolchains"}
+                   and row["toolchains"] == TOOLCHAINS[lane],
+                   f"selection changed {lane}'s toolchain ownership")
         ensure(summary == f"Guest CI lanes: `{','.join(expected)}`.\n",
                "the summary records exactly the selected lane set")
 
@@ -115,6 +139,6 @@ def _full_overrides() -> None:
 
 def cases() -> list[Case]:
     return [Case("guest selection precedes toolchain runner allocation", _wiring),
-            Case("guest selections preserve lane and cache ownership", _selection, lane="guest"),
+            Case("guest selections preserve lane and toolchain ownership", _selection, lane="guest"),
             Case("invalid guest selections allocate no matrix", _refusals, lane="guest"),
             Case("full acceptance overrides selective handoffs", _full_overrides, lane="guest")]
