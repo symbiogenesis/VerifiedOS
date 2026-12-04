@@ -113,16 +113,32 @@ the first-slice and copy-service evaluations during that work.
 
 ### VerifiedOS inputs for native IR review
 
+The `fed50ab` Stage 0 replay binds the packet validator and copy-service sources,
+the lowering, and the Rocq module to the live Q25dd handoff. It checks both
+clients across nine IR rule families with zero unknown sites and byte-identical
+proof erasure. Rocq and `rocqchk` check eight theorems with zero axioms. All five
+controls refuse, covering an unknown operation, widened capability bounds, a
+capability spill to an integer slot, an unbounded loop, and a missing loan
+restoration on error. [Pinned Q25dd Stage 0 replay](../retained-evidence/holdfast-native-ir-fed50ab-20261204/manifest.json), SHA256 `1eb2a225f2d9dd3ca854fed5f9cc88c7e3a100a1cf053ddc481f97b4389ae3ad`.
+
+The trial checks the abstract Rocq evaluator separately from the two clients'
+lowered IR. Q25dd still needs a checked interpretation of those emitted terms.
+The evaluator addresses memory through a `nat -> N` map and calls by a static
+function index. Its target interpretation must relate the abstract capability
+fields, slots and loans to live object bounds, rights, initialized bytes and
+granule-indexed tags. A protected call also needs the composition-bound import
+sentry, the `cjalr cra, c5, 0` link, tag-preserving argument and stack transfers,
+declared capability grants, and the protected backward return.
+[Stage 0 evaluator](https://github.com/symbiogenesis/VelaLang/blob/fed50ab17284e0e077467f183abef6658e4aeecc/tools/rocq/native_stage0_ir.v) ·
+[Canonical tag and memory bindings](../../assurance/sail-memory-bindings.md#bound-and-remaining-acceptance) ·
+[Purecap calls and returns](../contracts/purecap-abi.md#4-calls-and-returns)
+
 The native IR's scalar target is the frozen instruction profile and the
-composition's purecap ABI. At calls, the IR interpretation must account for
-the protected entry and return, tag-preserving argument and stack transfers,
-and capability grants. Q35p and Q35b supply the qualified memory bindings and
+composition's purecap ABI. Q35p and Q35b supply the qualified memory bindings and
 canonical emitted term. Q25dh consumes those identities for instruction
 selection and linkage. Q25di joins contextual, leakage and cost preservation
 to the artifact-level certificate and source correspondence for the exact
 bytes. [Instruction profile](../../hardware/isa-profile.md) ·
-[Purecap calls and returns](../contracts/purecap-abi.md#4-calls-and-returns) ·
-[Canonical qualification](../../assurance/sail-memory-bindings.md#bound-and-remaining-acceptance) ·
 [Final-byte correspondence](../../spec.md#r-05-026)
 
 For the resident closure, Q25dj and Q25dk establish the distributable producer
