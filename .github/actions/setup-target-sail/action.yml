@@ -15,6 +15,7 @@ runs:
         run: bash "$GITHUB_ACTION_PATH/setup.sh" recipe
 
       - name: Restore the Sail toolchain
+        id: sail-toolchain
         # Guest CI's Sail installation, restored read-only: the key and the path
         # list must equal guest-gates.yml's for its saved cache to match.
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -26,6 +27,21 @@ runs:
             !~/verifiedos-guest/opam/log
             !~/verifiedos-guest/opam/repo/state-*.cache
           key: guest-toolchains-v2-sail-${{ runner.os }}-${{ runner.arch }}-${{ steps.image.outputs.version }}-${{ steps.recipe.outputs.identity }}
+
+      - name: Restore guest source downloads
+        if: ${{ steps.sail-toolchain.outputs.cache-hit != 'true' }}
+        # Guest CI's model-lane download cache, restored read-only if the toolchain
+        # installation misses, matching guest-gates.yml's GUEST_DOWNLOAD_PATHS.
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/verifiedos-guest/.verifiedos-guest-root
+            ~/verifiedos-guest/downloads/opam-repositories
+            ~/verifiedos-guest/opam/download-cache
+            ~/verifiedos-guest/opam-rocq/download-cache
+            ~/verifiedos-guest/build/verilator-*-source/*.tar.gz
+          key: guest-downloads-v2-model-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/opam/sail.lock', 'tools/opam/proof-gate.lock', 'tools/ci/bootstrap_guest.py', 'tools/vos/opam_client.py', 'tools/vos/cli/rtl.py', 'tools/vos/receipts.py') }}
+          restore-keys: guest-downloads-v2-model-${{ runner.os }}-${{ runner.arch }}-
 
       - name: Bootstrap the Sail toolchain
         id: bootstrap
@@ -51,4 +67,15 @@ runs:
             ${{ env.VOS_BUILD_DIR }}/model/sail_smt_cache.identity.json
           key: guest-sail-memo-v2-${{ runner.os }}-${{ runner.arch }}-${{ steps.image.outputs.version }}-${{ steps.solver.outputs.identity }}-${{ hashFiles('model/model/**') }}
           restore-keys: guest-sail-memo-v2-${{ runner.os }}-${{ runner.arch }}-${{ steps.image.outputs.version }}-${{ steps.solver.outputs.identity }}-
+
+      - name: Restore the compiler cache
+        # guest-gates.yml's compiler cache under the same Sail recipe and runner image;
+        # restored read-only after bootstrap exports CCACHE_DIR, and never saved here.
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ env.CCACHE_DIR }}
+            !${{ env.CCACHE_DIR }}/tmp
+          key: guest-ccache-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.image.outputs.version }}-${{ steps.recipe.outputs.identity }}-${{ hashFiles('model/**') }}
+          restore-keys: guest-ccache-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.image.outputs.version }}-${{ steps.recipe.outputs.identity }}-
 

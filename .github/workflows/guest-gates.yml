@@ -389,10 +389,10 @@ jobs:
           # the compiler's size and modification time, and every runner builds at the same
           # paths. The image's version binds the compiler itself, its preinstalled clang,
           # so a hit is the object the compile would produce. The lineage never crosses
-          # a toolchain recipe either, and the hash names the model a sweep compiled.
-          key: guest-ccache-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.image.outputs.version }}-${{ steps.recipe.outputs.identity }}-${{ hashFiles('model/**') }}
+          # a Sail toolchain recipe either, and the hash names the model a sweep compiled.
+          key: guest-ccache-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.image.outputs.version }}-${{ steps.recipe.outputs.sail }}-${{ hashFiles('model/**') }}
           # An older model's objects hit wherever a unit's inputs are unchanged.
-          restore-keys: guest-ccache-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.image.outputs.version }}-${{ steps.recipe.outputs.identity }}-
+          restore-keys: guest-ccache-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.image.outputs.version }}-${{ steps.recipe.outputs.sail }}-
           # A cold run compiles every unit.
           lookup-only: ${{ env.GUEST_COLD == 'true' }}
 
