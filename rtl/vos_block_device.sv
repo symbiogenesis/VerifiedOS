@@ -17,7 +17,7 @@ module vos_block_device #(
   output logic [63:0] rsp_data_o,
   input logic step_i, backend_error_i,
   input logic [BlockBytes*8-1:0] backend_read_i,
-  output logic backend_commit_o, backend_tear_o,
+  output logic backend_request_o, backend_commit_o, backend_tear_o,
   output logic [1:0] backend_command_o,
   output logic [63:0] backend_block_o,
   output logic [BlockBytes*8-1:0] backend_payload_o
@@ -51,6 +51,8 @@ module vos_block_device #(
   assign data_window = req_offset_i >= BLKDEV_DATA_OFFSET && req_offset_i < BLKDEV_DATA_OFFSET + 64'(BlockBytes);
   assign word_index = int'((req_offset_i - BLKDEV_DATA_OFFSET) >> 3);
   assign final_step = status_q == Busy && step_i && remaining_q == 1;
+  // The host needs to see the request before supplying the completion result.
+  assign backend_request_o = !reset_i && final_step;
   assign backend_commit_o = !reset_i && final_step && !backend_error_i;
   assign backend_tear_o = status_q == Busy && command_q == Write
                          && (reset_i || (final_step && backend_error_i));

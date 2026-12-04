@@ -10,7 +10,7 @@ module q49c_block_protocol
   output logic [$clog2(VosApertureCount)-1:0] endpoint_o,
   output logic response_o, fault_o, tag_o,
   output logic [63:0] data_o,
-  output logic commit_o, tear_o,
+  output logic backend_request_o, commit_o, tear_o,
   output logic [1:0] command_o,
   output logic [63:0] block_o, payload_o
 );
@@ -28,6 +28,6 @@ module q49c_block_protocol
     .req_offset_i(64'(address_i) - BlockBase), .req_data_i(data_i), .req_bytes_i(bytes_i),
     .rsp_valid_o(response_o), .rsp_error_o(fault_o), .rsp_tag_o(tag_o), .rsp_data_o(data_o),
     .step_i, .backend_error_i, .backend_read_i('0),
-    .backend_commit_o(commit_o), .backend_tear_o(tear_o),
+    .backend_request_o, .backend_commit_o(commit_o), .backend_tear_o(tear_o),
     .backend_command_o(command_o), .backend_block_o(block_o), .backend_payload_o(payload_o));
 endmodule

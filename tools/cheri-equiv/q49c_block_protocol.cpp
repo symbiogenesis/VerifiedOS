@@ -192,7 +192,8 @@ class Comparison {
     const bool tear = kind == 4 || kind == 5;
     records(reset ? "reset" : "progress", rtl.commit_o ? 2 : rtl.tear_o ? (reset ? 5 : 4) : 0);
     require(sail.events.size() == (kind != 0), sail.place, "unexpected Sail backend effect count");
-    require(rtl.commit_o == commit && rtl.tear_o == tear && !rtl.response_o,
+    require(rtl.backend_request_o == (kind == 2 || kind == 4) &&
+                rtl.commit_o == commit && rtl.tear_o == tear && !rtl.response_o,
             sail.place, "RTL backend event position disagrees with Sail");
     if (kind != 0) {
       const Event &event = sail.events.front();

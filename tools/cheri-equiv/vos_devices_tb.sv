@@ -7,7 +7,7 @@ module vos_devices_tb;
   logic bv = 0, bw = 0, bo = 1, step = 0, backend_error = 0;
   logic [63:0] ba = 0, bd = 0, br;
   logic [4:0] bn = 8;
-  logic brv, bre, brt, commit, tear;
+  logic brv, bre, brt, backend_request, commit, tear;
   logic [1:0] command;
   logic [63:0] block_number;
   logic [511:0] payload, backend_read, mask = '0;
@@ -28,7 +28,8 @@ module vos_devices_tb;
     .req_ordinary_i(bo), .req_offset_i(ba), .req_data_i(bd), .req_bytes_i(bn),
     .rsp_valid_o(brv), .rsp_error_o(bre), .rsp_tag_o(brt), .rsp_data_o(br),
     .step_i(step), .backend_error_i(backend_error), .backend_read_i(backend_read),
-    .backend_commit_o(commit), .backend_tear_o(tear), .backend_command_o(command),
+    .backend_request_o(backend_request), .backend_commit_o(commit), .backend_tear_o(tear),
+    .backend_command_o(command),
     .backend_block_o(block_number), .backend_payload_o(payload));
   vos_uart uartdev(.clk_i(clk), .reset_i(reset), .req_valid_i(uv), .req_write_i(uw),
     .req_ordinary_i(uo), .req_offset_i(ua), .req_data_i(ud), .req_bytes_i(un),
@@ -42,6 +43,7 @@ module vos_devices_tb;
   assign backend_read = block_number < 2 ? media_image[int'(block_number)] : '0;
   // This is the explicit synchronous media_image boundary, not host persistence.
   always @(posedge clk) begin
+    if (commit && !backend_request) $fatal(1, "block commit without backend request");
     if (tear) media_image[int'(block_number)] <= (media_image[int'(block_number)] & ~mask) | (payload & mask);
     else if (commit && command == 2) media_image[int'(block_number)] <= payload;
   end
