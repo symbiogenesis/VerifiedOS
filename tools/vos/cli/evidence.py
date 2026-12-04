@@ -184,9 +184,11 @@ def run(build: bool = True, out: Path | None = None, proofs: bool = True) -> Rep
             lock = env.build_lock(e.build_dir)
             try:
                 build_record = model_cli.verified_build(e)
-                with ThreadPoolExecutor(max_workers=1) as pool:
+                middle = MEMBERS[1:-1]
+                with ThreadPoolExecutor(max_workers=1 + len(middle)) as pool:
                     proof = pool.submit(_launch, MEMBERS[-1]) if proofs else None
-                    results.extend(_launch(member) for member in MEMBERS[1:-1])
+                    middle_futures = [pool.submit(_launch, member) for member in middle]
+                    results.extend(future.result() for future in middle_futures)
                     if proof is not None:
                         results.append(proof.result())
                 faults.extend(f"{result.name}: exited {result.exit_code}"

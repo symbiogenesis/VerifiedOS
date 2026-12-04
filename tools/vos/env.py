@@ -233,8 +233,13 @@ def _ccache_args() -> list[str]:
 
 def _compiler_args() -> list[str]:
     """Return CMake flags selecting `clang`/`clang++` when available on `PATH`."""
-    if bool(shutil.which("clang")) and bool(shutil.which("clang++")):
-        return ["-DCMAKE_C_COMPILER=clang", "-DCMAKE_CXX_COMPILER=clang++"]
+    c_compiler = shutil.which("clang")
+    cxx_compiler = shutil.which("clang++")
+    if c_compiler is not None and cxx_compiler is not None:
+        return [
+            f"-DCMAKE_C_COMPILER={Path(c_compiler).absolute()}",
+            f"-DCMAKE_CXX_COMPILER={Path(cxx_compiler).absolute()}",
+        ]
     return []
 
 

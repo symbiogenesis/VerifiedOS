@@ -28,6 +28,8 @@ Core build and validation commands (executed in the WSL guest toolchain via
 - `keepalive`: hold the WSL guest distribution up for a bounded duration.
 """
 
+from __future__ import annotations
+
 import argparse
 import contextlib
 import hashlib
@@ -42,32 +44,81 @@ import tempfile
 import threading
 import time
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from typing import IO, cast
+from types import ModuleType
+from typing import IO, TYPE_CHECKING, cast
 
 from vos import (
-    asm,
-    block_persistence,
-    capability_traffic,
     cli,
     commands,
-    compose,
-    config,
-    differential,
     env,
     freezeschema,
-    image,
-    model_corpus,
-    model_dependencies,
-    native_build,
-    python_dependencies,
-    receipts,
-    rocqterm,
     sailbundle,
-    trace,
 )
+
+if TYPE_CHECKING:
+    from vos import asm, differential, native_build, rocqterm
+
+_LAZY_LOCK = threading.Lock()
+_LAZY_MODULES: dict[str, ModuleType] = {}
+
+
+def __getattr__(name: str) -> ModuleType:
+    """Defer heavy sibling imports until needed so lightweight CLI commands stay fast."""
+    with _LAZY_LOCK:
+        cached = _LAZY_MODULES.get(name)
+        if cached is not None:
+            return cached
+        match name:
+            case "asm":
+                from vos import asm
+                loaded: ModuleType = asm
+            case "block_persistence":
+                from vos import block_persistence
+                loaded = block_persistence
+            case "capability_traffic":
+                from vos import capability_traffic
+                loaded = capability_traffic
+            case "compose":
+                from vos import compose
+                loaded = compose
+            case "config":
+                from vos import config
+                loaded = config
+            case "differential":
+                from vos import differential
+                loaded = differential
+            case "image":
+                from vos import image
+                loaded = image
+            case "model_corpus":
+                from vos import model_corpus
+                loaded = model_corpus
+            case "model_dependencies":
+                from vos import model_dependencies
+                loaded = model_dependencies
+            case "native_build":
+                from vos import native_build
+                loaded = native_build
+            case "python_dependencies":
+                from vos import python_dependencies
+                loaded = python_dependencies
+            case "receipts":
+                from vos import receipts
+                loaded = receipts
+            case "rocqterm":
+                from vos import rocqterm
+                loaded = rocqterm
+            case "trace":
+                from vos import trace
+                loaded = trace
+            case _:
+                raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+        _LAZY_MODULES[name] = loaded
+        globals()[name] = loaded
+        return loaded
 
 # Shared handler signature, recovered from argparse with a cast before dispatch.
 type Command = Callable[[env.Environment, argparse.Namespace], int]
@@ -109,6 +160,8 @@ def build_inputs(root: Path, *extra: str) -> dict[str, str]:
 
     Fails closed if any entry in `BUILD_GITLINKS` is missing or not a pinned gitlink.
     """
+    from vos import python_dependencies, receipts
+
     implementation = python_dependencies.sources(root, BUILD_ENTRYPOINTS)
     manifest = receipts.inputs(root, *BUILD_INPUTS, *implementation, *extra)
     missing = set(implementation) - manifest.keys()
@@ -122,6 +175,8 @@ def build_inputs(root: Path, *extra: str) -> dict[str, str]:
 
 
 def _generator_identity() -> rocqterm.GeneratorIdentity:
+    from vos import rocqterm
+
     sail = shutil.which("sail")
     if sail is None:
         raise ValueError("the selected Sail generator is missing")
@@ -141,6 +196,8 @@ def _observed_revision(e: env.Environment) -> str:
 
 def build_identity(e: env.Environment) -> dict[str, object]:
     """Return the source closure, selected tools, and build options of a model run."""
+    from vos import receipts
+
     if e.model.resolve() != (e.root / "model").resolve():
         raise ValueError("recorded builds require this checkout's model; unset VOS_MODEL")
     compilers = [arg.split("=", 1)[1] for arg in e.compilers if "=" in arg]
@@ -155,6 +212,8 @@ def build_identity(e: env.Environment) -> dict[str, object]:
 
 def build_artifacts(directory: Path, model_root: Path) -> dict[str, str]:
     """Return digests of `BUILD_ARTIFACTS` and the verified downloaded ELF suite inputs."""
+    from vos import model_corpus, receipts
+
     inputs = model_corpus.sweep_corpus(directory, model_root)
     recorded = receipts.snapshot(directory, [directory / rel for rel in BUILD_ARTIFACTS])
     base = directory.resolve()
@@ -165,6 +224,8 @@ def build_artifacts(directory: Path, model_root: Path) -> dict[str, str]:
 
 def verified_build(e: env.Environment, *, fast: bool = False) -> dict[str, object]:
     """Read a successful build receipt and reject stale sources or artifacts."""
+    from vos import native_build, receipts
+
     log = e.log("model-build-fast" if fast else "model-build")
     path = log.with_suffix(".json")
     raw: object = json.loads(path.read_text(encoding="utf-8"))
@@ -226,6 +287,8 @@ def configure_command(e: env.Environment, build_dir: Path,
     selected_sail = [f"-DSAIL_BIN={sail}"] if sail is not None else []
     if source_only:
         return [*common, "-DVOS_MODEL_OFFLINE=ON", *(extra or []), *selected_sail]
+    from vos import model_corpus
+
     test_version = model_corpus.test_corpus_version(e.model)
     return [
         *common,
@@ -242,6 +305,8 @@ def configure_command(e: env.Environment, build_dir: Path,
 
 def _prepared_options(e: env.Environment, build_dir: Path, *, source_only: bool = False) -> list[str]:
     """Keep ordered loader selection in the graph as well as in the receipt."""
+    from vos import model_dependencies
+
     options = [] if source_only else model_dependencies.prepare(
         e.model, build_dir, offline=e.model_offline, cache_root=e.lane_root / "model-dependencies")
     identity = json.dumps({"generator": _generator_identity(), "memo_binding": 1},
@@ -266,11 +331,13 @@ def _configure(e: env.Environment, build_dir: Path,
 
 def cmd_dependencies(e: env.Environment, args: argparse.Namespace) -> int:
     """Materialize verified inputs without configuring or compiling the model."""
+    from vos import model_dependencies
+
     directory = e.fast_build_dir if args.fast else e.build_dir
     lock = env.build_lock(directory)
     try:
         flags = model_dependencies.prepare(e.model, directory, offline=e.model_offline,
-                                            cache_root=e.lane_root / "model-dependencies")
+                                           cache_root=e.lane_root / "model-dependencies")
     except (OSError, ValueError, RuntimeError) as err:
         print(f"model preparation refused: {err}", file=sys.stderr)
         return 1
@@ -305,9 +372,17 @@ def cmd_typecheck(e: env.Environment, args: argparse.Namespace) -> int:
     """Typecheck the curated model without emitting code."""
     _require("sail", SAIL_HOW)
     solver = _solver_identity()
+    primary_fast = e.build_root / f"{env.MODEL_TREE}-fast"
+    memo_donors = [
+        e.primary_typecheck_cache,
+        e.build_dir / BUILD_MEMO,
+        e.fast_build_dir / BUILD_MEMO,
+        e.primary_build_dir / BUILD_MEMO,
+        primary_fast / BUILD_MEMO,
+    ]
     # Lock the lane's typecheck memo cache because Sail rewrites it whole on exit.
     with env.hold_lock(e.typecheck_cache, "a typecheck"):
-        _seed_cache_file([e.primary_typecheck_cache], e.typecheck_cache, solver)
+        _seed_cache_file(memo_donors, e.typecheck_cache, solver)
         code = subprocess.run(
             ["sail", "--strict-var", "--strict-bitvector", "--strict-exponentials",
              "--memo-z3", "--memo-z3-path", str(e.typecheck_cache),
@@ -321,6 +396,8 @@ def cmd_typecheck(e: env.Environment, args: argparse.Namespace) -> int:
 def _bundle_source_identity(e: env.Environment, listed: list[str], inputs: bytes,
                             bundle_bytes: bytes) -> bytes:
     """Refuse a project or source change while the bundle emitter was reading it."""
+    from vos import rocqterm
+
     refreshed = rocqterm.listed_sources("sail", e.model)
     fresh = sailbundle.source_identity(e.root, refreshed, bundle_bytes)
     final_inputs = json.loads(fresh)
@@ -338,12 +415,15 @@ def cmd_bundle(e: env.Environment, args: argparse.Namespace) -> int:
     SMT memo cache), canonicalizes library paths via `[vos/sailbundle.py](../sailbundle.py)`,
     and verifies source provenance before updating or comparing the tracked bundle.
     """
+    from vos import receipts, rocqterm
+
     _require("sail", SAIL_HOW)
     build_dir = e.build_dir
     lock = env.build_lock(build_dir)
     scratch = e.lane_root / "bundle"
     try:
         solver = _seed_tree(e, build_dir, with_tests=False)
+        (build_dir / BUILD_MEMO).parent.mkdir(parents=True, exist_ok=True)
         tracked = e.root / sailbundle.BUNDLE
         scratch.mkdir(parents=True, exist_ok=True)
         before = tracked.read_bytes() if tracked.is_file() else None
@@ -436,6 +516,8 @@ def cmd_emit(e: env.Environment, args: argparse.Namespace) -> int:
                               "--target", EMIT_TARGET]):
             return 1
         _seal_memos(solver, build_dir / BUILD_MEMO)
+        from vos import config
+
         code, lines = config.validate(build_dir / SCHEMA, e.profile)
         print("\n".join(lines))
         return code
@@ -446,6 +528,8 @@ def cmd_emit(e: env.Environment, args: argparse.Namespace) -> int:
 
 def _ninja_commands(build_dir: Path) -> str:
     """Return the `ninja -t commands` output for `rocqterm.TARGET`."""
+    from vos import rocqterm
+
     done = subprocess.run(["ninja", "-C", str(build_dir), "-t", "commands",
                            rocqterm.TARGET], capture_output=True, encoding="utf-8",
                           errors="replace", check=False, timeout=120)
@@ -463,6 +547,8 @@ def _settled(e: env.Environment, build_dir: Path, code: int,
              listed: list[str], before: rocqterm.Inputs,
              sail: str, z3: str, tools: rocqterm.Toolchain) -> None:
     """Verify that Rocq emission exited zero, wrote all outputs, and had stable inputs/tools."""
+    from vos import rocqterm
+
     out = rocqterm.output_dir(build_dir)
     if code:
         raise rocqterm.TermError(f"{rocqterm.TARGET} exited {code}")
@@ -485,6 +571,8 @@ def cmd_rocq(e: env.Environment, args: argparse.Namespace) -> int:
         print("the term's identity names this checkout's model; unset VOS_MODEL",
               file=sys.stderr)
         return 1
+    from vos import receipts, rocqterm
+
     build_dir = e.source_build_dir
     out = rocqterm.output_dir(build_dir)
     lock = env.build_lock(build_dir)
@@ -727,12 +815,18 @@ def _ctest_stage(e: env.Environment, build_dir: Path, handle: IO[str],
 def _native_start(e: env.Environment, directory: Path,
                   stream: IO[str]) -> native_build.Manifest:
     """Refuse stale native reuse before any compile or test can consume it."""
-    if native_build.prepare(directory, e.model):
+    from vos import native_build
+
+    needs_clean, manifest = native_build.prepare_manifest(directory, e.model)
+    if needs_clean:
         code = env.stage("native-clean", ["cmake", "--build", str(directory),
                                           "--target", "clean"], stdout=stream, stderr=stream)
         if code:
             raise ValueError(f"native input invalidation could not clean the build: exit {code}")
-    return native_build.configured(directory, e.model)
+        return native_build.configured(directory, e.model)
+    if manifest is None:
+        return native_build.configured(directory, e.model)
+    return manifest
 
 
 def _native_finish(e: env.Environment, directory: Path,
@@ -740,9 +834,21 @@ def _native_finish(e: env.Environment, directory: Path,
     """Bind the used native closure and reject inputs changed during the build."""
     if before is None:
         raise ValueError("no native input identity was captured before the build")
-    native_build.validate(before)
+    from vos import native_build
+
+    record = native_build._record(before)
     result = native_build.capture(directory, e.model)
-    native_build.validate(before)
+    before_files = record["files"]
+    result_files = result["files"]
+    if not set(before_files).issubset(result_files):
+        native_build.validate(record)
+        return result
+    if (record["environment"] != result["environment"]
+            or record["tools"] != result["tools"]
+            or record["compiler_ids"] != result["compiler_ids"]
+            or any(result_files[path] != digest for path, digest in before_files.items())
+            or any(result["targets"][path] != target for path, target in record["targets"].items())):
+        raise ValueError("native build inputs changed: tools, sources, headers or libraries")
     return result
 
 
@@ -808,6 +914,8 @@ def _build_locked(e: env.Environment, build_dir: Path, log: Path,
     if code == 0 and build_identity(e) != identity:
         refusal = "the inputs changed during the build; its evidence is stale"
     artifacts: dict[str, str] = {}
+    from vos import native_build, receipts
+
     if code == 0 and not refusal:
         try:
             if solver is not None:
@@ -862,29 +970,41 @@ def _detach(args: argparse.Namespace, log: Path, lock: IO[str] | None) -> int:
 
 
 def _solver_identity() -> str:
+    from vos import receipts
+
     return receipts.digest(env.pinned_z3())
 
 
 def _seed_tree(e: env.Environment, target: Path, *, with_tests: bool = True) -> str:
     """Seed this tree with matching memo copies and optional verified test suites."""
     solver = _solver_identity()
-    donors = [d for d in (e.build_dir, e.source_build_dir, e.primary_build_dir)
-              if d != target and d.is_dir()]
-    _seed_smt_cache(donors, target, solver, with_properties=with_tests)
+    primary_fast = e.build_root / f"{env.MODEL_TREE}-fast"
+    primary_source = e.build_root / f"{env.MODEL_TREE}-source"
+    candidates = (e.build_dir, e.fast_build_dir, e.source_build_dir,
+                  e.primary_build_dir, primary_fast, primary_source)
+    seen: set[Path] = set()
+    donors: list[Path] = []
+    for directory in candidates:
+        if directory != target and directory not in seen and directory.is_dir():
+            seen.add(directory)
+            donors.append(directory)
+    _seed_smt_cache(donors, target, solver, with_properties=with_tests,
+                    extra_memos=(e.typecheck_cache, e.primary_typecheck_cache))
     if with_tests:
         _seed_test_data(donors, target, e.model)
     return solver
 
 
 def _seed_smt_cache(donors: list[Path], target: Path, solver: str,
-                    *, with_properties: bool = True) -> None:
+                    *, with_properties: bool = True,
+                    extra_memos: Iterable[Path] = ()) -> None:
     """Seed `target`'s build and property SMT memo caches by copying from `donors`.
 
     Sail's `sail_smt_cache` is rewritten whole without locking on exit, so caches are
     copied into each lane and between the build and `PROPERTY_MEMO` rather than shared.
     """
     build_memo = target / BUILD_MEMO
-    _seed_cache_file([d / BUILD_MEMO for d in donors], build_memo, solver)
+    _seed_cache_file([*(d / BUILD_MEMO for d in donors), *extra_memos], build_memo, solver)
     if with_properties:
         _seed_cache_file([*(d / PROPERTY_MEMO_PATH for d in donors), build_memo],
                          target / PROPERTY_MEMO_PATH, solver)
@@ -895,6 +1015,8 @@ def _memo_sidecar(memo: Path) -> Path:
 
 
 def _memo_digest(memo: Path, solver: str) -> str | None:
+    from vos import receipts
+
     sidecar = _memo_sidecar(memo)
     if any(path.is_symlink() or not path.is_file() for path in (memo, sidecar)):
         return None
@@ -909,12 +1031,16 @@ def _memo_digest(memo: Path, solver: str) -> str | None:
 
 
 def _stamp_memo(memo: Path, solver: str, digest: str) -> None:
+    from vos import receipts
+
     receipts.write(_memo_sidecar(memo), {"schema": 1, "solver_sha256": solver,
                                         "memo_sha256": digest})
 
 
 def _seal_memos(solver: str, *memos: Path) -> None:
     """Publish identities for a successful command whose solver remained stable."""
+    from vos import receipts
+
     written = [memo for memo in memos if memo.is_file() and not memo.is_symlink()]
     if not written:
         return
@@ -928,6 +1054,8 @@ def _seal_memos(solver: str, *memos: Path) -> None:
 
 def _seed_cache_file(donors: list[Path], target: Path, solver: str) -> None:
     """Keep an intact local memo or copy a donor with exactly the selected solver."""
+    from vos import receipts
+
     if _memo_digest(target, solver) is not None:
         return
     target.unlink(missing_ok=True)
@@ -950,6 +1078,8 @@ def _seed_cache_file(donors: list[Path], target: Path, solver: str) -> None:
 
 def _seed_test_data(donors: list[Path], target: Path, model_root: Path) -> None:
     """Copy manifest-verified downloaded test suites for the declared release into `target`."""
+    from vos import model_corpus
+
     try:
         version = model_corpus.test_corpus_version(model_root)
         digests = model_corpus.test_corpus_digests(model_root, version)
@@ -1479,6 +1609,8 @@ def _sync_oracle_tree(src: Path, tree: Path) -> None:
 
 def _vouch_for_oracle(e: env.Environment, tree: Path, handle: IO[str], timeout: int) -> int:
     """Run the bundled RV64 suite on the built oracle simulator and write `oracle_receipt`."""
+    from vos import receipts
+
     simulator = tree / ORACLE_TARGET
     try:
         simulator_sha256 = receipts.digest(simulator)
@@ -1528,6 +1660,8 @@ def cmd_sweep(e: env.Environment, args: argparse.Namespace) -> int:
     if (missing := _missing_simulator(e)) is not None:
         print(missing, file=sys.stderr)
         return 1
+    from vos import model_corpus
+
     sim = e.simulator
     try:
         elves = model_corpus.sweep_inputs(e.build_dir, e.model, args.xlen)
@@ -1571,6 +1705,8 @@ def cmd_trace_diff(e: env.Environment, args: argparse.Namespace) -> int:
 
     elves = [Path(p) for p in args.elf]
     if args.corpus:
+        from vos import model_corpus
+
         try:
             verified = model_corpus.pinned_suite(e.build_dir, e.model)
         except ValueError as err:
@@ -1626,6 +1762,8 @@ def _unvouched_oracle(e: env.Environment) -> str | None:
     if (record.get("stamp") != recorded or tally.get("fail") != 0
             or not isinstance(passed, int) or passed < 1):
         return f"{receipt} does not record a passing suite under {tree}'s stamp; {rerun}"
+    from vos import receipts
+
     try:
         held = receipts.digest(e.oracle)
     except OSError as err:
@@ -1637,6 +1775,8 @@ def _unvouched_oracle(e: env.Environment) -> str | None:
 
 def _adjudicate(e: env.Environment, args: argparse.Namespace, elves: list[Path]) -> int:
     """Run both executors over `elves` and adjudicate their normalized traces."""
+    from vos import trace
+
     profile = e.profile
     tally = {"AGREE": 0, "PREFIX": 0, "SHORT": 0, "SKIP": 0}
     shortest = None
@@ -1711,6 +1851,8 @@ def _run_trace(argv: list[str], timeout: int) -> list[str] | None:
 
 def _corpus_persistence(e: env.Environment, out: Path, timeout: int) -> int:
     """Run the architectural persistent-device reopen campaign (`[vos/block_persistence.py](../block_persistence.py)`)."""
+    from vos import block_persistence
+
     output = out / f"persistence-{uuid.uuid4().hex}"
     try:
         report = block_persistence.run(e.root, e.simulator, e.profile, output, timeout)
@@ -1726,6 +1868,11 @@ def _corpus_persistence(e: env.Environment, out: Path, timeout: int) -> int:
 
 def cmd_corpus(e: env.Environment, args: argparse.Namespace) -> int:
     """Assemble and run the differential corpus (`[docs/assurance/differential-corpus.md](../../../docs/assurance/differential-corpus.md)`)."""
+    from vos import asm, capability_traffic, differential, trace
+
+    patched_diff = globals().get("differential")
+    differential_mod = patched_diff if patched_diff is not None else differential
+
     observe_traffic = getattr(args, "capability_traffic", False)
     persistence_only = getattr(args, "persistence_only", False)
     pairs = getattr(args, "workload_pairs", None)
@@ -1744,7 +1891,7 @@ def cmd_corpus(e: env.Environment, args: argparse.Namespace) -> int:
             return 1
         out = Path(args.out) if args.out else e.lane_root / "corpus"
         return _corpus_persistence(e, out, args.timeout)
-    corpus = differential.load(e.root)
+    corpus = differential_mod.load(e.root)
     if not corpus.members:
         print("the differential corpus contains no member to execute", file=sys.stderr)
         return 1
@@ -1761,27 +1908,28 @@ def cmd_corpus(e: env.Environment, args: argparse.Namespace) -> int:
               file=sys.stderr)
         return 1
 
+    out_dir.mkdir(parents=True, exist_ok=True)
     profile = e.profile
-    tally = {"PASS": 0, "FAIL": 0}
+    passed = 0
+    failed = 0
     measured: dict[str, tuple[int, int, str]] = {}
-    for member in members:
+
+    def _evaluate(member: differential.Member) -> tuple[str, str, tuple[int, int, str] | None]:
         sites: list[asm.Site] | None = [] if observe_traffic else None
         try:
-            elf = differential.assemble(corpus, member, out_dir, sites)
+            elf = differential_mod.assemble(corpus, member, out_dir, sites)
         except Exception as exc:
-            print(f"FAIL    {member.name} ({exc})")
-            tally["FAIL"] += 1
-            continue
+            return "FAIL", f" ({exc})", None
         if args.assemble_only:
-            print(f"BUILT   {member.name} ({elf.stat().st_size} bytes)")
-            continue
+            return "BUILT", f" ({elf.stat().st_size} bytes)", None
         verdict, detail, records = _run_member(e, profile, elf, args.timeout)
+        entry: tuple[int, int, str] | None = None
         if records is not None:
-            checks = differential.count_checks(
-                corpus.source(member).read_text(encoding="utf-8"))
-            measured[member.name] = (checks, len(records), trace.digest(records))
+            checks = int(differential_mod.count_checks(
+                corpus.source(member).read_text(encoding="utf-8")))
+            entry = (checks, len(records), trace.digest(records))
             if not args.refresh and verdict == "PASS":
-                verdict, detail = _check_trace(member, measured[member.name])
+                verdict, detail = _check_trace(member, entry)
                 if sites is not None and verdict == "PASS" and len(records) != member.records:
                     verdict, detail = "FAIL", " (trace record count differs from the manifest)"
                 if sites is not None and verdict == "PASS":
@@ -1791,18 +1939,33 @@ def cmd_corpus(e: env.Environment, args: argparse.Namespace) -> int:
                         verdict, detail = "FAIL", f" ({exc})"
                     else:
                         detail += f" ({observation.line()})"
+        return verdict, detail, entry
+
+    workers = min(len(members), max(1, e.test_jobs))
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        outcomes = list(pool.map(_evaluate, members))
+
+    for member, (verdict, detail, entry) in zip(members, outcomes, strict=True):
+        if entry is not None:
+            measured[member.name] = entry
+        if verdict == "BUILT":
+            print(f"BUILT   {member.name}{detail}")
+            continue
         print(f"{verdict:<7} {member.name}{detail}")
-        tally[verdict] = tally.get(verdict, 0) + 1
+        if verdict == "PASS":
+            passed += 1
+        else:
+            failed += 1
 
     if args.assemble_only:
         print(f"TOTAL built={len(members)}")
         return 0
     if args.refresh and measured:
-        differential.rewrite(corpus, measured)
+        differential_mod.rewrite(corpus, measured)
         print(f"REFRESH {len(measured)} manifest rows rewritten")
-    print(f"TOTAL pass={tally['PASS']} fail={tally['FAIL']} of {len(members)} "
+    print(f"TOTAL pass={passed} fail={failed} of {len(members)} "
           f"(corpus v{corpus.version}, trace schema v{corpus.trace_schema})")
-    if pairs is not None and not tally["FAIL"]:
+    if pairs is not None and not failed:
         try:
             receipt = _capability_workload(e, out_dir, args.timeout, pairs)
         except (OSError, ValueError, asm.AsmError) as exc:
@@ -1811,10 +1974,12 @@ def cmd_corpus(e: env.Environment, args: argparse.Namespace) -> int:
         print(f"PASS capability workload ({pairs} tagged and {pairs} filtered loads, {receipt})")
         return 0
     persistence = _corpus_persistence(e, out_dir, args.timeout) if not wanted else 0
-    return 1 if tally["FAIL"] or persistence else 0
+    return 1 if failed or persistence else 0
 
 
 def _capability_workload(e: env.Environment, out_dir: Path, timeout: int, pairs: int) -> Path:
+    from vos import asm, capability_traffic, image, receipts
+
     inputs = (e.profile, e.simulator)
     target = Path(tempfile.mkdtemp(prefix="capability-workload-", dir=out_dir))
     before = {path.name: receipts.digest(path) for path in inputs}
@@ -1859,8 +2024,15 @@ def _capability_workload(e: env.Environment, out_dir: Path, timeout: int, pairs:
 
 def cmd_freeze_emit(e: env.Environment, args: argparse.Namespace) -> int:
     """Emit the link map and per-site table for the differential corpus (`[vos/compose.py](../compose.py)`)."""
+    from vos import asm, compose, differential
+
+    defaults = compose.Geometry()
     try:
-        geometry = compose.Geometry(header=args.header, slots=args.slots, width=args.width)
+        geometry = compose.Geometry(
+            header=defaults.header if args.header is None else args.header,
+            slots=defaults.slots if args.slots is None else args.slots,
+            width=defaults.width if args.width is None else args.width,
+        )
     except ValueError as exc:
         print(f"FAIL freeze-emit: {exc}", file=sys.stderr)
         return 1
@@ -1931,6 +2103,8 @@ def _run_member(e: env.Environment, profile: Path, elf: Path,
                               timeout=timeout, check=False)
     except subprocess.TimeoutExpired:
         return "FAIL", " (no HTIF write within the timeout)", None
+    from vos import trace
+
     output = done.stdout + done.stderr
     records = trace.normalize_commit(output.splitlines())
     if "SUCCESS" in output and done.returncode == 0:
@@ -1943,6 +2117,8 @@ def _run_member(e: env.Environment, profile: Path, elf: Path,
 
 def cmd_asm(e: env.Environment, args: argparse.Namespace) -> int:
     """Assemble one dialect program into an image the emulator loads."""
+    from vos import asm
+
     try:
         size = asm.assemble_file(Path(args.source), Path(args.elf))
     except Exception as exc:
@@ -1982,12 +2158,16 @@ def cmd_devicetree(e: env.Environment, args: argparse.Namespace) -> int:
             return 1
         size = blob.stat().st_size
 
-        corpus = differential.load(e.root)
+        from vos import differential
+
+        patched_diff = globals().get("differential")
+        differential_mod = patched_diff if patched_diff is not None else differential
+        corpus = differential_mod.load(e.root)
         if not corpus.members:
             print("the differential corpus contains no member for the devicetree check",
                   file=sys.stderr)
             return 1
-        elf = differential.assemble(corpus, corpus.members[0], Path(tmp))
+        elf = differential_mod.assemble(corpus, corpus.members[0], Path(tmp))
         try:
             fits = subprocess.run([str(sim), "--config", str(profile),
                                    "--device-tree-blob", str(blob), str(elf)],
@@ -2029,7 +2209,11 @@ def cmd_reference(e: env.Environment, args: argparse.Namespace) -> int:
         line.split(": ", 1) for line in info.stdout.splitlines() if ": " in line)
     revision = fields.get("Sail RISC-V git", "unknown commit")
 
-    corpus = differential.load(e.root)
+    from vos import differential
+
+    patched_diff = globals().get("differential")
+    loader = patched_diff if patched_diff is not None else differential
+    corpus = loader.load(e.root)
     records = sum(m.records for m in corpus.members)
     checks = sum(m.checks for m in corpus.members)
 
@@ -2074,12 +2258,16 @@ def cmd_reference(e: env.Environment, args: argparse.Namespace) -> int:
 
 
 def cmd_config_keys(e: env.Environment, args: argparse.Namespace) -> int:
+    from vos import config
+
     code, lines = config.compare_keys(args.generated, args.profile)
     print("\n".join(lines))
     return code
 
 
 def cmd_validate_config(e: env.Environment, args: argparse.Namespace) -> int:
+    from vos import config
+
     code, lines = config.validate(args.schema, args.config)
     print("\n".join(lines))
     return code
@@ -2213,12 +2401,12 @@ def main(argv: list[str] | None = None) -> int:
     fz.add_argument("member", nargs="*", help="the members to emit (default: all)")
     fz.add_argument("--out", help=f"where to write them (default: "
                                   f"{freezeschema.BUILD_DIR})")
-    fz.add_argument("--header", type=int, default=compose.Geometry().header,
-                    help="bundle header bits (FD-2 declares no default arm)")
-    fz.add_argument("--slots", type=int, default=compose.Geometry().slots,
-                    help="slots per bundle (FD-2 declares no default arm)")
-    fz.add_argument("--width", type=int, default=compose.Geometry().width,
-                    help="slot width in bits")
+    fz.add_argument("--header", type=int, default=None,
+                    help="bundle header bits (default: 16; FD-2 declares no default arm)")
+    fz.add_argument("--slots", type=int, default=None,
+                    help="slots per bundle (default: 7; FD-2 declares no default arm)")
+    fz.add_argument("--width", type=int, default=None,
+                    help="slot width in bits (default: 16)")
     fz.set_defaults(run=cmd_freeze_emit)
 
     asm_cmd = sub.add_parser("asm", suggest_on_error=True, help="assemble one dialect program")
@@ -2251,9 +2439,10 @@ def main(argv: list[str] | None = None) -> int:
     # Read host-compatible subcommands from the shared command table.
     hosted = next((c.host_ok for c in commands.COMMANDS if c.name == "model"), frozenset())
     needs_guest = args.command not in hosted
-    e = env.load(toolchain=needs_guest)
+    needs_toolchain = needs_guest and args.command not in ("lane", "keepalive")
+    e = env.load(toolchain=needs_toolchain)
     e.model_offline = e.model_offline or getattr(args, "offline", False)
-    if args.command != "keepalive" and needs_guest:
+    if needs_toolchain:
         # every loop holds the distribution up while it runs, so a long build does not
         # lose the VM underneath it; the keepalive command manages that lease directly
         env.keepalive()

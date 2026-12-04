@@ -20,6 +20,7 @@ import shlex
 import shutil
 import stat
 import subprocess
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import TypedDict
 
@@ -212,8 +213,8 @@ def _headers(ninja: str, build: Path, outputs: set[str]) -> tuple[set[Path], set
 
 
 def _snapshot(paths: set[Path], build: Path) -> tuple[dict[str, str], dict[str, str]]:
-    files: dict[str, str] = {}
-    targets: dict[str, str] = {}
+    parent_cache: dict[Path, Path] = {}
+    candidates: list[tuple[Path, str]] = []
     for selected in sorted(paths):
         path = selected.absolute()
         # Source and dependency inputs are bound; generated intermediates are not
@@ -223,11 +224,23 @@ def _snapshot(paths: set[Path], build: Path) -> tuple[dict[str, str], dict[str, 
         if path.is_relative_to(build) and not configuration:
             continue
         path = _path(str(path), "native input")
-        name = str(path)
-        files[name] = receipts.digest(path)
-        targets[name] = str(path.resolve(strict=True))
-    if not files:
+        if path.name in {"", ".", ".."} or stat.S_ISLNK(os.lstat(path).st_mode):
+            resolved = str(path.resolve(strict=True))
+        else:
+            parent = path.parent
+            resolved_parent = parent_cache.get(parent)
+            if resolved_parent is None:
+                resolved_parent = parent.resolve(strict=True)
+                parent_cache[parent] = resolved_parent
+            resolved = str(resolved_parent / path.name)
+        candidates.append((path, resolved))
+    if not candidates:
         raise ValueError("native input population is empty")
+    workers = min(len(candidates), max(4, (os.cpu_count() or 2) * 2), 32)
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        digests = list(pool.map(receipts.digest, [path for path, _ in candidates]))
+    files = {str(path): hex_digest for (path, _), hex_digest in zip(candidates, digests, strict=True)}
+    targets = {str(path): resolved for path, resolved in candidates}
     return files, targets
 
 
@@ -265,21 +278,31 @@ def _collect(build_dir: Path, source_root: Path, *, known: bool, complete: bool)
     paths.add(_path(cache["GMP_C_LIBRARIES"], "GMP library"))
     include = Path(cache["GMP_C_INCLUDES"])
     paths.add(_path(str(include / "gmp.h"), "GMP header"))
-    for executable in {Path(path) for path in tools.values()}:
-        paths.update(_runtime(executable, ldd, build))
+    probe_specs: list[tuple[bool, str, list[str]]] = []
     for language in ("C", "CXX"):
         compiler = tools[f"CMAKE_{language}_COMPILER"]
-        programs = ["ld", "as"]
-        if identities[language] == "GNU":
-            programs.extend(("cc1", "cc1plus", "collect2", "lto1"))
-        for program in programs:
-            selected = _run([compiler, f"-print-prog-name={program}"], build).strip()
-            executable = _path(selected, f"compiler-selected {program}", search=True)
-            paths.add(executable)
-            paths.update(_runtime(executable, ldd, build))
-        for name in _SUPPORT:
-            selected = _run([compiler, f"-print-file-name={name}"], build).strip()
-            paths.add(_path(selected, f"compiler support file {name}"))
+        programs = (("ld", "as", "cc1", "cc1plus", "collect2", "lto1")
+                    if identities[language] == "GNU" else ("ld", "as"))
+        probe_specs.extend(
+            (True, f"compiler-selected {program}", [compiler, f"-print-prog-name={program}"])
+            for program in programs)
+        probe_specs.extend(
+            (False, f"compiler support file {name}", [compiler, f"-print-file-name={name}"])
+            for name in _SUPPORT)
+    probe_workers = min(len(probe_specs), max(4, (os.cpu_count() or 2) * 2), 16)
+    with ThreadPoolExecutor(max_workers=probe_workers) as pool:
+        probe_outputs = list(pool.map(lambda item: _run(item[2], build).strip(), probe_specs))
+    runtime_targets = {Path(path) for path in tools.values()}
+    for (is_prog, label, _), selected in zip(probe_specs, probe_outputs, strict=True):
+        resolved = _path(selected, label, search=is_prog)
+        paths.add(resolved)
+        if is_prog:
+            runtime_targets.add(resolved)
+    runtime_list = sorted(runtime_targets)
+    runtime_workers = min(len(runtime_list), max(4, (os.cpu_count() or 2) * 2), 16)
+    with ThreadPoolExecutor(max_workers=runtime_workers) as pool:
+        for runtime_paths in pool.map(lambda exe: _runtime(exe, ldd, build), runtime_list):
+            paths.update(runtime_paths)
     ninja = tools["CMAKE_MAKE_PROGRAM"]
     known_database = known and (build / ".ninja_deps").exists()
     headers, seen = _headers(ninja, build, outputs) if known_database else (set(), set())
@@ -368,24 +391,32 @@ def validate(raw: object) -> None:
         raise ValueError("native build inputs changed: tools, sources, headers or libraries")
 
 
-def verify(raw: object, build_dir: Path, source_root: Path) -> None:
+def verify(raw: object, build_dir: Path, source_root: Path) -> Manifest:
     """Require complete current content and actual dependency population."""
     record = _record(raw)
-    validate(record)
-    if not record["complete"] or capture(build_dir, source_root) != record:
+    current = capture(build_dir, source_root)
+    if not record["complete"] or current != record:
         raise ValueError("native build input population or configured producers changed")
+    return current
+
+
+def prepare_manifest(build_dir: Path, source_root: Path,
+                     previous: object = None) -> tuple[bool, Manifest | None]:
+    """Check whether native products need cleaning and reuse the verified manifest when clean."""
+    build = build_dir.resolve()
+    if previous is None and (build / STAMP).exists():
+        previous = json.loads((build / STAMP).read_text(encoding="utf-8"))
+    if not (build / SIMULATOR).exists() and not (build / ".ninja_deps").exists():
+        return False, configured(build, source_root, known=False)
+    configured(build, source_root, known=False)
+    try:
+        current = verify(previous, build, source_root)
+    except (OSError, ValueError, TypeError):
+        return True, None
+    return False, current
 
 
 def prepare(build_dir: Path, source_root: Path, previous: object = None) -> bool:
     """Return whether existing native products require a clean rebuild."""
-    build = build_dir.resolve()
-    configured(build, source_root, known=False)
-    if previous is None and (build / STAMP).exists():
-        previous = json.loads((build / STAMP).read_text(encoding="utf-8"))
-    if not (build / SIMULATOR).exists() and not (build / ".ninja_deps").exists():
-        return False
-    try:
-        verify(previous, build, source_root)
-    except (OSError, ValueError, TypeError):
-        return True
-    return False
+    needs_clean, _ = prepare_manifest(build_dir, source_root, previous)
+    return needs_clean
