@@ -1,0 +1,16 @@
+{
+  "files": {
+    "call-layout.json": {
+      "bytes": 1000,
+      "encoding": "identity",
+      "path": "call-layout.json",
+      "sha256": "75de0e4f2531e678deca358708e4e086984c332f37082b444369d1f864c382b0"
+    },
+    "packet-package.json": {
+      "bytes": 3637,
+      "encoding": "identity",
+      "path": "packet-package.json",
+      "sha256": "1acafa1b5d4e323cbd3b7fea194a1c1cc9e1c98bf39617c09fd44da93753e07e"
+    }
+  }
+}
