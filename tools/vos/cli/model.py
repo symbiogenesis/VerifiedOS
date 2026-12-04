@@ -898,7 +898,7 @@ def _build_locked(e: env.Environment, build_dir: Path, log: Path,
         early: _EarlyRun | None = None
         try:
             if not code:
-                with _scoped_env(_ccache_build_env(e, build_dir)):
+                with _ccache_build_context(e, build_dir):
                     if beside:
                         with contextlib.suppress(OSError):
                             early = _EarlyRun(["ctest", "--test-dir", str(build_dir),
@@ -1008,11 +1008,14 @@ def _sail_cache_env(e: env.Environment) -> dict[str, str]:
     return {"VOS_SAIL_CACHE_DIR": str(e.build_root / "shared-cache" / "sail-cache")}
 
 
-def _ccache_build_env(e: env.Environment, build_dir: Path) -> dict[str, str]:
-    """Prepare sibling source symlink and ccache/Sail cache env for cross-worktree reuse."""
+@contextlib.contextmanager
+def _ccache_build_context(e: env.Environment, build_dir: Path) -> Generator[None]:
+    """Maintain sibling source symlink during build and remove it cleanly afterward."""
     env_vars = _sail_cache_env(e)
     if sys.platform == "win32" or not e.model.exists():
-        return env_vars
+        with _scoped_env(env_vars):
+            yield
+        return
     parent = build_dir.parent.resolve()
     parent.mkdir(parents=True, exist_ok=True)
     source_root = e.model.resolve()
@@ -1035,7 +1038,13 @@ def _ccache_build_env(e: env.Environment, build_dir: Path) -> dict[str, str]:
         "VOS_CCACHE_SRC_ROOT": str(source_root),
         "VOS_CCACHE_SRC_LINK": str(slink),
     })
-    return env_vars
+    try:
+        with _scoped_env(env_vars):
+            yield
+    finally:
+        with contextlib.suppress(OSError):
+            if slink.is_symlink() or slink.exists():
+                slink.unlink()
 
 
 def _shared_memo_dir(e: env.Environment, solver: str) -> Path:
