@@ -3,6 +3,18 @@
 
 #define VOS_SP_COMMA ,
 
+#define NONCE_RECORD_TAG UINT64_C(0x31434e4f4e534f56) /* VOSNONC1 */
+#define JOURNAL_FRAME_TAG UINT64_C(0x314d52464a534f56) /* VOSJFRM1 */
+#define PAYLOAD_MANIFEST_TAG UINT64_C(0x314e414d50534f56) /* VOSPMAN1 */
+#define CHECKPOINT_RECORD_TAG UINT64_C(0x33504b4843534f56) /* VOSCHKP3 */
+#define NODE_AAD_TAG UINT64_C(0x314441414e534f56) /* VOSNAAD1 */
+#define TYPED_EXTENT_AAD_TAG UINT64_C(0x3141545845534f56) /* VOSEXTA1 */
+#define TYPED_PAYLOAD_MANIFEST_TAG UINT64_C(0x314e4d5054534f56) /* VOSTPMN1 */
+#define TYPED_NODE_AAD_TAG UINT64_C(0x3144414e54534f56) /* VOSTNAD1 */
+#define BLOCK_CHECKPOINT_TAG UINT64_C(0x33304b4843534f56) /* VOSCHK03 */
+#define BLOCK_SUPERBLOCK_TAG UINT64_C(0x3130505553534f56) /* VOSSUP01 */
+#define BLOCK_IMAGE_TAG UINT64_C(0x31304b4c42534f56) /* VOSBLK01 */
+
 static int compare_untyped_keys(const uint64_t *a, const uint64_t *b)
 {
     return (*a > *b) - (*a < *b);
@@ -35,12 +47,12 @@ static int valid_geometry_and_limits(const struct vos_node_geometry *geometry,
         VOS_STORAGE_MAX_BLOCK_BYTES);
 }
 
-static void build_node_aad_common(const char tag[8],
+static void build_node_aad_common(uint64_t tag,
                                   uint64_t domain_id, uint64_t key_epoch,
                                   uint64_t node_id, uint64_t generation,
                                   uint32_t kind, uint8_t aad[48])
 {
-    write_tag8(aad, tag);
+    put_le64(aad, tag);
     put_le64(aad + 8u, domain_id);
     put_le64(aad + 16u, key_epoch);
     put_le64(aad + 24u, node_id);
@@ -58,7 +70,7 @@ static int fresh_region_allows(uint32_t commit_mode,
              (spec_region_id != cp_region_id || spec_region_version <= cp_region_version));
 }
 
-static int seal_node_block_crypto(const char aad_tag[8],
+static int seal_node_block_crypto(uint64_t aad_tag,
                                   const struct vos_crypto_core *crypto,
                                   uint32_t slot,
                                   uint64_t domain_id,
@@ -91,7 +103,7 @@ static int seal_node_block_crypto(const char aad_tag[8],
                                         geometry->block_bytes, digest_out);
 }
 
-static int open_node_block_crypto(const char aad_tag[8],
+static int open_node_block_crypto(uint64_t aad_tag,
                                   const struct vos_crypto_core *crypto,
                                   uint32_t slot,
                                   const struct vos_node_geometry *geometry,
@@ -255,7 +267,7 @@ static size_t serialize_##PREFIX##journal_frame( \
     uint64_t domain_id, uint64_t key_epoch, size_t block_bytes, \
     const struct FRAME_TYPE *frame, uint8_t buf[PREFIX##FRAME_SERIAL_BYTES]) \
 { \
-    write_tag8(buf, FRAME_TAG); \
+    put_le64(buf, FRAME_TAG); \
     put_le64(buf + 8u, domain_id); \
     put_le64(buf + 16u, key_epoch); \
     put_le64(buf + 24u, frame->tx_generation); \
@@ -299,7 +311,7 @@ static int compute_##PREFIX##payload_manifest( \
     if (frame_count > (MAX_FRAMES)) { \
         return 0; \
     } \
-    write_tag8(buf, MANIFEST_TAG); \
+    put_le64(buf, MANIFEST_TAG); \
     put_le64(buf + 8u, domain_id); \
     put_le64(buf + 16u, tx_generation); \
     put_le32(buf + 24u, frame_count); \
@@ -322,7 +334,7 @@ static int compute_##PREFIX##payload_manifest( \
 enum { SERIAL_CONST = SERIAL_BYTES_EXPR }; \
 static size_t SERIALIZE_FN(OPS_DECL const struct CP_TYPE *cp, uint8_t buf[SERIAL_CONST]) \
 { \
-    write_tag8(buf, CP_TAG); \
+    put_le64(buf, CP_TAG); \
     put_le32(buf + 8u, cp->committed); \
     put_le32(buf + 12u, cp->commit_mode); \
     put_le64(buf + 16u, cp->domain_id); \
@@ -1201,7 +1213,7 @@ int FN_NAME(struct STORE_TYPE *store, uint64_t caller_domain, uint64_t generatio
 static void serialize_nonce_record(const struct vos_storage_nonce_record *rec,
                                    uint8_t buf[40])
 {
-    write_tag8(buf, "VOSNONC1");
+    put_le64(buf, NONCE_RECORD_TAG);
     put_le64(buf + 8u, rec->domain_id);
     put_le64(buf + 16u, rec->key_epoch);
     put_le64(buf + 24u, rec->reserved_generation);
@@ -1235,7 +1247,7 @@ static int verify_nonce_record(const struct vos_crypto_core *crypto,
 }
 
 DEFINE_STORAGE_FRAME_OPS(, vos_storage_journal_frame, VOS_STORAGE_MAX_JOURNAL_FRAMES,
-                         VOS_STORAGE_MAX_BLOCK_BYTES, "VOSJFRM1", "VOSPMAN1")
+                         VOS_STORAGE_MAX_BLOCK_BYTES, JOURNAL_FRAME_TAG, PAYLOAD_MANIFEST_TAG)
 
 static int valid_fresh_keys(const struct vos_storage_checkpoint *cp)
 {
@@ -1332,7 +1344,7 @@ DEFINE_STORAGE_CHECKPOINT_OPS(
     serialize_checkpoint, sign_checkpoint, verify_checkpoint_mac,
     vos_storage_checkpoint, , ,
     VOS_STORAGE_MAX_ARENA_NODES, VOS_STORAGE_MAX_JOURNAL_FRAMES,
-    "VOSCHKP3", valid_fresh_keys,
+    CHECKPOINT_RECORD_TAG, valid_fresh_keys,
     put_le64(buf + at, cp->fresh_keys[i]); at += 8u)
 
 static int seal_node_block(const struct vos_crypto_core *crypto,
@@ -1351,7 +1363,7 @@ static int seal_node_block(const struct vos_crypto_core *crypto,
     struct vos_node decoded = {0};
     if (!vos_node_decode(geometry, node_id, generation, plain_block,
                          geometry->block_bytes, &decoded) ||
-        !seal_node_block_crypto("VOSNAAD1", crypto, slot, domain_id, key_epoch,
+        !seal_node_block_crypto(NODE_AAD_TAG, crypto, slot, domain_id, key_epoch,
                                 geometry, node_id, generation, decoded.kind,
                                 plain_block, cipher_out, tag_out, digest_out)) {
         return 0;
@@ -1371,7 +1383,7 @@ static int open_node_block(const struct vos_crypto_core *crypto,
                            uint8_t *plain_out,
                            struct vos_node *node_out)
 {
-    if (!open_node_block_crypto("VOSNAAD1", crypto, slot, geometry, domain_id,
+    if (!open_node_block_crypto(NODE_AAD_TAG, crypto, slot, geometry, domain_id,
                                 key_epoch, node_id, auth, cipher_block, plain_out)) {
         return 0;
     }
@@ -1875,14 +1887,7 @@ static int encode_blkdev_checkpoint(const struct vos_storage_checkpoint *cp,
         return 0;
     }
     zero_bytes(out, BLKDEV_CP_BYTES);
-    out[0] = 'V';
-    out[1] = 'O';
-    out[2] = 'S';
-    out[3] = 'C';
-    out[4] = 'H';
-    out[5] = 'K';
-    out[6] = '0';
-    out[7] = '3';
+    put_le64(out, BLOCK_CHECKPOINT_TAG);
     put_le32(out + 8u, cp->committed ? 1u : 0u);
     put_le32(out + 12u, cp->commit_mode);
     put_le64(out + 16u, cp->domain_id);
@@ -1933,10 +1938,9 @@ static int decode_blkdev_checkpoint(const uint8_t in[BLKDEV_CP_BYTES],
                                     uint64_t arena_nodes,
                                     struct vos_storage_checkpoint *cp_out)
 {
-    static const uint8_t magic[8] = {'V', 'O', 'S', 'C', 'H', 'K', '0', '3'};
     if (in == NULL || cp_out == NULL ||
         arena_nodes > VOS_STORAGE_BLKDEV_MAX_ARENA_NODES ||
-        !equal_bytes_ct(in, magic, sizeof(magic)) ||
+        get_le64(in) != BLOCK_CHECKPOINT_TAG ||
         !all_zero(in + 80u, 8u) || !all_zero(in + 96u, VOS_CRYPTO_DIGEST_BYTES) ||
         !all_zero(in + 1604u, BLKDEV_CP_BYTES - 1604u)) {
         return 0;
@@ -2035,14 +2039,7 @@ int vos_storage_encode_blkdev_medium(
     zero_bytes(medium_bytes, VOS_STORAGE_BLKDEV_MEDIUM_BYTES);
 
     /* Block 0: superblock + durable key-wide nonce reservation record. */
-    medium_bytes[0] = 'V';
-    medium_bytes[1] = 'O';
-    medium_bytes[2] = 'S';
-    medium_bytes[3] = 'S';
-    medium_bytes[4] = 'U';
-    medium_bytes[5] = 'P';
-    medium_bytes[6] = '0';
-    medium_bytes[7] = '1';
+    put_le64(medium_bytes, BLOCK_SUPERBLOCK_TAG);
     put_le32(medium_bytes + 8u, medium->geometry.fan);
     put_le32(medium_bytes + 12u, medium->limits.height);
     put_le64(medium_bytes + 16u, medium->geometry.arena_nodes);
@@ -2104,9 +2101,8 @@ int vos_storage_decode_blkdev_medium(
     const uint8_t medium_bytes[VOS_STORAGE_BLKDEV_MEDIUM_BYTES],
     struct vos_storage_medium *medium_out)
 {
-    static const uint8_t sup_magic[8] = {'V', 'O', 'S', 'S', 'U', 'P', '0', '1'};
     if (medium_bytes == NULL || medium_out == NULL ||
-        !equal_bytes_ct(medium_bytes, sup_magic, sizeof(sup_magic)) ||
+        get_le64(medium_bytes) != BLOCK_SUPERBLOCK_TAG ||
         !all_zero(medium_bytes + 52u, 12u)) {
         return 0;
     }
@@ -2192,14 +2188,7 @@ int vos_storage_encode_blkdev_image(
         return 0;
     }
     zero_bytes(image_bytes, VOS_STORAGE_BLKDEV_HEADER_BYTES);
-    image_bytes[0] = 'V';
-    image_bytes[1] = 'O';
-    image_bytes[2] = 'S';
-    image_bytes[3] = 'B';
-    image_bytes[4] = 'L';
-    image_bytes[5] = 'K';
-    image_bytes[6] = '0';
-    image_bytes[7] = '1';
+    put_le64(image_bytes, BLOCK_IMAGE_TAG);
     put_le64(image_bytes + 8u, VOS_STORAGE_BLKDEV_BLOCK_BYTES);
     put_le64(image_bytes + 16u, VOS_STORAGE_BLKDEV_BLOCK_COUNT);
     put_le64(image_bytes + 24u, 0u);
@@ -2215,9 +2204,8 @@ int vos_storage_decode_blkdev_image(
     const uint8_t image_bytes[VOS_STORAGE_BLKDEV_IMAGE_BYTES],
     struct vos_storage_medium *medium_out)
 {
-    static const uint8_t blk_magic[8] = {'V', 'O', 'S', 'B', 'L', 'K', '0', '1'};
     if (image_bytes == NULL || medium_out == NULL ||
-        !equal_bytes_ct(image_bytes, blk_magic, sizeof(blk_magic)) ||
+        get_le64(image_bytes) != BLOCK_IMAGE_TAG ||
         get_le64(image_bytes + 8u) != VOS_STORAGE_BLKDEV_BLOCK_BYTES ||
         get_le64(image_bytes + 16u) != VOS_STORAGE_BLKDEV_BLOCK_COUNT ||
         get_le64(image_bytes + 24u) != 0u) {
@@ -2333,7 +2321,7 @@ static int derive_extent_nonce_and_aad(uint64_t domain_id, uint64_t key_epoch,
     if (!vos_node_derive_nonce(&nonce_geom, &coords, nonce)) {
         return 0;
     }
-    write_tag8(aad, "VOSEXTA1");
+    put_le64(aad, TYPED_EXTENT_AAD_TAG);
     put_le64(aad + 8u, domain_id);
     put_le64(aad + 16u, key_epoch);
     put_le64(aad + 24u, block_address);
@@ -2347,7 +2335,7 @@ static int derive_extent_nonce_and_aad(uint64_t domain_id, uint64_t key_epoch,
 DEFINE_STORAGE_FRAME_OPS(typed_, vos_storage_typed_journal_frame,
                          VOS_STORAGE_TYPED_MAX_JOURNAL_FRAMES,
                          VOS_STORAGE_TYPED_MAX_BLOCK_BYTES,
-                         "VOSTJFR1", "VOSTPMN1")
+                         TYPED_STORAGE_FRAME_TAG, TYPED_PAYLOAD_MANIFEST_TAG)
 
 int vos_storage_wire_valid_typed_fresh_keys(const struct vos_storage_typed_checkpoint *cp)
 {
@@ -2453,7 +2441,7 @@ DEFINE_STORAGE_CHECKPOINT_OPS(
     const struct vos_storage_typed_ops *ops VOS_SP_COMMA,
     ops VOS_SP_COMMA,
     VOS_STORAGE_TYPED_MAX_ARENA_NODES, VOS_STORAGE_TYPED_MAX_JOURNAL_FRAMES,
-    "VOSTCHK1", vos_storage_wire_valid_typed_fresh_keys,
+    TYPED_STORAGE_CHECKPOINT_TAG, vos_storage_wire_valid_typed_fresh_keys,
     if (!ops->key_encode(&cp->fresh_keys[i], buf + at, VOS_STORAGE_TYPED_KEY_BYTES)) {
         return 0u;
     }
@@ -2477,7 +2465,7 @@ static int seal_typed_node_block(
     struct vos_typed_node decoded = {0};
     if (!ops->node_decode(geometry, node_id, generation, plain_block,
                           geometry->block_bytes, &decoded) ||
-        !seal_node_block_crypto("VOSTNAD1", crypto, slot, domain_id, key_epoch,
+        !seal_node_block_crypto(TYPED_NODE_AAD_TAG, crypto, slot, domain_id, key_epoch,
                                 geometry, node_id, generation, decoded.kind,
                                 plain_block, cipher_out, tag_out, digest_out)) {
         return 0;
@@ -2499,7 +2487,7 @@ static int open_typed_node_block(
     uint8_t *plain_out,
     struct vos_typed_node *node_out)
 {
-    if (!open_node_block_crypto("VOSTNAD1", crypto, slot, geometry, domain_id,
+    if (!open_node_block_crypto(TYPED_NODE_AAD_TAG, crypto, slot, geometry, domain_id,
                                 key_epoch, node_id, auth, cipher_block, plain_out)) {
         return 0;
     }
