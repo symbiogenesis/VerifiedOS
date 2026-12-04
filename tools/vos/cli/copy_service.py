@@ -10,6 +10,7 @@ import subprocess
 from pathlib import Path
 
 from vos import (
+    asm,
     cli,
     copy_notification,
     copy_package,
@@ -57,8 +58,10 @@ def target_parser(name: str, parser: argparse.ArgumentParser) -> None:
         parser.add_argument("--output", type=Path, required=True)
         parser.add_argument("--check", action="store_true", help="replay the prepared source record without publishing")
         return
-    if name == "check-package-syntax":
+    if name in {"check-package-syntax", "lower-package"}:
         parser.add_argument("--prepared", type=Path, required=True)
+        if name == "lower-package":
+            parser.add_argument("--ccomp", type=Path, required=True)
         return
     if name not in {"target", "notification", "partition", "join"}:
         return
@@ -116,6 +119,18 @@ def cmd_check_package_syntax(args: argparse.Namespace) -> int:
     return 0 if report["returncode"] == 0 else 1
 
 
+def cmd_lower_package(args: argparse.Namespace) -> int:
+    work = env.load(toolchain=False).lane_root / "copy-package-target"
+    try:
+        with env.hold_lock(work, "standalone copy package lowering"):
+            copy_package.lower(find_root(), args.prepared, work, args.ccomp)
+    except (OSError, ValueError, asm.AsmError) as error:
+        print(f"FAIL copy package target emission: {error}")
+        return 1
+    print(f"ok copy package target emission: {work / copy_package.TARGET_RECORD}")
+    return 0
+
+
 COMMANDS: cli.Table = {
     "check": (cmd_check, "bounded C and atomic payload controls against the ring reference"),
     "target": (cmd_target, "accepted scalar stages and actual fenced ring adapter"),
@@ -124,6 +139,7 @@ COMMANDS: cli.Table = {
     "join": (cmd_join, "scalar supervisor and copy payload/fault/restart checkpoint"),
     "prepare-package": (cmd_prepare_package, "prepare or replay standalone copy-service sources and adapters"),
     "check-package-syntax": (cmd_check_package_syntax, "check and report strict native syntax of a prepared copy service"),
+    "lower-package": (cmd_lower_package, "emit and assemble the complete standalone copy-service stream"),
 }
 
 
