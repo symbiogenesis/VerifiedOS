@@ -4117,6 +4117,22 @@ Calibration: the prior M7.1a estimate was 18 h, range 12–24. Fixed composition
 
 Landed: Tier A.
 
+<a id="m71a-iii-qualify-the-staged-signed-fixture-handoff"></a>
+
+#### M7.1a-iii · Qualify the staged signed-fixture handoff
+
+**Archived estimate** · M7 · 2 h retained estimate, actual n/a · agent-parallel
+
+The [staged chain runner](../../tools/vos/boot_chain_target.py#joined_case) forwards the observed ROM capture, runtime window, handoff record and release response after checking each stage. The retained cold and recovery-latched runs at `332572e4` released R1 and passed R2 and R3 through the signed kernel-entry fixture. The kernel-digest control reproduced the cold R1 capture and R2 response and received the R3 refusal verdict 76. The entropy-halt and raw-lifecycle controls withheld the later stages. The runtime-only stall ended with a watchdog bite. These runs bind Q39's sealed compiler at `916797e3` and the source-matched Sail build. [Signed-chain reports](retained-evidence/m71a-current-model-signed-chain-20261204/manifest.json) · [Entropy refusal](retained-evidence/m71a-current-model-entropy-20261204/manifest.json) · [Lifecycle and watchdog controls](retained-evidence/m71a-qualified-rot-controls-20261204/manifest.json)
+
+The separate A/B replay at `ffdf86b9` uses the same compiler and model sources and a different Sail binary. With the fixed 160 ms tick period and a transient 30% CPU quota, it selected B after A exhausted its attempts, recorded one accepted watchdog pet and three skips, and passed all three stages. Unrestricted execution finished verification early, recorded four skips and withheld R2 and R3. This run qualifies observed-byte forwarding after the watchdog comparison succeeds. Platform timing qualification remains open. [A/B replay](retained-evidence/m71a-staged-revert-past-bound-20261204/manifest.json)
+
+At `9fc52e4f`, all 21 focused `test_boot_chain` controls passed, including stale intermediate capture refusals. The review verified retained report hashes and checked each recorded source and model inventory against its producing revision. M7.1a-ii retains the complete restaged campaign, installed authenticated roster, boot measurement, expected digests, replay and corpus verdict.
+
+Calibration. The 10–20 h range assigns 1–3 h of the authenticated target bring-up and observation work to exact fixture-stage transport with the qualified inputs. The remaining installed-roster range is 9–17 h. M3.5b retains its earlier campaign. Complete authoring intervals for the new transport and controls are unavailable.
+
+Landed: Tier A.
+
 <a id="m71b-i-qualify-the-generated-manifest-on-the-scalar-target"></a>
 
 #### M7.1b-i · Qualify the generated manifest on the scalar target
