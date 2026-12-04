@@ -16,6 +16,7 @@ from tests.host_c import supports_flags
 from vos import env, gallina, proof_staging, toolenv
 from vos import ring as ring_owner
 from vos.corpus import find_root
+from vos.dma_stream_binding import dma_stream_header
 from vos.jsonutil import unique_object
 
 HEADER = "components/dma-service/include/vos_dma_service.h"
@@ -371,7 +372,7 @@ def _rocq_dma_comparison(root: Path, work: Path, cfg: DmaConfig) -> None:
 
 def _reaction_replay_controls(root: Path, scratch: Path, compiler: str) -> None:
     (scratch / "vos_dma_stream_to_device.h").write_text(
-        ring_owner.dma_stream_header(root), encoding="utf-8", newline="\n",
+        dma_stream_header(root), encoding="utf-8", newline="\n",
     )
     source = (root / REACTION_SOURCE).read_text(encoding="utf-8")
     anchor = "        || slot->incarnation != ticket->incarnation\n"

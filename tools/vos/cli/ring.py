@@ -7,7 +7,8 @@ from pathlib import Path
 
 from vos import corpus as corpus_mod
 from vos.cli import Table, dispatch
-from vos.ring import ARTIFACT, DECLARATION, RingError, dma_stream_header, emit
+from vos.dma_stream_binding import dma_stream_header
+from vos.ring import ARTIFACT, DECLARATION, RingError, emit
 
 
 def _emit(args: argparse.Namespace) -> int:
