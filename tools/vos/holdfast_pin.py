@@ -293,9 +293,7 @@ def _render_pin_region(
                 f"25 refusal controls, {hf_cases} focused HoldFast cases across {hf_modules} modules, "
                 f"and {elf_count} development ELFs without re-running unchanged HoldFast builds. "
                 f"[Packet-validator development replay at `{short}`]({EVIDENCE_REL}/{entry['path']}), "
-                f"SHA256 `{entry['sha256']}`.\n\n"
-                "Superseded per-pin Q25ba, Q25bb and Q35 comparison baselines are bound in "
-                "[the HoldFast pin manifest](tools/holdfast-pin.json)."
+                f"SHA256 `{entry['sha256']}`."
             )
         rel_cases = comp.get("release_closure_cases")
         rel_clause = (
@@ -338,9 +336,7 @@ def _render_pin_region(
             f"{'lexer and parser interface, ' if comp.get('generated_parser_changes') else 'parser outputs, '}"
             "lowered C, Clight and assembly. Proof statements and assumption readings match. "
             f"The replay checks {exports} first-slice exports without solver-trusted obligations, "
-            f"and {classifier_count} classifier theorems and {layout_count} layout and guard theorems with {axiom_clause}. "
-            "Superseded per-pin Q25ba, Q25bb and Q35 comparison baselines are bound in "
-            "[the HoldFast pin manifest](tools/holdfast-pin.json)."
+            f"and {classifier_count} classifier theorems and {layout_count} layout and guard theorems with {axiom_clause}."
         )
         if comp.get("generated_parser_changes"):
             p2 += " The Menhir grammar refactor changes the generated parser implementation."
@@ -352,8 +348,7 @@ def _render_pin_region(
                 "and generated Gallina. Six proof audit names move with their source byte offsets. "
                 f"The replay checks {exports} first-slice exports without solver-trusted obligations, "
                 f"and {classifier_count} classifier theorems and {layout_count} layout and guard theorems with "
-                f"{axiom_clause}. The comparison records the changed hashes and retains the prior manifests "
-                "in [the HoldFast pin manifest](tools/holdfast-pin.json)."
+                f"{axiom_clause}. The comparison records the changed hashes."
             )
         if comp.get("compiler_change"):
             p2 += " The replay uses the locally qualified Q39 compiler."
@@ -520,9 +515,7 @@ def _render_pin_region(
             f"All {focused_total} focused emitter and tag-outcome cases pass. "
             "Both the stale-pin and substituted-machine-term controls refuse.\n"
             f"[Native Q35 handoff at {short}](../implementation/retained-evidence/{entry['path']}),\n"
-            f"SHA256 `{entry['sha256']}`.\n"
-            "Superseded per-pin Q35 handoff baselines are bound in\n"
-            "[the HoldFast pin manifest](../../tools/holdfast-pin.json)."
+            f"SHA256 `{entry['sha256']}`."
         )
 
     raise ValueError(f"unknown holdfast-pin region: {name!r}")
