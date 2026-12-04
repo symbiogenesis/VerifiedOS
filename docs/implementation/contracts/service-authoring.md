@@ -158,6 +158,37 @@ Acceptance for the authorable scope:
 
 The frame synthesizer is not needed to state and prove these predicates over symbolic records. It is required to close Q23d's one-production-composition-act emission and admission, with the Q23b constants, Q23e traffic, real digest binding and all four attested outputs. Independent owner decisions about units or unresolved schema interpretations remain explicit and may not be chosen merely to make a fixture pass.
 
+## Typed DMA reply pilot
+
+The host [DMA service](../../../components/dma-service/README.md) pilots generated
+request and completion types for `ring_dma.stream_to_device` from the existing
+[ring declaration](../../../interfaces/ring-reference.json). The adapter uses
+the service's preallocated slots and existing validation, cancellation and
+quiescence decisions. Each reaction handles one explicit input. The request
+supplies segment references for the submit reaction. A successful submit
+snapshots them in the ring slot, which owns the pending state until reclamation.
+A full ring reports `would_block` without publishing a ticket or changing the ring.
+
+One service owner serializes the reactions. Trusted service and device events
+carry a ticket with the slot index, session
+generation, request ID and a nonwrapping per-submission identity. The last field
+distinguishes repeated use of a slot and request ID within one generation. An
+unmatched ticket has no effect and emits no completion. Progress is monotone
+within the declared positions. Cancel uses the owned progress position, with a
+cancellation completion before commit and a `too_late`
+answer at or past commit. A terminal reaction yields one typed reply. Reclamation
+follows ring order. A quiescent reset must name the current generation. Successful
+reset retires the old generation and
+logically resolves its live work as `peer_restarted`. The fixture supplies device
+progress, terminal status and quiescence explicitly. The local reply carries
+identity and status for this pilot. [Ring lifecycle](../../spec.md#r-12-093)
+
+The DMA host campaign reuses an ordered synthetic input sequence across builds
+with the same pilot interface. Compare typed results after each reaction and
+report the first divergence. Include full capacity, cancellation on both sides
+of commit, same-generation slot reuse and restart, with a compiled regression
+control at the affected reaction. [DbgOS reply and debugging patterns](https://www.timdbg.com/posts/dbgos-actor-model/) · [Complete-machine replay contract](replay-record.md)
+
 ## 5. Shared validation and status
 
 All new proof sources need live requirement manifests, native enumerated assumption and witness audits and concrete positive/negative examples. `python tools/run.py check` runs after intended deliverables are tracked. Shared generated ledger repairs and the final combined host/proof waves belong to the integrator. A worker's narrow verification does not claim a fresh full-tree proof receipt.
