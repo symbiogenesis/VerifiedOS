@@ -790,12 +790,16 @@ def standalone_native_replay() -> None:
                     + "Print Module " + module + ".\n", mapping, readings["module:" + module])
                 if prefix == "support":
                     symbols = classified[module]["symbols"]
-                    add_query("assumptions-" + str(index), route.proofaudit.assumption_query(module, symbols), mapping,
-                        route.proofaudit.MARKER + module + ".fixture\nClosed under the global context\n")
+                    add_query("assumptions-" + str(index),
+                              route.proofaudit.assumption_query(module, symbols, fully_qualified=True),
+                              mapping,
+                              route.proofaudit.MARKER + module + ".fixture\nClosed under the global context\n")
                     aliases = route.alias_symbols(classified[module]["alias_audits"])
                     alias_output = "".join(route.proofaudit.MARKER + symbol["name"] + "\nClosed under the global context\n"
                                            for symbol in aliases)
-                    add_query("alias-assumptions-" + str(index), route.proofaudit.assumption_query(module, aliases), mapping, alias_output)
+                    add_query("alias-assumptions-" + str(index),
+                              route.proofaudit.assumption_query(module, aliases, fully_qualified=True),
+                              mapping, alias_output)
             output = "/host/native-census-outputs/" + prefix + "-census.json"
             identity = route.output_identity(artifact / (prefix + "-census.json"))
             envelope = {"schema": route.OUTPUT_SCHEMA, "census_schema": route.CENSUS_SCHEMA,

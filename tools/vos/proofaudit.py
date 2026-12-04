@@ -136,8 +136,11 @@ def _assumption_block(name: str) -> list[str]:
             f"Print Assumptions {name}.\n"]
 
 
-def assumption_query(module: str, symbols: list[Symbol]) -> str:
+def assumption_query(module: str, symbols: list[Symbol], *,
+                     fully_qualified: bool = False) -> str:
     lines = [f"Require {module}.\n", SETTINGS]
+    if fully_qualified:
+        lines.append("Set Printing Fully Qualified.\n")
     for symbol in symbols:
         name = symbol["name"]
         lines += _assumption_block(name)

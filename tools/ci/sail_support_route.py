@@ -685,7 +685,9 @@ def audit_sources(campaign: Campaign, found: dict[str, Any], selected: list[Path
     for index, source in enumerate(selected):
         module = "SailStdpp." + source.stem
         symbols = classified[module]["symbols"]
-        checked = query(campaign, "assumptions-" + str(index), proofaudit.assumption_query(module, symbols), candidate_map)
+        checked = query(campaign, "assumptions-" + str(index),
+                        proofaudit.assumption_query(module, symbols, fully_qualified=True),
+                        candidate_map)
         proofaudit.assumptions(checked.stdout, symbols)
         for symbol in symbols:
             names = {entry.split(" : ", 1)[0] for entry in symbol["assumptions"]}
@@ -695,7 +697,8 @@ def audit_sources(campaign: Campaign, found: dict[str, Any], selected: list[Path
         bindings = classified[module]["alias_audits"]
         aliases = alias_symbols(bindings)
         checked = query(campaign, "alias-assumptions-" + str(index),
-                         proofaudit.assumption_query(module, aliases), candidate_map)
+                        proofaudit.assumption_query(module, aliases, fully_qualified=True),
+                        candidate_map)
         proofaudit.assumptions(checked.stdout, aliases)
         if any({entry.split(" : ", 1)[0] for entry in symbol["assumptions"]} - set(found["support_axioms"])
                for symbol in aliases):
@@ -1107,7 +1110,8 @@ def validate_native_qualification(artifact_root: Path, side: Path, revision: str
         require_canonical_json(artifact_root / "support-census-audit.json", classified)
         for index, module in enumerate(modules):
             symbols = classified[module]["symbols"]
-            check_query("assumptions-" + str(index), proofaudit.assumption_query(module, symbols))
+            check_query("assumptions-" + str(index),
+                        proofaudit.assumption_query(module, symbols, fully_qualified=True))
             proofaudit.assumptions(streams["assumptions-" + str(index)][0], symbols)
             if symbols != audited[module] or any(
                 {entry.split(" : ", 1)[0] for entry in symbol["assumptions"]} - set(found["support_axioms"])
@@ -1116,7 +1120,7 @@ def validate_native_qualification(artifact_root: Path, side: Path, revision: str
             bindings = classified[module]["alias_audits"]
             aliases = alias_symbols(bindings)
             label = "alias-assumptions-" + str(index)
-            check_query(label, proofaudit.assumption_query(module, aliases))
+            check_query(label, proofaudit.assumption_query(module, aliases, fully_qualified=True))
             proofaudit.assumptions(streams[label][0], aliases)
             if aliases_audited[module] != {"bindings": bindings, "audits": aliases} or any(
                 {entry.split(" : ", 1)[0] for entry in symbol["assumptions"]} - set(found["support_axioms"])
