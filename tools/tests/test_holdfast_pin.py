@@ -522,6 +522,27 @@ def _cli_forwards_fresh_flag() -> None:
         ensure(rc == 0 and captured.get("fresh") is True, f"expected fresh=True, got {captured!r}")
 
 
+def _effect_syntax_replay_refuses_substitutions() -> None:
+    before, after = holdfast_pin_replay._EFFECT_SYNTAX_REVISIONS
+    field = "lowered_c_sha256"
+    old, new = holdfast_pin_replay._EFFECT_SYNTAX_DIGESTS[field]
+    compare = holdfast_pin_replay._check_effect_syntax_digests
+    ensure(
+        compare(before, after, {field: old}, {field: new})
+        == {field: {"previous_sha256": old, "current_sha256": new}},
+        "reviewed source provenance change was refused",
+    )
+    ensure(compare(after, "0" * 40, {field: new}, {field: new}) == {},
+           "later pins must compare unchanged digests normally")
+    for target, candidate in ((after, old), (after, "0" * 64), ("0" * 40, new)):
+        try:
+            compare(before, target, {field: old}, {field: candidate})
+        except ValueError as error:
+            ensure(field in str(error), str(error))
+        else:
+            raise AssertionError("unreviewed source provenance was accepted")
+
+
 def cases() -> list[Case]:
     return [
         Case("holdfast-pin-live-check-passes", _live_pin_passes),
@@ -536,4 +557,5 @@ def cases() -> list[Case]:
         Case("holdfast-pin-reuse-eligibility-fail-closed", _reuse_eligibility_fail_closed),
         Case("holdfast-pin-reused-bundles-checked-and-refused", _reused_bundles_checked_and_refused_on_tamper_or_chain),
         Case("holdfast-pin-cli-forwards-fresh-flag", _cli_forwards_fresh_flag),
+        Case("holdfast-pin-effect-syntax-refuses-substitutions", _effect_syntax_replay_refuses_substitutions),
     ]

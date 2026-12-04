@@ -61,6 +61,54 @@ _GENERATED_PARSER_ML_DIGESTS: Final = (
     "6b8db10460191e78f70f96faff20944172038bcd8bf7dd52a3de85d93c4f430a",
     "54a4aead3db95cc8f4e30c5288ceacbbedad81700b22ff5c8260cb43506a6296",
 )
+_EFFECT_SYNTAX_REVISIONS: Final = (
+    "d781e97e8e7571f08ae4be7e80ac9689eaca19a3",
+    "3ad4cb88de59b5bf0773cba2786f9d3c30974c18",
+)
+# Canonical effect syntax changes source locations embedded in the proof output,
+# the source digest embedded in generated C, and the Menhir token inventory.
+_EFFECT_SYNTAX_DIGESTS: Final = {
+    "source_sha256": (
+        "f8e20690842d98237d97faea8d0e1cce1a24e4019c17489f28eb3848dcf12d3f",
+        "72868ddd4fa808d69261b3591f5995eca9e0dcdff48a95d5e88793ea97c6de3e",
+    ),
+    "lowered_c_sha256": (
+        "154f8734efb41ce8f3489bb680bfd4e010e1dd68c163716cb24829f83e65542f",
+        "a5fbcd76f0438ba7051022bc52ee400bf2d2b29dab12535e388a1237c5c7d1d9",
+    ),
+    "gallina_sha256": (
+        "a1bac50c9ce06b0463600f8d66a130d388cf325ce89ca699a88cffc741be5984",
+        "2f66806949bf37b6ebcce2c95108fbca3643606ee1349f2841e8435d071bf55f",
+    ),
+    "statements_sha256": (
+        "453c14b34b2569798cc729db2c4fe5f92f84dbc6f9304d122338527ec1cf3535",
+        "edd7f8fd9a0b93e1fcc237b7390c9597455d7fe015491aaa57f444c58611286c",
+    ),
+    "FirstSlice.assumptions.log": (
+        "c5f566e0311a6c56628353c1ac514a0a389c55297e17d0bb74176b95d314fc1c",
+        "5862690bb89c1b439ba12a11ab17a9c76f8169968844e03799f3cd837e69ee77",
+    ),
+    "lexer.ml": (
+        "aae3b029c116466ca4a2a97fc61aa7eb66cd39dc6b134bac13b65b58909a6e95",
+        "1833298679b9a26537a1886e6d691748c6a9aa26aed52a65cb56bfbdef52c05b",
+    ),
+    "parser.ml": (
+        "54a4aead3db95cc8f4e30c5288ceacbbedad81700b22ff5c8260cb43506a6296",
+        "acc87e902a8ea1c8869bbf1fbeaed88ab69d68c47ac6fe65e51b0a2c9a716938",
+    ),
+    "parser.mli": (
+        "ea927307a016d04856b56855b9e898afc4810b3a392f8646fef2d15af6cb2c29",
+        "b186d77c5cfeab6a16dcaa5980fd6dfcaba3e45f449499a270f602ff3d274f2f",
+    ),
+    "copy_service.source_sha256": (
+        "450d978c1cbcb25ac9f9997fed9e85a34c1c2ca7ba88b0010c0680602371d740",
+        "895303801ffe7d8cd6f156868dfb6b1c95ad6e5143a51561d041c21e9e23c9c2",
+    ),
+    "copy_service.gallina_sha256": (
+        "079f6859f1121d5da6ec4d5c7d3089984cb8a442cc325f5c6e25676860da8e0b",
+        "9f42ac7acf2a2b9235f61ec06c50827743edbb3f197c8172642a1e3dd589c575",
+    ),
+}
 _Q25BB_HASHING_PATH: Final = "tools/toolchain/hashing.py"
 _Q25BB_HASHING_DIGESTS: Final = (
     "5547833144370233835ea355e3d95595398aa37df829b585453d6e093ddc1b36",
@@ -218,6 +266,31 @@ def _log(message: str) -> None:
 def _require(condition: bool, message: str) -> None:
     if not condition:
         raise ValueError(message)
+
+
+def _check_effect_syntax_digests(
+    baseline_revision: str,
+    target_revision: str,
+    previous: Mapping[str, str],
+    current: Mapping[str, str],
+) -> dict[str, dict[str, str]]:
+    """Compare digests and record only the reviewed effect-syntax changes."""
+    _require(previous.keys() == current.keys(), "effect-syntax comparison keys differ")
+    changes = {}
+    for field, old in previous.items():
+        new = current[field]
+        expected = (
+            _EFFECT_SYNTAX_DIGESTS.get(field)
+            if (baseline_revision, target_revision) == _EFFECT_SYNTAX_REVISIONS else None
+        )
+        if old == new and expected is None:
+            continue
+        _require(
+            expected == (old, new),
+            f"{field} drifted outside the reviewed effect-syntax transition",
+        )
+        changes[field] = {"previous_sha256": old, "current_sha256": new}
+    return changes
 
 
 def _sha256(data: bytes) -> str:
@@ -1797,15 +1870,22 @@ print(json.dumps({
         previous_receipt["producer_revision"] == baseline_rev and receipt["producer_revision"] == target_revision,
         "first-slice producer revision mismatch",
     )
-    for field in (
+    codegen_fields = (
         "source_sha256",
         "lowered_c_sha256",
         "statements_sha256",
-        "negative_controls_count",
-    ):
-        _require(receipt[field] == previous_receipt[field], f"first-slice {field} drifted")
+    )
+    effect_syntax = (baseline_rev, target_revision) == _EFFECT_SYNTAX_REVISIONS
+    digest_fields = (*codegen_fields, "gallina_sha256") if effect_syntax or not allow_gallina_change else codegen_fields
+    codegen_changes = _check_effect_syntax_digests(
+        baseline_rev, target_revision,
+        {field: previous_receipt[field] for field in digest_fields},
+        {field: receipt[field] for field in digest_fields},
+    )
+    _require(receipt["negative_controls_count"] == previous_receipt["negative_controls_count"],
+             "first-slice negative_controls_count drifted")
 
-    if not allow_gallina_change:
+    if effect_syntax or not allow_gallina_change:
         _require(
             receipt["assumption_exports_count"] == previous_receipt["assumption_exports_count"],
             "first-slice assumption_exports_count drifted",
@@ -1816,18 +1896,15 @@ print(json.dumps({
             "first-slice assumption_exports_count shrank unexpectedly",
         )
 
-    if receipt["gallina_sha256"] != previous_receipt["gallina_sha256"] and not allow_gallina_change:
-        raise ValueError(
-            "FirstSlice.v gallina_sha256 changed; pass --allow-gallina-change if expected"
-        )
-
     parser_out = cast(Mapping[str, str], receipt["parser_outputs"])
     old_parser_out = cast(Mapping[str, str], previous_receipt["parser_outputs"])
     gen_parser = _without(parser_out, "holdfast-parser")
     _require(set(gen_parser) == {"lexer.ml", "parser.ml", "parser.mli"}, "unexpected generated parser files")
     old_gen_parser = _without(old_parser_out, "holdfast-parser")
     parser_changes = {}
-    if gen_parser != old_gen_parser:
+    if effect_syntax:
+        parser_changes = _check_effect_syntax_digests(baseline_rev, target_revision, old_gen_parser, gen_parser)
+    elif gen_parser != old_gen_parser:
         # HoldFast's Menhir grammar refactor changes only the generated implementation.
         old_ml, new_ml = _GENERATED_PARSER_ML_DIGESTS
         _require(
@@ -1888,11 +1965,16 @@ print(json.dumps({
         _require(_sha256_file(receipt_dir / rel_elf) == expected_sha, f"ELF digest mismatch: {rel_elf}")
 
     matching_logs: dict[str, str] = {}
+    assumption_changes = {}
     for stem in ("FirstSlice", "PacketSourceCorrespondence", "PacketSpanLayout"):
         fname = f"{stem}.assumptions.log"
         cur_bytes = (receipt_dir / fname).read_bytes()
         prev_bytes = _bundle_member_bytes(prev_dir, prev_manifest, f"{fname}.gz")
-        if stem == "FirstSlice" and allow_gallina_change and receipt["gallina_sha256"] != previous_receipt["gallina_sha256"]:
+        if stem == "FirstSlice" and effect_syntax:
+            assumption_changes = _check_effect_syntax_digests(
+                baseline_rev, target_revision, {fname: _sha256(prev_bytes)}, {fname: _sha256(cur_bytes)},
+            )
+        elif stem == "FirstSlice" and allow_gallina_change and receipt["gallina_sha256"] != previous_receipt["gallina_sha256"]:
             cur_text = cur_bytes.decode("utf-8")
             _require("Axioms:" not in cur_text, f"{fname} introduced an unexpected Axiom")
             _require(
@@ -1901,7 +1983,8 @@ print(json.dumps({
             )
         else:
             _require(cur_bytes == prev_bytes, f"assumption log drifted: {fname}")
-        matching_logs[fname] = _sha256(cur_bytes)
+        if cur_bytes == prev_bytes:
+            matching_logs[fname] = _sha256(cur_bytes)
 
     # Check handoff & source closure & live Q25as / Q25at producers.
     for flag in ("artifact_accepted", "production_admission", "full_machine_refinement_closed"):
@@ -2029,6 +2112,20 @@ print(json.dumps({
             "axioms": sc_rocq["axioms"],
             "deployed_claims_closed": False,
         }
+        checksum_sites = cast(Mapping[str, Any], sc_doc["core"]).get("checksum_sites")
+        if effect_syntax:
+            _require(checksum_sites is not None, "packet checksum source projection missing")
+        if checksum_sites is not None:
+            negative_controls = cast(list[Mapping[str, Any]], sc_doc["negative_controls"])
+            _require(
+                isinstance(checksum_sites, list)
+                and len(checksum_sites) == 6
+                and len(negative_controls) >= 30
+                and all(control["refused"] is True for control in negative_controls),
+                "packet checksum source projection controls failed",
+            )
+            readiness_audits["Q25at_source_core"]["checksum_sites"] = len(checksum_sites)
+            readiness_audits["Q25at_source_core"]["source_core_refusals"] = len(negative_controls)
         extra_audit_files.append(("packet-source-core.json", sc_raw, "identity"))
 
     if smt_trial_res is not None:
@@ -2083,7 +2180,7 @@ print(json.dumps({
         "solver_trusted_axioms": receipt["solver_trusted_axioms"],
         "layout_and_guard_theorems": layout["theorems"],
         "source_classifier": classifier,
-        "matched_codegen_sha256": {f: receipt[f] for f in ("source_sha256", "lowered_c_sha256", "statements_sha256")},
+        "matched_codegen_sha256": {f: receipt[f] for f in codegen_fields if f not in codegen_changes},
         "matching_generated_parser_sha256": _without(gen_parser, *parser_changes),
         "parser_executable_sha256": {"baseline": old_parser_out["holdfast-parser"], "current": parser_out["holdfast-parser"]},
         "matching_compcert_assembly_sha256": target_cs["asm_sha256"],
@@ -2109,6 +2206,10 @@ print(json.dumps({
     }
     if parser_changes:
         comparison["generated_parser_changes"] = parser_changes
+    if codegen_changes:
+        comparison["codegen_changes"] = codegen_changes
+    if assumption_changes:
+        comparison["assumption_log_changes"] = assumption_changes
     if compiler_change:
         comparison["compiler_change"] = compiler_change
     if readiness_audits:
@@ -2729,12 +2830,22 @@ def replay_q25bb(
     qual_raw = (work / "holdfast-qualification.json").read_bytes()
     qual = json.loads(qual_raw.decode("utf-8"))
     prior_qual = _bundle_member_json(prev_dir, prev_manifest, "holdfast-qualification.json")
+    effect_syntax = (baseline_rev, target_revision) == _EFFECT_SYNTAX_REVISIONS
+    source_example, prior_source_example = qual["source_example"], prior_qual["source_example"]
+    reviewed_copy_digests = {}
+    if effect_syntax:
+        reviewed_copy_digests = _check_effect_syntax_digests(
+            baseline_rev,
+            target_revision,
+            {f"copy_service.{key}": prior_source_example[key] for key in ("source_sha256", "gallina_sha256")},
+            {f"copy_service.{key}": source_example[key] for key in ("source_sha256", "gallina_sha256")},
+        )
     _require(
         qual["item"] == "Q25bb" and qual["accepted"] is True
         and qual["rocq_laws_verified"] is True and qual["rocq_laws_axioms"] == []
         and len(qual["rocq_laws_theorems"]) == 12
         and qual["rocq_laws_theorems"] == prior_qual["rocq_laws_theorems"]
-        and (allow_gallina_change or qual["source_example"]["gallina_sha256"] == prior_qual["source_example"]["gallina_sha256"])
+        and (effect_syntax or allow_gallina_change or source_example["gallina_sha256"] == prior_source_example["gallina_sha256"])
         and qual["frozen_c_client"]["compcert"]["assembly_sha256"] == prior_qual["frozen_c_client"]["compcert"]["assembly_sha256"]
         and qual["frozen_c_client"]["adapter_sha256"] == prior_qual["frozen_c_client"]["adapter_sha256"],
         "Q25bb local qualification invariants failed",
@@ -2770,6 +2881,12 @@ def replay_q25bb(
         if allow_gallina_change
         else pkg_cases["cases"][1] == prior_pkg_cases["cases"][1]
     )
+    if effect_syntax:
+        expected_case = prior_pkg_cases["cases"][1] | {
+            "source_sha256": source_example["source_sha256"],
+            "gallina_sha256": {"PackageCaseSource.v": source_example["gallina_sha256"]},
+        }
+        pkg_case_match = pkg_cases["cases"][1] == expected_case
     _require(
         pkg_case_match
         and _without(native_observations, "compcert_sail") == _without(prior_native, "compcert_sail")
@@ -2792,7 +2909,6 @@ def replay_q25bb(
         "laws_source_sha256": _sha256(_git(source, "show", f"{target_revision}:tools/rocq/copy_service_laws.v")),
         "theorems": len(qual["rocq_laws_theorems"]),
         "axioms": qual["rocq_laws_axioms"],
-        "matching_gallina_sha256": qual["source_example"]["gallina_sha256"],
         "compcert_assembly_sha256": qual["frozen_c_client"]["compcert"]["assembly_sha256"],
         "holdfast_adapter_sha256": qual["frozen_c_client"]["adapter_sha256"],
         "purecap_footprint": {
@@ -2804,6 +2920,10 @@ def replay_q25bb(
         },
         "fault_controls": sorted(qual["fault_controls"]),
     }
+    if reviewed_copy_digests:
+        local_qual["source_example_changes"] = reviewed_copy_digests
+    elif source_example["gallina_sha256"] == prior_source_example["gallina_sha256"]:
+        local_qual["matching_gallina_sha256"] = source_example["gallina_sha256"]
     rev_replay = qual.get("revised_adapter_target_replay")
     if rev_replay is not None:
         _require(isinstance(rev_replay, dict), "revised_adapter_target_replay must be a JSON object")
