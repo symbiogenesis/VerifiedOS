@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 from dataclasses import dataclass
+from itertools import zip_longest
 from pathlib import Path
 from typing import cast
 
@@ -20,6 +21,10 @@ from vos.jsonutil import unique_object
 HEADER = "components/dma-service/include/vos_dma_service.h"
 SOURCE = "components/dma-service/src/dma_service.c"
 FIXTURE = "components/dma-service/test/test_dma_service.c"
+REACTION_SOURCE = "components/dma-service/src/dma_reaction.c"
+REACTION_FIXTURE = "components/dma-service/test/replay_dma_reactions.c"
+STRICT_C17 = ("-std=c17", "-O1", "-Wall", "-Wextra", "-Wstrict-prototypes", "-Werror", "-pedantic")
+SANITIZER_FLAGS = ("-fsanitize=address,undefined", "-fno-omit-frame-pointer")
 
 
 @dataclass(frozen=True)
@@ -364,6 +369,50 @@ def _rocq_dma_comparison(root: Path, work: Path, cfg: DmaConfig) -> None:
         staged.validate(root)
 
 
+def _reaction_replay_controls(root: Path, scratch: Path, compiler: str) -> None:
+    (scratch / "vos_dma_stream_to_device.h").write_text(
+        ring_owner.dma_stream_header(root), encoding="utf-8", newline="\n",
+    )
+    source = (root / REACTION_SOURCE).read_text(encoding="utf-8")
+    anchor = "        || slot->incarnation != ticket->incarnation\n"
+    ensure(source.count(anchor) == 1, "DMA replay incarnation mutation anchor must be unique")
+    broken = scratch / "dma_reaction_without_incarnation.c"
+    broken.write_text(source.replace(anchor, "", 1), encoding="utf-8", newline="\n")
+
+    def run_replay(name: str, reaction: Path) -> subprocess.CompletedProcess[str]:
+        binary = scratch / name
+        compiled = subprocess.run(
+            [
+                compiler, *STRICT_C17, *SANITIZER_FLAGS,
+                "-I", str(scratch), "-I", str((root / HEADER).parent),
+                str(root / SOURCE), str(reaction), str(root / REACTION_FIXTURE),
+                "-o", str(binary),
+            ],
+            capture_output=True, text=True, timeout=30, check=False,
+        )
+        ensure(compiled.returncode == 0,
+               f"{name}: stillborn compilation is not an executed rejection: {compiled.stderr}")
+        return subprocess.run(
+            [str(binary)], capture_output=True, text=True, timeout=30, check=False,
+        )
+
+    fixed = run_replay("dma-replay", root / REACTION_SOURCE)
+    ensure(fixed.returncode == 0, f"DMA reaction replay failed: {fixed.stderr}\n{fixed.stdout}")
+    mutation = run_replay("dma-replay-without-incarnation", broken)
+    expected_step = "late completion after slot reuse"
+    first_divergence = next(
+        ((want, got) for want, got in zip_longest(
+            fixed.stdout.splitlines(), mutation.stdout.splitlines(), fillvalue="",
+        ) if want != got),
+        None,
+    )
+    ensure(mutation.returncode == 1
+           and mutation.stderr.strip() == f"DMA replay first divergence at step {expected_step}"
+           and first_divergence is not None
+           and all(line.partition(" | ")[0] == expected_step for line in first_divergence),
+           f"DMA reaction replay mutation first diverged at {first_divergence!r}: {mutation.stderr}")
+
+
 def native_dma_controls() -> None:
     """Emit build-lane dma_service_config.h, compile ASan/UBSan C17, kill mutants, and verify RingDma."""
     candidates = [path for name in ("clang", "cc", "gcc") if (path := shutil.which(name)) is not None]
@@ -378,7 +427,7 @@ def native_dma_controls() -> None:
         (scratch / "dma_service_config.h").write_text(
             _emit_config_header(cfg), encoding="utf-8", newline="\n",
         )
-        probe_flags = ("-std=c17", "-fsanitize=address,undefined")
+        probe_flags = ("-std=c17", *SANITIZER_FLAGS)
         san_compiler = next((c for c in candidates if supports_flags(c, probe_flags, scratch)), None)
         ensure(san_compiler is not None, "native dma-service controls require an ASan/UBSan C17 compiler")
         if san_compiler is None:
@@ -388,8 +437,7 @@ def native_dma_controls() -> None:
             clang_exe = scratch / "pristine-clang"
             clang_build = subprocess.run(
                 [
-                    clang_path, "-std=c17", "-O1", "-Wall", "-Wextra",
-                    "-Wstrict-prototypes", "-Werror", "-pedantic",
+                    clang_path, *STRICT_C17,
                     "-I", str(scratch), "-I", str(root / "components/dma-service" / "include"),
                     str(root / SOURCE), str(root / FIXTURE),
                     "-o", str(clang_exe),
@@ -406,9 +454,7 @@ def native_dma_controls() -> None:
             exe_path = scratch / name
             compiled = subprocess.run(
                 [
-                    san_compiler, "-std=c17", "-O1", "-Wall", "-Wextra",
-                    "-Wstrict-prototypes", "-Werror", "-pedantic",
-                    "-fsanitize=address,undefined", "-fno-omit-frame-pointer",
+                    san_compiler, *STRICT_C17, *SANITIZER_FLAGS,
                     "-I", str(scratch), "-I", str(root / "components/dma-service" / "include"),
                     str(c_path), str(root / FIXTURE),
                     "-o", str(exe_path),
@@ -427,6 +473,7 @@ def native_dma_controls() -> None:
             else:
                 ensure(result.returncode != 0 and expected in result.stderr,
                        f"{name}: mutant survived or missed oracle ({expected!r}): {result.stderr}")
+        _reaction_replay_controls(root, scratch, san_compiler)
         _rocq_dma_comparison(root, scratch, cfg)
 
 

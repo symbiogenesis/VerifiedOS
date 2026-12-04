@@ -21,6 +21,24 @@ GC-free ISO C17 implementation of the `ring_dma` world declared in
   ASan/UBSan and compiled mutation controls via
   `python3 tools/run.py test --only test_dma_service`.
 
+## Typed reply replay
+
+The [typed DMA pilot contract](../../docs/implementation/contracts/service-authoring.md#typed-dma-reply-pilot)
+uses a generated `stream_to_device` binding and the service's existing ring
+slots. The [reaction fixture](test/replay_dma_reactions.c) sends the same
+synthetic event sequence to two builds under the DMA native controls. It
+checks the decision, terminal reply, slot state, held capability count and
+occupancy at each step. It covers a full ring, cancellation before and at
+commit, duplicate completion, same-generation reuse of both a request ID and
+its slot, reset with live work, and accept-time invalidation of a submitted
+request's session entry.
+
+The [campaign](../../tools/tests/test_dma_service.py) builds the reference and
+a candidate with the submission-identity guard removed. It requires the first
+differing observation to be the late completion after same-generation slot
+reuse. The fixture runs under strict host C17 and ASan/UBSan. It supplies
+component-level evidence for the pilot's explicit device events.
+
 ## Scope and boundaries
 
 - **Single-owner configuration (`K-68`)**: neither the C headers/sources nor
