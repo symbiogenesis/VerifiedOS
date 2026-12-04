@@ -6,7 +6,9 @@ import argparse
 import hashlib
 import io
 import json
+import re
 import tempfile
+import tokenize
 import zipfile
 from collections.abc import Generator
 from contextlib import contextmanager
@@ -571,19 +573,37 @@ def _reader_prints_each_peak() -> None:
            f"the reader prints each step's peak and where it came from, never 0: {lines!r}")
 
 
+_HOSTED_ROUTE = re.compile(
+    r"\b(?:instrument-ci|instrument_ci|instrument_route|instrument-switches\.yml)\b")
+
+
+def _references_hosted_route(source: str) -> bool:
+    return any(_HOSTED_ROUTE.search(token.string) for token in
+               tokenize.generate_tokens(io.StringIO(source).readline)
+               if token.type in {tokenize.NAME, tokenize.STRING, tokenize.FSTRING_MIDDLE})
+
+
 def _fanout_never_runs_the_route() -> None:
-    # Every module of the fanout command, wherever under vos it lives, so a dispatch of
-    # the route added to any of them fails here; the three known ones keep it non-vacuous.
+    ensure(not _references_hosted_route(
+        '# instrument-ci is a separate command\n'
+        'command = ("test", "--only", "test_instrument_route")\n'),
+        "fanout may run the local workflow controls")
+    for source in ("from vos.cli import instrument_ci\n",
+                   "from ci import instrument_route\n",
+                   'subprocess.run(["python", "tools/run.py", "instrument-ci", "dispatch"])\n',
+                   'subprocess.run(["gh", "workflow", "run", "instrument-switches.yml"])\n'):
+        ensure(_references_hosted_route(source), f"hosted route reference must refuse: {source!r}")
+
     package = Path(fanout_ci.__file__).resolve().parent
     modules = sorted(package.rglob("*fanout*.py"))
     named = {path.relative_to(package).as_posix() for path in modules}
     ensure({"fanout_ci.py", "fanout_retire.py", "cli/fanout.py"} <= named,
            f"the fanout command's modules are all read: {sorted(named)!r}")
     mentions = [path.relative_to(package).as_posix() for path in modules
-                if "instrument" in path.read_text(encoding="utf-8")]
+                if _references_hosted_route(path.read_text(encoding="utf-8"))]
     ensure(not mentions and fanout_ci.HOST == "host-gates.yml"
            and fanout_ci.GUEST == "guest-gates.yml",
-           f"fanout dispatches Host and Guest CI alone and never this route: {mentions!r}")
+           f"fanout records Host and Guest workflow identities without the hosted route: {mentions!r}")
 
 
 def cases() -> list[Case]:

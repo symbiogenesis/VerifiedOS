@@ -3750,7 +3750,7 @@ A defect this repository's own work introduced and the same item closed is a `me
 
 **F-229a** upstream-defect: the bring-up SoC supplies no block device, so one of the three devices the item takes from it does not exist at the pin; its nearest are a host controller a card hangs off and a card model in the vendored verification tree
 · Raised: R1c-ii
-· Disposition: closed by the [authored block-device route](../hardware/platform-device-contracts.md#block-device-start-from-and-backend) against the Sail and storage contract. [The standalone trace comparison](../implementation/completion-log.md#q49c-compare-device-transitions-and-independent-address-routes) exercised the implemented wrapper. R1c-ii retains the host image adapter and SoC integration.
+· Disposition: closed by the [authored block-device route](../hardware/platform-device-contracts.md#block-device-start-from-and-backend) against the Sail and storage contract. [The standalone trace comparison](../implementation/completion-log.md#q49c-compare-device-transitions-and-independent-address-routes) exercised the implemented wrapper. R1c-ii-b retains SoC integration.
 
 **F-229b** measurement: nothing on this die fetches from the platform boot ROM, the boot chain placing the verified image in main memory and releasing the application core into it, so the region's refusal of an instruction fetch states the machine rather than a gap in it
 · Raised: R1c-ii
