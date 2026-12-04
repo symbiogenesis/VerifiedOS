@@ -470,6 +470,11 @@ def _source_core_coverage_matches_retained_reports() -> None:
             ensure(audits["Q25at_source_core"]["copy_program"] == core["core"]["copy_program"], "copy program is bound")
         if "binding_protocol_error_scrub_extent" in core["rocq"]["binding_theorems"]:
             ensure(audits["Q25at_source_core"]["scrub_calls"] == core["core"]["scrub_calls"], "scrub extent is bound")
+        if "returned_view" in core["core"]:
+            ensure(
+                audits["Q25at_source_core"]["returned_view"] == core["core"]["returned_view"],
+                "returned view and its source spans are bound",
+            )
 
         for field, message in (
             ("tools/rocq/packet_authored_core.v", "packet_authored_core.v"),
@@ -625,10 +630,13 @@ def _span_source_core_refusals() -> None:
             {"step": "StepCheckLength", "span": [100, 150]},
             {"step": "StepCheckChecksum", "span": [160, 175]},
         ])
-        core["return_paths"].extend([
-            {"exit": "FramingShort", "predicate_span": [1, 18]},
-            {"exit": "LengthOutOfBounds", "predicate_span": [104, 135]},
-        ])
+        core["return_paths"] = [
+            {"exit": "FramingShort", "outcome": "Err", "readonly_view": False, "predicate_span": [1, 18]},
+            {"exit": "BadMagicOrFlags", "outcome": "Err", "readonly_view": False, "predicate_span": [50, 80]},
+            {"exit": "LengthOutOfBounds", "outcome": "Err", "readonly_view": False, "predicate_span": [104, 135]},
+            {"exit": "ChecksumRejected", "outcome": "Err", "readonly_view": False, "predicate_span": [161, 169]},
+            {"exit": "ValidatedPacket", "outcome": "Ok", "readonly_view": True, "span": [215, 220]},
+        ]
         coverage["rocq"]["core_theorems"].extend([
             "authored_length_matches_reference",
             "authored_length_read_present",
@@ -673,6 +681,21 @@ def _span_source_core_refusals() -> None:
             "binding_copy_sites_present", "binding_accepted_destination_matches_reference",
             "binding_protocol_error_scrub_extent",
         ])
+        core["returned_view"] = {
+            "origin": "dst", "offset": 4, "length_binding": "payloadLen", "read_only": True,
+            "slice_span": [216, 217], "read_only_span": [216, 219],
+        }
+        coverage["rocq"]["core_theorems"].extend([
+            "authored_core_accepted_returns_readonly_view",
+            "authored_core_returned_view_reads_payload",
+            "authored_core_rejected_returns_no_view",
+            "authored_returned_view_case_controls",
+        ])
+        coverage["rocq"]["binding_theorems"].extend([
+            "binding_accepted_returns_readonly_view",
+            "binding_returned_view_reads_payload",
+            "binding_rejected_returns_no_view",
+        ])
 
         def verify(candidate: dict[str, Any]) -> dict[str, Any]:
             candidate["manifest_sha256"] = holdfast_readiness.canonical_handoff_digest(candidate)
@@ -687,6 +710,8 @@ def _span_source_core_refusals() -> None:
         ensure(verdict["source_core"]["copy_sites"] == 8, "all eight copy sites are verified")
         ensure(verdict["source_core"]["copy_program"] == core["copy_program"], "the checked copy program is reported")
         ensure(verdict["source_core"]["scrub_calls"] == core["scrub_calls"], "the checked scrub effect is reported")
+        ensure(verdict["source_core"]["returned_view"] == core["returned_view"], "the checked returned view is reported")
+        ensure(verdict["deployed_claims"]["Q25ba"]["returned_view_authority"] is False, "deployed authority remains open")
 
         for message, label, mutate in (
             ("length program", "Boolean length-byte offset", lambda c, r: c["length_program"].update(byte_offset=True)),
@@ -730,6 +755,23 @@ def _span_source_core_refusals() -> None:
             ("scrub call must match", "scrub call and step disagree", lambda c, r: c["scrub_calls"][0].update(span=[21, 22])),
             ("scrub proof inventory", "omitted scrub extent theorem",
              lambda c, r: r["binding_theorems"].remove("binding_protocol_error_scrub_extent")),
+            ("returned view must read", "writable returned view", lambda c, r: c["returned_view"].update(read_only=False)),
+            ("returned view must read", "packet-backed view", lambda c, r: c["returned_view"].update(origin="pkt")),
+            ("returned view must read", "floating-point view offset", lambda c, r: c["returned_view"].update(offset=4.0)),
+            ("returned view must read", "different view extent", lambda c, r: c["returned_view"].update(length_binding="rawLen")),
+            ("returned view sites must identify", "conversion outside the return",
+             lambda c, r: c["returned_view"].update(read_only_span=[216, 221])),
+            ("returned view sites must identify", "conversion does not wrap the slice",
+             lambda c, r: c["returned_view"].update(slice_span=[217, 218])),
+            ("returned view sites must identify", "success return and step disagree",
+             lambda c, r: c["return_paths"][4].update(span=[215, 219])),
+            ("invalid ChecksumRejected exit", "refusal claims a view",
+             lambda c, r: c["return_paths"][3].update(readonly_view=True)),
+            ("returned view must describe all five exits", "omitted refusal", lambda c, r: c["return_paths"].pop(3)),
+            ("returned view proof inventory", "omitted returned-byte theorem",
+             lambda c, r: r["binding_theorems"].remove("binding_returned_view_reads_payload")),
+            ("returned view proof inventory", "duplicated absent-view theorem",
+             lambda c, r: r["core_theorems"].append("authored_core_rejected_returns_no_view")),
         ):
             altered = deepcopy(handoff)
             proof = altered["local_producers"]["Q25at"]["live_check"]["packet_source_core"]
@@ -750,6 +792,21 @@ def _span_source_core_refusals() -> None:
         missing = deepcopy(handoff)
         del missing["local_producers"], missing["source_closure"]
         _expect_readiness_error("missing packet source-core coverage", lambda: verify(missing), "omitted all source-core evidence")
+
+        pre_view = deepcopy(handoff)
+        pre_view_coverage = pre_view["local_producers"]["Q25at"]["live_check"]["packet_source_core"]
+        del pre_view_coverage["core"]["returned_view"]
+        for field in ("core_theorems", "binding_theorems"):
+            pre_view_coverage["rocq"][field] = [claim for claim in pre_view_coverage["rocq"][field] if "_view" not in claim]
+        _expect_readiness_error(
+            "returned view", lambda: verify(pre_view), "new revision with the entire returned-view audit omitted",
+        )
+        pre_view["git_revision"] = "4ded1d72e021a409b0da8fc14dc2601a43bd906c"
+        pre_view["manifest_sha256"] = holdfast_readiness.canonical_handoff_digest(pre_view)
+        ensure(
+            holdfast_readiness.verify_handoff_payload(pre_view)["packet_source_core"] == pre_view_coverage,
+            "earlier write evidence remains readable without the returned-view audit",
+        )
 
         legacy = deepcopy(handoff)
         legacy["git_revision"] = "9e354edceff349c1c94ca749c6c014e65432f1d9"
