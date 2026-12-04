@@ -260,10 +260,12 @@ validation is no claim that the complete transaction has logarithmic cost.
 the expected version, idle state and attested block geometry from the [modeled
 device contract](../../interfaces/block-device-contract.md#register-layout). Its
 [public interface](include/vos_storage_pio.h) binds an aligned device
-capability for bounded volatile 64-bit register accesses on the
-[ordered device path](../../docs/spec.md#r-15-015b). The native campaign can also
-inject a register transport for transcript and fault tests. The
-`VOS_STORAGE_TARGET` build has only the direct route.
+capability for bounded 64-bit register accesses on the
+[ordered device path](../../docs/spec.md#r-15-015b). The C stages decide each
+transfer and consume the resulting register value. The native campaign executes
+those stages with volatile accesses or an injected register transport. Under
+`VOS_STORAGE_TARGET`, the [scalar assembly driver](src/storage_pio_target.s)
+executes the same stages and surrounds each device access with `fence iorw, iorw`.
 The block buffer supports the existing storage bound of 128 bytes in eight-byte
 increments. The service supplies its admitted polling budget after command
 submission.
@@ -278,6 +280,15 @@ transcripts and refusal paths using the native transport. The direct-only
 native build checks aperture and geometry refusal, preservation of an existing
 binding after a failed rebind, command and staging writes, and reset-required
 handling.
+
+The Q39-compiled stages and scalar driver run against the modeled device on the
+source-matched Sail emulator. One process writes and flushes a block. A fresh
+process reopens the persistent medium and reads both blocks. Both refuse mismatched
+geometry and an out-of-range block. The replay checks the complete medium, every device register
+address, access width, tag, value and order, and the fences around every access.
+The installed storage source closure, protected crypto calls and two-volume
+target acceptance remain open.
+[Qualified ordered PIO target replay](../../docs/implementation/retained-evidence/m53d-ordered-target-pio-20261204/manifest.json), SHA256 `2567581d13e402813ae3c9823b805f961c2b00dfb580b8e2a5c4d555eea10820`.
 
 ### Typed device persistence entry
 
@@ -512,12 +523,10 @@ The development preflight cleared the aggregate-call refusals and found the
 device unit's requirement for composition-bound code authority.
 [Typed device lowering preflight](../../docs/implementation/retained-evidence/m53d-typed-device-lowering-20261129/manifest.json), SHA256 `68d7777e9e0523c4b9ad40cf2cec87c3c9e1a85414cb0e3f5def62862b19bcb8`.
 
-The [direct PIO accessors](src/storage_pio.c#load_word) retain the typed aperture
-descriptor through binding and issue bounded volatile register accesses. The
-matched development compiler replay reproduces the prior pointer-origin refusal.
-The direct-only source reaches the compiler's unsupported volatile-operation
-check. Removing the volatile qualifier in a diagnostic control emits assembly.
-Installed target access still needs an admitted ordered MMIO binding.
+The earlier direct volatile C accessors cleared the pointer-origin refusal and
+reached the compiler's unsupported volatile-operation check. The current
+[effect stages and scalar driver](#modeled-device-pio-client) execute the ordered
+MMIO path under the qualified compiler.
 [Direct PIO development lowering](../../docs/implementation/retained-evidence/m53d-direct-pio-20261130/manifest.json),
 SHA256 `c5e84b0808fef66731e144252bdaae8d9b6944aa6df95118f0012d6c0c318263`.
 

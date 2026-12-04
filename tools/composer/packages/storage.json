@@ -100,7 +100,11 @@
     },
     {
       "path": "components/storage/src/storage_pio.c",
-      "sha256": "91b3154a248d4d0db131859a34c9345e1e2c3e89d765fcf2769e2c0b37a4b7d9"
+      "sha256": "f709581006ce724ded53c9546bd7ff03063cd8d6b234dae20f07d95c0c0f6883"
+    },
+    {
+      "path": "components/storage/src/storage_pio_target.s",
+      "sha256": "16d23f68519d573953bb41d8e8942a0245234f63c1ad8c247fedc6066daff761"
     },
     {
       "path": "components/storage/include/vos_storage_pio.h",
@@ -120,7 +124,7 @@
       "id": "storage-boundary",
       "source": {
         "path": "components/storage/README.md",
-        "sha256": "5f865635da3d068bdf01dcecbc5ea5d11860077c38d0a8ea368a3d3df8df583c"
+        "sha256": "1b2237c440974a21acf80e6de5e501a78936a498b5d757149e822a6aacdba097"
       }
     },
     {

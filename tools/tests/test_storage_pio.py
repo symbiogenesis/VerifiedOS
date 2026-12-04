@@ -33,7 +33,7 @@ def _native(*defines: str) -> None:
 
 
 def _direct() -> None:
-    _native("-DVOS_STORAGE_TARGET")
+    _native("-DVOS_STORAGE_TARGET", "-DVOS_STORAGE_NATIVE_MMIO_CONTROL")
 
 
 def cases() -> list[Case]:
