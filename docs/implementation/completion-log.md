@@ -2203,6 +2203,18 @@ Original range 2–6 h. Complete authoring and integration intervals are unavail
 
 Landed: Tier A.
 
+### Q48e-i · Check intermediate proof workers with their transitive imports
+
+**Archived estimate** · Q · 2 h retained estimate, actual n/a · agent-parallel
+
+`fad15d0b` scopes each intermediate worker to its targets and their checked transitive imports. The final worker loads the complete roster, and serial recovery and receipt identity checks remain in the [proof runner](../../tools/vos/cli/proofs.py). On the candidate's 81-module graph, a matched nine-invocation schedule reduced the sum of local roots from 425 at `27ddcb2e` to 192. The final invocation still loaded all 81 roots.
+
+The recorded WSL candidate runs passed 23 proof-cache and 30 proof-audit cases with `--slow`. At base `db4b33f3`, the host rerun passed 18 proof-cache and 29 proof-audit cases, including diamond and independent roots, warm reuse, incomplete coverage and peer failure controls. Six guest or toolchain cases were skipped on the host. Q48e-ii retains matched full-roster receipts, elapsed time, resident memory and the hosted proof verdict. [Proof performance contract](../../tools/performance.md#parallel-kernel-execution)
+
+The original 2–6 h range allocates 1–3 h each to the scoped runner and its controls, and the hosted comparison and verdict review. Complete authoring and verification intervals are unavailable.
+
+Landed: Tier A.
+
 ### Q48f · Stream full-fidelity RTL trace comparison
 
 **Archived estimate** · Q · 4 h retained estimate, actual n/a · agent-parallel
