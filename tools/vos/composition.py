@@ -8,11 +8,12 @@ neither a derivation reference nor a build record supplies admission evidence.
 import hashlib
 import json
 import re
+from collections.abc import Generator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import Any, Iterator, cast
+from typing import Any, cast
 
 from vos import boot, composer, source_bindings
 from vos import image as elf_image
@@ -47,7 +48,7 @@ _ACTIVE_CHECKED: ContextVar[set[tuple[str, str]] | None] = ContextVar("_ACTIVE_C
 
 
 @contextmanager
-def _session_scope(root: Path) -> Iterator[_Session]:
+def _session_scope(root: Path) -> Generator[_Session]:
     existing = _ACTIVE_SESSION.get()
     if existing is not None and existing.root == root:
         yield existing
@@ -61,7 +62,7 @@ def _session_scope(root: Path) -> Iterator[_Session]:
 
 
 @contextmanager
-def _checked_scope() -> Iterator[set[tuple[str, str]]]:
+def _checked_scope() -> Generator[set[tuple[str, str]]]:
     checked: set[tuple[str, str]] = set()
     token = _ACTIVE_CHECKED.set(checked)
     try:
@@ -187,8 +188,8 @@ def _placements(root: Path, raw: dict[str, Any], roster: boot.Roster) -> None:
                        for region in memory):
                 raise CompositionError(f"{member['id']} {section}: misplaced extent")
             extents.append((f"{member['id']} {section}", start, size))
-    for field, width in (("tohost", 8), ("graph_placement", None)):
-        value = raw[field]
+    for extent_field, width in (("tohost", 8), ("graph_placement", None)):
+        value = raw[extent_field]
         if value is None:
             continue
         start = int(value if width is not None else value["base"], 16)
@@ -196,8 +197,8 @@ def _placements(root: Path, raw: dict[str, Any], roster: boot.Roster) -> None:
         if ((width is not None and start % 8)
                 or not any(region.holds(start, size) and (width is None or region.writable)
                            for region in memory)):
-            raise CompositionError(f"{field}: misplaced extent")
-        extents.append((field, start, size))
+            raise CompositionError(f"{extent_field}: misplaced extent")
+        extents.append((extent_field, start, size))
     for index, (name, start, size) in enumerate(extents):
         for other, base, length in extents[:index]:
             if start < base + length and base < start + size:

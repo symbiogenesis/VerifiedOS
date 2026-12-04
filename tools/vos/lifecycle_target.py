@@ -28,7 +28,6 @@ from vos import (
     kernel_effects,
     kernel_restore,
     kernel_target,
-    kernelrun,
     model_build_receipt,
     receipts,
     supervisor,

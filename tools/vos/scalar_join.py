@@ -30,7 +30,6 @@ from vos import (
     jsonc,
     kernel_restore,
     kernel_target,
-    kernelrun,
     lifecycle_target,
     model_build_receipt,
     receipts,
@@ -826,7 +825,7 @@ def execute_case(case: TargetCase) -> dict[str, object]:
     # all entries visible to the projector so an unexpected copy call still fails.
     expected_members = members[:2] if case.name == "manifest-write" else members
     record: dict[str, object] = {"members": expected_members}
-    if observations is _DEFAULT_OBSERVATIONS:
+    if globals().get("observations") is _DEFAULT_OBSERVATIONS:
         observer = _ScalarJoinObserver(case.symbols, case.windows, case.bitmap, case.bound,
                                        case.name, case.expected_manifest)
         tail_lines: deque[str] = deque(maxlen=64)

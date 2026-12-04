@@ -100,11 +100,9 @@ disappearing from the manifest. Git's own pathspecs select each command's closur
     if len(to_hash) > 8:
         with ThreadPoolExecutor(max_workers=min(16, len(to_hash))) as pool:
             digests = list(pool.map(lambda rel: digest(root / rel), to_hash))
-        for rel, value in zip(to_hash, digests, strict=True):
-            manifest[rel] = value
+        manifest.update(zip(to_hash, digests, strict=True))
     else:
-        for rel in to_hash:
-            manifest[rel] = digest(root / rel)
+        manifest.update({rel: digest(root / rel) for rel in to_hash})
     if not manifest:
         raise ValueError("no inputs were found for the evidence record")
     return dict(sorted(manifest.items()))

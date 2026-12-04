@@ -140,7 +140,7 @@
     },
     {
       "path": "tools/vos/composition.py",
-      "sha256": "9306edc47cdd59310a2a3e81ce07ba8aa41070c8034763753a7777fcc14f268a"
+      "sha256": "0bc2600f4e45091ba0e96f6dcf924c66950fc19b9bb1bf7ca45bd061d802964a"
     },
     {
       "path": "tools/vos/config.py",
@@ -228,7 +228,7 @@
     },
     {
       "path": "tools/vos/lifecycle_target.py",
-      "sha256": "76dc694beb1253d63d253bfc1b2f33add8fbc3de7170413cb8a1bba11824b348"
+      "sha256": "d5ef74b14955b0d0fe292626ec0e4c4ca8fd312334fd4643b3ff5cf9b8c419fb"
     },
     {
       "path": "tools/vos/model_build_receipt.py",
@@ -260,7 +260,7 @@
     },
     {
       "path": "tools/vos/receipts.py",
-      "sha256": "39d60d611b8262f2e362b680a85ef47274a3a29380ab70c994289ddb50ff508e"
+      "sha256": "6e0b20c050b3c416843316dede3b38a93f5b8c31bff124e28e6ddcabcf317a6d"
     },
     {
       "path": "tools/vos/register.py",
@@ -284,7 +284,7 @@
     },
     {
       "path": "tools/vos/scalar_join.py",
-      "sha256": "93ba2e505365698f655fd7986bed4ffcf52ea5173d2d28d296613d4539ca41eb"
+      "sha256": "1506e499381c417b1b9a366ee023d95953f5206e55e2f36c083fe059f1455544"
     },
     {
       "path": "tools/vos/schema.py",
