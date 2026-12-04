@@ -4524,7 +4524,7 @@ Landed: Tier A. Local host C17/ASan/UBSan tests, mutant kills, and `RingDma` ali
 
 The [DMA adapter](../../components/dma-service/src/dma_reaction.c) uses a generated `stream_to_device` request and reply binding with the existing preallocated slots. It checks each ticket's session generation, request ID, slot and submission identity before applying an event. Cancellation reads the slot's own progress.
 
-At `8298a3e1`, the focused WSL DMA campaign passed under strict C17 with ASan/UBSan. The [synthetic replay](../../components/dma-service/test/replay_dma_reactions.c) exercised full-queue refusal, cancellation before and at commit, single replies, session restart and slot reuse. The same script against a compiled build with the submission-identity check removed first diverged at the late completion after same-generation slot reuse. M6.5b-ii retains target device and quiescence qualification.
+At `37a93f2f`, the focused WSL DMA campaign passed under strict C17 with ASan/UBSan. The [synthetic replay](../../components/dma-service/test/replay_dma_reactions.c) exercised full-queue refusal, cancellation before and at commit, single replies, session restart and slot reuse. The same script against a compiled build with the submission-identity check removed first diverged at the late completion after same-generation slot reuse. M6.5b-ii retains target device and quiescence qualification.
 
 Calibration: original estimate 3 h, range 2–4 h. Worker and integration intervals were not retained for the agent-parallel fit.
 
