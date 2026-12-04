@@ -295,7 +295,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/kernel.json",
-        "sha256": "5eb06e2a426e4b191cfbf5fdf1a3ca865bdab698b88ef198f0ca22138c661aca"
+        "sha256": "0fc7a6a501338199ef032d1c60a312a72b7f8e50e99f10de233e838b94d6879a"
       },
       "artifact_slot": "kernel-artifact",
       "entry": null,
@@ -323,7 +323,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/supervisor.json",
-        "sha256": "dfb99beef8a80e6947097f7c4c0bde998d60e2af94ba1dda28a1ba03ca469740"
+        "sha256": "5a01fe91b9665cff04cabbea139f9b996408b07b8aa5f2900efae559d30be85d"
       },
       "artifact_slot": "supervisor-artifact",
       "entry": null,
@@ -359,7 +359,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/crypto-core.json",
-        "sha256": "9e364b06275745781b2df90ffd86c6d7a62bf706072fe80dbd3cb854549782c3"
+        "sha256": "130c59138de696c3e49ad73cd189d57d00bc98e238d6738b4cd46b87fc4a8f1e"
       },
       "artifact_slot": "crypto-core-artifact",
       "entry": null,
@@ -391,7 +391,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/storage.json",
-        "sha256": "058376abd00c1a177a0943966d3bc4894c311d30e8c4d83ddc9e6c920c7eb775"
+        "sha256": "2006e6d8d6323552c7c8495f9118828f19a866e89bec2cac92f7fff85348b6a9"
       },
       "artifact_slot": "storage-artifact",
       "entry": null,
@@ -715,7 +715,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/copy-service.json",
-        "sha256": "5dc42f1e36843b445acc9482c8c1834e3f547103a9c47578b09166082e62fc78"
+        "sha256": "fe8d1f2a7bab826d8582c5af90e9188f637e149b4255c01f0f1352a5d7a2cfb3"
       },
       "artifact_slot": "copy-service-artifact",
       "entry": null,
@@ -1261,7 +1261,14 @@
       "restart_members": 7
     }
   },
-  "graph": null,
+  "graph": {
+    "type_count": 0,
+    "intent_count": 0,
+    "world_count": 0,
+    "inventory": [],
+    "verified_parsers": [],
+    "ring_depth_ceiling": 0
+  },
   "tohost": null,
   "graph_placement": null,
   "inst_limit": null

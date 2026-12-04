@@ -60,13 +60,14 @@ def _real_component_identities() -> None:
            "the actual roster supplies all independent boot and offline roles")
     for name, slot in slots.items():
         handler = slot["package"]["handler_graph"]
-        if name in non_image_roles or name == "mmode-firmware":
-            ensure(handler == {"package_id": name, "desc_manifest": 0, "desc_edges": []},
-                   f"{name}: no handler budget or edges")
-        else:
-            ensure(handler is None, f"{name}: unselected handler intents and manifest bounds stay unresolved")
-    ensure(output["payload"]["document"] is None and output["production_admission"] is False,
-           "unresolved real roster yields neither a graph nor admission")
+        ensure(handler == {"package_id": name, "desc_manifest": 0, "desc_edges": []},
+               f"{name}: no object-intent handler budget or edges")
+    document = output["payload"]["document"]
+    ensure(all(document[field] == 0 for field in ("type_count", "intent_count", "world_count", "ring_depth_ceiling"))
+           and document["inventory"] == [] and document["verified_parsers"] == [],
+           "the scalar descriptor context has no admissible handler-edge population")
+    ensure(output["production_admission"] is False,
+           "the roster graph projection supplies no admission verdict")
     package_sources = {item["member"]: item["sources"] for item in output["binding"]["package_sources"]}
     ensure(package_sources["supervisor"] == c._package_sources(supervisor),
            "transitive sources appear in the common projection binding")
@@ -121,6 +122,7 @@ def _unresolved_wrapped_graph() -> None:
     with _sandbox() as (root, raw):
         path, inventory = _inventory(root, raw)
         _resolve_descriptors(root, raw)
+        inventory["handler_graph"] = None
         _save(root, raw, path, inventory)
         projected = json.loads(c.projections(root)["graph-input.json"])["payload"]
         ensure(projected["document"] is None,
@@ -254,8 +256,9 @@ def _transitive_source_drift() -> None:
             _rebind_inventory_source(root, raw, ref["path"])
             rebound = c.projections(root)
             ensure(unchanged != rebound, "deliberately rebound source changes dependent projection identities")
-            ensure(json.loads(rebound["graph-input.json"])["payload"]["document"] is None,
-                   "rebound package sources preserve the unresolved graph boundary")
+            ensure(json.loads(rebound["graph-input.json"])["payload"]["document"]
+                   == json.loads(unchanged["graph-input.json"])["payload"]["document"],
+                   "rebound package sources preserve the graph declarations")
 
 
 def _transitive_publication_collisions() -> None:

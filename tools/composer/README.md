@@ -202,13 +202,12 @@ swapped package identities, conflicting order, invalid extents, stale bindings
 and substituted derivation references. Fixture descriptor and recipe schemas
 remain unchanged.
 
-The M8a input explicitly leaves unresolved descriptors, target producers, placements,
-entry products, admission tiers and derivation sources unresolved where the
-products are absent. Its source list identifies existing statements and the
-supervisor's comparison manifest; it does not make them target products. The
-two existing offline reference tools have source-bound producer identities and
-are excluded from admission certificates. Missing descriptors yield a null
-graph document, rather than a fabricated graph. Present descriptors are checked
+The M8a input leaves target producers, placements, entry products, admission
+tiers and derivation sources unresolved where the products are absent. Its
+source list identifies existing statements and the supervisor's comparison
+manifest. The two existing offline reference tools have source-bound producer
+identities and are excluded from admission certificates. Missing descriptors
+yield a null graph document. Present descriptors are checked
 even if another member is unresolved. Each descriptor is parsed from the exact
 byte snapshot checked against its source digest; a substitution after an earlier
 binding read receives a `stale source binding` refusal. A declared graph context
@@ -263,12 +262,24 @@ composer refuses handler edges owned by or routed to M-mode firmware and
 refuses targets outside the roster, even before the graph context is known.
 [Main-die handoff](../../docs/implementation/contracts/boot-roster.md#3-entry-and-handoff) · [Boot substrate requirement](../../docs/spec.md#r-05-091)
 
-The remaining main-die image inventories leave the slot null pending the closed intent
-vocabulary, ambiguity policy and package choices. Null remains unresolved when
-every inventory is present or a graph context is declared. A resolved slot
-supplies the numeric `desc_manifest` and `desc_edges`, checked against the
-owner, roster and twelve conjuncts. Direct reference descriptors retain their
-comparison format.
+The scalar M8a roster has no object-intent handlers or format translators.
+The kernel and supervisor use lifecycle slots for partition control. The
+storage interfaces separate calls to the crypto core from block-device I/O.
+The copy service uses its dedicated ring. These interfaces supply lifecycle
+and service operations without object-intent registration. Each inventory
+declares zero handler budget and zero edges. The composition supplies a closed
+graph context with no intents, content types, parser entries or handler rings.
+The graph contains every roster identity in declaration order. Separate
+composition relations supply the installed service authorities and ring limits.
+[Lifecycle context slots](../../docs/implementation/contracts/supervisor-context.md) ·
+[Storage and crypto](../../components/storage/README.md#storage-calls-to-the-crypto-core) ·
+[Copy service boundary](../../components/copy-service/README.md#executable-boundary)
+
+The object router's vocabulary and ambiguity policy remain M6.3b-ii work.
+A null slot in another composition remains unresolved even when every
+inventory and the graph context are present. A resolved slot supplies
+`desc_manifest` and `desc_edges`, checked against the owner, roster and twelve
+conjuncts. Direct reference descriptors retain their comparison format.
 
 `graph-input.json` projects the normalized package inventories beside their
 descriptor source bindings, preserving package identity while withholding an
@@ -278,10 +289,11 @@ declared digests, and projection/build-record output preflights protect their fi
 against path aliases and hardlinks. A changed component or interface owner refuses
 until its inventory is deliberately rebound and all projections are regenerated.
 The focused `test --only test_composition_packages` covers the real identities,
-unresolved slots, wrapped/direct descriptor agreement, stale transitive sources and
-publication refusals. It independently checks each roster member's source/interface
-owners and refuses source drift in every inventory. Real handler declarations,
-target products, image and admission remain joins for M7.1d.
+the scalar graph, unresolved slots, wrapped/direct descriptor agreement, stale
+transitive sources and publication refusals. It independently checks each roster
+member's source and interface owners and refuses source drift in every
+inventory. Target products, graph placement in the signed image and admission
+remain joins for M7.1d.
 
 ### Retained boot-producer adapter
 
