@@ -135,11 +135,69 @@ void test_cap_bounds() {
   }
 }
 
+bool ref_fast_rep_check(uint64_t E_raw, uint64_t B_raw, uint64_t addr_raw, uint64_t inc_raw) {
+  const unsigned E = static_cast<unsigned>(E_raw & UINT64_C(0x1F));
+  if (E >= 28U) {
+    return true;
+  }
+  const uint64_t mask36 = (UINT64_C(1) << 36) - 1U;
+  const uint64_t i36 = inc_raw & mask36;
+  const bool sign = (i36 >> 35U) != 0;
+  const int64_t i_signed = sign ? static_cast<int64_t>(i36 | ~mask36) : static_cast<int64_t>(i36);
+  const int64_t i_top = i_signed >> (E + 8U);
+  const uint64_t i_mid = (i36 >> E) & UINT64_C(0xFF);
+  const uint64_t a_mid = ((addr_raw & mask36) >> E) & UINT64_C(0xFF);
+  const uint64_t B3 = (B_raw >> 5U) & UINT64_C(7);
+  const uint64_t R3 = (B3 - 1U) & UINT64_C(7);
+  const uint64_t R = R3 << 5U;
+  const uint64_t diff = (R - a_mid) & UINT64_C(0xFF);
+  const uint64_t diff1 = (diff - 1U) & UINT64_C(0xFF);
+  if (i_top == 0) {
+    return i_mid < diff1;
+  }
+  if (i_top == -1) {
+    return (i_mid >= diff) && (R != a_mid);
+  }
+  return false;
+}
+
+void test_align_reg_and_rep() {
+  for (int64_t r = 0; r <= 31; ++r) {
+    assert(vos_bits5_of_regno(r) == static_cast<uint64_t>(r));
+  }
+  const int64_t widths[] = {1, 2, 3, 4, 8, 16, 32, 64, 4096};
+  const uint64_t addrs[] = {0, 1, 2, 3, 4, 7, 8, 15, 16, 63, 64, 4095, 4096, UINT64_MAX};
+  for (int64_t w : widths) {
+    for (uint64_t a : addrs) {
+      assert(vos_is_aligned64(a, w) == ((a % static_cast<uint64_t>(w)) == 0));
+    }
+  }
+  const uint64_t bs[] = {0x00, 0x1F, 0x20, 0x21, 0x80, 0xE0, 0xFF};
+  const uint64_t cas[] = {
+      0ULL, 1ULL, 0xFFULL, 0x100ULL, (UINT64_C(1) << 35) - 1U, UINT64_C(1) << 35,
+      (UINT64_C(1) << 36) - 1U};
+  const uint64_t incs[] = {
+      0ULL, 1ULL, 0xFEULL, 0xFFULL, 0x100ULL, 0x1000ULL,
+      (UINT64_C(1) << 35) - 1U, UINT64_C(1) << 35,
+      ((UINT64_C(1) << 36) - 1U) & ~UINT64_C(0xFF),
+      (UINT64_C(1) << 36) - 2U, (UINT64_C(1) << 36) - 1U};
+  for (uint64_t e = 0; e <= 31; ++e) {
+    for (uint64_t b : bs) {
+      for (uint64_t ca : cas) {
+        for (uint64_t inc : incs) {
+          assert(vos_fast_rep_check(e, b, ca, inc) == ref_fast_rep_check(e, b, ca, inc));
+        }
+      }
+    }
+  }
+}
+
 } // namespace
 
 int main() {
   test_windows();
   test_cap_bounds();
+  test_align_reg_and_rep();
   std::puts("fast_ops: OK");
   return 0;
 }

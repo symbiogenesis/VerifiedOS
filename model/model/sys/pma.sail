@@ -171,7 +171,7 @@ function pma_misaligned_exception(pma : PMA, access : MemoryAccessType(mem_paylo
   }
 }
 
-private function is_mag_applicable_access(access : MemoryAccessType(mem_payload), width : nat) -> bool =
+private function is_mag_applicable_access(access : MemoryAccessType(mem_payload), width : mem_access_width) -> bool =
   // Note below that most of the accesses to which the MAG does not
   // apply cannot be misaligned at the PMA level.
   match access {
@@ -220,7 +220,7 @@ function mag_pma_check forall 'n, 0 < 'n <= max_mem_access.
   // If the access is aligned, it cannot be split, irrespective of the
   // MAG PMA.  If it is misaligned and the MAG PMA is applicable, it
   // cannot be split if the access is within the MAG granule.
-  if is_aligned_addr(paddr, width) |
+  if vos_is_aligned64(bits_of(paddr), width) |
      (is_mag_applicable & within_pma_mag(pma, paddr, width, is_vector_access(access)))
   then return Ok((CannotSplit, 0));
 

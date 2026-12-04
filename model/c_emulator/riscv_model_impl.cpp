@@ -10,12 +10,24 @@
 void ModelImpl::recompute_callback_masks() {
   bool mem_reads = false;
   bool fetch_reads = false;
+  bool mem_writes = false;
+  bool mem_write_types = false;
+  bool xreg_writes = false;
+  bool xreg_write_names = false;
   for (const auto &c : m_callbacks) {
     mem_reads = mem_reads || c->observes_mem_reads();
     fetch_reads = fetch_reads || c->observes_fetch_mem_reads();
+    mem_writes = mem_writes || c->observes_mem_writes();
+    mem_write_types = mem_write_types || c->observes_mem_write_type();
+    xreg_writes = xreg_writes || c->observes_xreg_writes();
+    xreg_write_names = xreg_write_names || c->observes_xreg_write_names();
   }
   m_has_mem_read_callbacks = mem_reads;
   m_has_fetch_mem_read_callbacks = fetch_reads;
+  m_has_mem_write_callbacks = mem_writes;
+  m_has_mem_write_type_callbacks = mem_write_types;
+  m_has_xreg_write_callbacks = xreg_writes;
+  m_has_xreg_write_name_callbacks = xreg_write_names;
 }
 
 bool ModelImpl::has_mem_read_callbacks(unit) {
@@ -24,6 +36,22 @@ bool ModelImpl::has_mem_read_callbacks(unit) {
 
 bool ModelImpl::has_fetch_mem_read_callbacks(unit) {
   return m_has_fetch_mem_read_callbacks;
+}
+
+bool ModelImpl::has_mem_write_callbacks(unit) {
+  return m_has_mem_write_callbacks;
+}
+
+bool ModelImpl::has_mem_write_type_callbacks(unit) {
+  return m_has_mem_write_type_callbacks;
+}
+
+bool ModelImpl::has_xreg_write_callbacks(unit) {
+  return m_has_xreg_write_callbacks;
+}
+
+bool ModelImpl::has_xreg_write_name_callbacks(unit) {
+  return m_has_xreg_write_name_callbacks;
 }
 
 void ModelImpl::register_callback(std::shared_ptr<callbacks_if> cb) {

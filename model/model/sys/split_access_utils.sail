@@ -77,7 +77,7 @@ private val split_misaligned : forall 'width, 0 < 'width <= max_mem_access.
 
 function split_misaligned(Physaddr(addr), width, allowed_within_exp, splittable) = {
   let do_not_split = splittable == CannotSplit |
-     (unsigned(addr) % width == 0) |
+     vos_is_aligned64(addr, width) |
      allowed_misaligned(addr[xlen - 1 .. 0], width, allowed_within_exp);
 
   if do_not_split then (1, width)

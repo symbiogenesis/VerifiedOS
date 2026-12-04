@@ -304,13 +304,18 @@ function mem_write_ea(paddr, width, access, aq, rl) = {
 
   let ('N, 'split_width) = split_misaligned(paddr, width, access_info.granule_size_exp, access_info.splittable);
 
+  let wk = write_kind_of_flags(aq, rl, access);
+
+  if N == 1 then {
+    write_ram_ea(wk, paddr, width);
+    return Ok(());
+  };
+
   let paddr_bits = bits_of(paddr);
 
   let (first, last, step) = misaligned_order(N);
   var i : range(0, 'N - 1) = first;
   var finished : bool = false;
-
-  let wk = write_kind_of_flags(aq, rl, access);
 
   repeat {
     let offset = i;
@@ -358,14 +363,25 @@ function checked_mem_write forall 'n, 0 < 'n <= max_mem_access . (
   let ('N, 'split_width) = split_misaligned(paddr, width, access_info.granule_size_exp, access_info.splittable);
   // TODO: handle any splits of metadata across the splits.
 
+  let wk = write_kind_of_flags(aq, rl, access);
+
+  if N == 1 then {
+    if within_mmio_writable(paddr, width) then {
+      match mmio_write(paddr, width, data) {
+        Ok(v)  => return Ok(v),
+        Err(e) => return Err(e),
+      }
+    } else {
+      return Ok(write_ram(wk, paddr, width, data, meta));
+    }
+  };
+
   let paddr_bits = bits_of(paddr);
   var write_success : bool = true;
 
   let (first, last, step) = misaligned_order(N);
   var i : range(0, 'N - 1) = first;
   var finished : bool = false;
-
-  let wk = write_kind_of_flags(aq, rl, access);
 
   repeat {
     let offset = i;
@@ -407,7 +423,12 @@ val mem_write_value_meta : forall 'n, 0 < 'n <= max_mem_access . (physaddr, int(
 function mem_write_value_meta (paddr, width, value, access, meta, aq, rl) = {
   let result = checked_mem_write(paddr, width, value, access, meta, aq, rl);
   match result {
-    Ok(_) => mem_write_callback(to_str(access), bits_of(paddr), width, value, meta),
+    Ok(_) => {
+      if has_mem_write_callbacks() then {
+        let access_str : string = if has_mem_write_type_callbacks() then to_str(access) else "";
+        mem_write_callback(access_str, bits_of(paddr), width, value, meta);
+      }
+    },
     Err(addr, e) => mem_exception_callback(bits_of(addr), exceptionType_bits(e)),
   };
   result
