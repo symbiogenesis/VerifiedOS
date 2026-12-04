@@ -11,6 +11,7 @@ import os
 import shutil
 import subprocess
 from collections.abc import Generator, Iterable
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -74,6 +75,7 @@ Ignored build products are excluded. Deleted tracked inputs fail instead of
 disappearing from the manifest. Git's own pathspecs select each command's closure.
 """
     manifest: dict[str, str] = {}
+    to_hash: list[str] = []
     # Git emits staged records with metadata and untracked records as bare paths.
     # Separate streams keep tabs in untracked filenames from becoming metadata.
     for listing in ("--stage", "--others"):
@@ -94,6 +96,14 @@ disappearing from the manifest. Git's own pathspecs select each command's closur
                 if head.startswith("160000 "):
                     manifest[rel] = "gitlink:" + head.split()[1]
                     continue
+            to_hash.append(rel)
+    if len(to_hash) > 8:
+        with ThreadPoolExecutor(max_workers=min(16, len(to_hash))) as pool:
+            digests = list(pool.map(lambda rel: digest(root / rel), to_hash))
+        for rel, value in zip(to_hash, digests, strict=True):
+            manifest[rel] = value
+    else:
+        for rel in to_hash:
             manifest[rel] = digest(root / rel)
     if not manifest:
         raise ValueError("no inputs were found for the evidence record")

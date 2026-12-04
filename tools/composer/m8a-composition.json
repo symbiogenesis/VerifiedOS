@@ -76,7 +76,7 @@
         },
         {
           "path": "tools/vos/receipts.py",
-          "sha256": "582113f4e478fd4eacdc79d141433fc5ea595c239642f338024ebf7dab35922f"
+          "sha256": "39d60d611b8262f2e362b680a85ef47274a3a29380ab70c994289ddb50ff508e"
         },
         {
           "path": "tools/vos/rocqterm.py",
@@ -197,7 +197,7 @@
         },
         {
           "path": "tools/vos/receipts.py",
-          "sha256": "582113f4e478fd4eacdc79d141433fc5ea595c239642f338024ebf7dab35922f"
+          "sha256": "39d60d611b8262f2e362b680a85ef47274a3a29380ab70c994289ddb50ff508e"
         },
         {
           "path": "tools/vos/rocqterm.py",
@@ -546,7 +546,7 @@
         },
         {
           "path": "tools/vos/composition.py",
-          "sha256": "5ab8d8ca96989dac4c4b501812fd8a29f06d62ebff9f2933c9f243194cf5a3e9"
+          "sha256": "9306edc47cdd59310a2a3e81ce07ba8aa41070c8034763753a7777fcc14f268a"
         },
         {
           "path": "tools/vos/config.py",
@@ -666,7 +666,7 @@
         },
         {
           "path": "tools/vos/receipts.py",
-          "sha256": "582113f4e478fd4eacdc79d141433fc5ea595c239642f338024ebf7dab35922f"
+          "sha256": "39d60d611b8262f2e362b680a85ef47274a3a29380ab70c994289ddb50ff508e"
         },
         {
           "path": "tools/vos/register.py",
@@ -715,7 +715,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/copy-service.json",
-        "sha256": "02e56f1de9bf2013f4cc0044db6eec37b5cc88a6b50e3f1a0fc541a3c062904e"
+        "sha256": "01da4c64347cf07a3a076dcbf9f02ff97e2e7ab58bf7a359b2476aaddd415d21"
       },
       "artifact_slot": "copy-service-artifact",
       "entry": null,
@@ -758,7 +758,7 @@
         },
         {
           "path": "tools/vos/composition.py",
-          "sha256": "5ab8d8ca96989dac4c4b501812fd8a29f06d62ebff9f2933c9f243194cf5a3e9"
+          "sha256": "9306edc47cdd59310a2a3e81ce07ba8aa41070c8034763753a7777fcc14f268a"
         },
         {
           "path": "tools/composer/composition.schema.json",
@@ -954,7 +954,7 @@
         },
         {
           "path": "tools/vos/receipts.py",
-          "sha256": "582113f4e478fd4eacdc79d141433fc5ea595c239642f338024ebf7dab35922f"
+          "sha256": "39d60d611b8262f2e362b680a85ef47274a3a29380ab70c994289ddb50ff508e"
         },
         {
           "path": "tools/vos/rocqterm.py",
@@ -979,7 +979,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/composer.json",
-        "sha256": "a3a08e926bd5d48013c07549981343071571d27a499084d0dbc0d58dd3f3f26c"
+        "sha256": "317bec67c118adf3e54501f437f853dbdec22d3d177f52bac4250f24357b106a"
       },
       "artifact_slot": "composer-artifact",
       "entry": null,
@@ -1030,7 +1030,7 @@
         },
         {
           "path": "tools/vos/composition.py",
-          "sha256": "5ab8d8ca96989dac4c4b501812fd8a29f06d62ebff9f2933c9f243194cf5a3e9"
+          "sha256": "9306edc47cdd59310a2a3e81ce07ba8aa41070c8034763753a7777fcc14f268a"
         },
         {
           "path": "tools/composer/composition.schema.json",
@@ -1154,7 +1154,7 @@
         },
         {
           "path": "tools/vos/receipts.py",
-          "sha256": "582113f4e478fd4eacdc79d141433fc5ea595c239642f338024ebf7dab35922f"
+          "sha256": "39d60d611b8262f2e362b680a85ef47274a3a29380ab70c994289ddb50ff508e"
         },
         {
           "path": "tools/vos/register.py",
@@ -1183,7 +1183,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/admission.json",
-        "sha256": "70e854a24c4483b2cf142c27379c73f837cabac9d593f5068efbc87fb40f0838"
+        "sha256": "d6e60f86dfecb55f2d7fc16ea9753928b7b39b0c1807bfc1439065c5feceab7d"
       },
       "artifact_slot": "admission-artifact",
       "entry": null,

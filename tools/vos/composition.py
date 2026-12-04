@@ -8,9 +8,11 @@ neither a derivation reference nor a build record supplies admission evidence.
 import hashlib
 import json
 import re
-from dataclasses import replace
+from contextlib import contextmanager
+from contextvars import ContextVar
+from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, Iterator, cast
 
 from vos import boot, composer, source_bindings
 from vos import image as elf_image
@@ -30,15 +32,59 @@ class CompositionError(ValueError):
     """A composition, projection or build binding fails its boundary."""
 
 
+@dataclass
+class _Session:
+    """Per-call path and schema cache without caching bound file contents across phases."""
+
+    root: Path
+    root_resolved: Path
+    paths: dict[str, Path] = field(default_factory=dict)
+    package_validator: Any = None
+
+
+_ACTIVE_SESSION: ContextVar[_Session | None] = ContextVar("_ACTIVE_SESSION", default=None)
+_ACTIVE_CHECKED: ContextVar[set[tuple[str, str]] | None] = ContextVar("_ACTIVE_CHECKED", default=None)
+
+
+@contextmanager
+def _session_scope(root: Path) -> Iterator[_Session]:
+    existing = _ACTIVE_SESSION.get()
+    if existing is not None and existing.root == root:
+        yield existing
+        return
+    session = _Session(root=root, root_resolved=root.resolve())
+    token = _ACTIVE_SESSION.set(session)
+    try:
+        yield session
+    finally:
+        _ACTIVE_SESSION.reset(token)
+
+
+@contextmanager
+def _checked_scope() -> Iterator[set[tuple[str, str]]]:
+    checked: set[tuple[str, str]] = set()
+    token = _ACTIVE_CHECKED.set(checked)
+    try:
+        yield checked
+    finally:
+        _ACTIVE_CHECKED.reset(token)
+
+
 def digest(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
 def _path(root: Path, relative: str) -> Path:
+    session = _ACTIVE_SESSION.get()
+    if session is not None and session.root == root and (cached := session.paths.get(relative)) is not None:
+        return cached
+    root_resolved = session.root_resolved if session is not None and session.root == root else root.resolve()
     path = (root / relative).resolve()
     if (Path(relative).is_absolute() or "\\" in relative or ".." in Path(relative).parts
-            or not path.is_relative_to(root.resolve())):
+            or not path.is_relative_to(root_resolved)):
         raise CompositionError(f"path must stay relative to the checkout: {relative}")
+    if session is not None and session.root == root:
+        session.paths[relative] = path
     return path
 
 
@@ -77,10 +123,16 @@ def _package(root: Path, member: dict[str, Any]) -> dict[str, Any] | None:
     if "schema_version" not in value:
         return {"package_id": value["package_id"], "sources": [], "interfaces": [],
                 "handler_graph": value}
-    schema = _json(_path(root, PACKAGE_SCHEMA))
-    if not isinstance(schema, dict):
-        raise CompositionError("package schema must be an object")
-    errors = list(strict_integer_validator(schema).iter_errors(value))
+    session = _ACTIVE_SESSION.get()
+    validator = session.package_validator if session is not None and session.root == root else None
+    if validator is None:
+        schema = _json(_path(root, PACKAGE_SCHEMA))
+        if not isinstance(schema, dict):
+            raise CompositionError("package schema must be an object")
+        validator = strict_integer_validator(schema)
+        if session is not None and session.root == root:
+            session.package_validator = validator
+    errors = list(validator.iter_errors(value))
     if errors or type(value["schema_version"]) is not int:
         detail = f"{errors[0].json_path}: {errors[0].message}" if errors else "expected an integer version"
         raise CompositionError(f"{member['id']}: package descriptor schema: {detail}")
@@ -102,8 +154,14 @@ def _bound(root: Path, ref: object) -> None:
     if (not isinstance(ref, dict) or set(ref) != {"path", "sha256"}
             or not isinstance(ref["path"], str) or not isinstance(ref["sha256"], str)):
         raise CompositionError("malformed source binding: expected string path and sha256 fields")
+    checked = _ACTIVE_CHECKED.get()
+    key = (ref["path"], ref["sha256"])
+    if checked is not None and key in checked:
+        return
     if reference(root, ref["path"]) != ref:
         raise CompositionError(f"stale source binding: {ref['path']}")
+    if checked is not None:
+        checked.add(key)
 
 
 def _placements(root: Path, raw: dict[str, Any], roster: boot.Roster) -> None:
@@ -156,37 +214,38 @@ def _graph(root: Path, raw: dict[str, Any], roster: boot.Roster) -> composer.Com
     graph_context = raw["graph"] if raw["graph"] is not None else {
         "type_count": 0, "intent_count": 0, "world_count": 0,
         "inventory": [], "verified_parsers": [], "ring_depth_ceiling": 0}
-    for index, member in enumerate(raw["members"]):
-        package = _package(root, member)
-        if package is None or package["handler_graph"] is None:
-            continue
-        descriptor = package["handler_graph"]
-        try:
-            # Even a partially resolved input must reject a malformed present
-            # descriptor. Keep its original owner and target roster indices.
-            parsed = composer.parse_document({"schema_version": 1, "descriptors": [descriptor], "roster": [0],
-                                              **graph_context})
-        except composer.ComposerError as error:
-            raise CompositionError(f"{member['id']}: malformed descriptor: {error}") from error
-        known = parsed.descriptors[0]
-        for edge in known.desc_edges:
-            if edge.edge_owner != index:
-                raise CompositionError(f"{member['id']}: handler edge claims another owner")
-            if index in excluded_roles:
-                raise CompositionError(f"{member['id']}: {excluded_roles[index]} member cannot own a handler edge")
-            if edge.edge_target >= len(roster.members):
-                raise CompositionError(f"{member['id']}: typed handler graph: a declared edge is refused "
-                                       "(target outside the roster)")
-            if edge.edge_target in excluded_roles:
-                target = roster.members[edge.edge_target].id
-                role = excluded_roles[edge.edge_target]
-                raise CompositionError(f"{member['id']}: handler edge targets {role} member {target}")
-        if raw["graph"] is not None:
-            context = replace(parsed, roster=tuple(range(len(raw["members"]))))
-            if any(not all(composer.edge_conjuncts_for_manifest(context, edge, known.desc_manifest))
-                   for edge in known.desc_edges):
-                raise CompositionError(f"{member['id']}: typed handler graph: a declared edge is refused")
-        descriptors.append(descriptor)
+    with _session_scope(root), _checked_scope():
+        for index, member in enumerate(raw["members"]):
+            package = _package(root, member)
+            if package is None or package["handler_graph"] is None:
+                continue
+            descriptor = package["handler_graph"]
+            try:
+                # Even a partially resolved input must reject a malformed present
+                # descriptor. Keep its original owner and target roster indices.
+                parsed = composer.parse_document({"schema_version": 1, "descriptors": [descriptor], "roster": [0],
+                                                  **graph_context})
+            except composer.ComposerError as error:
+                raise CompositionError(f"{member['id']}: malformed descriptor: {error}") from error
+            known = parsed.descriptors[0]
+            for edge in known.desc_edges:
+                if edge.edge_owner != index:
+                    raise CompositionError(f"{member['id']}: handler edge claims another owner")
+                if index in excluded_roles:
+                    raise CompositionError(f"{member['id']}: {excluded_roles[index]} member cannot own a handler edge")
+                if edge.edge_target >= len(roster.members):
+                    raise CompositionError(f"{member['id']}: typed handler graph: a declared edge is refused "
+                                           "(target outside the roster)")
+                if edge.edge_target in excluded_roles:
+                    target = roster.members[edge.edge_target].id
+                    role = excluded_roles[edge.edge_target]
+                    raise CompositionError(f"{member['id']}: handler edge targets {role} member {target}")
+            if raw["graph"] is not None:
+                context = replace(parsed, roster=tuple(range(len(raw["members"]))))
+                if any(not all(composer.edge_conjuncts_for_manifest(context, edge, known.desc_manifest))
+                       for edge in known.desc_edges):
+                    raise CompositionError(f"{member['id']}: typed handler graph: a declared edge is refused")
+            descriptors.append(descriptor)
     if raw["graph"] is None or len(descriptors) != len(raw["members"]):
         return None
     try:
@@ -206,86 +265,87 @@ def _graph(root: Path, raw: dict[str, Any], roster: boot.Roster) -> composer.Com
 
 def _load(root: Path, source: str) -> tuple[dict[str, Any], dict[str, str], boot.Roster, dict[str, str]]:
     """Validate declarations and retain their exact input byte identity."""
-    schema = _json(_path(root, SCHEMA))
-    if not isinstance(schema, dict):
-        raise CompositionError("composition schema must be an object")
-    path = _path(root, source)
-    data = path.read_bytes()
-    raw = _decode_json(path, data)
-    # JSON Schema accepts integral floats as integers. The typed graph and C
-    # manifest require actual integer values, without coercing declared bytes.
-    errors = list(strict_integer_validator(schema).iter_errors(raw))
-    if errors:
-        raise CompositionError(f"composition schema: {errors[0].json_path}: {errors[0].message}")
-    raw = cast("dict[str, Any]", raw)
-    # The schema version is a const, so the integer type checker does not see it.
-    if type(raw["schema_version"]) is not int:
-        raise CompositionError("composition schema: $.schema_version: expected an integer")
-    roster_data = _path(root, boot.CONTRACT).read_bytes()
-    roster = boot.load_roster(root, boot.CONTRACT, snapshot=roster_data)
-    roster_binding = {"path": boot.CONTRACT, "sha256": digest(roster_data)}
-    names = [m["id"] for m in raw["members"]]
-    if names != [m.id for m in roster.members]:
-        raise CompositionError("members must match the real roster once each, in declaration order")
-    producers = {p["id"]: p for p in raw["producers"]}
-    if len(producers) != len(raw["producers"]):
-        raise CompositionError("duplicate producer identity")
-    for producer in raw["producers"]:
-        for ref in producer["sources"]:
-            _bound(root, ref)
-    _bound(root, raw["configuration"])
-    slots: set[str] = {"main-die-image"}
-    for member in raw["members"]:
-        declared = roster.by_id()[member["id"]]
-        if member["package_id"] != member["id"]:
-            raise CompositionError(f"{member['id']}: package identity must equal the roster member")
-        producer = member["producer"]
-        if producer is not None and producer not in producers:
-            raise CompositionError(f"{member['id']}: unknown producer identity")
-        for ref in member["sources"]:
-            _bound(root, ref)
-        for ref in (member["descriptor"], member["derivation"]["source"]):
-            if ref is not None:
+    with _session_scope(root), _checked_scope():
+        schema = _json(_path(root, SCHEMA))
+        if not isinstance(schema, dict):
+            raise CompositionError("composition schema must be an object")
+        path = _path(root, source)
+        data = path.read_bytes()
+        raw = _decode_json(path, data)
+        # JSON Schema accepts integral floats as integers. The typed graph and C
+        # manifest require actual integer values, without coercing declared bytes.
+        errors = list(strict_integer_validator(schema).iter_errors(raw))
+        if errors:
+            raise CompositionError(f"composition schema: {errors[0].json_path}: {errors[0].message}")
+        raw = cast("dict[str, Any]", raw)
+        # The schema version is a const, so the integer type checker does not see it.
+        if type(raw["schema_version"]) is not int:
+            raise CompositionError("composition schema: $.schema_version: expected an integer")
+        roster_data = _path(root, boot.CONTRACT).read_bytes()
+        roster = boot.load_roster(root, boot.CONTRACT, snapshot=roster_data)
+        roster_binding = {"path": boot.CONTRACT, "sha256": digest(roster_data)}
+        names = [m["id"] for m in raw["members"]]
+        if names != [m.id for m in roster.members]:
+            raise CompositionError("members must match the real roster once each, in declaration order")
+        producers = {p["id"]: p for p in raw["producers"]}
+        if len(producers) != len(raw["producers"]):
+            raise CompositionError("duplicate producer identity")
+        for producer in raw["producers"]:
+            for ref in producer["sources"]:
                 _bound(root, ref)
-        for slot in (member["artifact_slot"], member["derivation"]["slot"]):
-            if slot in slots:
-                raise CompositionError(f"duplicate symbolic slot: {slot}")
-            slots.add(slot)
-        if ((declared.kind != "image" and member["entry"] is not None)
-                or (declared.kind == "image" and member["entry"] not in (None, "_start"))):
-            raise CompositionError(f"{member['id']}: entry differs from the roster contract")
-        if declared.kind == "offline" and member["admission_tier"] is not None:
-            raise CompositionError("offline checkers cannot certify themselves")
-        if declared.kind != "image" and member["imports"]:
-            raise CompositionError(f"{member['id']}: only image members have image imports")
-        for symbol, target in member["imports"].items():
-            if (re.fullmatch(r"[A-Za-z_][A-Za-z_0-9]*", symbol) is None or symbol == "tohost"
-                    or target == member["id"] or target not in roster.by_id()
-                    or roster.by_id()[target].kind != "image"):
-                raise CompositionError(f"{member['id']}: invalid image import {symbol}")
-    image_order = [m.id for m in roster.image_members()]
-    if raw["startup"]["order"] != image_order[image_order.index("supervisor") + 1:]:
-        raise CompositionError("supervisor startup order contradicts the roster ranks")
-    order = raw["startup"]["order"]
-    for relation in (raw["startup"]["dependencies"], raw["supervisor"]["authority"]):
-        pairs = [(edge["member"], edge["requires"]) for edge in relation]
-        if len(set(pairs)) != len(pairs):
-            raise CompositionError("duplicate startup or authority relation")
-        if any(a not in order or b not in order or order.index(b) >= order.index(a)
-               for a, b in pairs):
-            raise CompositionError("relation conflicts with supervisor startup order")
-    required = {"member": "storage", "requires": "crypto-core"}
-    if required not in raw["startup"]["dependencies"] or required not in raw["supervisor"]["authority"]:
-        raise CompositionError("storage must depend on and hold an entry to crypto-core")
-    policy = raw["supervisor"]["policy"]
-    if (not order or len(order) > 16 or policy["restart_members"] >= 1 << len(order)
-            or any(clear > threshold for clear, threshold in
-                   zip(policy["clear_threshold"], policy["threshold"], strict=True))
-            or any(delay > policy["ceiling"] for delay in policy["backoff"])):
-        raise CompositionError("supervisor policy violates the immutable C manifest bounds")
-    _placements(root, raw, roster)
-    _graph(root, raw, roster)
-    return raw, {"path": source, "sha256": digest(data)}, roster, roster_binding
+        _bound(root, raw["configuration"])
+        slots: set[str] = {"main-die-image"}
+        for member in raw["members"]:
+            declared = roster.by_id()[member["id"]]
+            if member["package_id"] != member["id"]:
+                raise CompositionError(f"{member['id']}: package identity must equal the roster member")
+            producer = member["producer"]
+            if producer is not None and producer not in producers:
+                raise CompositionError(f"{member['id']}: unknown producer identity")
+            for ref in member["sources"]:
+                _bound(root, ref)
+            for ref in (member["descriptor"], member["derivation"]["source"]):
+                if ref is not None:
+                    _bound(root, ref)
+            for slot in (member["artifact_slot"], member["derivation"]["slot"]):
+                if slot in slots:
+                    raise CompositionError(f"duplicate symbolic slot: {slot}")
+                slots.add(slot)
+            if ((declared.kind != "image" and member["entry"] is not None)
+                    or (declared.kind == "image" and member["entry"] not in (None, "_start"))):
+                raise CompositionError(f"{member['id']}: entry differs from the roster contract")
+            if declared.kind == "offline" and member["admission_tier"] is not None:
+                raise CompositionError("offline checkers cannot certify themselves")
+            if declared.kind != "image" and member["imports"]:
+                raise CompositionError(f"{member['id']}: only image members have image imports")
+            for symbol, target in member["imports"].items():
+                if (re.fullmatch(r"[A-Za-z_][A-Za-z_0-9]*", symbol) is None or symbol == "tohost"
+                        or target == member["id"] or target not in roster.by_id()
+                        or roster.by_id()[target].kind != "image"):
+                    raise CompositionError(f"{member['id']}: invalid image import {symbol}")
+        image_order = [m.id for m in roster.image_members()]
+        if raw["startup"]["order"] != image_order[image_order.index("supervisor") + 1:]:
+            raise CompositionError("supervisor startup order contradicts the roster ranks")
+        order = raw["startup"]["order"]
+        for relation in (raw["startup"]["dependencies"], raw["supervisor"]["authority"]):
+            pairs = [(edge["member"], edge["requires"]) for edge in relation]
+            if len(set(pairs)) != len(pairs):
+                raise CompositionError("duplicate startup or authority relation")
+            if any(a not in order or b not in order or order.index(b) >= order.index(a)
+                   for a, b in pairs):
+                raise CompositionError("relation conflicts with supervisor startup order")
+        required = {"member": "storage", "requires": "crypto-core"}
+        if required not in raw["startup"]["dependencies"] or required not in raw["supervisor"]["authority"]:
+            raise CompositionError("storage must depend on and hold an entry to crypto-core")
+        policy = raw["supervisor"]["policy"]
+        if (not order or len(order) > 16 or policy["restart_members"] >= 1 << len(order)
+                or any(clear > threshold for clear, threshold in
+                       zip(policy["clear_threshold"], policy["threshold"], strict=True))
+                or any(delay > policy["ceiling"] for delay in policy["backoff"])):
+            raise CompositionError("supervisor policy violates the immutable C manifest bounds")
+        _placements(root, raw, roster)
+        _graph(root, raw, roster)
+        return raw, {"path": source, "sha256": digest(data)}, roster, roster_binding
 
 
 def load(root: Path, source: str = EXAMPLE) -> dict[str, Any]:
@@ -295,29 +355,30 @@ def load(root: Path, source: str = EXAMPLE) -> dict[str, Any]:
 
 def _binding(root: Path, raw: dict[str, Any], input_binding: dict[str, str],
              roster_binding: dict[str, str]) -> dict[str, object]:
-    # Rechecking the parsed snapshot refuses drift; hashing a fresh read here
-    # could otherwise bind declarations derived from different input bytes.
-    _bound(root, input_binding)
-    _bound(root, roster_binding)
-    _bound(root, raw["configuration"])
-    for producer in raw["producers"]:
-        for ref in producer["sources"]:
-            _bound(root, ref)
-    packages = []
-    for member in raw["members"]:
-        for ref in (*member["sources"], member["descriptor"], member["derivation"]["source"]):
-            if ref is not None:
+    with _session_scope(root), _checked_scope():
+        # Rechecking the parsed snapshot refuses drift; hashing a fresh read here
+        # could otherwise bind declarations derived from different input bytes.
+        _bound(root, input_binding)
+        _bound(root, roster_binding)
+        _bound(root, raw["configuration"])
+        for producer in raw["producers"]:
+            for ref in producer["sources"]:
                 _bound(root, ref)
-        # The outer inventory digest binds the transitive references, whose
-        # actual bytes must still match at the projection/publication boundary.
-        package = _package(root, member)
-        if package is not None:
-            packages.append({"member": member["id"], "descriptor": member["descriptor"],
-                             "sources": _package_sources(package)})
-    return {"input": input_binding, "roster": roster_binding,
-            "projection_producers": source_bindings.references(root, "projection"),
-            "member_producers": raw["producers"], "configuration": raw["configuration"],
-            "package_sources": packages}
+        packages = []
+        for member in raw["members"]:
+            for ref in (*member["sources"], member["descriptor"], member["derivation"]["source"]):
+                if ref is not None:
+                    _bound(root, ref)
+            # The outer inventory digest binds the transitive references, whose
+            # actual bytes must still match at the projection/publication boundary.
+            package = _package(root, member)
+            if package is not None:
+                packages.append({"member": member["id"], "descriptor": member["descriptor"],
+                                 "sources": _package_sources(package)})
+        return {"input": input_binding, "roster": roster_binding,
+                "projection_producers": source_bindings.references(root, "projection"),
+                "member_producers": raw["producers"], "configuration": raw["configuration"],
+                "package_sources": packages}
 
 
 def _manifest(raw: dict[str, Any]) -> dict[str, object]:
@@ -352,9 +413,11 @@ def _projections(root: Path, raw: dict[str, Any], input_binding: dict[str, str],
         return composer.canonical_bytes({"schema_version": 1, "kind": kind, "binding": binding,
                                          "production_admission": False, "payload": payload})
     manifest = _manifest(raw)
-    packages = [_package(root, member) for member in raw["members"]]
-    graph = _graph(root, raw, roster)
-    binding = _binding(root, raw, input_binding, roster_binding)
+    with _session_scope(root):
+        with _checked_scope():
+            packages = [_package(root, member) for member in raw["members"]]
+        graph = _graph(root, raw, roster)
+        binding = _binding(root, raw, input_binding, roster_binding)
     image = [m for m in raw["members"] if roster.by_id()[m["id"]].kind == "image"]
     runtime = [m for m in raw["members"] if roster.by_id()[m["id"]].kind != "offline"]
     return {"manifest.json": envelope("supervisor-manifest", manifest),
@@ -378,29 +441,32 @@ def _projections(root: Path, raw: dict[str, Any], input_binding: dict[str, str],
 
 def projections(root: Path, source: str = EXAMPLE) -> dict[str, bytes]:
     """Emit the immutable manifest and skeletons without invented target products."""
-    raw, input_binding, roster, roster_binding = _load(root, source)
-    return _projections(root, raw, input_binding, roster, roster_binding)
+    with _session_scope(root):
+        raw, input_binding, roster, roster_binding = _load(root, source)
+        return _projections(root, raw, input_binding, roster, roster_binding)
 
 
 def emit(root: Path, source: str, output: str) -> dict[str, str]:
     """Write only the documented production projections or an ignored out/ directory."""
-    destination = _path(root, output)
-    if output != GENERATED and not destination.is_relative_to((root / "out").resolve()):
-        raise CompositionError("projection output belongs under out/ or tools/composer/generated")
-    raw, input_binding, roster, roster_binding = _load(root, source)
-    outputs = _projections(root, raw, input_binding, roster, roster_binding)
-    sources = {source, boot.CONTRACT, *source_bindings.sources("projection", root=root),
-               raw["configuration"]["path"]}
-    for producer in raw["producers"]:
-        sources.update(ref["path"] for ref in producer["sources"])
-    for member in raw["members"]:
-        sources.update(ref["path"] for ref in
-                       (*member["sources"], member["descriptor"], member["derivation"]["source"])
-                       if ref is not None)
-        package = _package(root, member)
-        if package is not None:
-            sources.update(ref["path"] for ref in _package_sources(package))
-    protected = {_path(root, path) for path in sources}
+    with _session_scope(root):
+        destination = _path(root, output)
+        if output != GENERATED and not destination.is_relative_to((root / "out").resolve()):
+            raise CompositionError("projection output belongs under out/ or tools/composer/generated")
+        raw, input_binding, roster, roster_binding = _load(root, source)
+        outputs = _projections(root, raw, input_binding, roster, roster_binding)
+        sources = {source, boot.CONTRACT, *source_bindings.sources("projection", root=root),
+                   raw["configuration"]["path"]}
+        for producer in raw["producers"]:
+            sources.update(ref["path"] for ref in producer["sources"])
+        with _checked_scope():
+            for member in raw["members"]:
+                sources.update(ref["path"] for ref in
+                               (*member["sources"], member["descriptor"], member["derivation"]["source"])
+                               if ref is not None)
+                package = _package(root, member)
+                if package is not None:
+                    sources.update(ref["path"] for ref in _package_sources(package))
+        protected = {_path(root, path) for path in sources}
     targets: dict[str, Path] = {}
     # Preflight every leaf before writing anything: a later collision must not
     # destroy an earlier useful projection or one of the consumed source files.
@@ -462,32 +528,35 @@ def _image_graph(root: Path, image: dict[str, str], graph: bytes,
 def build_record(root: Path, source: str, outputs: dict[str, bytes],
                  artifacts: dict[str, dict[str, str]], image: dict[str, str], graph: bytes) -> dict[str, object]:
     """Resolve produced artifact slots separately; this is byte binding, not admission."""
-    raw, input_binding, roster, roster_binding = _load(root, source)
-    expected = _projections(root, raw, input_binding, roster, roster_binding)
-    if outputs != expected:
-        raise CompositionError("build record: stale projection bindings")
-    composed = _graph(root, raw, roster)
-    if composed is None or composer.graph_bytes(composed) != graph:
-        raise CompositionError("build record: stale or missing graph binding")
-    slots = {m["artifact_slot"] for m in raw["members"] if roster.by_id()[m["id"]].kind != "offline"}
-    if not isinstance(artifacts, dict):
-        raise CompositionError("build record: malformed artifact map: expected an object")
-    if set(artifacts) != slots:
-        raise CompositionError("build record: artifact slots differ from the runtime roster")
-    for ref in [*artifacts.values(), image]:
-        _bound(root, ref)
-    _distinct_artifacts(root, artifacts)
-    _image_graph(root, image, graph, raw["graph_placement"])
-    binding = _binding(root, raw, input_binding, roster_binding)
-    # Produced bytes can drift while source bindings are constructed. Recheck
-    # their declared identities at this publication boundary as well.
-    for ref in [*artifacts.values(), image]:
-        _bound(root, ref)
-    _distinct_artifacts(root, artifacts)
-    return {"schema_version": 1, "kind": "production-composition-build-bindings",
-            "binding": binding, "production_admission": False,
-            "projections": {name: digest(data) for name, data in outputs.items()},
-            "artifacts": artifacts, "image": image, "graph_sha256": digest(graph)}
+    with _session_scope(root):
+        raw, input_binding, roster, roster_binding = _load(root, source)
+        expected = _projections(root, raw, input_binding, roster, roster_binding)
+        if outputs != expected:
+            raise CompositionError("build record: stale projection bindings")
+        composed = _graph(root, raw, roster)
+        if composed is None or composer.graph_bytes(composed) != graph:
+            raise CompositionError("build record: stale or missing graph binding")
+        slots = {m["artifact_slot"] for m in raw["members"] if roster.by_id()[m["id"]].kind != "offline"}
+        if not isinstance(artifacts, dict):
+            raise CompositionError("build record: malformed artifact map: expected an object")
+        if set(artifacts) != slots:
+            raise CompositionError("build record: artifact slots differ from the runtime roster")
+        with _checked_scope():
+            for ref in [*artifacts.values(), image]:
+                _bound(root, ref)
+        _distinct_artifacts(root, artifacts)
+        _image_graph(root, image, graph, raw["graph_placement"])
+        binding = _binding(root, raw, input_binding, roster_binding)
+        # Produced bytes can drift while source bindings are constructed. Recheck
+        # their declared identities at this publication boundary as well.
+        with _checked_scope():
+            for ref in [*artifacts.values(), image]:
+                _bound(root, ref)
+        _distinct_artifacts(root, artifacts)
+        return {"schema_version": 1, "kind": "production-composition-build-bindings",
+                "binding": binding, "production_admission": False,
+                "projections": {name: digest(data) for name, data in outputs.items()},
+                "artifacts": artifacts, "image": image, "graph_sha256": digest(graph)}
 
 
 def validate_build_record(root: Path, source: str, record: object,
