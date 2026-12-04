@@ -26,7 +26,12 @@ a guest pointer after its source-level free. A safe source language, successful
 compilation, bundle digest or publisher signature is not a proof that those
 properties survived compilation. Stronger guest claims need checked evidence
 for the exact artifact and property under R-14-005. Platform secrets remain
-outside the ordinary guest interface.
+outside the ordinary guest interface. On the production laptop a guest receiving
+[nonpublic user data](../../spec.md#r-14-011d) requires the
+[protected guest judgment](../../spec.md#r-14-013i). The protected binding
+checks the exact bundle, configuration, import adapters and object contract
+before admitting private input, including restored data. The bounded host
+and its lifecycle model have yet to establish this judgment.
 
 The interpreter's implementation must also distinguish a language failure from
 a host failure. The complete [Wasm 3.0 memory instruction semantics](https://webassembly.github.io/spec/core/exec/instructions.html#memory-instructions)
@@ -39,7 +44,7 @@ preserves the guest-visible semantics and no import observes partial state.
 The compatibility gate requires the full Core 3.0 binary language under
 R-14-013b. The host can construct a descriptor around an unchanged downloaded
 `.wasm`, using validated declarations, quantitative resource policy and explicit
-import grants. This adds no custom compilation requirement. Absent WASI/DOM or
+import grants. This adds no custom compilation requirement for public-data use. Absent WASI/DOM or
 other embedding APIs are import failures, not missing core features. Qualification
 includes independent unmodified modules exercising every core feature and
 cross-feature interactions; a partially implemented engine cannot close the gate.

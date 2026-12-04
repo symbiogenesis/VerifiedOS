@@ -14,8 +14,13 @@ general-domain pool declaration or statement in
 installed desktop application's compartments to a supplied, composition-fixed
 envelope. Either the manifest's isolation bit or the holder's isolation input
 places the application in its isolated domain. The other input cannot clear
-that declaration. An ordinary application binds to its profile's general
-domain. One isolated application can contain several compartments; they share
+that declaration. Other applications bind to their profile's general
+domain in this reference. The [production laptop policy](../spec.md#r-14-011d)
+also derives mandatory isolation from the data an application can obtain,
+including through later grants and restore. The explicit bits in this model
+cover only requested isolation. Production acceptance still needs the
+eligibility check, service-queue separation and whole-roster workload.
+One isolated application can contain several compartments. They share
 one application's manifest, label, fixed reservation, class-specific pools and
 session manager.
 
