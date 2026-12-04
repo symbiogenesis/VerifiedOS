@@ -286,7 +286,9 @@ python tools/run.py ring-measurement --project-scalar EVIDENCE --charges CHARGES
 
 The command projects one timed scalar replay into one element of the analyzer's
 `rings` array. It reads separate layout and charge evidence in JSON and requires
-the corresponding ELF, raw commit trace and current ring declaration.
+the corresponding ELF, raw commit trace and current ring declaration. It reads
+the trace without loading it in full and releases the projection only after the
+terminal write and the digest of the exact bytes read match the supplied evidence.
 
 - Both evidence objects contain `schema_version` (1), `elf_sha256`,
   `raw_trace_sha256` and `declaration_sha256`. The layout evidence also contains
