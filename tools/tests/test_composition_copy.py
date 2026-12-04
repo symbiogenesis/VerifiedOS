@@ -14,6 +14,7 @@ from typing import Any, cast
 from unittest.mock import patch
 
 from tests.harness import TOOLS, Case, ensure
+from tests.test_composition import _resolve_descriptors, _write
 from tests.test_package_artifacts import fixture_request
 from vos import (
     asm,
@@ -27,6 +28,7 @@ from vos import (
     image,
     package_artifacts,
 )
+from vos import composition as production
 from vos.cli import composer as composer_cli
 from vos.copy_package_sources import ADAPTERS
 
@@ -278,6 +280,94 @@ def _raw_code_handoff() -> None:
             ensure(output.read_bytes() == changed, "replay refusal preserves existing code object bytes")
 
 
+def _production_image_binding() -> None:
+    with tempfile.TemporaryDirectory(prefix="vos-copy-production-") as directory:
+        root = Path(directory).resolve()
+        raw = json.loads((TOOLS.parent / production.EXAMPLE).read_bytes())
+        for relative in (raw["roster"], raw["configuration"]["path"], *production.PRODUCERS):
+            destination = root / relative
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            destination.write_bytes((TOOLS.parent / relative).read_bytes())
+        (root / production.EXAMPLE).parent.mkdir(parents=True, exist_ok=True)
+        raw["producers"] = []
+        for member in raw["members"]:
+            member.update(producer=None, sources=[raw["configuration"]], descriptor=None)
+        graph = _resolve_descriptors(root, raw)
+        graph_path = root / "graph.bin"
+        graph_path.write_bytes(graph)
+        record_path = root / "build-record.json"
+        elf = root / "image.elf"
+        composed = composition_copy.ProductionImage(production.EXAMPLE, record_path.name, graph_path.name, elf.name)
+        code = NOP * 8
+        base = BASE + 0x10000
+        text_base = base - 4
+        offsets = {name: index * 4 for index, name in enumerate(copy_envelope.PUBLIC_ENTRIES)}
+        layout: composition_copy._Layout = {
+            "regions": [{"offset": 0, "length": len(code), "permissions": "rx",
+                         "sha256": sha256(code).hexdigest(), "hex": code.hex()}],
+            "public_entry_offsets": offsets, "checked_code_bases": [base, base + 0x10000],
+        }
+
+        def bind() -> dict[str, Any]:
+            return composition_copy._bind_production(root, composed, layout, {})
+
+        _refused(bind, "unresolved copy-service placement or entry")
+        copy = next(member for member in raw["members"] if member["id"] == "copy-service")
+        copy.update(entry="_start", placement={"text_base": hex(text_base), "text_bytes": 256,
+                                               "data_base": hex(base + 0x1000), "data_bytes": 256})
+        _write(root, raw)
+        outputs = production.projections(root)
+        artifacts = {}
+        for member in raw["members"]:
+            if member["id"] in ("composer", "admission"):
+                continue
+            path = root / (member["id"] + ".bin")
+            path.write_bytes(member["id"].encode())
+            artifacts[member["artifact_slot"]] = production.reference(root, path.name)
+
+        name = ".text.copy-service"
+        symbols = {f"copy-service.{entry}": (name, base + offset) for entry, offset in offsets.items()}
+        symbols["copy-service._start"] = (name, text_base)
+
+        def candidate(code_bytes: bytes, entries: dict[str, tuple[str, int]], *, executable: bool = True) -> bytes:
+            return image.elf_bytes([
+                image.Section(".text.kernel", BASE, bytearray(NOP), executable=True),
+                image.Section(name, text_base, bytearray(NOP + code_bytes), executable=executable),
+                image.Section(".handler_graph", int(raw["graph_placement"]["base"], 16), bytearray(graph)),
+            ], entries, BASE)
+
+        def write(blob: bytes) -> None:
+            elf.write_bytes(blob)
+            record = production.build_record(root, composed.source, outputs, artifacts,
+                                             production.reference(root, elf.name), graph)
+            record_path.write_bytes(composer.canonical_bytes(record))
+
+        good = candidate(code, symbols)
+        write(good)
+        report = bind()
+        ensure(report["image"] == production.reference(root, elf.name)
+               and report["qualified_code"] == {"base": base, "bytes": len(code), "sha256": sha256(code).hexdigest()}
+               and report["member_text"]["memory_class"] == "FirstClass"
+               and report["declared_start"] == {"name": "_start", "address": text_base}
+               and report["public_abi_addresses"] == {entry: base + offset for entry, offset in offsets.items()}
+               and report["installed_authority"] is None and report["target_envelope"] is None,
+               "physical text and ABI join without assuming installed authority or measurements")
+        elf.write_bytes(candidate(code, {**symbols, "copy-service._start": (name, base)}))
+        _refused(bind, "stale image binding")
+        padded = bytearray(good)
+        memsz = image.EHDR_SIZE + image.PHDR_SIZE + 40
+        struct.pack_into("<Q", padded, memsz, len(NOP + code) + 4)
+        for blob, phrase in (
+                (candidate(code, {**symbols, "copy-service._start": (name, base)}), "wrong symbol address for _start"),
+                (candidate(code, {**symbols, "copy-service.vos_copy_take": (name, base)}),
+                 "wrong symbol address for vos_copy_take"),
+                (candidate(code[:-4] + b"\0" * 4, symbols), "qualified RX bytes lack one observed placement"),
+                (candidate(code, symbols, executable=False), "incompatible physical text load"),
+                (bytes(padded), "unexpected ELF load segment extent")):
+            write(blob)
+            _refused(bind, phrase)
+
+
 def _raw_code_publication_refusals() -> None:
     with tempfile.TemporaryDirectory(prefix="vos-copy-code-refusals-") as directory:
         root = Path(directory).resolve()
@@ -511,6 +601,7 @@ def cases() -> list[Case]:
             Case("translated-placement-refuses-address-sensitive-bytes", _address_sensitive_emission),
             Case("publish-and-replay-development-code-object", _raw_code_handoff),
             Case("bind-qualified-copy-stream-compiler-source-and-placements", _qualified_copy_handoff),
+            Case("bind-qualified-copy-code-and-abi-to-production-image", _production_image_binding),
             Case("refuse-code-publication-drift-and-alias", _raw_code_publication_refusals),
             Case("bind-complete-copy-code-and-abi-to-two-composed-images", _composed_image_binding),
             Case("refuse-composed-copy-load-entry-exports-permissions-and-member-substitution",

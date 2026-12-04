@@ -16,6 +16,7 @@ from vos import (
     dialect,
     fixed_boot,
     fixed_composition,
+    image,
     package_artifacts,
 )
 from vos import composition as production
@@ -42,6 +43,14 @@ class ComposedImage:
     store: str
     path: str
     configuration: str | None = None
+
+
+@dataclass(frozen=True)
+class ProductionImage:
+    source: str
+    build_record: str
+    graph: str
+    path: str
 
 
 def _object(path: Path, raw: bytes) -> dict[str, Any]:
@@ -244,6 +253,82 @@ def _bind_composed(root: Path, composed: ComposedImage, layout: _Layout,
     return result
 
 
+def _production_copy_symbols(blob: bytes, text: image.LoadSegment,
+                             expected: dict[str, int]) -> None:
+    sections, names, symbols = package_artifacts._elf_symbols(blob)
+    matches = [(index, section) for index, section in enumerate(sections[1:], start=1)
+               if names.startswith(b".text.copy-service\0", section[0])]
+    if len(matches) != 1:
+        raise production.CompositionError("copy production image: missing or ambiguous copy-service text section")
+    (text_index, section), = matches
+    if (section[1] != image.SHT_PROGBITS or section[2] != image.SHF_ALLOC | image.SHF_EXECINSTR
+            or section[3] != text.address or section[5] != len(text.data)
+            or not blob.startswith(text.data, section[4])):
+        raise production.CompositionError("copy production image: copy-service section differs from its physical load")
+    for name, address in expected.items():
+        label = f"copy-service.{name}".encode()
+        definitions = [(info, index, value) for symbol, info, index, value in symbols if symbol == label]
+        if len(definitions) != 1:
+            raise production.CompositionError(f"copy production image: missing or ambiguous symbol {name}")
+        (info, index, value), = definitions
+        if info & 15 not in (0, 1, 2, 5) or index != text_index or value != address:
+            raise production.CompositionError(f"copy production image: wrong symbol address for {name}")
+
+
+def _bind_production(root: Path, composed: ProductionImage, layout: _Layout,
+                     inputs: dict[Path, bytes]) -> dict[str, object]:
+    outputs = production.projections(root, composed.source)
+    projection = _object(root / composed.source, outputs["recipe-members.json"])
+    member = next(item for item in projection["payload"]["members"] if item["id"] == "copy-service")
+    if member["placement"] is None or member["entry"] is None:
+        raise production.CompositionError("copy production image: unresolved copy-service placement or entry")
+    source = projection["binding"]["input"]
+    _capture(inputs, production._path(root, source["path"]), source["sha256"])
+    record_path = production._path(root, composed.build_record)
+    record_bytes = _capture(inputs, record_path)
+    record = _object(record_path, record_bytes)
+    graph = _capture(inputs, production._path(root, composed.graph))
+    blob = _capture(inputs, production._path(root, composed.path))
+    image_ref = {"path": composed.path, "sha256": production.digest(blob)}
+    production.validate_build_record(root, composed.source, record, outputs, graph, image_ref)
+    artifact = record["artifacts"][member["artifact_slot"]]
+    _capture(inputs, production._path(root, artifact["path"]), artifact["sha256"])
+
+    placement = member["placement"]
+    text_base = int(placement["text_base"], 16)
+    loads = image.read_fixed_loads(blob, allow_empty_loads=True)
+    text = next((segment for segment in loads.segments if segment.address == text_base), None)
+    if text is None or text.flags != image.PF_R | image.PF_X or len(text.data) > placement["text_bytes"]:
+        raise production.CompositionError("copy production image: missing or incompatible physical text load")
+    region, = layout["regions"]
+    code = bytes.fromhex(region["hex"])
+    bases = [base for base in layout["checked_code_bases"] if base >= text_base
+             and text.data.startswith(code, base - text_base)]
+    if len(bases) != 1:
+        raise production.CompositionError("copy production image: qualified RX bytes lack one observed placement")
+    base, = bases
+    public_abi = {name: base + offset for name, offset in layout["public_entry_offsets"].items()}
+    _production_copy_symbols(blob, text, {member["entry"]: text_base, **public_abi})
+
+    configuration = projection["binding"]["configuration"]
+    memory = fixed_boot._memory(_capture(inputs, production._path(root, configuration["path"]),
+                                         configuration["sha256"]))
+    homes = [region for region in memory if region.executable and region.base <= text_base
+             and text_base + len(text.data) <= region.base + region.size]
+    if len(homes) != 1:
+        raise production.CompositionError("copy production image: physical text lacks one executable memory class")
+    return {
+        "composition": source, "build_record": {"path": composed.build_record,
+                                                 "sha256": production.digest(record_bytes)},
+        "image": image_ref, "configuration": configuration, "member_artifact": artifact,
+        "member_text": {"base": text_base, "bytes": len(text.data), "sha256": production.digest(text.data),
+                        "memory_class": ("FirstClass", "SecondClass")[homes[0].memory_class]},
+        "qualified_code": {"base": base, "bytes": len(code), "sha256": region["sha256"]},
+        "declared_start": {"name": member["entry"], "address": text_base},
+        "public_abi_addresses": public_abi, "installed_authority": None, "target_envelope": None,
+    }
+
+
 def export(root: Path, archive: Path, *, code_object: str | None = None,
            check_code_object: str | None = None,
            check_placements: Sequence[int] = (),
@@ -323,9 +408,10 @@ def _finish_export(root: Path, inputs: dict[Path, bytes], layout: _Layout,
 
 def export_qualified(root: Path, prepared: Path, target: Path, *,
                      code_object: str | None = None, check_code_object: str | None = None,
-                     composed_image: ComposedImage | None = None) -> dict[str, object]:
+                     composed_image: ComposedImage | None = None,
+                     production_image: ProductionImage | None = None) -> dict[str, object]:
     """Replay the qualified retained stream and bind its complete RX placement."""
-    if sum(item is not None for item in (code_object, check_code_object, composed_image)) > 1:
+    if sum(item is not None for item in (code_object, check_code_object, composed_image, production_image)) > 1:
         raise production.CompositionError("choose one copy product handoff")
     root = root.resolve()
     prepared, target = prepared.absolute(), target.absolute()
@@ -404,4 +490,6 @@ def export_qualified(root: Path, prepared: Path, target: Path, *,
         "assembly_sha256": record["assembly_sha256"], "compiler_provenance": producer,
         **layout, "installed_entry": None, "qualified_producer": True, "production_admission": False,
     }
+    if production_image is not None:
+        result["production_image"] = _bind_production(root, production_image, layout, inputs)
     return _finish_export(root, inputs, layout, result, code_object, check_code_object, composed_image)

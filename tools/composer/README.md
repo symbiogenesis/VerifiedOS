@@ -450,6 +450,14 @@ code refuse. This handoff supplies qualified producer bytes and concrete ABI
 offsets. The final roster still needs authenticated activation, installed
 authority, and the artifact-local admission evidence.
 
+Use `--check-production SOURCE RECORD GRAPH ELF` to replay a production build
+record and match the entire qualified code object at one observed placement in
+the physical copy-service text load. The check binds the composition's `_start`
+and all eight qualified ABI symbols to that load. The report records the image,
+member artifact, loaded text extent and memory class. It identifies the qualified
+code range separately within the member. Installed authority, target cycles, runtime
+storage peaks and exact-image admission remain open.
+
 ### Placement and build bindings
 
 Image entries may be unresolved; a declared entry follows the boot contract's
