@@ -54,7 +54,7 @@ The resident toolchain builds and proves software locally. Native builds execute
 
 ## 🧱 Bug-class inventory <a id="bug-classes-removed-by-construction"></a>
 
-The inventory covers the release design and its limits. Native guarantees apply to admitted binaries, including interpreter hosts. An ordinary Wasm guest is confined to its arena and interfaces. A guest receiving protected data additionally needs checked object bounds, lifetimes, initialization and import behavior for its exact artifact. [Implementation status](PLAN.md#current-summary) · [Protected guest admission](docs/spec.md#r-14-013i)
+The inventory covers the release design and its limits. Native guarantees apply to admitted binaries, including interpreter hosts. Every production Wasm guest needs checked object bounds, lifetimes, initialization and import behavior for its exact artifact before execution, including on public inputs. [Implementation status](PLAN.md#current-summary) · [Guest admission](docs/spec.md#r-14-013i)
 
 [RISC-V and microarchitecture](#risc-v-and-microarchitectural-omissions) · [CHERI bounds](#cheri-capability-tags-bounds-and-monotonicity) · [Compartments and lifetime](#cheriot-lineage-compartments-sentries-and-lifetime) · [Time partitioning](#static-time-partitioning) · [Write-before-read](#mon-chéri-property-re-homed-without-a-second-tag-plane) · [Binary admission](#cheri-tal-and-binary-admission) · [OS and supply chain](#verified-os-io-storage-and-supply-chain-construction) · [Detected faults](#faults-the-machine-detects-rather-than-prevents) · [Transferred obligations](#obligations-discharged-elsewhere) · [Proof artifacts](#the-proof-artifacts-themselves) · [Limits](#what-this-inventory-does-not-claim)
 
