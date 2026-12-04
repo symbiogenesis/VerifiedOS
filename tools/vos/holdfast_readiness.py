@@ -59,8 +59,11 @@ def _load_json_object(path: Path, *, gzipped: bool = False, sha256: str | None =
         raise ReadinessError(f"missing required JSON file: {path}")
     try:
         raw = path.read_bytes()
-        if sha256 is not None and _sha256_bytes(raw) != sha256:
-            raise ValueError("SHA-256 differs from comparison receipt")
+    except OSError as exc:
+        raise ReadinessError(f"cannot read JSON object from {path}: {exc}") from exc
+    if sha256 is not None and _sha256_bytes(raw) != sha256:
+        raise ReadinessError(f"cannot read JSON object from {path}: SHA-256 differs from comparison receipt")
+    try:
         text = (gzip.decompress(raw) if gzipped else raw).decode("utf-8")
         loaded = json.loads(text, object_pairs_hook=unique_object)
     except (OSError, UnicodeDecodeError, json.JSONDecodeError, ValueError) as exc:
