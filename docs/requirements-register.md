@@ -2649,6 +2649,10 @@ Each entry states one atomic obligation with criteria sufficient to decide it. R
 · Accept: the R-11-014b bounds are proved once per generation rather than per rung; a global mode change (R-11-018) may re-phase and carries its own offsets and chain bounds, including that entry's separately checked transition interval.
 · Trace: CJ-WCET
 
+**R-11-014e** MUST: Where a composition declares a cross-core physical-coupling exclusion group (cores sharing an SRAM macro under R-15-226, a low-sensitivity island under R-15-222a, or a clock/power domain under R-15-226a), admission checks interval disjointness over the group's spine-cycle phase offsets (R-11-014a) and slot widths across every rung (R-11-021): reserved-band exclusions check fixed slot intervals, and discretionary-band exclusions check whole-band intervals so focus permutation (R-11-023) cannot violate disjointness; any overlap fails admission.
+· Accept: decided purely by interval arithmetic over the emitted offsets and widths in the [§11](#11-updates) admission artifact with zero runtime co-scheduling state, zero cross-core kernel coordination (R-07-003, R-07-004), and zero occupant dependence (R-11-023); the exclusion is optional per composition and synthesized offline by R-11-015b; it narrows concurrent periphery and rail-droop overlap without closing thermal-mass coupling or static leakage (R-17-003b, R-17-058), and never substitutes for whole-macro or whole-tier exclusivity for high-assurance islands (R-15-222, R-15-226).
+· Trace: CJ-WCET, CJ-ISOL
+
 **R-11-015** MUST: WCET tables are derived, not asserted: each per-(class, operating-point) entry is a syntax-directed max-path sum over the binary's typed control-flow graph with the timing-annotated Sail model as its per-instruction latency table, riding as cost annotations on the CHERI-TAL derivation the on-device checker already validates.
 · Accept: a wrong table cannot silently pass admission; only a wrong timing-annotation *statement* can, and that is a crown-jewel spec.
 · Trace: CJ-WCET, CJ-SAIL
