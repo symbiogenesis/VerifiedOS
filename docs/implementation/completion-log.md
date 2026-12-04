@@ -4518,6 +4518,18 @@ Calibration: retained estimate 9 h (range 6–12 h); actual execution time recor
 
 Landed: Tier A. Local host C17/ASan/UBSan tests, mutant kills, and `RingDma` alignment passed; hosted CI and board validation remain pending.
 
+### M6.5b-iii · Pilot typed DMA replies and reaction replay
+
+**Archived estimate** · M6 · 3 h retained estimate, actual n/a · agent-parallel
+
+The [DMA adapter](../../components/dma-service/src/dma_reaction.c) uses a generated `stream_to_device` request and reply binding with the existing preallocated slots. It checks each ticket's session generation, request ID, slot and submission identity before applying an event. Cancellation reads the slot's own progress.
+
+At `8298a3e1`, the focused WSL DMA campaign passed under strict C17 with ASan/UBSan. The [synthetic replay](../../components/dma-service/test/replay_dma_reactions.c) exercised full-queue refusal, cancellation before and at commit, single replies, session restart and slot reuse. The same script against a compiled build with the submission-identity check removed first diverged at the late completion after same-generation slot reuse. M6.5b-ii retains target device and quiescence qualification.
+
+Calibration: original estimate 3 h, range 2–4 h. Worker and integration intervals were not retained for the agent-parallel fit.
+
+Landed: Tier A. The accepted scope is the host adapter with explicit device events and the native regression campaign. Hosted validation is pending.
+
 <a id="m66-i-realize-canonical-shape-codec-and-seven-term-session-open-ceiling-in-c"></a>
 
 ### M6.6-i · Realize canonical shape codec and seven-term session-open ceiling in C

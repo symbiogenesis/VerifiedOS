@@ -33,6 +33,10 @@ commit, duplicate completion, same-generation reuse of both a request ID and
 its slot, reset with live work, and accept-time invalidation of a submitted
 request's session entry.
 
+Generate the pilot's C header with `python tools/run.py ring dma-header PATH`,
+using `vos_dma_stream_to_device.h` as the filename in the build include directory.
+Compile [the adapter](src/dma_reaction.c) alongside the DMA service.
+
 The [campaign](../../tools/tests/test_dma_service.py) builds the reference and
 a candidate with the submission-identity guard removed. It requires the first
 differing observation to be the late completion after same-generation slot

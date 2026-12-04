@@ -170,18 +170,17 @@ snapshots them in the ring slot, which owns the pending state until reclamation.
 A full ring reports `would_block` without publishing a ticket or changing the ring.
 
 One service owner serializes the reactions. Trusted service and device events
-carry a ticket with the slot index, session
-generation, request ID and a nonwrapping per-submission identity. The last field
-distinguishes repeated use of a slot and request ID within one generation. An
-unmatched ticket has no effect and emits no completion. Progress is monotone
-within the declared positions. Cancel uses the owned progress position, with a
-cancellation completion before commit and a `too_late`
-answer at or past commit. A terminal reaction yields one typed reply. Reclamation
-follows ring order. A quiescent reset must name the current generation. Successful
-reset retires the old generation and
-logically resolves its live work as `peer_restarted`. The fixture supplies device
-progress, terminal status and quiescence explicitly. The local reply carries
-identity and status for this pilot. [Ring lifecycle](../../spec.md#r-12-093)
+carry a ticket with the slot index, session generation, request ID and a
+nonwrapping per-submission identity. The last field distinguishes repeated use
+of a slot and request ID within one generation. An unmatched ticket has no
+effect and emits no completion. Progress is monotone within the declared
+positions. Cancel reads the owned progress position, yielding a cancellation
+completion before commit and a `too_late` answer at or past commit. A terminal
+reaction yields one typed reply. Reclamation follows ring order. A quiescent
+reset must name the current generation. Successful reset retires that generation
+and logically resolves its live work as `peer_restarted`. The fixture supplies
+device progress, terminal status and quiescence explicitly. The local reply
+carries identity and status for this pilot. [Ring lifecycle](../../spec.md#r-12-093)
 
 The DMA host campaign reuses an ordered synthetic input sequence across builds
 with the same pilot interface. Compare typed results after each reaction and
