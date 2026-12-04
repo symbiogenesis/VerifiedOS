@@ -46,7 +46,7 @@ A scalar CHERI core handles measured boot, key custody and attestation. [Root of
 
 ### Holder-controlled generation signing
 
-The holder controls the independent signers that authorize production generations and can remove vendor authority. The production ROM and firmware use a separate lifecycle-specific signing policy. The boot harness records its own narrower evidence. [Generation policy](docs/spec.md#r-09-036a) · [Boot contracts](docs/implementation/contracts/boot-handoff.md#5-measurement-and-the-operations-the-boot-image-calls)
+The holder controls the independent signers that authorize production generations and can remove vendor authority. The production ROM and firmware use a separate lifecycle-specific signing policy. The frozen scalar boot campaign exercises one signature per firmware stage. Production requires independent endorsements at both stages and a new boot-time measurement. [Generation policy](docs/spec.md#r-09-036a) · [Boot contracts](docs/implementation/contracts/boot-handoff.md#5-measurement-and-the-operations-the-boot-image-calls)
 
 ### On-device builds and admission
 
@@ -237,7 +237,7 @@ CHERI-TAL checks Mon CHÉRI's **write-before-read** property at admission.
 | SRAM disturb and half-select upsets | End-to-end ECC corrects these weaker analogs of DRAM disturbance | **🔔&nbsp;Detected** |
 | A dead or degraded noise source weakening the entropy root | Startup and continuous tests cover independent sources spanning at least two physical mechanisms. Failed tests trigger fail-stop. Undetected failures remain a residual | **🔔&nbsp;Detected**<br>**🚩&nbsp;Residual** |
 | Physical fault injection, glitching to laser to EM | [Supply, clock, timing-margin and light sensors](docs/spec.md#r-16-008g) trigger fail-stop on excursions. ECC corrects stored-state faults; tag and bounds checks trap capability corruption; the multikernel confines live-kernel faults for restart; watchdogs handle wedged cores. Undetected datapath corruption remains a residual | **🔔&nbsp;Detected**<br>**🚩&nbsp;Residual** |
-| A fault the layered detectors miss | Coverage beyond the single-fault model is evidence-tier. Consumer-grade transient datapath strikes remain outside the claim | **🚩&nbsp;Residual** |
+| A fault the layered detectors miss | The production rule covers single transients through the last observable protected effect. Joint fault and leakage checks require measurements on the selected silicon. Fault patterns outside the qualified model remain residual. [Faults at authorization](docs/spec.md#r-16-008h) · [Physical qualification](docs/spec.md#r-17-058j) | **🚩&nbsp;Residual** |
 | Skipped critical instructions under an injected fault | The certifying compiler tracks control-flow signatures for boot verification, credential comparison and lifecycle transitions. Acceptance requires a comparison-derived token proved absent under every covered single fault, including fall-through and truncation | **🔔&nbsp;Detected**<br>**✅&nbsp;Proved** |
 | A fault-corrupted detector that cannot report itself | A detection-only lockstepped sentinel pair latches divergence as a fail-stop signal to the root of trust. It uses no third replica or voting | **🔔&nbsp;Detected** |
 | A partition alive but wedged, or a runaway holding its core | The sentinel monitor handles restart, revocation or rollback at slot boundaries. The root-of-trust watchdog uses an independent slow clock and can reset the machine within a slot as a last resort | **🔔&nbsp;Detected**<br>**🚩&nbsp;Residual** |

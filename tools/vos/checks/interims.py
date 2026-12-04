@@ -219,9 +219,6 @@ NON_PREMISE: dict[tuple[str, str], NonPremise] = {
     (REGISTER, "R-05-075"): NonPremise(
         (EASYCRYPT,), "EasyCrypt results as accelerators whose destination is SSProve",
         ("results are accelerators with SSProve as the stated destination",)),
-    (REGISTER, "R-12-032"): NonPremise(
-        (FSTAR,), "the TLS route ranking, whose protocol proof is bonus and never "
-        "trust base", ("over the memory-safety floor and never trust base",)),
     (REGISTER, "R-18-023"): NonPremise(
         (FSTAR, EASYCRYPT), "the admission of an EasyCrypt reduction as interim "
         "assurance beside libcrux/HACL*", ("is admissible interim assurance exactly as",)),

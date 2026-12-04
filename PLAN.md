@@ -413,20 +413,20 @@ These figures cover the priced reference-build, assessment and named hardening b
 <!-- estimate-summary:start -->
 | Measure | Value |
 | --- | --- |
-| Total estimate midpoint h | 4,713.9 |
-| Total estimate range h | 3,272.8–6,155 |
+| Total estimate midpoint h | 4,945.9 |
+| Total estimate range h | 3,390.8–6,501 |
 | Completed scope h | 1,437 |
-| Complete by estimate % | 30.5 |
-| Remaining h | 3,276.9 |
-| Committed remaining h | 1,760.9 |
-| Open class I h | 522 |
-| Open class X h | 2,754.9 |
+| Complete by estimate % | 29.1 |
+| Remaining h | 3,508.9 |
+| Committed remaining h | 1,992.9 |
+| Open class I h | 546 |
+| Open class X h | 2,962.9 |
 | Retained completion estimate h | 834 |
 | Unmeasured completed items | 73 |
-| Calibrated total h | 5,719.6 |
+| Calibrated total h | 6,032 |
 | Committed M8a open h | 55 |
 | Committed M8b open h | 105.5 |
-| Other committed open h | 1,600.4 |
+| Other committed open h | 1,832.4 |
 | Conditional open h | 1,022 |
 | Unfunded option open h | 494 |
 | Committed M8a open class X h | 0 |
@@ -1145,7 +1145,7 @@ No assessment completion automatically increases a performance estimate. For an 
 * [ ] **Q50 · Qualify the production laptop security contract**
   * Production release, including an update or recovery image that can exercise production authority, depends on the following results. Keep M8a and Q10 useful as research milestones. A narrower experiment can earn its own result. It cannot authorize a production claim. The estimates below cover first bounded integrations with named inputs available. Existing owners keep their work and estimates. Full proofs, hardware construction, independent production measurements and field exercises below also have to land.
   * [ ] **Q50a · Bind the release decision to one configuration** · 24 h, range 14–34 · I
-    * **Start:** [production release rule](docs/spec.md#r-18-004f), Q10 and the existing proof inventory. **Owns:** the release manifest, its independent review, its evidence reader and a first wired decision. **Check:** accept a witnessed nonempty closure at its actual tier and block the production verdict on a missing core/endpoint, a changed checker, an assumption outside the budget, a different die lot, or a workload result from another configuration. **Join:** the full software-to-RTL proof chain, actual admitted product workload and separately qualified physical specimens. **Execute:** build the reader on the scalar fixture first and require the entire production roster at release.
+    * **Start:** [production release rule](docs/spec.md#r-18-004f), Q10 and the existing proof inventory. **Owns:** the release manifest, its independent review, its evidence reader and a first wired decision, including quarantined offline trials, dependency-checked evidence reuse and power-safe promotion. **Check:** accept a witnessed nonempty closure at its actual tier and block the production verdict on a missing core/endpoint, a changed checker, an assumption outside the budget, a different die lot, or a workload result from another configuration. **Join:** the full software-to-RTL proof chain, actual admitted product workload and separately qualified physical specimens. **Execute:** build the reader on the scalar fixture first and require the entire production roster at release.
   * [ ] **Q50b · Exercise content-only release and compose cumulative leakage** · 32 h, range 16–48 · X
     * **Start:** [release projections](docs/spec.md#r-05-156c), [joint observation budget](docs/spec.md#r-05-156d) and U-01. **Owns:** the strengthened policy model and its first checked application to a real grant and observer. **Check:** show a permitted payload transfer, independently scoped timing if explicitly granted, and equal protected timing, progress and fault histories where policy requires them. Exercise silence, correlation, adaptive requests, reset and repeated grants that pass each local alphabet check but exceed the joint bound. **Join:** R-08-022, scheduler, powerbox, devices and the unconditional apex. **Execute:** audit all release projections and coalitions in the final roster before accepting it.
   * [ ] **Q50c · Bind protected app and guest admission to real authority** · 24 h, range 12–36 · X
@@ -1157,11 +1157,11 @@ No assessment completion automatically increases a performance estimate. For an 
   * [ ] **Q50f · Prove one session through its local effect** · 30 h, range 15–45 · X
     * **Start:** [session rule](docs/spec.md#r-12-032), Q22c, U-20 and M6.9. **Owns:** first protected operation bound to a live target session from authenticated transcript through local authorization and delivery. **Check:** good delivery, concurrent substitution, replay, compromise and teardown with a delayed response. **Join:** per-route protocol proof, executable refinement, concrete crypto bounds and R-17-016b's peer limits. **Execute:** repeat at each enabled endpoint. Q29 owns [browser lifecycle confinement](docs/spec.md#r-14-008k) when the browser ships, including crash, redirect, worker and storage reuse on the admitted engine. Its pilot alone cannot discharge this gate.
   * [ ] **Q50g · Qualify consent under hostile demand** · 24 h, range 12–36 · X
-    * **Start:** [holder-initiated review](docs/spec.md#r-12-081b) and [protected export](docs/spec.md#r-12-081c). **Owns:** a bounded trusted queue and one admitted export path with a receipt of its actual local effect. **Check:** under maximum hostile fan-in no unsolicited trusted prompt opens, holder revocation remains available, and duplicate, replaced, restarted or ambiguous remote deliveries cannot authorize a second handoff. **Join:** proofs on real display/input, operational trials and preregistered error and task-completion limits by supported population. **Execute:** inspect the current grant set, retain private test data only for the qualification study, and preserve the absence of a historical consent log on the shipped device.
+    * **Start:** [holder-initiated review](docs/spec.md#r-12-081b) and [protected export](docs/spec.md#r-12-081c). **Owns:** a bounded trusted queue and one admitted export path with a qualification trace of its actual local effect. **Check:** under maximum hostile fan-in no unsolicited trusted prompt opens, holder revocation remains available, and duplicate, replaced, restarted or ambiguous remote deliveries cannot authorize a second handoff. **Join:** proofs on real display/input, operational trials and preregistered error and task-completion limits by supported population. **Execute:** inspect the current grant set, retain private test data only for the qualification study, and preserve the absence of a historical consent log on the shipped device.
   * [ ] **Q50h · Drill containment, minimum service and checked repair** · 30 h, range 15–45 · X
     * **Start:** [incident and minimum-service contract](docs/spec.md#r-16-010a), signed recovery media, independent discovery source and a candidate with reserved resources. **Owns:** one incident drill from initial report through activation, with bounded minimum service demonstrated on the affected laptop. **Check:** meet predeclared resource and on-device time limits under primary-channel loss, freeze of an authentic checkpoint, full ordinary storage, interrupted recovery, repeated containment and cold verification. Distinguish unknown update currentness, fix-production targets and environmental downtime. **Join:** sentinel, updater, offline custody, trusted UI and the production support owner. **Execute:** repeat on every relevant configuration change and over the supported service life.
 
-**Q subtotal:** 2,885.4 h · 61% · 587.4 h complete · open range 1,306–3,290 h.
+**Q subtotal:** 3,117.4 h · 63% · 587.4 h complete · open range 1,424–3,636 h.
 
 ### M0 · Hardware reference
 
@@ -1189,7 +1189,7 @@ The curated Sail model supplies the scalar reference emulator. Its [profile-free
       * A second checkout sharing CMake's build tree fails at configure's source-cache check. [env.py](tools/vos/env.py)'s `VOS_BUILD_DIR`/`VOS_LOG_DIR` permit isolated lanes without a tool change; model lanes must not share that tree.
       * No checker rule is owed: class `scratchpad_bytes` and declared range share one configuration, checked by Sail validation on every consuming loop. A document checker would duplicate that reader.
 
-**M0 subtotal:** 121.1 h · 3% · 116.1 h complete · open range 3–7 h.
+**M0 subtotal:** 121.1 h · 2% · 116.1 h complete · open range 3–7 h.
 
 <a id="m1-toolchain-spine-incl-the-cheri-compcert-prerequisite"></a>
 
@@ -1432,7 +1432,7 @@ The ring data plane is brought up in its contract order: the common ring schema 
     * **Check:** both generations admitted by the ordinary path and booted by the transactor with health-gated rollback intact, the mint reachable only through the consent act, the composition mode entered and left as R-11-018 requires, and the install's proof checking staying inside R-06-015a's declared budget. **Join:** Q26 prices the occupancy and the storage this act needs; Q9 measures its turnaround beside the remote path's.
     * **Done when** the device composes, signs, admits and boots its own generation twice over, once for a package change and once for the base image, with nothing reachable and no artifact another machine produced, and the run records what it occupied rather than only that it finished.
 
-**M6 subtotal:** 665.7 h · 14% · 157.2 h complete · open range 226–791 h.
+**M6 subtotal:** 665.7 h · 13% · 157.2 h complete · open range 226–791 h.
 
 ### M7 · Full emulated system
 
