@@ -49,21 +49,30 @@ def _controls() -> None:
         "record.json": json.dumps({"x": {"path": "/root/build/a/report.json", "sha256": sha}}),
         "root-record.json": json.dumps({"observed": "retained root-level.json result"}),
     }
-    with sandbox_tree(base) as root:
-        findings, compared = _findings(root)
-        ensure(findings == [] and compared == 2,
-               f"the agreeing control must pass with two comparisons: {findings}, {compared}")
-    defects = {
+    content_defects = {
         "recorded hash": {"docs/implementation/log.md": note.replace(sha, other)},
         "bound hash": {"record.json": json.dumps({"path": "/root/build/a/report.json",
                                                   "sha256": other})},
         "invalid citation record": {"record.json": '{"path": "/root/build/a/report.json",'},
+        "invalid copy": {f"{EVIDENCE}/out/b.json": "{\n"},
+    }
+    with sandbox_tree(base) as root:
+        findings, compared = _findings(root)
+        ensure(findings == [] and compared == 2,
+               f"the agreeing control must pass with two comparisons: {findings}, {compared}")
+        for label, change in content_defects.items():
+            for name, text in change.items():
+                (root / name).write_text(text, encoding="utf-8")
+            findings, _ = _findings(root)
+            ensure(len(findings) == 1, f"the {label} defect must yield one finding: {findings}")
+            for name in change:
+                (root / name).write_text(base[name], encoding="utf-8")
+    tree_defects = {
         "unlinked citation": {"docs/other.md": "See `out/b.json`.\n"},
         "unlinked root-level citation": {"docs/other.md": "See `root-level.json`.\n"},
         "uncited copy": {f"{EVIDENCE}/out/c.json": "{}\n"},
-        "invalid copy": {f"{EVIDENCE}/out/b.json": "{\n"},
     }
-    for label, change in defects.items():
+    for label, change in tree_defects.items():
         with sandbox_tree(base | change) as root:
             findings, _ = _findings(root)
             ensure(len(findings) == 1, f"the {label} defect must yield one finding: {findings}")
@@ -107,41 +116,64 @@ def _replace_manifest(files: dict[str, bytes], manifest: object) -> dict[str, by
     return files | {f"{EVIDENCE}/{owner}": raw, "docs/implementation/log.md": note}
 
 
+def _write_tree(root: Path, files: dict[str, bytes]) -> tuple[list[str], int]:
+    for name, blob in files.items():
+        path = root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(blob)
+    return _findings(root)
+
+
 def _bundle_controls() -> None:
-    for encoding, explicit in (("identity", False), ("identity", True), ("gzip", True)):
-        findings, compared = _audit_bytes(_bundle_tree(encoding, explicit=explicit))
-        ensure(not findings and compared >= 2,
-               f"a rooted {encoding} bundle in either current map shape must pass: {findings}")
-    base = _bundle_tree(explicit=True)
-    owner = f"{EVIDENCE}/q39/bundle/manifest.json"
+    with sandbox_tree(dict.fromkeys(_bundle_tree("identity", explicit=False), "placeholder")) as id_root:
+        for explicit in (False, True):
+            findings, compared = _write_tree(id_root, _bundle_tree("identity", explicit=explicit))
+            ensure(not findings and compared >= 2,
+                   f"a rooted identity bundle in either current map shape must pass: {findings}")
+        base = _bundle_tree(explicit=True)
+        owner = f"{EVIDENCE}/q39/bundle/manifest.json"
+        for field, wrong, expected in (
+                ("sha256", "0" * 64, "content hash or size"),
+                ("sha256", "bad", "content identity"),
+                ("bytes", 999, "content hash or size"),
+                ("bytes", True, "content identity"),
+                ("encoding", "brotli", "unknown member encoding"),
+                ("stored_sha256", "0" * 64, "stored hash or size"),
+                ("stored_bytes", 999, "stored hash or size"),
+                ("path", "/absolute/record.json", "absolute or traversing"),
+                ("path", "C:\\outside\\record.json", "absolute or traversing"),
+                ("path", "C:record.json", "absolute or traversing"),
+                ("path", "../record.json", "absolute or traversing"),
+                ("path", "..\\record.json", "absolute or traversing"),
+                ("path", "manifest.json", "self or escaping"),
+                ("path", "missing.json", "no indexed readable copy")):
+            manifest = json.loads(base[owner])
+            manifest["files"]["record"][field] = wrong
+            findings, _ = _write_tree(id_root, _replace_manifest(base, manifest))
+            ensure(any(expected in finding for finding in findings),
+                   f"{field}={wrong!r} must refuse the member binding: {findings}")
+        for malformed in ({}, {"files": {}}, {"files": []}, {"files": {"record": []}},
+                          {"files": {"record": {"path": "record.json"}}},
+                          b'{"files": {}, "files": {}}', b"\xff"):
+            findings, _ = _write_tree(id_root, _replace_manifest(base, malformed))
+            ensure(any("invalid bundle schema" in finding or "not an identity record" in finding
+                       or "content identity" in finding for finding in findings),
+                   f"malformed bundle schema must fail: {malformed!r}, {findings}")
+        without_root = base | {"docs/implementation/log.md": b"An internal manifest is insufficient.\n"}
+        findings, _ = _write_tree(id_root, without_root)
+        ensure(any("no externally linked SHA-bound root" in finding for finding in findings)
+               and any("record.json: no tracked file cites" in finding for finding in findings),
+               f"an unrooted map may not confer member citation: {findings}")
+        bad_root = base | {"docs/implementation/log.md": base["docs/implementation/log.md"].replace(
+            hashlib.sha256(base[owner]).hexdigest().encode(), b"0" * 64)}
+        findings, _ = _write_tree(id_root, bad_root)
+        ensure(any("no externally linked SHA-bound root" in finding for finding in findings)
+               and any("record.json: no tracked file cites" in finding for finding in findings),
+               f"an externally linked root with the wrong hash may not confer citation: {findings}")
+    findings, compared = _audit_bytes(_bundle_tree("gzip", explicit=True))
+    ensure(not findings and compared >= 2,
+           f"a rooted gzip bundle in either current map shape must pass: {findings}")
     member = f"{EVIDENCE}/q39/bundle/record.json"
-    for field, wrong, expected in (
-            ("sha256", "0" * 64, "content hash or size"),
-            ("sha256", "bad", "content identity"),
-            ("bytes", 999, "content hash or size"),
-            ("bytes", True, "content identity"),
-            ("encoding", "brotli", "unknown member encoding"),
-            ("stored_sha256", "0" * 64, "stored hash or size"),
-            ("stored_bytes", 999, "stored hash or size"),
-            ("path", "/absolute/record.json", "absolute or traversing"),
-            ("path", "C:\\outside\\record.json", "absolute or traversing"),
-            ("path", "C:record.json", "absolute or traversing"),
-            ("path", "../record.json", "absolute or traversing"),
-            ("path", "..\\record.json", "absolute or traversing"),
-            ("path", "manifest.json", "self or escaping"),
-            ("path", "missing.json", "no indexed readable copy")):
-        manifest = json.loads(base[owner])
-        manifest["files"]["record"][field] = wrong
-        findings, _ = _audit_bytes(_replace_manifest(base, manifest))
-        ensure(any(expected in finding for finding in findings),
-               f"{field}={wrong!r} must refuse the member binding: {findings}")
-    for malformed in ({}, {"files": {}}, {"files": []}, {"files": {"record": []}},
-                      {"files": {"record": {"path": "record.json"}}},
-                      b'{"files": {}, "files": {}}', b"\xff"):
-        findings, _ = _audit_bytes(_replace_manifest(base, malformed))
-        ensure(any("invalid bundle schema" in finding or "not an identity record" in finding
-                   or "content identity" in finding for finding in findings),
-               f"malformed bundle schema must fail: {malformed!r}, {findings}")
     for missing in (False, True):
         if missing:
             findings, _ = _audit_bytes(base, missing=member)
@@ -150,68 +182,59 @@ def _bundle_controls() -> None:
             findings, _ = _audit_bytes(indexed, untracked={member: base[member]})
         ensure(any("no indexed readable copy" in finding for finding in findings),
                f"a missing or unindexed member must fail even if bytes exist: {findings}")
-    without_root = base | {"docs/implementation/log.md": b"An internal manifest is insufficient.\n"}
-    findings, _ = _audit_bytes(without_root)
-    ensure(any("no externally linked SHA-bound root" in finding for finding in findings)
-           and any("record.json: no tracked file cites" in finding for finding in findings),
-           f"an unrooted map may not confer member citation: {findings}")
-    bad_root = base | {"docs/implementation/log.md": base["docs/implementation/log.md"].replace(
-        hashlib.sha256(base[owner]).hexdigest().encode(), b"0" * 64)}
-    findings, _ = _audit_bytes(bad_root)
-    ensure(any("no externally linked SHA-bound root" in finding for finding in findings)
-           and any("record.json: no tracked file cites" in finding for finding in findings),
-           f"an externally linked root with the wrong hash may not confer citation: {findings}")
-    for sha, agrees in ((hashlib.sha256(base[owner]).hexdigest(), True), ("0" * 64, False)):
-        external = without_root | {"record.json": json.dumps({
-            "path": "q39/bundle/manifest.json", "sha256": sha}).encode()}
-        findings, _ = _audit_bytes(external)
-        if agrees:
-            ensure(not findings, f"an exact external JSON binding must root its bundle: {findings}")
-        else:
-            ensure(any("no externally linked SHA-bound root" in finding for finding in findings)
-                   and any("record.json: no tracked file cites" in finding for finding in findings),
-                   f"an external JSON binding with the wrong hash may not confer citation: {findings}")
+    with sandbox_tree(dict.fromkeys(without_root | {"record.json": "placeholder"}, "placeholder")) as ext_root:
+        for sha, agrees in ((hashlib.sha256(base[owner]).hexdigest(), True), ("0" * 64, False)):
+            external = without_root | {"record.json": json.dumps({
+                "path": "q39/bundle/manifest.json", "sha256": sha}).encode()}
+            findings, _ = _write_tree(ext_root, external)
+            if agrees:
+                ensure(not findings, f"an exact external JSON binding must root its bundle: {findings}")
+            else:
+                ensure(any("no externally linked SHA-bound root" in finding for finding in findings)
+                       and any("record.json: no tracked file cites" in finding for finding in findings),
+                       f"an external JSON binding with the wrong hash may not confer citation: {findings}")
 
 
 def _gzip_bundle_controls() -> None:
     base = _bundle_tree("gzip", explicit=True)
     owner = f"{EVIDENCE}/q39/bundle/manifest.json"
     member = f"{EVIDENCE}/q39/bundle/raw/record.json.gz"
-    for field, wrong, expected in (("sha256", "0" * 64, "content hash or size"),
-                                   ("bytes", 999, "content hash or size"),
-                                   ("stored_sha256", "0" * 64, "stored hash or size"),
-                                   ("stored_bytes", 999, "stored hash or size")):
-        manifest = json.loads(base[owner])
-        manifest["files"]["record"][field] = wrong
-        findings, _ = _audit_bytes(_replace_manifest(base, manifest))
-        ensure(any(expected in finding for finding in findings),
-               f"gzip {field} must bind the appropriate bytes: {findings}")
-    for corrupted in (b"", b"plaintext disguised as gzip", base[member][:-6]):
-        manifest = json.loads(base[owner])
-        manifest["files"]["record"].update(stored_bytes=len(corrupted),
-            stored_sha256=hashlib.sha256(corrupted).hexdigest())
-        findings, _ = _audit_bytes(_replace_manifest(base | {member: corrupted}, manifest))
-        ensure(any("member 'record' is invalid" in finding for finding in findings),
-               f"gzip corruption must fail after its honest stored identity passes: {findings}")
-    first, last = b"a" * (1024 * 1024), b"last member"
-    prefix = gzip.compress(first, mtime=0) + b"\0\0"
-    final_member = gzip.compress(last, mtime=0)
-    bad_trailer = bytearray(final_member)
-    bad_trailer[-8] ^= 1  # The first byte of the last member's CRC.
-    complete = prefix + final_member + b"\0"
-    corrupted = prefix + bad_trailer + b"\0"
-    for blob, expected in ((complete, None), (corrupted, "CRC check failed")):
-        manifest = json.loads(base[owner])
-        manifest["files"]["record"].update(
-            sha256=hashlib.sha256(first + last).hexdigest(), bytes=len(first) + len(last),
-            stored_sha256=hashlib.sha256(blob).hexdigest(), stored_bytes=len(blob))
-        findings, compared = _audit_bytes(_replace_manifest(base | {member: blob}, manifest))
-        if expected is None:
-            ensure(not findings and compared == 3,
-                   f"the decoded identity must cover the complete concatenation: {findings}")
-        else:
-            ensure(any(f"member 'record' is invalid ({expected})" in finding for finding in findings),
-                   f"a later member's invalid trailer must keep its diagnostic: {findings}")
+    with sandbox_tree(dict.fromkeys(base, "placeholder")) as root:
+        for field, wrong, expected in (("sha256", "0" * 64, "content hash or size"),
+                                       ("bytes", 999, "content hash or size"),
+                                       ("stored_sha256", "0" * 64, "stored hash or size"),
+                                       ("stored_bytes", 999, "stored hash or size")):
+            manifest = json.loads(base[owner])
+            manifest["files"]["record"][field] = wrong
+            findings, _ = _write_tree(root, _replace_manifest(base, manifest))
+            ensure(any(expected in finding for finding in findings),
+                   f"gzip {field} must bind the appropriate bytes: {findings}")
+        for corrupted in (b"", b"plaintext disguised as gzip", base[member][:-6]):
+            manifest = json.loads(base[owner])
+            manifest["files"]["record"].update(stored_bytes=len(corrupted),
+                stored_sha256=hashlib.sha256(corrupted).hexdigest())
+            findings, _ = _write_tree(root, _replace_manifest(base | {member: corrupted}, manifest))
+            ensure(any("member 'record' is invalid" in finding for finding in findings),
+                   f"gzip corruption must fail after its honest stored identity passes: {findings}")
+        first, last = b"a" * (1024 * 1024), b"last member"
+        prefix = gzip.compress(first, mtime=0) + b"\0\0"
+        final_member = gzip.compress(last, mtime=0)
+        bad_trailer = bytearray(final_member)
+        bad_trailer[-8] ^= 1  # The first byte of the last member's CRC.
+        complete = prefix + final_member + b"\0"
+        corrupted = prefix + bad_trailer + b"\0"
+        for blob, expected in ((complete, None), (corrupted, "CRC check failed")):
+            manifest = json.loads(base[owner])
+            manifest["files"]["record"].update(
+                sha256=hashlib.sha256(first + last).hexdigest(), bytes=len(first) + len(last),
+                stored_sha256=hashlib.sha256(blob).hexdigest(), stored_bytes=len(blob))
+            findings, compared = _write_tree(root, _replace_manifest(base | {member: blob}, manifest))
+            if expected is None:
+                ensure(not findings and compared == 3,
+                       f"the decoded identity must cover the complete concatenation: {findings}")
+            else:
+                ensure(any(f"member 'record' is invalid ({expected})" in finding for finding in findings),
+                       f"a later member's invalid trailer must keep its diagnostic: {findings}")
 
 
 def _nested_bundles_need_independent_roots() -> None:
@@ -248,22 +271,23 @@ def _descriptive_citations() -> None:
     note = "docs/implementation/log.md"
     owner = "q39/bundle/manifest.json"
     readable = base[note].replace(f"[`{owner}`]".encode(), b"[Hosted compiler results]")
-    findings, compared = _audit_bytes(base | {note: readable})
-    ensure(not findings and compared >= 2,
-           f"a descriptive label must retain independently checked target and hash: {findings}")
-    for text, expected in (
-            (readable.replace(hashlib.sha256(base[f"{EVIDENCE}/{owner}"]).hexdigest().encode(),
-                              b"0" * 64), "no externally linked SHA-bound root"),
-            (readable.replace(b"retained-evidence/q39/bundle/manifest.json", b"../../outside.json"),
-             "no externally linked SHA-bound root")):
-        findings, _ = _audit_bytes(base | {note: text})
-        ensure(any(expected in finding for finding in findings),
-               f"readable labels must not bypass a root's target or hash: {findings}")
-    manifest = json.loads(base[f"{EVIDENCE}/{owner}"])
-    manifest["files"]["alias"] = manifest["files"]["record"]
-    findings, _ = _audit_bytes(_replace_manifest(base, manifest))
-    ensure(any("colliding member path" in finding for finding in findings),
-           f"different map keys may not conceal the same member target: {findings}")
+    with sandbox_tree(dict.fromkeys(base, "placeholder")) as root:
+        findings, compared = _write_tree(root, base | {note: readable})
+        ensure(not findings and compared >= 2,
+               f"a descriptive label must retain independently checked target and hash: {findings}")
+        for text, expected in (
+                (readable.replace(hashlib.sha256(base[f"{EVIDENCE}/{owner}"]).hexdigest().encode(),
+                                  b"0" * 64), "no externally linked SHA-bound root"),
+                (readable.replace(b"retained-evidence/q39/bundle/manifest.json", b"../../outside.json"),
+                 "no externally linked SHA-bound root")):
+            findings, _ = _write_tree(root, base | {note: text})
+            ensure(any(expected in finding for finding in findings),
+                   f"readable labels must not bypass a root's target or hash: {findings}")
+        manifest = json.loads(base[f"{EVIDENCE}/{owner}"])
+        manifest["files"]["alias"] = manifest["files"]["record"]
+        findings, _ = _write_tree(root, _replace_manifest(base, manifest))
+        ensure(any("colliding member path" in finding for finding in findings),
+               f"different map keys may not conceal the same member target: {findings}")
 
 
 def _malformed_citation_record() -> None:
