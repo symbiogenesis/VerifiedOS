@@ -18,9 +18,9 @@ from vos import env, receipts, rocqterm, sail_source
 EVIDENCE = Path("docs/implementation/retained-evidence")
 SCOPED = EVIDENCE / "q35o-scope-20261023"
 BUILD_INPUT = EVIDENCE / "q35o-emitter-build-input"
-REPLAY = EVIDENCE / "q35-holdfast-canonical-20261203"
-FROZEN = EVIDENCE / "q35o-holdfast-main-20261203"
-REFRESH = EVIDENCE / "q35o-holdfast-refresh-20261203"
+REPLAY = EVIDENCE / "q35-holdfast-canonical-20261204"
+FROZEN = EVIDENCE / "q35o-holdfast-main-20261204"
+REFRESH = EVIDENCE / "q35o-holdfast-refresh-20261204"
 BUILD_TARGET = "src/sail_coq_backend/sail_plugin_coq.cmxs"
 BACKEND_SOURCE = "src/sail_coq_backend/pretty_print_coq.ml"
 PLUGIN = Path(BUILD_TARGET).name
