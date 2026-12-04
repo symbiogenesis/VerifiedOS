@@ -102,6 +102,10 @@ def _source_files(
 ) -> dict[str, str]:
     base = work_dir.resolve(strict=True)
     candidates: list[Path] = [project_file]
+    for dirpath, _, filenames in os.walk(base, followlinks=True):
+        for name in filenames:
+            if name.endswith((".sail", ".sail_project")):
+                candidates.append(Path(dirpath) / name)
     for token in sail_args:
         if token.endswith((".sail", ".sail_project")):
             path = Path(token)
@@ -150,7 +154,7 @@ def _collect_inputs(
     lib_dir = _sail_dir(str(resolved_sail))
     runner = Path(__file__).resolve(strict=True)
     return {
-        "schema": 1,
+        "schema": 2,
         "sail_sha256": _sha256(resolved_sail),
         "library": _library_files(lib_dir),
         "plugins": _plugin_files(lib_dir),
