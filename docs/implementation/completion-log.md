@@ -1454,6 +1454,20 @@ Retained evidence: [receipt](retained-evidence/root/build/lane-q35c-20261010-log
 
 Landed: Tier A. The integrator read the whole route, selected theorem statements, producer/semantic boundaries, receipt and refusal evidence, and the first increments and consumer joins. The foundation ledger and proof map carry the accepted breakdown; third-party readings stay at their exact pins. Worker focused document checks and authored whitespace checks passed. [Initial Host CI](https://github.com/symbiogenesis/VerifiedOS/actions/runs/38034381487) refused retained copies without external native-path citations; the record now links their exact bytes and hashes, and the focused retained-evidence regression passes. The refreshed settled hosted handoff is recorded by fanout.
 
+<a id="q35b-i-identify-and-reproduce-the-primary-hart-0-sail-emission"></a>
+
+#### Q35b-i · Identify and reproduce the primary hart-0 Sail emission
+
+**Archived estimate** · Q · 4 h retained estimate, actual n/a · agent-parallel
+
+The [canonical-term record](../assurance/canonical-machine-term.md) binds the model sources, configuration, Sail version, command and generated files. At `41fc2086`, emissions 5 and 6 produced byte-identical `rv64d.v` (3,786,165 bytes) and `rv64d_types.v` (506,944 bytes) from the frozen primary configuration in independent checkouts. The earlier CMake-configuration baseline reproduced before a one-line model edit changed the emitted main-file digest. The source/probe inventory classified 54 model-removable, 5 support-removable and 31 irremovable floating-point axioms. Generated terms stay outside Git and their receipts carry their identities. Both retained records agree on the frozen-profile output digests and lengths. [Emission receipt](retained-evidence/root/build/lane-q35b-impl-20260928/q35b/receipt.json), SHA-256 `cfc2431322f1dfe7d3bdd80616500c77c9413e5281de1ba2b56f43ca276f71bb`. [Reference-count receipt](retained-evidence/root/build/lane-q35b-fix-20260928/receipt.json), SHA-256 `9966c970afb638233e4384c8903b327c5c8022015a0e715cf1b406c60f685c93`.
+
+At `1c0709ac`, `test --only test_sail_source_identity` passed all four source-identity controls, including an edit to a source absent from Sail's MD5 map. Q35f owns the model-side removal and frozen profile binding, Q35g the support changes, and Q35o the emitter compatibility. Q35b-ii retains the production-supported compilation, recursive assumption audit, size and fresh digest control on the selected configuration. The existing strict replay used private tag-outcome support.
+
+Calibration. The prior Q35b estimate of 7–17 h assigns 2–6 h to the emission identity, reproducibility, initial findings and tracking decision, and 5–11 h to production-supported consumer qualification. The earlier authoring and emission intervals are unavailable.
+
+Landed: Tier A.
+
 <a id="q35e-qualify-a-source-level-c-refinement-foundation-at-the-locked-prover"></a>
 
 #### Q35e · Qualify a source-level C-refinement foundation at the locked prover
