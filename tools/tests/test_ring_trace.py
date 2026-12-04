@@ -1,15 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
 """Check interval accounting and independently replay the retained scalar trace."""
 
+import copy
 import gzip
 import hashlib
 import json
 import tempfile
+from contextlib import redirect_stderr, redirect_stdout
 from dataclasses import replace
+from io import StringIO
 from pathlib import Path
+from typing import Any
 
 from tests.harness import TOOLS, Case, ensure
-from vos import asm, copy_notification, copy_service, image
+from vos import asm, copy_notification, copy_service, corpus, image
+from vos.cli import ring_measurement as cli
+from vos.ring import DECLARATION
+from vos.ring_measurement import analyze, project_scalar
 from vos.ring_trace import (
     CompletedTake,
     CopyRingInputs,
@@ -242,15 +249,18 @@ def _drain_clock() -> None:
         raise AssertionError(f"invalid drain clock sample accepted: {refusal}")
 
 
-def _bound_inputs() -> None:
-    layout = replace(SUBMIT_LAYOUT, send_address=0x5000)
+def _bound_elf() -> bytes:
     sections, symbols, entry = asm.Assembler(".text\n" + "nop\n" * 40 + ".data\n.space 0x3010\n",
                                                text_base=0x10, data_base=0x1000).assemble()
     with tempfile.TemporaryDirectory(prefix="vos-ring-elf-") as directory:
         path = Path(directory) / "ring.elf"
         image.write_elf(path, sections, symbols, entry)
-        elf = path.read_bytes()
+        return path.read_bytes()
 
+
+def _bound_inputs() -> None:
+    layout = replace(SUBMIT_LAYOUT, send_address=0x5000)
+    elf = _bound_elf()
     effects = [*_reset(), *_submit(7, 0, 5, 1), *_take(1, 0, 7, 5),
                (0x80, _store(layout.send_address, 1, 8)), (layout.drain_checkpoint, ""),
                (0x84, _store(layout.tohost, 1, 8))]
@@ -307,6 +317,148 @@ def _bound_inputs() -> None:
             ensure(refusal in str(error), f"unexpected image-bound refusal {error}")
             continue
         raise AssertionError(f"image-bound observation omitted refusal {refusal!r}")
+
+
+def _capture_projection() -> None:
+    root = corpus.find_root()
+    elf = _bound_elf()
+    layout = replace(SUBMIT_LAYOUT, send_address=0x5000, drain_clock_address=0x6000)
+    checkpoint = layout.drain_checkpoint
+    terminal = (0x84, _store(layout.tohost, 1, 8))
+    effects = [*_reset(), *_submit(7, 0, 5, 1), *_take(1, 0, 7, 5),
+               (0x80, _store(layout.send_address, 1, 8)),
+               (checkpoint, "R 0000000000006000 8 0 0000000000000014"),
+               *_submit(7, 1, 6, 2), *_take(2, 1, 7, 6),
+               (checkpoint, "R 0000000000006000 8 0 000000000000002D"), terminal]
+    raw = "\n".join(_trace(effects)).encode()
+    drains = [order for order, (pc, _) in enumerate(effects) if pc == checkpoint]
+    publications = [order for order, (pc, _) in enumerate(effects) if pc == 0xA4]
+    request = {"validation_cost": 2, "device_service_bound": 3,
+               "cancellation_cleanup_cost": 0, "completion_publication_cost": 1,
+               "segment_count": 1, "notifications": 1}
+    bindings = {
+        "elf_sha256": hashlib.sha256(elf).hexdigest(),
+        "raw_trace_sha256": hashlib.sha256(raw).hexdigest(),
+        "declaration_sha256": hashlib.sha256((root / DECLARATION).read_bytes()).hexdigest(),
+    }
+    evidence = {
+        "schema_version": 1,
+        **bindings,
+        "ring_id": "fixture",
+        "layout": {"ring_base": layout.ring_base, "send_address": layout.send_address,
+                   "notification_identity": layout.notification_identity, "tohost": layout.tohost,
+                   "initialize": [layout.initialize.start, layout.initialize.stop],
+                   "submit": [layout.submit.start, layout.submit.stop],
+                   "take": [layout.take.start, layout.take.stop],
+                   "take_index_loads": layout.take_index_loads,
+                   "take_snapshot": [layout.take_snapshot.start, layout.take_snapshot.stop],
+                   "length_output": layout.length_output, "request_output": layout.request_output,
+                   "drain_checkpoint": checkpoint, "drain_clock_address": layout.drain_clock_address,
+                   "submit_stores": [0x94, 0x98, 0x9C, 0xA0], "submit_head_store": 0xA4},
+    }
+    charges: dict[str, Any] = {
+        "schema_version": 1,
+        **bindings,
+        "cost_unit": "declaration_units",
+        "activations": [{"trace_order": drains[0], "activation_overhead_cost": 7,
+                         "requests": [{"publication_order": publications[0], **request}]},
+                        {"trace_order": drains[1], "activation_overhead_cost": 9,
+                         "requests": [{"publication_order": publications[1], **request,
+                                       "validation_cost": 100}]}],
+    }
+
+    def encode(costs: dict[str, Any], **overrides: str) -> tuple[bytes, bytes]:
+        charge_bytes = json.dumps(costs).encode()
+        descriptor = {**evidence, "charge_evidence_sha256": hashlib.sha256(charge_bytes).hexdigest(),
+                      **overrides}
+        return json.dumps(descriptor).encode(), charge_bytes
+
+    result = project_scalar(*encode(charges), elf, raw, root)
+    ensure(result["ring"] == {
+        "ring_id": "fixture",
+        "world": "ring_reference",
+        "activations": [
+            {"tick": 20, "queue_high_water": 1, "notifications": 1, "activation_overhead_cost": 7,
+             "requests": [{**request, "operation": "read_extent", "payload_bytes": 5}]},
+            {"tick": 45, "queue_high_water": 1, "notifications": 0, "activation_overhead_cost": 9,
+             "requests": [{**request, "operation": "write_extent", "payload_bytes": 6,
+                           "validation_cost": 100}]},
+        ],
+    }, "projection changed the exact trace observations or independent charges")
+    identity = {"roster_revision": "a" * 40, "image_sha256": bindings["elf_sha256"],
+                "composition_sha256": "b" * 64}
+    capture = json.dumps({
+        "schema_version": 1, "complete": True, "identity": identity,
+        "window": {"start_tick": 0, "end_tick": 50, "tick_hz": 10},
+        "cost_unit": result["cost_unit"], "declaration_sha256": result["declaration_sha256"],
+        "rings": [result["ring"]],
+    }).encode()
+    expected = json.dumps({**identity, "capture_sha256": hashlib.sha256(capture).hexdigest()}).encode()
+    analysis = analyze(capture, expected, root)
+    ensure(analysis.verdict == "exceeds_limits" and len(analysis.findings) == 1
+           and "validation_cost: observed 100" in analysis.findings[0],
+           "the existing analyzer must see a supplied cost excess in the projected ring")
+
+    missing = copy.deepcopy(charges)
+    missing["activations"][1]["requests"].clear()
+    extra = copy.deepcopy(charges)
+    extra["activations"].append(extra["activations"][1])
+    repeated = copy.deepcopy(charges)
+    repeated["activations"][1]["requests"][0]["publication_order"] = publications[0]
+    wrong_drain = copy.deepcopy(charges)
+    wrong_drain["activations"][1]["trace_order"] = drains[0]
+    malformed = copy.deepcopy(charges)
+    malformed["activations"][1]["requests"][0]["validation_cost"] = True
+    fractional = copy.deepcopy(charges)
+    fractional["activations"][1]["activation_overhead_cost"] = 9.0
+    trailing = "\n".join(_trace([*effects[:-1], *_submit(8, 1, 6, 3), terminal])).encode()
+    trailing_digest = hashlib.sha256(trailing).hexdigest()
+    stale_declaration = "0" * 64
+    for inputs, traced, reason in (
+        (encode(missing), raw, "request charge count"),
+        (encode(extra), raw, "activation charge count"),
+        (encode(repeated), raw, "submission publication"),
+        (encode(wrong_drain), raw, "observed drain checkpoint"),
+        (encode(malformed), raw, "expected nonnegative integer"),
+        (encode(fractional), raw, "floating-point"),
+        (encode(charges, charge_evidence_sha256="0" * 64), raw, "does not bind the supplied charge evidence"),
+        (encode({**charges, "elf_sha256": "0" * 64}), raw, "charge evidence has a different elf_sha256"),
+        (encode({**charges, "declaration_sha256": stale_declaration}, declaration_sha256=stale_declaration),
+         raw, "does not bind the current ring"),
+        (encode(charges), trailing, "raw scalar trace differs"),
+        (encode({**charges, "raw_trace_sha256": trailing_digest}, raw_trace_sha256=trailing_digest),
+         trailing, "activity or outstanding work"),
+    ):
+        try:
+            project_scalar(*inputs, elf, traced, root)
+        except ValueError as error:
+            ensure(reason in str(error), f"unexpected scalar projection refusal {error}")
+            continue
+        raise AssertionError(f"scalar projection omitted refusal {reason!r}")
+
+    with tempfile.TemporaryDirectory(prefix="vos-ring-projection-") as directory:
+        evidence_path = Path(directory) / "evidence.json"
+        charges_path = Path(directory) / "charges.json"
+        elf_path = Path(directory) / "ring.elf"
+        trace_path = Path(directory) / "trace.log"
+        descriptor, charge_bytes = encode(charges)
+        evidence_path.write_bytes(descriptor)
+        charges_path.write_bytes(charge_bytes)
+        elf_path.write_bytes(elf)
+        trace_path.write_bytes(raw)
+        args = ["--project-scalar", str(evidence_path), "--charges", str(charges_path),
+                "--elf", str(elf_path), "--trace", str(trace_path)]
+        stdout, stderr = StringIO(), StringIO()
+        with redirect_stdout(stdout), redirect_stderr(stderr):
+            code = cli.main(args)
+        ensure(code == 0 and json.loads(stdout.getvalue()) == result and not stderr.getvalue(),
+               "the public command must emit the bound projection")
+        trace_path.write_bytes(trailing)
+        stdout, stderr = StringIO(), StringIO()
+        with redirect_stdout(stdout), redirect_stderr(stderr):
+            code = cli.main(args)
+        ensure(code == 2 and not stdout.getvalue() and "raw scalar trace differs" in stderr.getvalue(),
+               "the public command must withhold a projection after input drift")
 
 
 def _split_loads() -> None:
@@ -533,5 +685,6 @@ def cases() -> list[Case]:
             Case("successful takes require a pair of scoped request and length stores", _take_output_refusals),
             Case("take snapshots require ordered and exact adapter index reads", _take_snapshot_refusals),
             Case("observations bind exact ELF bytes, layout and retired words", _bound_inputs),
+            Case("scalar capture projection joins exact observed drains to independent charges", _capture_projection),
             Case("split executable and writable loads bind to a fixed-package trace", _split_loads),
             Case("standalone purecap notification trace", _retained_notification)]

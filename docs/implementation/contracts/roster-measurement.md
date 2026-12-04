@@ -277,3 +277,46 @@ refuses a changed caller or service instruction after rehashing the raw trace.
 The roster measurement still requires accepted composition identities, actual
 activation boundaries and clock ticks, complete per-request charge observations
 and workload captures across the roster.
+
+#### Scalar ring capture projection
+
+```console
+python tools/run.py ring-measurement --project-scalar EVIDENCE --charges CHARGES --elf IMAGE --trace TRACE
+```
+
+The command projects one timed scalar replay into one element of the analyzer's
+`rings` array. It reads separate layout and charge evidence in JSON and requires
+the corresponding ELF, raw commit trace and current ring declaration.
+
+- Both evidence objects contain `schema_version` (1), `elf_sha256`,
+  `raw_trace_sha256` and `declaration_sha256`. The layout evidence also contains
+  `ring_id`, `layout` and `charge_evidence_sha256`, which binds the exact charge
+  evidence bytes. The charge evidence also contains `cost_unit`
+  (`declaration_units`) and `activations`.
+- The layout contains `ring_base`, `send_address`, `notification_identity`,
+  `tohost`, `length_output`, `request_output`, `drain_checkpoint` and
+  `drain_clock_address`. It supplies `initialize`, `submit`, `take` and
+  `take_snapshot` as half-open address pairs with an implicit four-byte step.
+  `take_index_loads` gives the ordered head and tail load addresses.
+  `submit_stores` gives the ordered generation, request, operation and payload
+  length spill addresses, and `submit_head_store` identifies the head publication.
+  All coordinates are JSON integers.
+- Each activation provides `trace_order`, `activation_overhead_cost` and
+  `requests` in observed drain order. Each charged request provides
+  `publication_order`, `validation_cost`, `device_service_bound`,
+  `cancellation_cleanup_cost`, `completion_publication_cost`, `segment_count`
+  and `notifications` in observed completion order. The evidence provider
+  supplies the request charges and activation overhead in declaration units.
+
+The projection takes ticks, high water and aggregate sends from the bound trace.
+It reads each completed take's payload length and selects its operation by the
+observed submit ordinal in the exact `ring_reference` declaration. Missing,
+surplus or misattributed charge records, unbound bytes, and activity or
+outstanding work after the last checkpoint refuse the projection. A charge that
+exceeds its declared bound is preserved for the analyzer's limits verdict.
+
+The JSON report includes the layout evidence, charge evidence, ELF, raw trace and
+declaration digests, terminal instruction order and the projected `ring`. The
+full capture producer still owns workload boundaries, tick frequency, accepted
+roster identity and completeness across all installed rings. The evidence
+provider must bind the charges to their executable sources for M7.3 acceptance.

@@ -17,6 +17,7 @@ from typing import cast
 from vos import ring as ring_owner
 from vos.jsonc import Json
 from vos.jsonutil import unique_object
+from vos.ring_trace import CopyRingInputs, CopyRingLayout, CopySubmitSites, observe_bound_copy_ring
 
 COST_FIELDS = ("validation_cost", "device_service_bound", "cancellation_cleanup_cost",
                "completion_publication_cost")
@@ -159,6 +160,18 @@ def _records(world: ring_owner.World) -> dict[str, dict[str, int]]:
     return records
 
 
+def _read_declaration(root: Path, blob: bytes) -> ring_owner.Declaration:
+    # The owning reader validates shapes. Apply strict JSON parsing to the same snapshot.
+    _decode(blob)
+    try:
+        declaration = ring_owner.declaration(root, blob=blob)
+    except ring_owner.RingError as error:
+        raise ValueError(f"ring declaration: {error}") from error
+    if (root / ring_owner.DECLARATION).read_bytes() != blob:
+        raise ValueError("ring declaration changed during analysis")
+    return declaration
+
+
 def _activation(value: Json, world: ring_owner.World, records: dict[str, dict[str, int]],
                 where: str, findings: list[str]) -> Activation:
     row = _object(value, {"tick", "queue_high_water", "notifications",
@@ -258,15 +271,7 @@ def analyze(capture_blob: bytes, expected_blob: bytes, root: Path) -> Analysis:
     declaration_hash = hashlib.sha256(declaration_blob).hexdigest()
     if _digest(capture["declaration_sha256"], "declaration_sha256") != declaration_hash:
         raise ValueError("declaration_sha256 does not bind the current ring declaration")
-    # The owning reader validates declaration shapes but permits duplicate JSON keys.
-    # Apply this instrument's strict JSON boundary to the exact bytes bound above.
-    _decode(declaration_blob)
-    try:
-        declaration = ring_owner.declaration(root, blob=declaration_blob)
-    except ring_owner.RingError as error:
-        raise ValueError(f"ring declaration: {error}") from error
-    if (root / ring_owner.DECLARATION).read_bytes() != declaration_blob:
-        raise ValueError("ring declaration changed during analysis")
+    declaration = _read_declaration(root, declaration_blob)
     worlds = {world["world"]: world for world in declaration["worlds"]}
     times = _object(capture["window"], {"start_tick", "end_tick", "tick_hz"}, "window")
     window = Window(_number(times["start_tick"], "window/start_tick"),
@@ -282,3 +287,122 @@ def analyze(capture_blob: bytes, expected_blob: bytes, root: Path) -> Analysis:
     return Analysis(1, SCOPE, "open", "exceeds_limits" if findings else "within_limits",
                     checked, capture_hash, hashlib.sha256(expected_blob).hexdigest(),
                     declaration_hash, "declaration_units", window, rings, tuple(findings))
+
+
+def _scalar_layout(value: Json) -> CopyRingLayout:
+    addresses = ("ring_base", "send_address", "notification_identity", "tohost",
+                 "length_output", "request_output", "drain_checkpoint",
+                 "submit_head_store", "drain_clock_address")
+    routines = ("initialize", "submit", "take", "take_snapshot")
+    row = _object(value, set(addresses + routines + ("take_index_loads", "submit_stores")), "layout")
+    numbers = {field: _number(row[field], f"layout/{field}") for field in addresses}
+
+    def sites(field: str, count: int) -> list[int]:
+        values = _array(row[field], f"layout/{field}")
+        if len(values) != count:
+            raise ValueError(f"layout/{field}: expected {count} coordinates")
+        return [_number(value, f"layout/{field}/{index}") for index, value in enumerate(values)]
+
+    spans = {field: range(*sites(field, 2), 4) for field in routines}
+    head_load, tail_load = sites("take_index_loads", 2)
+    generation, request, operation, length = sites("submit_stores", 4)
+    return CopyRingLayout(
+        numbers["ring_base"], numbers["send_address"], numbers["notification_identity"],
+        numbers["tohost"], spans["initialize"], spans["submit"], spans["take"],
+        (head_load, tail_load), spans["take_snapshot"], numbers["length_output"],
+        numbers["request_output"], numbers["drain_checkpoint"],
+        CopySubmitSites((generation, request, operation, length), numbers["submit_head_store"]),
+        numbers["drain_clock_address"],
+    )
+
+
+def project_scalar(descriptor: bytes, charge_bytes: bytes, elf_bytes: bytes, trace_bytes: bytes,
+                   root: Path) -> dict[str, Json]:
+    """Join the bounded replay to supplied charges and project one analyzer ring entry."""
+    bindings = {"elf_sha256", "raw_trace_sha256", "declaration_sha256"}
+    evidence = _object(_decode(descriptor),
+                       {"schema_version", *bindings, "charge_evidence_sha256", "ring_id", "layout"},
+                       "scalar ring evidence")
+    if _number(evidence["schema_version"], "schema_version") != 1:
+        raise ValueError("unsupported scalar ring evidence schema_version")
+    charge_hash = hashlib.sha256(charge_bytes).hexdigest()
+    if _digest(evidence["charge_evidence_sha256"], "charge_evidence_sha256") != charge_hash:
+        raise ValueError("charge_evidence_sha256 does not bind the supplied charge evidence")
+    charge_evidence = _object(_decode(charge_bytes), {"schema_version", *bindings,
+                                                    "cost_unit", "activations"}, "scalar ring charges")
+    if _number(charge_evidence["schema_version"], "charge evidence schema_version") != 1:
+        raise ValueError("unsupported scalar ring charge evidence schema_version")
+    if charge_evidence["cost_unit"] != "declaration_units":
+        raise ValueError("scalar ring charge evidence requires declaration_units")
+    for field in sorted(bindings):
+        if charge_evidence[field] != evidence[field]:
+            raise ValueError(f"scalar ring charge evidence has a different {field}")
+    declaration_blob = (root / ring_owner.DECLARATION).read_bytes()
+    declaration_hash = _digest(evidence["declaration_sha256"], "declaration_sha256")
+    if hashlib.sha256(declaration_blob).hexdigest() != declaration_hash:
+        raise ValueError("declaration_sha256 does not bind the current ring declaration")
+    declaration = _read_declaration(root, declaration_blob)
+    world = next((row for row in declaration["worlds"] if row["world"] == "ring_reference"), None)
+    if world is None:
+        raise ValueError("scalar copy ring requires the ring_reference declaration")
+    _records(world)
+    ring = world["ring"]
+    layout = _scalar_layout(evidence["layout"])
+    expected = CopyRingInputs(_digest(evidence["elf_sha256"], "elf_sha256"),
+                              _digest(evidence["raw_trace_sha256"], "raw_trace_sha256"),
+                              layout, ring["capacity"], ring["index_span"])
+    observation = observe_bound_copy_ring(elf_bytes, trace_bytes, expected)
+    if (observation.trailing_takes or observation.trailing_notification_orders
+            or observation.trailing_queue_high_water):
+        raise ValueError("scalar copy ring has activity or outstanding work after its last checkpoint")
+
+    charges = _array(charge_evidence["activations"], "activations")
+    if len(charges) != len(observation.drains):
+        raise ValueError("activation charge count differs from observed drain count")
+    activations: list[Json] = []
+    for drain, value in zip(observation.drains, charges, strict=True):
+        row = _object(value, {"trace_order", "activation_overhead_cost", "requests"}, "activation charge")
+        if _number(row["trace_order"], "activation trace_order") != drain.trace_order:
+            raise ValueError("activation charge does not bind the observed drain checkpoint")
+        completed = drain.completed
+        request_charges = _array(row["requests"], "request charges")
+        if len(request_charges) != len(completed):
+            raise ValueError("request charge count differs from observed completion count")
+        requests: list[Json] = []
+        for completion, request_value in zip(completed, request_charges, strict=True):
+            submission = completion.submission
+            costs = _object(request_value, {"publication_order", *COST_FIELDS, "segment_count",
+                                            "notifications"}, "request charge")
+            publication = _number(costs["publication_order"], "request publication_order")
+            if submission is None or publication != submission.publication_order:
+                raise ValueError("request charge does not bind the observed submission publication")
+            if (submission.generation != ring["session_generation"]
+                    or submission.operation >= len(world["operations"])):
+                raise ValueError("observed request generation or operation differs from the declaration")
+            requests.append({
+                "operation": world["operations"][submission.operation]["name"],
+                "payload_bytes": completion.payload_bytes,
+                **{field: _number(costs[field], f"request/{field}") for field in
+                   (*COST_FIELDS, "segment_count", "notifications")},
+            })
+        activations.append({
+            "tick": drain.clock_tick,
+            "queue_high_water": drain.queue_high_water,
+            "notifications": drain.notification_stores,
+            "activation_overhead_cost": _number(row["activation_overhead_cost"], "activation_overhead_cost"),
+            "requests": requests,
+        })
+    if (root / ring_owner.DECLARATION).read_bytes() != declaration_blob:
+        raise ValueError("ring declaration changed during scalar projection")
+    return {
+        "scope": "bounded scalar ring projection",
+        "evidence_sha256": hashlib.sha256(descriptor).hexdigest(),
+        "charge_evidence_sha256": charge_hash,
+        "elf_sha256": expected.elf_sha256,
+        "raw_trace_sha256": expected.raw_trace_sha256,
+        "declaration_sha256": declaration_hash,
+        "terminal_trace_order": observation.terminal_order,
+        "cost_unit": "declaration_units",
+        "ring": {"ring_id": _name(evidence["ring_id"], "ring_id"),
+                 "world": world["world"], "activations": activations},
+    }
