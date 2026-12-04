@@ -118,10 +118,10 @@ function blkdev_initialize() -> unit = {
 // Overlap, not containment: neither a reserved address nor a crossing access
 // may escape into RAM. The complete memory request is checked before splitting.
 function blkdev_claims forall 'n, 0 < 'n <= max_mem_access .
-    (Physaddr(addr) : physaddr, width : int('n)) -> bool =
-  plat_have_blkdev & not(get_config_rvfi())
-  & unsigned(addr) < unsigned(plat_blkdev_base) + unsigned(plat_blkdev_size)
-  & unsigned(plat_blkdev_base) < unsigned(addr) + width
+    (Physaddr(addr) : physaddr, width : int('n)) -> bool = {
+  if not(plat_have_blkdev) | get_config_rvfi() then return false;
+  vos_ranges_overlap64(addr, width, plat_blkdev_base, plat_blkdev_size)
+}
 
 function blkdev_access_valid forall 'n, 0 < 'n <= max_mem_access .
     (access : MemoryAccessType(mem_payload), Physaddr(addr) : physaddr, width : int('n)) -> bool = {

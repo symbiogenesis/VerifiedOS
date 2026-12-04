@@ -54,6 +54,53 @@ bool ModelImpl::has_xreg_write_name_callbacks(unit) {
   return m_has_xreg_write_name_callbacks;
 }
 
+bool ModelImpl::has_fast_ram_fetch(unit) {
+  return true;
+}
+
+bool ModelImpl::fast_pma_access_ok(uint64_t addr, int64_t width, int64_t kind) {
+  if (width <= 0 || !vos_is_aligned64(addr, width)) {
+    return false;
+  }
+  const auto *head = zpma_regions;
+  const bool stale =
+      (m_fast_pma_head != head) ||
+      (head != nullptr && (m_fast_pma.empty() || m_fast_pma[0].base != head->hd.zbase ||
+                           m_fast_pma[0].size != head->hd.zsizze ||
+                           m_fast_pma[0].executable != head->hd.zattributes.zexecutable ||
+                           m_fast_pma[0].readable != head->hd.zattributes.zreadable ||
+                           m_fast_pma[0].writable != head->hd.zattributes.zwritable));
+  if (stale) {
+    m_fast_pma.clear();
+    for (const auto *node = head; node != nullptr; node = node->tl) {
+      m_fast_pma.push_back({
+          node->hd.zbase,
+          node->hd.zsizze,
+          node->hd.zattributes.zexecutable,
+          node->hd.zattributes.zreadable,
+          node->hd.zattributes.zwritable,
+      });
+    }
+    m_fast_pma_head = head;
+  }
+  const uint64_t w = static_cast<uint64_t>(width);
+  for (const auto &entry : m_fast_pma) {
+    if (vos_range_subset64(addr, w, entry.base, entry.size)) {
+      if (kind == 0) {
+        return entry.executable;
+      }
+      if (kind == 1) {
+        return entry.readable;
+      }
+      if (kind == 2) {
+        return entry.writable;
+      }
+      return false;
+    }
+  }
+  return false;
+}
+
 void ModelImpl::register_callback(std::shared_ptr<callbacks_if> cb) {
   if (std::find(m_callbacks.begin(), m_callbacks.end(), cb) == m_callbacks.end()) {
     m_callbacks.push_back(cb);

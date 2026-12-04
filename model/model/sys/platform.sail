@@ -183,10 +183,10 @@ function clint_store(paddr, width, data) = {
 // to inhibit it.
 
 function tick_clock() -> unit = {
-  mtime  = mtime  + 1;
+  mtime  = mtime  + 0x0000000000000001;
   clint_dispatch();
   // Functional device steps follow executor clock events, never status polls.
-  if plat_have_blkdev & not(get_config_rvfi()) then
+  if plat_have_blkdev & not(get_config_rvfi()) & (blkdev_status == 1 | blkdev_host_trace_enabled()) then
     blkdev_progress(blkdev_epoch, false, None(), vector_init(zeros()));
 }
 

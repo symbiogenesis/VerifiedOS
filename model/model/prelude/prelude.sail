@@ -285,6 +285,19 @@ function vos_bits5_of_regno(r) = to_bits(5, r)
 val vos_is_aligned64 = pure {cpp: "vos_is_aligned64"} : (bits(64), mem_access_width) -> bool
 function vos_is_aligned64(addr, width) = unsigned(addr) % width == 0
 
+val has_fast_ram_fetch = pure {cpp: "has_fast_ram_fetch"} : unit -> bool
+function has_fast_ram_fetch() = false
+
+val fast_pma_access_ok = pure {cpp: "fast_pma_access_ok"} : (bits(64), mem_access_width, range(-1, 2)) -> bool
+function fast_pma_access_ok(_addr, _width, _kind) = false
+
+val vos_read_ram_u32 = pure {cpp: "vos_read_ram_u32"} : bits(64) -> bits(32)
+function vos_read_ram_u32(_addr) = zeros()
+
+val vos_ranges_overlap64 = pure {cpp: "vos_ranges_overlap64"} : (bits(64), mem_access_width, bits(64), bits(64)) -> bool
+function vos_ranges_overlap64(addr, width, base, size) =
+  unsigned(addr) < unsigned(base) + unsigned(size) & unsigned(base) < unsigned(addr) + width
+
 val vos_within_window64 = pure {cpp: "vos_within_window64"} : (bits(64), mem_access_width, bits(64), bits(64)) -> bool
 function vos_within_window64(addr, width, base, size) = {
   let addr_int = unsigned(addr);

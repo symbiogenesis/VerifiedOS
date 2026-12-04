@@ -161,7 +161,34 @@ bool ref_fast_rep_check(uint64_t E_raw, uint64_t B_raw, uint64_t addr_raw, uint6
   return false;
 }
 
+bool ref_ranges_overlap64(uint64_t addr, int64_t width, uint64_t base, uint64_t size) {
+  if (width <= 0) {
+    return false;
+  }
+  const unsigned __int128 a = addr;
+  const unsigned __int128 w = static_cast<uint64_t>(width);
+  const unsigned __int128 b = base;
+  const unsigned __int128 s = size;
+  return a < (b + s) && b < (a + w);
+}
+
 void test_align_reg_and_rep() {
+  const uint64_t ov_addrs[] = {
+      0, 1, 7, 8, 0x1000, 0x7FFFFFFFFFFFFFFFULL, 0x8000000000000000ULL,
+      0xFFFFFFFFFFFFFFF8ULL, 0xFFFFFFFFFFFFFFFFULL};
+  const int64_t ov_widths[] = {0, 1, 4, 8, 4096};
+  const uint64_t ov_bases[] = {
+      0, 8, 0x1000, 0x8000000000000000ULL, 0xFFFFFFFFFFFFFFF8ULL, 0xFFFFFFFFFFFFFFFFULL};
+  const uint64_t ov_sizes[] = {0, 1, 8, 0x1000, 0xFFFFFFFFFFFFFFFFULL};
+  for (uint64_t a : ov_addrs) {
+    for (int64_t w : ov_widths) {
+      for (uint64_t b : ov_bases) {
+        for (uint64_t s : ov_sizes) {
+          assert(vos_ranges_overlap64(a, w, b, s) == ref_ranges_overlap64(a, w, b, s));
+        }
+      }
+    }
+  }
   for (int64_t r = 0; r <= 31; ++r) {
     assert(vos_bits5_of_regno(r) == static_cast<uint64_t>(r));
   }

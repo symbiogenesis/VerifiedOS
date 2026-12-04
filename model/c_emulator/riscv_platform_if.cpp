@@ -1,5 +1,6 @@
 #include "riscv_platform_if.h"
 
+#include "rts.h"
 #include "sail_riscv_model.h"
 
 // We must provide default implementations so the automatically generated
@@ -30,6 +31,21 @@ bool PlatformInterface::has_xreg_write_callbacks(unit) {
 
 bool PlatformInterface::has_xreg_write_name_callbacks(unit) {
   return false;
+}
+
+bool PlatformInterface::has_fast_ram_fetch(unit) {
+  return false;
+}
+
+bool PlatformInterface::fast_pma_access_ok(uint64_t, int64_t, int64_t) {
+  return false;
+}
+
+uint64_t PlatformInterface::vos_read_ram_u32(uint64_t addr) {
+  return (read_mem(addr) & UINT64_C(0xFF)) |
+         ((read_mem(addr + UINT64_C(1)) & UINT64_C(0xFF)) << 8) |
+         ((read_mem(addr + UINT64_C(2)) & UINT64_C(0xFF)) << 16) |
+         ((read_mem(addr + UINT64_C(3)) & UINT64_C(0xFF)) << 24);
 }
 
 unit PlatformInterface::fetch_callback([[maybe_unused]] sbits opcode) {
