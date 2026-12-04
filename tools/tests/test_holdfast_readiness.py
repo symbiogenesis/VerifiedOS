@@ -457,6 +457,9 @@ def _source_core_coverage_matches_retained_reports() -> None:
 
         audits = holdfast_readiness.verify_active_pin(root)["readiness_audits"]
         ensure(audits["Q25at_source_core"]["handoff_bound"] is True, "source-core handoff must be bound")
+        has_header = "header_program" in core["core"]
+        if has_header:
+            ensure(audits["Q25at_source_core"]["header_sites"] == 4, "both header reads and comparisons are bound")
 
         for field, message in (
             ("tools/rocq/packet_authored_core.v", "packet_authored_core.v"),
@@ -502,8 +505,78 @@ def _source_core_coverage_matches_retained_reports() -> None:
             "omitted source-core coverage required by the verification receipt",
         )
         write_handoff(no_manifest_coverage, no_verdict_coverage)
-        legacy_audits = holdfast_readiness.verify_active_pin(root)["readiness_audits"]
-        ensure("handoff_bound" not in legacy_audits["Q25at_source_core"], "legacy source-core receipt stays unbound")
+        if has_header:
+            _expect_readiness_error(
+                "missing packet source-core coverage",
+                lambda: holdfast_readiness.verify_active_pin(root),
+                "omitted both coverage copies with a retained header audit",
+            )
+        else:
+            legacy_audits = holdfast_readiness.verify_active_pin(root)["readiness_audits"]
+            ensure("handoff_bound" not in legacy_audits["Q25at_source_core"], "legacy source-core receipt stays unbound")
+
+
+def _header_source_core_refusals() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        bundle = Path(tmp)
+        _write_portable_bundle(bundle, revision="a" * 40)
+        handoff = json.loads((bundle / "handoff.json").read_bytes())
+    source_path = "examples/first_slice.hf"
+    producer_path = "tools/toolchain/packet_source_core.py"
+    proof_path = "tools/rocq/packet_authored_core.v"
+    producer_sha = "608ddf8d42875283d9eb6e3256d148743db6c28d4eb208c4281c0f0c38b72797"
+    source_sha = "b" * 64
+    handoff["source_closure"] = {source_path: source_sha, producer_path: producer_sha, proof_path: "c" * 64}
+    handoff["run_live_checks"] = handoff["replay_rocq"] = True
+    program = {"magic_offset": 0, "magic_byte": 86, "flags_offset": 3, "flags_byte": 1}
+    core: dict[str, Any] = {
+        "deployed_claims_closed": False,
+        "source_package": {"source_sha256": source_sha},
+        "header_program": program,
+        "header_sites": [
+            {"operation": "magic byte read", "span": [21, 27]},
+            {"operation": "magic comparison", "span": [50, 63]},
+            {"operation": "flags byte read", "span": [31, 37]},
+            {"operation": "flags comparison", "span": [67, 80]},
+        ],
+        "steps": [{"step": "StepCheckFraming", "span": [0, 20]}, {"step": "StepCheckHeader", "span": [45, 100]}],
+        "return_paths": [{"exit": "BadMagicOrFlags", "predicate_span": [50, 80]}],
+    }
+    rocq: dict[str, Any] = {
+        "rocq_verified": True,
+        "axioms": [],
+        "binding_sha256": "d" * 64,
+        "core_theorems": [
+            "authored_header_matches_reference", "authored_header_reads_present_bytes", "authored_header_case_controls",
+        ],
+        "binding_theorems": ["binding_header_matches_reference", "binding_header_reads_present_bytes"],
+    }
+    coverage = {"schema": 1, "item": "Q25at", "accepted": True, "deployed_claims_closed": False, "core": core, "rocq": rocq}
+    live = {
+        "ran": True, "accepted": True, "check": "frontend-qualification", "rocq_verified": True,
+        "example_sources": {source_path: source_sha}, "packet_source_core": coverage,
+    }
+    handoff["local_producers"] = {"Q25at": {"live_check": live, "optional_sibling_modules": {producer_path: producer_sha}}}
+
+    def verify() -> dict[str, Any]:
+        handoff["manifest_sha256"] = holdfast_readiness.canonical_handoff_digest(handoff)
+        return holdfast_readiness.verify_handoff_payload(handoff)
+
+    ensure(verify()["packet_source_core"] == coverage, "the checked header program and its source sites are retained")
+    program["magic_offset"] = False
+    _expect_readiness_error("header program", verify, "Boolean magic offset")
+    program["magic_offset"] = 0
+    core["header_sites"][0]["span"] = [10, 17]
+    _expect_readiness_error("reads after framing", verify, "header read span before the framing guard")
+    core["header_sites"][0]["span"] = [21, 27]
+    rocq["binding_theorems"].clear()
+    _expect_readiness_error("header proof inventory", verify, "omitted header binding theorems")
+
+    del core["header_program"], core["header_sites"]
+    rocq["core_theorems"].clear()
+    _expect_readiness_error("header program", verify, "omitted header evidence with a bound header producer")
+    del live["packet_source_core"]
+    _expect_readiness_error("missing packet source-core coverage", verify, "omitted source-core audit with a bound header producer")
 
 
 def cases() -> list[Case]:
@@ -516,5 +589,6 @@ def cases() -> list[Case]:
         Case("holdfast-readiness-reused-bundles-follow-reused-from", _reused_q25ba_q25bb_bundles_follow_reused_from),
         Case("holdfast-readiness-tampered-audit-receipts-refused", _refuses_tampered_readiness_audit_receipts),
         Case("holdfast-readiness-source-core-coverage-bound", _source_core_coverage_matches_retained_reports),
+        Case("holdfast-readiness-header-source-core-refusals", _header_source_core_refusals),
         Case("holdfast-readiness-portable-bundle-positive-and-refusals", _portable_bundle_positive_and_tamper_refusals),
     ]

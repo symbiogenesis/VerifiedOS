@@ -38,6 +38,20 @@ _NON_ACCEPTANCE_TOP_FLAGS: Final[tuple[str, ...]] = (
 _PACKET_SOURCE: Final = "examples/first_slice.hf"
 _PACKET_SOURCE_CORE: Final = "tools/toolchain/packet_source_core.py"
 _PACKET_SOURCE_CORE_PROOF: Final = "tools/rocq/packet_authored_core.v"
+_PACKET_HEADER_INPUTS: Final = {
+    _PACKET_SOURCE_CORE: "608ddf8d42875283d9eb6e3256d148743db6c28d4eb208c4281c0f0c38b72797",
+    _PACKET_SOURCE_CORE_PROOF: "6e7d2e0103713c1fdce8c363ebf1a1eadc916f94a45e0a493c2cdcea2999424d",
+}
+_PACKET_HEADER_PROGRAM: Final = {"magic_offset": 0, "magic_byte": 0x56, "flags_offset": 3, "flags_byte": 0x01}
+_PACKET_HEADER_OPERATIONS: Final = ("magic byte read", "magic comparison", "flags byte read", "flags comparison")
+_PACKET_HEADER_CLAIMS: Final = {
+    "core_theorems": (
+        "authored_header_matches_reference",
+        "authored_header_reads_present_bytes",
+        "authored_header_case_controls",
+    ),
+    "binding_theorems": ("binding_header_matches_reference", "binding_header_reads_present_bytes"),
+}
 
 
 class ReadinessError(ValueError):
@@ -130,14 +144,83 @@ def _verify_protected_entry_cases(report: Mapping[str, Any], expected_revision: 
                 raise ReadinessError(f"{label}.cases.truncated: expected non-null refusal_pc")
 
 
+def _source_byte_span(value: object, label: str) -> tuple[int, int]:
+    if (
+        not isinstance(value, list) or len(value) != 2 or any(type(offset) is not int for offset in value)
+        or not 0 <= value[0] < value[1]
+    ):
+        raise ReadinessError(f"{label}: expected a nonempty half-open source byte span")
+    return value[0], value[1]
+
+
+def _packet_header_event_span(
+    events: object, field: str, event: str, span_field: str = "span",
+) -> tuple[int, int]:
+    if not isinstance(events, list):
+        raise ReadinessError(f"packet source-core header sites: expected events containing {event}")
+    spans = [item.get(span_field) for item in events if isinstance(item, dict) and item.get(field) == event]
+    if len(spans) != 1:
+        raise ReadinessError(f"packet source-core header sites require one {event} event")
+    return _source_byte_span(spans[0], f"packet source-core header sites.{event}.{span_field}")
+
+
+def _verify_packet_header(core: Mapping[str, Any], rocq: Mapping[str, Any], *, required: bool) -> None:
+    inventories = {
+        field: items if isinstance(items := rocq.get(field), list) else [] for field in _PACKET_HEADER_CLAIMS
+    }
+    has_claims = any(
+        claim in inventories[field] for field, claims in _PACKET_HEADER_CLAIMS.items() for claim in claims
+    )
+    if not (required or "header_program" in core or "header_sites" in core or has_claims):
+        return
+
+    program = core.get("header_program")
+    if (
+        not isinstance(program, dict) or program != _PACKET_HEADER_PROGRAM
+        or any(type(value) is not int for value in program.values())
+    ):
+        raise ReadinessError("packet source-core header program must identify the checked magic and flags bytes")
+    if any(claim not in inventories[field] for field, claims in _PACKET_HEADER_CLAIMS.items() for claim in claims):
+        raise ReadinessError("packet source-core header proof inventory is incomplete")
+
+    sites = core.get("header_sites")
+    if not isinstance(sites, list) or len(sites) != len(_PACKET_HEADER_OPERATIONS):
+        raise ReadinessError("packet source-core header sites must identify both reads and comparisons")
+    spans: list[tuple[int, int]] = []
+    for site, operation in zip(sites, _PACKET_HEADER_OPERATIONS, strict=True):
+        if not isinstance(site, dict) or site.get("operation") != operation:
+            raise ReadinessError(f"packet source-core header sites: expected {operation}")
+        spans.append(_source_byte_span(site.get("span"), f"packet source-core header sites.{operation}"))
+
+    magic_read, magic_comparison, flags_read, flags_comparison = spans
+    first_read, second_read = sorted((magic_read, flags_read))
+    steps = core.get("steps")
+    _, framing_end = _packet_header_event_span(steps, "step", "StepCheckFraming")
+    header_start, header_end = _packet_header_event_span(steps, "step", "StepCheckHeader")
+    predicate_start, predicate_end = _packet_header_event_span(
+        core.get("return_paths"), "exit", "BadMagicOrFlags", "predicate_span",
+    )
+    if not (framing_end <= first_read[0] and first_read[1] <= second_read[0] and second_read[1] <= header_start):
+        raise ReadinessError("packet source-core header sites must place both distinct reads after framing and before the guard")
+    if not (
+        header_start <= predicate_start <= magic_comparison[0] and magic_comparison[1] <= flags_comparison[0]
+        and flags_comparison[1] <= predicate_end <= header_end
+    ):
+        raise ReadinessError("packet source-core header sites must place both comparisons inside the guard predicate")
+
+
 def _verify_handoff_source_core(handoff: Mapping[str, Any], *, required: bool) -> dict[str, Any] | None:
     label = "handoff.local_producers.Q25at"
     producers = handoff.get("local_producers")
     raw_frontend = producers.get("Q25at") if isinstance(producers, dict) else None
     frontend = raw_frontend if isinstance(raw_frontend, dict) else {}
     live = frontend.get("live_check")
+    source_closure = handoff.get("source_closure")
+    header_required = isinstance(source_closure, dict) and any(
+        source_closure.get(path) == digest for path, digest in _PACKET_HEADER_INPUTS.items()
+    )
     if not isinstance(live, dict) or "packet_source_core" not in live:
-        if required:
+        if required or header_required:
             raise ReadinessError(f"{label}: missing packet source-core coverage")
         return None
     if (
@@ -182,6 +265,7 @@ def _verify_handoff_source_core(handoff: Mapping[str, Any], *, required: bool) -
     if rocq.get("rocq_verified") is not True or rocq.get("axioms") != []:
         raise ReadinessError(f"{label}: packet source-core binding requires Rocq replay with zero axioms")
     _require_sha256(rocq.get("binding_sha256"), f"{label}.packet_source_core.rocq.binding_sha256")
+    _verify_packet_header(core, rocq, required=header_required)
     return coverage
 
 
@@ -443,6 +527,14 @@ def _verify_readiness_audits(
             ):
                 raise ReadinessError("q25ba/handoff-verify.json packet source-core verification differs from handoff")
             audits_out["Q25at_source_core"]["handoff_bound"] = True
+        sc_core = _as_dict(sc.get("core", {}), "q25ba.packet-source-core.core")
+        if coverage is None:
+            _verify_packet_header(sc_core, sc_rocq, required=False)
+            if "header_program" in sc_core:
+                raise ReadinessError("q25ba: missing packet source-core coverage for the retained header program")
+        if "header_program" in sc_core:
+            audits_out["Q25at_source_core"]["header_program"] = sc_core["header_program"]
+            audits_out["Q25at_source_core"]["header_sites"] = len(sc_core["header_sites"])
 
     st_path = q25ba_dir / "smt-trial.json"
     if st_path.is_file() or (isinstance(meta, Mapping) and "Q25fe_smt_trial" in meta):
