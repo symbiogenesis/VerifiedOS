@@ -655,7 +655,7 @@ Sorted reference payload SHA-256: `23b690105f12b96f3ef7a997cf508a5b775e70bcaf077
 | [tools/vos/proofenv.py](../../tools/vos/proofenv.py) | `c89103ddc7828eb479cbde6ecc1dfb0ee93589088abb806c6877b96f848d0350` |
 | [tools/vos/prooflex.py](../../tools/vos/prooflex.py) | `d3cc29a77d0f9b214afeaa4bb7b54a8ffefac77e04bc7881ff5d25f237731913` |
 | [tools/vos/proofs.py](../../tools/vos/proofs.py) | `e97b1c3c7ae00098c9204396b27897eabdfc13cb4636d8daf4361421de51c226` |
-| [tools/vos/python_dependencies.py](../../tools/vos/python_dependencies.py) | `60a9f718a9588080c6aaee2ad60384fa9bdcb16f98c5b86c2eee383cbb44dad6` |
+| [tools/vos/python_dependencies.py](../../tools/vos/python_dependencies.py) | `49161c5e127298a939f9ecfc7fe0e41581659fba2c49e1106c95d403cbf932a5` |
 | [tools/vos/receipts.py](../../tools/vos/receipts.py) | `f8a610ba6dbc6c2ab69fa18506f974cfa71decdb58278c3fb6765e9e08560ca0` |
 | [tools/vos/rocqterm.py](../../tools/vos/rocqterm.py) | `615415810520768480e6e41e3b20bb183bd33f638c5b0321711c37fb5084fa07` |
 | [tools/vos/sailbundle.py](../../tools/vos/sailbundle.py) | `ff5a1ef3aebf00b1f229d57cce63b4c3202d331309f8738e473f8acfc19bc862` |

@@ -72,7 +72,7 @@
         },
         {
           "path": "tools/vos/python_dependencies.py",
-          "sha256": "60a9f718a9588080c6aaee2ad60384fa9bdcb16f98c5b86c2eee383cbb44dad6"
+          "sha256": "49161c5e127298a939f9ecfc7fe0e41581659fba2c49e1106c95d403cbf932a5"
         },
         {
           "path": "tools/vos/receipts.py",
@@ -193,7 +193,7 @@
         },
         {
           "path": "tools/vos/python_dependencies.py",
-          "sha256": "60a9f718a9588080c6aaee2ad60384fa9bdcb16f98c5b86c2eee383cbb44dad6"
+          "sha256": "49161c5e127298a939f9ecfc7fe0e41581659fba2c49e1106c95d403cbf932a5"
         },
         {
           "path": "tools/vos/receipts.py",
@@ -546,7 +546,7 @@
         },
         {
           "path": "tools/vos/composition.py",
-          "sha256": "50ce6755a23a3f93e44d52b483cc8f715aca5f9c8e2bfcb3eecaf79b677244ac"
+          "sha256": "e4d7c65daa249cc7b9266513bbff4cfa9b25c6dd6c4410051da25e283c5e3a7f"
         },
         {
           "path": "tools/vos/config.py",
@@ -662,7 +662,7 @@
         },
         {
           "path": "tools/vos/python_dependencies.py",
-          "sha256": "60a9f718a9588080c6aaee2ad60384fa9bdcb16f98c5b86c2eee383cbb44dad6"
+          "sha256": "49161c5e127298a939f9ecfc7fe0e41581659fba2c49e1106c95d403cbf932a5"
         },
         {
           "path": "tools/vos/receipts.py",
@@ -715,7 +715,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/copy-service.json",
-        "sha256": "da36ef071c9db2f3e7f5354ec6fcbb0b282b8dfcde842136362d86111b4428c2"
+        "sha256": "202fa6ddc8c8440323be7a576d633651973f74ff691b1d6e2ca57534a88d92b4"
       },
       "artifact_slot": "copy-service-artifact",
       "entry": null,
@@ -758,7 +758,7 @@
         },
         {
           "path": "tools/vos/composition.py",
-          "sha256": "50ce6755a23a3f93e44d52b483cc8f715aca5f9c8e2bfcb3eecaf79b677244ac"
+          "sha256": "e4d7c65daa249cc7b9266513bbff4cfa9b25c6dd6c4410051da25e283c5e3a7f"
         },
         {
           "path": "tools/composer/composition.schema.json",
@@ -862,7 +862,7 @@
         },
         {
           "path": "tools/vos/composition_staged.py",
-          "sha256": "06afd66d2bfbd9e041796ba7589d77e6f50ebf6691c7e9409ad643015c30054f"
+          "sha256": "719a41c10108739d2b2be9419d98da3ef6405b501b533431cf68a8fb9c1c470c"
         },
         {
           "path": "tools/vos/config.py",
@@ -950,7 +950,7 @@
         },
         {
           "path": "tools/vos/python_dependencies.py",
-          "sha256": "60a9f718a9588080c6aaee2ad60384fa9bdcb16f98c5b86c2eee383cbb44dad6"
+          "sha256": "49161c5e127298a939f9ecfc7fe0e41581659fba2c49e1106c95d403cbf932a5"
         },
         {
           "path": "tools/vos/receipts.py",
@@ -979,7 +979,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/composer.json",
-        "sha256": "75ab207bce10efd3240a85c67b174ca4e4654ac7cbbfc36b6f479c7e8db2b4e3"
+        "sha256": "f7b14bfd793167f02ab18b4cb3c0cbc8b049cc97e82051297fe7a900703b27dd"
       },
       "artifact_slot": "composer-artifact",
       "entry": null,
@@ -1030,7 +1030,7 @@
         },
         {
           "path": "tools/vos/composition.py",
-          "sha256": "50ce6755a23a3f93e44d52b483cc8f715aca5f9c8e2bfcb3eecaf79b677244ac"
+          "sha256": "e4d7c65daa249cc7b9266513bbff4cfa9b25c6dd6c4410051da25e283c5e3a7f"
         },
         {
           "path": "tools/composer/composition.schema.json",
@@ -1150,7 +1150,7 @@
         },
         {
           "path": "tools/vos/python_dependencies.py",
-          "sha256": "60a9f718a9588080c6aaee2ad60384fa9bdcb16f98c5b86c2eee383cbb44dad6"
+          "sha256": "49161c5e127298a939f9ecfc7fe0e41581659fba2c49e1106c95d403cbf932a5"
         },
         {
           "path": "tools/vos/receipts.py",
@@ -1183,7 +1183,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/admission.json",
-        "sha256": "201d044751a5db4735f9de3ca4a67304d1d19a574380b8b1b88a8048d9b6fd6a"
+        "sha256": "50bf54970b677b57ca34e212e8bb5d22d11c37b700a2ccb5fff469f755dd3bff"
       },
       "artifact_slot": "admission-artifact",
       "entry": null,

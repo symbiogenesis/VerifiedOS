@@ -140,7 +140,7 @@
     },
     {
       "path": "tools/vos/composition.py",
-      "sha256": "50ce6755a23a3f93e44d52b483cc8f715aca5f9c8e2bfcb3eecaf79b677244ac"
+      "sha256": "e4d7c65daa249cc7b9266513bbff4cfa9b25c6dd6c4410051da25e283c5e3a7f"
     },
     {
       "path": "tools/vos/config.py",
@@ -256,7 +256,7 @@
     },
     {
       "path": "tools/vos/python_dependencies.py",
-      "sha256": "60a9f718a9588080c6aaee2ad60384fa9bdcb16f98c5b86c2eee383cbb44dad6"
+      "sha256": "49161c5e127298a939f9ecfc7fe0e41581659fba2c49e1106c95d403cbf932a5"
     },
     {
       "path": "tools/vos/receipts.py",
