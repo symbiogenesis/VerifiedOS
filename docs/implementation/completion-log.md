@@ -5435,6 +5435,16 @@ retains the authenticated two-instance recovery campaign.
 
 **Original landing tier** · unrecorded
 
+### Standalone storage crypto erasure
+
+**Archived completion**
+
+The core-bound adapter at `b3070c08` requires authority for the complete crypto-core object. At `9fc52e4f` its retained replay used the same Q39 compiler, source-matched Sail executable and model-build receipt. One-slot lock cleared exactly 384 bytes, all-slot erase cleared 1,536, and a representable containing capability cleared exactly the selected 384 bytes. All seven refusals left the core bytes and tags untouched, including a capability covering the slot array without its metadata. All ten cases reproduced the ELF identities and checked ordered byte stores, marker tags, guard bytes and HTIF verdicts. Raw trace hashes differed in the fresh output directory.
+
+The authorized extent and tested retirements are the intra-compartment fixture's. M5.3d-ii-b retains the installed caller and slot authority, protected entry, full C-core lowering, register and spill erasure, and authenticated two-instance recovery. The installed-work estimate already followed this standalone evidence. [Core-bound replay](retained-evidence/m53d-crypto-core-authority-20261204/manifest.json) · [Storage crypto development lowering](retained-evidence/m53d-storage-crypto-lowering-20261202/manifest.json)
+
+Landed: Tier A.
+
 ## Proof and specification proposals
 
 <a id="u-13--qualify-narcissus-at-the-locked-prover"></a>
