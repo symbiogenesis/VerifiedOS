@@ -342,7 +342,15 @@ function blkdev_store forall 'n, 0 < 'n <= max_mem_access .
   } else if offset >= 256 & offset + 8 <= 256 + plat_blkdev_block_bytes then {
     let index = offset - 256;
     assert(index >= 0 & index + 8 <= blkdev_max_block_bytes);
-    foreach (i from 0 to 7) { blkdev_staging[index + i] = data[(8 * i + 7) .. (8 * i)] };
+    let word : bits(64) = data;
+    blkdev_staging[index + 0] = word[7 .. 0];
+    blkdev_staging[index + 1] = word[15 .. 8];
+    blkdev_staging[index + 2] = word[23 .. 16];
+    blkdev_staging[index + 3] = word[31 .. 24];
+    blkdev_staging[index + 4] = word[39 .. 32];
+    blkdev_staging[index + 5] = word[47 .. 40];
+    blkdev_staging[index + 6] = word[55 .. 48];
+    blkdev_staging[index + 7] = word[63 .. 56];
     blkdev_written[index / 8] = 0b1;
   } else return Err(paddr, E_SAMO_Access_Fault());
   Ok(true)

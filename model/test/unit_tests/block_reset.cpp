@@ -73,33 +73,40 @@ hart::zoptionzIbzK none() {
 // shallow-copied: Sail vectors and integers have separately managed storage.
 struct Snapshot {
   Bytes medium, staging, payload;
-  std::string written, remaining, epoch;
-  int64_t status, result, command;
-  uint64_t block, pending;
-  explicit Snapshot(const hart::Model &m) :
-      medium(bytes(m.zblkdev_medium)),
-      staging(bytes(m.zblkdev_staging)),
-      payload(bytes(m.zblkdev_payload)),
-      written(decimal(*m.zblkdev_written.bits)),
-      remaining(decimal(m.zblkdev_remaining)),
-      epoch(decimal(m.zblkdev_epoch)),
-      status(m.zblkdev_status),
-      result(m.zblkdev_result),
-      command(m.zblkdev_command),
-      block(m.zblkdev_block),
-      pending(m.zblkdev_pending_block) {
+  Integer written{0UL}, remaining{0UL}, epoch{0UL};
+  int64_t status = 0, result = 0, command = 0;
+  uint64_t block = 0, pending = 0;
+
+  void capture(const hart::Model &m) {
+    medium.assign(m.zblkdev_medium.data, m.zblkdev_medium.data + m.zblkdev_medium.len);
+    staging.assign(m.zblkdev_staging.data, m.zblkdev_staging.data + m.zblkdev_staging.len);
+    payload.assign(m.zblkdev_payload.data, m.zblkdev_payload.data + m.zblkdev_payload.len);
+    mpz_set(written.value, *m.zblkdev_written.bits);
+    mpz_set(remaining.value, m.zblkdev_remaining);
+    mpz_set(epoch.value, m.zblkdev_epoch);
+    status = m.zblkdev_status;
+    result = m.zblkdev_result;
+    command = m.zblkdev_command;
+    block = m.zblkdev_block;
+    pending = m.zblkdev_pending_block;
+  }
+
+  static bool equal_vec(const Bytes &saved, const hart::zz5vecz8z5bv8z9 &live) {
+    return saved.size() == live.len &&
+      std::memcmp(saved.data(), live.data, saved.size() * sizeof(uint64_t)) == 0;
   }
 
   void compare(const hart::Model &m) const {
-    const Snapshot after(m);
-    require(medium == after.medium, "stale response changed medium");
+    require(equal_vec(medium, m.zblkdev_medium), "stale response changed medium");
     require(
-      staging == after.staging && payload == after.payload && written == after.written,
+      equal_vec(staging, m.zblkdev_staging) && equal_vec(payload, m.zblkdev_payload) &&
+        mpz_cmp(written.value, *m.zblkdev_written.bits) == 0,
       "stale response changed staging or pending bytes"
     );
     require(
-      remaining == after.remaining && epoch == after.epoch && status == after.status && result == after.result &&
-        command == after.command && block == after.block && pending == after.pending,
+      mpz_cmp(remaining.value, m.zblkdev_remaining) == 0 && mpz_cmp(epoch.value, m.zblkdev_epoch) == 0 &&
+        status == m.zblkdev_status && result == m.zblkdev_result && command == m.zblkdev_command &&
+        block == m.zblkdev_block && pending == m.zblkdev_pending_block,
       "stale response changed volatile controls or epoch"
     );
   }
@@ -175,7 +182,8 @@ class Campaign {
   ResetModel &m;
   size_t block_bytes, block_count;
   std::array<size_t, 4> steps;
-  Buffer zero;
+  Buffer zero, full_mask;
+  Snapshot stale_snapshot;
   bool negative_byte, negative_volatile;
   Shard shard;
   size_t enumerated = 0, cases = 0, stale_events = 0;
@@ -220,7 +228,11 @@ class Campaign {
   }
 
   void expect_medium(const Bytes &expected) const {
-    require(bytes(m.zblkdev_medium) == expected, "whole-medium byte comparison failed");
+    require(
+      m.zblkdev_medium.len == expected.size() &&
+        std::memcmp(m.zblkdev_medium.data, expected.data(), expected.size() * sizeof(uint64_t)) == 0,
+      "whole-medium byte comparison failed"
+    );
   }
 
   void mix(Bytes &expected, size_t block, const Buffer &payload, const Buffer &tear) const {
@@ -249,11 +261,10 @@ class Campaign {
   }
 
   void stale_pair(const Integer &canceled) {
-    const Snapshot before(m);
-    Buffer full = mask(1);
+    stale_snapshot.capture(m);
     for (bool error : {false, true}) {
-      progress(canceled, error, full);
-      before.compare(m);
+      progress(canceled, error, full_mask);
+      stale_snapshot.compare(m);
       ++stale_events;
     }
   }
@@ -366,6 +377,7 @@ public:
       block_count(count(m.zplat_blkdev_block_count)),
       steps{0, count(m.zplat_blkdev_read_steps), count(m.zplat_blkdev_write_steps), count(m.zplat_blkdev_flush_steps)},
       zero(static_cast<size_t>(m.zblkdev_max_block_bytes)),
+      full_mask(mask(1)),
       negative_byte(bad_byte),
       negative_volatile(bad_volatile),
       shard(part) {

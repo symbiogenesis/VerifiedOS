@@ -1320,7 +1320,7 @@
   },
   "reviewed_functions": {
     "blkdev_load": "c5d29bf7bed35fd2a4623d755e68ff0fa4552935b54f20ee7450250b721630c9",
-    "blkdev_store": "f6ce5c95475e8501270ba7ceadc7043e94de5c433f83624f989cf9ce3d0cccfa",
+    "blkdev_store": "aa217bf9a9ab2016b706a11956550d131057fd360fb7dba5f5b22a567b60ce73",
     "boot_control_load": "77a220407088490f22fd5f94056ba43ac8206eb90702514a76a3a385def80b4b",
     "boot_control_store": "af2c89baea5abbae529e9ccb8b4b04e1405f7378b0bbeee06cbd1d83a8bebec5",
     "clint_load": "db8e949ee19115e370a4b550e5dc3f8db2cb6b024c6535abf304a05e2119b6bf",

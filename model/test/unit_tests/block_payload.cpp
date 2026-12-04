@@ -25,6 +25,7 @@ class Campaign {
   size_t pairs = 0, refusals = 0, progress_events = 0, returned_bytes = 0;
   bool wrong_expected_byte;
   std::string context;
+  Bytes zero_mask;
 
   void write(size_t offset, uint64_t value) {
     sail_int address;
@@ -45,6 +46,20 @@ class Campaign {
 
   Bytes medium() const {
     return Bytes(model.zblkdev_medium.data, model.zblkdev_medium.data + model.zblkdev_medium.len);
+  }
+
+  void compare_medium(const Bytes &expected, const char *what) {
+    require(model.zblkdev_medium.len == expected.size(), context + ": comparison length");
+    if (std::memcmp(model.zblkdev_medium.data, expected.data(), expected.size() * sizeof(uint64_t)) == 0) {
+      return;
+    }
+    for (size_t i = 0; i < expected.size(); ++i) {
+      require(
+        model.zblkdev_medium.data[i] == expected[i],
+        context + ": " + what + " byte " + std::to_string(i) + " expected " + std::to_string(expected[i]) + " got " +
+          std::to_string(model.zblkdev_medium.data[i])
+      );
+    }
   }
 
   void compare(const Bytes &actual, const Bytes &expected, const char *what) {
@@ -103,24 +118,26 @@ class Campaign {
   void complete(uint64_t steps, const Bytes &before, const Bytes &after) {
     require(steps > 0, "service bound must be positive");
     require(model.zblkdev_status == 1, context + ": submitted command must be busy");
-    compare(medium(), before, "submission medium");
-    Bytes mask(static_cast<size_t>(model.zblkdev_max_block_bytes), 0);
-    hart::zz5vecz8z5bv8z9 sail_mask{mask.size(), mask.data()};
+    compare_medium(before, "submission medium");
+    if (zero_mask.size() != static_cast<size_t>(model.zblkdev_max_block_bytes)) {
+      zero_mask.assign(static_cast<size_t>(model.zblkdev_max_block_bytes), 0);
+    }
+    hart::zz5vecz8z5bv8z9 sail_mask{zero_mask.size(), zero_mask.data()};
     hart::zoptionzIbzK none{};
     none.kind = hart::Kind_zNonezIbzK;
     none.variants.zNonezIbzK = UNIT;
     for (uint64_t event = 0; event < steps; ++event) {
       require(model.zblkdev_status == 1, context + ": early completion");
-      compare(medium(), before, "precompletion medium");
+      compare_medium(before, "precompletion medium");
       model.zblkdev_progress(model.zblkdev_epoch, false, none, sail_mask);
       ++progress_events;
       if (event + 1 < steps) {
         require(model.zblkdev_status == 1, context + ": nonfinal progress must be busy");
-        compare(medium(), before, "nonfinal medium");
+        compare_medium(before, "nonfinal medium");
       }
     }
     // Observe the full medium before polling terminal STATUS.
-    compare(medium(), after, "completed medium");
+    compare_medium(after, "completed medium");
     require(read(24) == 2 && read(32) == 0, context + ": completion must be DONE/OK");
   }
 
@@ -129,7 +146,7 @@ class Campaign {
     require(read(24) == 3 && read(32) == 3, context + ": incomplete WRITE must be ERROR/INCOMPLETE");
     require(mpz_sgn(model.zblkdev_remaining) == 0, context + ": refused command must not be pending");
     clear_staging();
-    compare(medium(), before, "refused-write medium");
+    compare_medium(before, "refused-write medium");
     ++refusals;
     write(56, 1);
   }
@@ -191,7 +208,7 @@ public:
         std::copy(payload.begin(), payload.end(), after.begin() + block * block_bytes);
         write(40, block);
         stage(payload, pattern * blocks + block, words);
-        compare(medium(), before, "staged medium");
+        compare_medium(before, "staged medium");
         write(48, 2);
         clear_staging();
         complete(sail_int_get_ui(model.zplat_blkdev_write_steps), before, after);
@@ -214,7 +231,7 @@ public:
           compare(returned, expected, "returned payload");
           returned_bytes += returned.size();
         }
-        compare(medium(), after, "read-only medium");
+        compare_medium(after, "read-only medium");
         write(56, 1);
         ++pairs;
       }
