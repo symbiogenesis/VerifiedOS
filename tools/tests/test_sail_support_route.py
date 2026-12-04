@@ -820,10 +820,9 @@ def standalone_native_replay() -> None:
         route.write(artifact / "control-adapter-verdicts.json", control_report)
         route.write(artifact / "native-control-verdicts.json", {"schema": spec["schema"], "status": "passed", "adapter": control_report,
             "hidden_assumptions": hidden_symbols, "native_refusals": sorted(spec["refusals"])})
-        for name in ("support", "term", "eqdep", "real", "notation"):
-            kernel_roots = modules if name == "support" else ["Qualification." + name]
+        for name, (kernel_roots, _) in route.kernel_expectations(modules, found).items():
             add("kernel-" + name, ["rocqchk", "-silent", "-o", *support_map, *paths["probes"], *kernel_roots], stderr="kernel fixture")
-            if name != "support":
+            if name in found["probes"]:
                 add("probe-compile-" + name, ["rocq", "c", *support_map, *paths["probes"], *route.STRICT,
                     "/host/probes/" + name + ".v"], strict=True)
         route.write(artifact / "input-identities-before.json", before)
@@ -1033,6 +1032,34 @@ def standalone_native_replay() -> None:
             refuses(lambda: route.validate_native_qualification(artifact, side, "a" * 40))
 
 
+def support_kernel_partitions() -> None:
+    """Verify the tracked 29-module kernel partition keeps Real/Values_lemmas separate."""
+    found = route.recipe(TOOLS.parent)
+    modules = ["SailStdpp." + module for module in found["support_modules"]]
+    partitions = route.kernel_expectations(modules, found)
+    ensure(set(partitions) == {"support", "support-axiom-free", "values-lemmas", "term", "eqdep", "real", "notation"},
+           "exact support kernel partition set")
+    axiom_free_roots, axiom_free_expected = partitions["support-axiom-free"]
+    ensure(len(axiom_free_roots) == 27 and "SailStdpp.Real" not in axiom_free_roots
+           and route.VALUES_LEMMAS_MODULE not in axiom_free_roots and axiom_free_expected == [],
+           "27 support modules remain axiom-free")
+    vl_roots, vl_expected = partitions["values-lemmas"]
+    ensure(vl_roots == [route.VALUES_LEMMAS_MODULE] and vl_expected == list(route.VALUES_LEMMAS_KERNEL_AXIOMS),
+           "Values_lemmas partition tracks its 3 Program.Wf transitive axioms")
+    support_roots, support_expected = partitions["support"]
+    ensure(support_roots == modules
+           and set(support_expected) == set(found["support_axioms"]) | set(route.VALUES_LEMMAS_KERNEL_AXIOMS),
+           "full support kernel context matches Real plus Values_lemmas union")
+    ensure("Stdlib.Logic.Eqdep.Eq_rect_eq.eq_rect_eq" not in found["support_axioms"]
+           and "Stdlib.Logic.ProofIrrelevance.proof_irrelevance" not in found["support_axioms"],
+           "per-declaration support allowlist excludes Values_lemmas Program.Wf axioms")
+    refuses(lambda: route.kernel_reading(0, "", "* Axioms:\n    Stdlib.Logic.ProofIrrelevance.proof_irrelevance\n",
+                                         axiom_free_expected))
+    refuses(lambda: route.kernel_reading(0, "", "* Axioms:\n    Stdlib.Logic.Classical_Prop.classic\n", vl_expected))
+    refuses(lambda: route.kernel_reading(0, "", "* Axioms:\n    " + "\n    ".join(found["support_axioms"]) + "\n",
+                                         support_expected))
+
+
 def cases() -> list[Case]:
     return [Case("canonical-json-streaming", canonical_json_streaming),
             Case("main-revision-guards", revision_guards), Case("immutable-assets", asset_guards),
@@ -1041,6 +1068,7 @@ def cases() -> list[Case]:
             Case("failed-skipped-join", failed_and_skipped_join),
             Case("timeout-retains-diagnostics", timeout_preserves_diagnostics),
             Case("complete-join-required-steps", complete_join_and_missing_steps),
+            Case("support-kernel-partitions", support_kernel_partitions),
             Case("valid-temporary-query-compiler-argv", temporary_query_compiler_argv),
             Case("native-complete-identity-population", native_identity_population),
             Case("native-duplicate-json-and-streams", duplicate_json_and_streams),
