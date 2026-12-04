@@ -48,7 +48,7 @@
         },
         {
           "path": "tools/vos/env.py",
-          "sha256": "d41645d14ad70979d692cc72c46781ffae67e0354b36ad2ce4414132e2e52eea"
+          "sha256": "b2b6e32f492f9aa49c8c62d25a614f9b7c4133b2eda9e9b5ee74e5a2c82b88b4"
         },
         {
           "path": "tools/vos/jsonutil.py",
@@ -161,7 +161,7 @@
         },
         {
           "path": "tools/vos/env.py",
-          "sha256": "d41645d14ad70979d692cc72c46781ffae67e0354b36ad2ce4414132e2e52eea"
+          "sha256": "b2b6e32f492f9aa49c8c62d25a614f9b7c4133b2eda9e9b5ee74e5a2c82b88b4"
         },
         {
           "path": "tools/vos/image.py",
@@ -598,7 +598,7 @@
         },
         {
           "path": "tools/vos/env.py",
-          "sha256": "d41645d14ad70979d692cc72c46781ffae67e0354b36ad2ce4414132e2e52eea"
+          "sha256": "b2b6e32f492f9aa49c8c62d25a614f9b7c4133b2eda9e9b5ee74e5a2c82b88b4"
         },
         {
           "path": "tools/vos/gallina.py",
@@ -715,7 +715,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/copy-service.json",
-        "sha256": "a63d19c5b8996a723584045bbf39008b1c46f40bc267a086fc8c29ef7c239ab6"
+        "sha256": "e7fad343550ce48aab4d67fb671315e325d8127b2826983c1fc9018709a5f229"
       },
       "artifact_slot": "copy-service-artifact",
       "entry": null,
@@ -894,7 +894,7 @@
         },
         {
           "path": "tools/vos/env.py",
-          "sha256": "d41645d14ad70979d692cc72c46781ffae67e0354b36ad2ce4414132e2e52eea"
+          "sha256": "b2b6e32f492f9aa49c8c62d25a614f9b7c4133b2eda9e9b5ee74e5a2c82b88b4"
         },
         {
           "path": "tools/vos/extracted_proofs.py",
@@ -979,7 +979,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/composer.json",
-        "sha256": "f7b14bfd793167f02ab18b4cb3c0cbc8b049cc97e82051297fe7a900703b27dd"
+        "sha256": "0a86f361025c1848c71d44d779e530fee3e54b98df557c6ad8cd1fad7c74d987"
       },
       "artifact_slot": "composer-artifact",
       "entry": null,
@@ -1114,7 +1114,7 @@
         },
         {
           "path": "tools/vos/env.py",
-          "sha256": "d41645d14ad70979d692cc72c46781ffae67e0354b36ad2ce4414132e2e52eea"
+          "sha256": "b2b6e32f492f9aa49c8c62d25a614f9b7c4133b2eda9e9b5ee74e5a2c82b88b4"
         },
         {
           "path": "tools/vos/image.py",
@@ -1183,7 +1183,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/admission.json",
-        "sha256": "50bf54970b677b57ca34e212e8bb5d22d11c37b700a2ccb5fff469f755dd3bff"
+        "sha256": "d49f5baaecab0512354f34d944611921ce7ce334d90aa4d38ac184313ecd4342"
       },
       "artifact_slot": "admission-artifact",
       "entry": null,

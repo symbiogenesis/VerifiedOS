@@ -120,7 +120,7 @@
     },
     {
       "path": "tools/vos/env.py",
-      "sha256": "d41645d14ad70979d692cc72c46781ffae67e0354b36ad2ce4414132e2e52eea"
+      "sha256": "b2b6e32f492f9aa49c8c62d25a614f9b7c4133b2eda9e9b5ee74e5a2c82b88b4"
     },
     {
       "path": "tools/vos/image.py",
