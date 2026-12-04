@@ -1454,6 +1454,20 @@ Retained evidence: [receipt](retained-evidence/root/build/lane-q35c-20261010-log
 
 Landed: Tier A. The integrator read the whole route, selected theorem statements, producer/semantic boundaries, receipt and refusal evidence, and the first increments and consumer joins. The foundation ledger and proof map carry the accepted breakdown; third-party readings stay at their exact pins. Worker focused document checks and authored whitespace checks passed. [Initial Host CI](https://github.com/symbiogenesis/VerifiedOS/actions/runs/38034381487) refused retained copies without external native-path citations; the record now links their exact bytes and hashes, and the focused retained-evidence regression passes. The refreshed settled hosted handoff is recorded by fanout.
 
+<a id="q35b-i-identify-and-reproduce-the-primary-hart-0-sail-emission"></a>
+
+#### Q35b-i · Identify and reproduce the primary hart-0 Sail emission
+
+**Archived estimate** · Q · 4 h retained estimate, actual n/a · agent-parallel
+
+The [canonical-term record](../assurance/canonical-machine-term.md) binds the model sources, configuration, Sail version, command and generated files. At `41fc2086`, emissions 5 and 6 produced byte-identical `rv64d.v` (3,786,165 bytes) and `rv64d_types.v` (506,944 bytes) from the frozen primary configuration in independent checkouts. The earlier CMake-configuration baseline reproduced before a one-line model edit changed the emitted main-file digest. The source/probe inventory classified 54 model-removable, 5 support-removable and 31 irremovable floating-point axioms. Generated terms stay outside Git and their receipts carry their identities. Both retained records agree on the frozen-profile output digests and lengths. [Emission receipt](retained-evidence/root/build/lane-q35b-impl-20260928/q35b/receipt.json), SHA-256 `cfc2431322f1dfe7d3bdd80616500c77c9413e5281de1ba2b56f43ca276f71bb`. [Reference-count receipt](retained-evidence/root/build/lane-q35b-fix-20260928/receipt.json), SHA-256 `9966c970afb638233e4384c8903b327c5c8022015a0e715cf1b406c60f685c93`.
+
+At `1c0709ac`, `test --only test_sail_source_identity` passed all four source-identity controls, including an edit to a source absent from Sail's MD5 map. Q35f owns the model-side removal and frozen profile binding, Q35g the support changes, and Q35o the emitter compatibility. Q35b-ii retains the production-supported compilation, recursive assumption audit, size and fresh digest control on the selected configuration. The existing strict replay used private tag-outcome support.
+
+Calibration. The prior Q35b estimate of 7–17 h assigns 2–6 h to the emission identity, reproducibility, initial findings and tracking decision, and 5–11 h to production-supported consumer qualification. The earlier authoring and emission intervals are unavailable.
+
+Landed: Tier A.
+
 <a id="q35e-qualify-a-source-level-c-refinement-foundation-at-the-locked-prover"></a>
 
 #### Q35e · Qualify a source-level C-refinement foundation at the locked prover
@@ -4117,6 +4131,22 @@ The previous M7.1b estimate was 7 h, range 4–10 h, class I, with two specified
 
 Landed: Tier A.
 
+<a id="m71d-i-emit-the-scalar-package-graph-and-qualified-standalone-copy-product"></a>
+
+#### M7.1d-i · Emit the scalar package graph and qualified standalone copy product
+
+**Archived estimate** · M7 · 2 h retained estimate, actual n/a · agent-parallel
+
+The source-owned inventories identify each scalar roster member in declaration order. Separate declarations describe startup, supervisor authority and service imports. At `1c0709ac`, `composer project` reproduced all five checked-in projections from the authored scalar composition. `composer compose` emitted a nine-member graph with zero object-intent routes, SHA-256 `42a24218f76404bcec789ce2edf8b03c296d76a3900fcad25cc3a479f7517497`. The source-predicate `composer compare` campaign passed four accepted edges, twelve spoiled edges and twelve dropped-conjunct controls. All ten `test_composition_packages` cases passed, including an accepted wrapped descriptor and refusals for wrong owners, targets, intents, bounds and source bindings. [Package inventories](../../tools/composer/README.md#source-owned-package-inventories) · [Projection contract](contracts/boot-roster.md#production-composition-input-and-projections)
+
+The standalone source recipe assembles the complete C unit and both declaration-generated adapters through Q39's qualified compiler. The original lowering at `de3a92f1` produced 5,436 RX bytes matching the development product. At `1c0709ac`, `composer export-qualified-copy` reassembled the retained qualified stream with the same code SHA-256 `47c9ba774c0a27c26797f1fcc915305b9e95a25039c538e07032b25ddfdd9802` and all eight public ABI offsets at bases `0x80400000` and `0x81400000`. All twelve `test_composition_copy` controls passed, including drift and layout refusals. [Source preparation](../../components/copy-service/README.md#standalone-source-preparation) · [Qualified copy export](../../tools/composer/README.md#qualified-copy-service-bytes) · [Qualified emission](retained-evidence/m71d-qualified-copy-20261204/manifest.json), SHA-256 `7fe68bf301d3f1040595fe7644253451f7c1a6c0f9926b654ea5f2c3010331d9`.
+
+M7.1d-ii retains the installed composition, activation and authority wiring, bindings to the final graph and image, and the handoff to M7.1c's independent admission.
+
+Calibration. The prior 4–10 h range assigns 1–3 h to composing the source-owned scalar graph and checking the standalone copy export and 3–7 h to installed products and the final handoff. The earlier authoring and campaign intervals are unavailable.
+
+Landed: Tier A.
+
 <a id="m71e-realize-the-copy-based-service"></a>
 
 #### M7.1e · Realize the copy-based service
@@ -4591,6 +4621,20 @@ Calibration: retained estimate 8 h (range 5–11 h); actual execution time recor
 The completion evidence records no complete execution intervals.
 
 Landed: Tier A. Local C17 build, ASan/UBSan host tests, and mutant testing passed; hosted suites and target storage-media integration remain pending.
+
+<a id="m53d-ii-a-qualify-ordered-storage-pio-and-durable-reopen-on-sail"></a>
+
+### M5.3d-ii-a · Qualify ordered storage PIO and durable reopen on Sail
+
+**Archived estimate** · M5 · 1 h retained estimate, actual n/a · agent-parallel
+
+The Q39 compiler at `916797e3` lowered the typed C controller and the bounded assembly accesses linked it to the modeled device. At `1c0709ac`, the standalone write-and-flush and fresh-process readback both returned HTIF 0. Both probes refused wrong geometry and an out-of-range request before valid reads. The driver checked all 51 and 34 MMIO events respectively, including register address, width, value, tag, command order and surrounding fences. The complete persisted medium reproduced SHA-256 `89e0c9ec6c7fc0e2bc6f926e3339ac34fb9b95b8c623f387ed38cafc998d3d79`. [Modeled PIO client](../../components/storage/README.md#modeled-device-pio-client)
+
+The replay used the exact retained compiler, simulator and model build receipt. It matched the report and both device receipts after normalizing checkout and output paths. Both `test_storage_pio` cases passed in WSL for the native transport transcripts and direct register path. M5.3d-ii-b retains authenticated crash and corruption recovery across the installed two-instance composition, protected crypto, authority and refinement. [Retained ordered PIO campaign](retained-evidence/m53d-ordered-target-pio-20261204/manifest.json), SHA-256 `2567581d13e402813ae3c9823b805f961c2b00dfb580b8e2a5c4d555eea10820`.
+
+Calibration. The prior 3–5 h range assigns 0.5–1.5 h to the qualified standalone controller and reopen campaign and 2.5–3.5 h to installed storage acceptance. The earlier authoring and campaign intervals are unavailable.
+
+Landed: Tier A.
 
 <a id="m54-i-prove-binary-id-replay-and-path-local-reader-and-author-bounded-transactor-c"></a>
 

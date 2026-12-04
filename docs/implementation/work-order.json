@@ -6,7 +6,8 @@
       "M3.5b",
       "M4.4b-i",
       "M5.3d-i",
-      "M5.3d-ii",
+      "M5.3d-ii-a",
+      "M5.3d-ii-b",
       "Q44-i",
       "Q44-ii",
       "M6.1b-i",
@@ -15,7 +16,8 @@
       "M7.1b-i",
       "M7.1b-ii",
       "M7.1c",
-      "M7.1d",
+      "M7.1d-i",
+      "M7.1d-ii",
       "M7.1e",
       "M7.1f",
       "M7.2",
@@ -134,7 +136,8 @@
       "M6.1b-ii",
       "M6.1b-iii",
       "M6.1b-iv",
-      "Q35b",
+      "Q35b-i",
+      "Q35b-ii",
       "Q35c",
       "Q35e",
       "Q35f",
@@ -220,7 +223,7 @@
       "item": "U-26",
       "start": [
         "M1.4′",
-        "Q35b",
+        "Q35b-ii",
         "Q35c"
       ],
       "artifacts": [
@@ -307,7 +310,7 @@
       "unmet": [],
       "join": [
         {
-          "item": "M5.3d-ii",
+          "item": "M5.3d-ii-b",
           "output": "real authenticated storage owner and two-instance target trace"
         }
       ]
@@ -327,9 +330,23 @@
       "join": []
     },
     {
-      "item": "M5.3d-ii",
+      "item": "M5.3d-ii-a",
       "start": [
         "M5.3d-i"
+      ],
+      "artifacts": [
+        "interfaces/block-device-contract.md",
+        "docs/implementation/retained-evidence/m53d-ordered-target-pio-20261204/manifest.json"
+      ],
+      "unmet": [],
+      "join": []
+    },
+    {
+      "item": "M5.3d-ii-b",
+      "start": [
+        "M5.3d-i",
+        "M5.3d-ii-a",
+        "Q44-i"
       ],
       "artifacts": [
         "interfaces/block-device-contract.md",
@@ -398,7 +415,7 @@
           "output": "scalar kernel service and restart bindings"
         },
         {
-          "item": "M5.3d-ii",
+          "item": "M5.3d-ii-b",
           "output": "storage and separate crypto compartment"
         },
         {
@@ -410,7 +427,7 @@
           "output": "image-bound admission record"
         },
         {
-          "item": "M7.1d",
+          "item": "M7.1d-ii",
           "output": "typed composition input, recipe membership and package graph"
         },
         {
@@ -456,8 +473,8 @@
       "unmet": [],
       "join": [
         {
-          "item": "M7.1d",
-          "output": "generated immutable manifest from the typed composition input"
+          "item": "M7.1d-ii",
+          "output": "projection-bound immutable manifest in the final image"
         },
         {
           "item": "M4.4b-i",
@@ -493,7 +510,7 @@
       ],
       "join": [
         {
-          "item": "M7.1d",
+          "item": "M7.1d-ii",
           "output": "real package graph and projected admission request skeleton"
         },
         {
@@ -503,9 +520,21 @@
       ]
     },
     {
-      "item": "M7.1d",
+      "item": "M7.1d-i",
       "start": [
         "M6.3a"
+      ],
+      "artifacts": [
+        "proofs/HandlerGraph.v",
+        "docs/implementation/contracts/boot-roster.md"
+      ],
+      "unmet": [],
+      "join": []
+    },
+    {
+      "item": "M7.1d-ii",
+      "start": [
+        "M7.1d-i"
       ],
       "artifacts": [
         "proofs/HandlerGraph.v",
