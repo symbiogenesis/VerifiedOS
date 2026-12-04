@@ -14,7 +14,7 @@ Each core runs a capability kernel with seL4-style endpoints and a static CHERI 
 
 ### Fixed-tier services and elastic desktop domains
 
-The fixed tier reserves time and memory for trusted services and deadlines. Eligible public-data apps can share a desktop domain. A principal that can obtain protected data needs isolated resources before it acquires that authority. [Fixed tier](docs/spec.md#r-07-037f) · [Protected placement](docs/spec.md#r-14-011d)
+The fixed tier reserves time and memory for trusted services and deadlines. Every production desktop app and concurrent guest activation gets its own scheduled execution, memory and service reservations before it runs. [Fixed tier](docs/spec.md#r-07-037f) · [Desktop isolation](docs/spec.md#r-14-011d)
 
 ### Fixed-latency on-die memory with end-to-end ECC
 
@@ -142,7 +142,7 @@ The [microarchitectural absence contract](docs/hardware/absence-contract.md) lis
 
 ### Static time partitioning
 
-Composition fixes each compartment's slots or cores. Desktop apps share their elastic domain's slots through proportional dispatch. Availability under faults remains a residual. [Fixed and elastic scheduling](docs/spec.md#r-07-037e) · [Availability limits](docs/spec.md#17-residual-risks-the-honest-ceiling)
+Composition fixes each compartment's slots or cores. Each desktop principal has a reserved domain. Its member compartments share that domain's slots through proportional dispatch. Availability under faults remains a residual. [Fixed and elastic scheduling](docs/spec.md#r-07-037e) · [Availability limits](docs/spec.md#17-residual-risks-the-honest-ceiling)
 
 | Potential bug or attack class | Construction | Mode |
 | --- | --- | --- |
@@ -150,7 +150,7 @@ Composition fixes each compartment's slots or cores. Desktop apps share their el
 | Priority inversion and inheritance chains | Fixed-tier slots have no priorities. Desktop dispatch uses weights and virtual deadlines. Calls never block | **🕳️&nbsp;Absent** |
 | Kernel lock contention | Kernels share no mutable data, use no locks or threads, and run on the caller's budget | **🕳️&nbsp;Absent** |
 | Interrupt storms and preemption of unrelated partitions | Devices latch pending events for the owner to load in its slot. Only the slot timer raises an asynchronous trap | **🕳️&nbsp;Absent** |
-| Termination and progress channels between partitions | The frame is non-work-conserving across labels: a partition that idles, diverges, or faults burns its slot without moving any boundary, so peers observe the schedule, never its progress. A compartment can read its own slot width, and apps sharing a desktop elastic domain share a label and can observe one another's activity through their own timing and the pool; both are recorded residuals. An app [declared isolated](docs/spec.md#r-14-011c) runs in a domain and label of its own, outside the others' view | **🕳️&nbsp;Absent**<br>**🚩&nbsp;Residual** |
+| Termination and progress channels between partitions | The frame is non-work-conserving across labels: a partition that idles, diverges, or faults burns its slot without moving any boundary, so peers observe the schedule, never its progress. A compartment can read its own slot width, and compartments implementing one principal may observe timing and pool pressure within their envelope. Production [separates distinct desktop principals](docs/spec.md#r-14-011d) including apps that only handle public inputs | **🕳️&nbsp;Absent**<br>**🚩&nbsp;Residual** |
 | A desktop app's time or memory spilling into the fixed tier or another tenant | Each elastic domain's envelope of slots, cores and pool is fixed at composition; no app's runtime choice moves another tenant's slot or byte, the boundary timer never cuts an app mid-reaction, and no capability derived from the pool can leave the domain | **🕳️&nbsp;Absent**<br>**🛡️&nbsp;Enforced** |
 | Slot overruns spilling into another partition's time | Admission proves via interval arithmetic that slot budgets fit the major frame. Overrun restarts the offender | **🕳️&nbsp;Absent**<br>**✅&nbsp;Proved** |
 | Forced revocation sweeps spilling into another partition's time | Grant churn sweeps only the granter's footprint, within fixed slots that cannot grow | **🕳️&nbsp;Absent**<br>**✅&nbsp;Proved** |
