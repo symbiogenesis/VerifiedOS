@@ -96,7 +96,12 @@ def _real_roster() -> None:
     ensure("const struct vos_supervisor_manifest vos_m8a_supervisor_manifest" in
            outputs["manifest.c"].decode("utf-8"), "manifest is immutable C source")
     graph = json.loads(outputs["graph-input.json"])["payload"]
-    ensure(graph["document"] is None, "absent descriptors must not become a fabricated graph")
+    declared = composer.parse_document(graph["document"])
+    ensure(tuple(declared.descriptors[index].package_id for index in declared.roster)
+           == ("rot-firmware", *IMAGES, "composer", "admission"),
+           "the scalar handler graph contains the actual ordered roster")
+    ensure(not composer.compose(declared).graph_edges and not composer.refused_edges(declared),
+           "the scalar graph has no declared intent edges to admit or refuse")
     request = json.loads(outputs["admission-request.json"])
     ensure(request["payload"]["image_sha256"] is None and request["payload"]["build_record"] is None,
            "artifact digests resolve only after the build")

@@ -86,5 +86,8 @@
       }
     }
   ],
-  "handler_graph": null
+  "handler_graph": {
+    "desc_manifest": 0,
+    "desc_edges": []
+  }
 }
