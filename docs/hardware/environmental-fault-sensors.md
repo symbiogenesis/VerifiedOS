@@ -311,7 +311,7 @@ evidence, never as a substitute mechanism or a proof that the case is closed.
 | Wedged/runaway core | Stopped/bad clocks, supply departures and local timing/illumination events | Layered watchdogs remain the owner. A logical wedge within physical bands is not a sensor event. |
 | Skipped/corrupted critical instruction, including decision/token epilogue | Qualified excursions while the protected sequence executes | Instrumentation and the protected-sequence model retain their distinct scope and unresolved findings. A sensor does not prove token withholding, repair a wrong reduction or exclude an ineffective fault. |
 | Fault in the detector/sentinel itself | Qualified excursions near its supply/clock/timing/light sites; boundary health tests | The S-class lockstep detector remains the attributed owner where applicable. Common-mode, coordinated and silent physical boundary corruption can escape; RoT continuous operation has no new comparator. |
-| Transient arithmetic, fetch-check or other combinational datapath strike | Local timing/illumination or rail/clock departure observed by a qualified site | A wrong result inside the bands or missing every site remains unclaimed at consumer grade under R-17-058b. No attribution of this remainder to sensors is made. |
+| Transient arithmetic, fetch-check or other combinational datapath strike | Local timing/illumination or rail/clock departure observed by a qualified site | Sensors can miss an in-band fault. Production authorization commits also require R-16-008h. Remaining datapath effects outside the declared models are booked under R-17-058b. |
 
 The [protected-sequence fault model](protected-sequence-fault-model.md) perturbs
 a canonical fetched instruction or skips its execution within its activation

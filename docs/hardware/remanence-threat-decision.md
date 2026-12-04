@@ -1,6 +1,6 @@
 # Deployment threat decision for memory remanence
 
-This contract makes Q7's early deployment choice reviewable. It is governed by R-15-199, R-15-200, R-17-058f and R-17-059a in the [requirements register](../requirements-register.md), and consumes the [topology comparison](memory-topology-comparison.md). It supplies no physical evidence. The current design accepts the uncontrolled-power-loss residual; it does not qualify deployments that require that residual to be closed.
+A production laptop must protect live private data, credentials and volatile keys across uncontrolled power loss within its declared physical threat envelope. R-15-200a selects protected local storage and transfer paths. R-15-199 continues to exclude a general memory-path cipher. This contract defines the release decision, consumes the [topology comparison](memory-topology-comparison.md) and supplies no physical qualification. [Requirements register](../requirements-register.md)
 
 ## 1. The decision and its forfeits
 
@@ -8,11 +8,11 @@ The product owner records a deployment identity, which data remains sensitive af
 
 | Arm | Admission condition | Forfeit |
 | --- | --- | --- |
-| Accept the current residual | The deployment's owner explicitly accepts recovery of live sensitive bulk and any separately unqualified first-class/key state after uncontrolled loss | No claim of powered-off confidentiality for that state or compliance with a deployment requiring it; completed mode-exit discharge does not cover a cut during execution |
-| Require a protected window | A concrete protection construction and the complete copy/lifetime record demonstrate the declared window under its stated attacker and power conditions | Additional capacity, circuitry, verification, metadata, power and latency must be priced and any conflicting register clauses amended before implementation |
+| Characterize a prototype | Label the unit as a research prototype and record the recoverable classes and unqualified structures | No production laptop release or post-loss protection claim |
+| Release a production laptop | The R-15-200a construction covers the complete sensitive working set and meets the frozen recovery bound on the production revision and lot | Charge its capacity, energy, physical circuitry, latency and proof costs against the laptop workload floor |
 | Decline that deployment | The required window cannot be supported by the available construction/evidence | The product does not serve that deployment; this is scope control, not hardening |
 
-The current laptop product takes the register's residual arm and declines deployments that require a confidentiality window after uncontrolled power loss. Reconsider a deployment only when its owner declares the threat conditions and all-copy evidence supports the requested window. Qualification must establish the lifetimes of ephemeral keys and data separately.
+Exposure in ordinary bulk is acceptable only for public data or data that has already crossed its authorized delivery boundary. A production composition unable to place its entire protected workload on qualified paths fails the product gate. A prototype can still measure the unqualified path.
 
 ## 2. Retention is not recoverability
 
@@ -20,13 +20,13 @@ An operational minimum retention time bounds how long the implementation can rel
 
 R-15-247c prohibits a sanitization or containment guarantee resting on decay. R-15-247q's confirmed mode-exit construction narrows which domains remain live at sudden loss but does not execute when the attacker simply removes power. Invalidating tags removes authority and leaves confidentiality a separate question. The [R5 protocol](macro-qualification-protocol.md) characterizes second-class exposure; [R5a's protocol](sensitive-state-lifetime-protocol.md) separately inventories first-class, register and dedicated key-storage copies, including expanded keys and derivation state.
 
-## 3. Constructions if a window is required
+## 3. Production construction and alternatives
 
 ### Protected local storage
 
-Keep sensitive working state only in an identified local storage construction whose abrupt-loss and erase behavior qualifies for the declared window. Public weights may occupy the larger unprotected class. Admission must include all temporary, spill, cache, expanded-key and derivation copies in the protected budget and its destruction proof/evidence. The phrase local or SRAM is insufficient; no qualified construction is supplied here.
+Constrain sensitive working state to identified storage and transfer paths with an autonomous loss response. Show by construction that each sensitive storage element clears or becomes inaccessible to the specified acquisition methods before their earliest access, and that repower cannot expose an uncleared copy. For an active clear, qualify the loss detector, worst-case independent energy, maximum clear time and response to partial or back-powered rails. A copy on a path with no adequate construction invalidates the composition. The footprint includes frames, spills, pipelines, keys and derivation state. Qualify persistent roots separately against the post-loss adversary. Recipients of an authorized delivery have their own declared custody.
 
-This is the protection-construction arm that Q7 says changes R-15-199 and requires a register act before introducing memory-path protection. It is not permission to insert cryptography or to claim a protected storage class today. State exactly which path would change and its key custody, integrity and freshness obligations in that act.
+R-15-200a requires this construction for the production laptop. The register specifies its release tests. Physical evidence remains outstanding.
 
 ### Reduced retained sensitive bulk
 
@@ -36,12 +36,12 @@ Reduce the admitted sensitive working set, context, concurrency or durable-resum
 
 State a standard authenticated construction, actual key custodian, every usable key/expanded-key/derivation copy, key establishment and lifetime, and the destruction event under abrupt loss. Qualification must support the required key-versus-data ordering for the declared adversary; same-die placement and nominal SRAM volatility establish neither equal nor unequal lifetime. R-17-059a's powered-die analysis cannot decide the power-off case.
 
-If the memory interface is adversary-controlled, authenticate data with freshness, address and generation binding and atomic data/metadata updates. State recovery after torn writes and rollback rather than relying on encryption alone. This arm changes R-15-199 and any affected integrity-tree exclusion and requires its own priced implementation and refinement obligations. Existing verified primitives or a masked AES block do not constitute a verified memory-protection subsystem.
+Adopting the encrypted-bulk alternative would require a separate register change to R-15-199 and the integrity-tree exclusion. Authenticate data with freshness, address and generation binding and atomic data/metadata updates. Specify torn writes and rollback. Masked primitives alone do not qualify a memory-protection subsystem.
 
 For each arm, the result record carries capacity and metadata overhead, masked cryptographic throughput where used, local and external traffic, boot/recovery behavior, abrupt-loss behavior and transition latency. Values are owed to the actual construction and measurements, never borrowed from a host benchmark. Access-pattern, live-probe, power and denial-of-service residuals stay separately named even if ciphertext confidentiality is supported.
 
 ## 4. Acceptance and ownership
 
-The early contract is accepted by a Tier A review only if it identifies the decision's input record, the residual/protection/refusal arms and forfeits, separates both lifetime quantities and both power-loss paths, and refuses a protection claim without all-copy evidence. It is falsified by a missing copy class, a tag-clear-as-confidentiality argument, an unsupported key-before-data ordering or a window without an attacker/power/corner scope.
+Freeze the protected labels, power event and attacker envelope, confidentiality horizon, earliest acquisition time, recovery-advantage ceiling above the best inference from permitted observations and confidence before measuring. An unprotected positive control must exceed the ceiling. Distinguish the electrical upper bound on clearing from the statistical evidence that a specified recovery method remains within budget. Reconcile the placement proof to netlist and peripheral state, measure at every relevant rail and life corner and account for model uncertainty. A missing copy, right-censored bound used as a maximum, unintended back-power path, missing evidence or a workload that exceeds protected capacity keeps production qualification open.
 
-The recorded product refusal satisfies Q7's deployment decision. R5 and R5a own measurements of the actual bulk, first-class and key-storage constructions. M9a owns composition-capacity physical admission. Reopening the protection arm requires a declared window and complete evidence for a named construction, with new circuitry, memory cryptography, fabrication and laboratory work priced separately. [Q7 completion](../implementation/completion-log.md#q7-qualify-remanence-and-key-lifetime-across-both-memory-classes)
+R5 and R5a supply the macro and key-state measurements. M9a joins the physical envelope to the composed workload. The production release dossier binds both to the shipped configuration and lot. The [Q7 completion record](../implementation/completion-log.md#q7-qualify-remanence-and-key-lifetime-across-both-memory-classes) records the earlier scope decision. [Production release](../spec.md#r-18-004f)

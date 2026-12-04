@@ -168,6 +168,8 @@ PG-2 prevents a host measurement from supporting a target claim. PG-11 requires 
 
 Security admission and product acceptance establish separate properties. Admission checks the image, manifest, proof objects, whole-program plan, schedule and descriptor enumeration (R-13-011, R-11-017, R-08-010, R-12-024f). The product gate reads measured `results`, `refusals` and `verdict` blocks; it checks proof and plan identities only through the manifest. Passing either check does not imply passing the other.
 
+Production laptop release joins the two verdicts and the physical dossier under [R-18-004f](../../spec.md#r-18-004f). Match the signed profile, image, hardware configuration, operating modes and reservations across the proof and workload records. Match the RTL, netlist and mask identities to the inspected revision and the delivered lot's qualification. Repeat the join after substituting each identity, dropping a reachable DMA path or disabling a protection during the workload. Only the complete matching dossier may carry a production verdict. A batch can reach a research prototype milestone while that verdict is open.
+
 Consider this hypothetical T-1 run, with no candidate measured:
 
 1. Every compartment has its certificate. The fixed-tier schedule and the desktop envelope are admitted; the focus dispatch bound meets R-18-004a(vi). Both memory classes fit inside `(1 - τ)` of capacity, charging the desktop pool in full. The descriptor inventory covers the release's formats, and the seven active members meet their clauses wherever composition decides them.
