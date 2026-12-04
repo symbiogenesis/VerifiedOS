@@ -17,7 +17,7 @@ def dma_stream_header(root: Path) -> str:
     if len(streams) != 1:
         raise RingError("the DMA stream binding requires one stream_to_device operation")
     index, stream = streams[0]
-    scalars = [(field["name"], field["width_bytes"]) for field in stream["scalars"]]
+    scalars = [(field.get("name"), field["width_bytes"]) for field in stream["scalars"]]
     encoding = world["encoding"]
     if (scalars != [("window_index", 4), ("transfer_length", 4)]
             or encoding["request_id_bytes"] != 4 or encoding["generation_bytes"] != 4
