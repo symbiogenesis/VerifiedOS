@@ -28,8 +28,13 @@ bool ref_range_subset64(uint64_t a_begin, uint64_t a_size, uint64_t b_begin, uin
 }
 
 void ref_cap_bounds(
-    uint64_t E_raw, uint64_t B_raw, uint64_t T_raw, uint64_t addr_raw,
-    uint64_t &base_out, uint64_t &top_out) {
+  uint64_t E_raw,
+  uint64_t B_raw,
+  uint64_t T_raw,
+  uint64_t addr_raw,
+  uint64_t &base_out,
+  uint64_t &top_out
+) {
   const uint64_t mask36 = (UINT64_C(1) << 36) - 1U;
   const uint64_t mask37 = (UINT64_C(1) << 37) - 1U;
   const uint64_t E_val = E_raw & UINT64_C(0x1F);
@@ -66,8 +71,7 @@ void ref_cap_bounds(
   top_out = top37;
 }
 
-bool ref_in_cap_bounds(
-    uint64_t E_raw, uint64_t B_raw, uint64_t T_raw, uint64_t cap_addr, uint64_t addr, int64_t size) {
+bool ref_in_cap_bounds(uint64_t E_raw, uint64_t B_raw, uint64_t T_raw, uint64_t cap_addr, uint64_t addr, int64_t size) {
   uint64_t base = 0;
   uint64_t top = 0;
   ref_cap_bounds(E_raw, B_raw, T_raw, cap_addr, base, top);
@@ -78,13 +82,20 @@ bool ref_in_cap_bounds(
 
 void test_windows() {
   const uint64_t addrs[] = {
-      0, 1, 7, 8, 0x1000, 0x7FFFFFFFFFFFFFFFULL, 0x8000000000000000ULL,
-      0xFFFFFFFFFFFFFFF0ULL, 0xFFFFFFFFFFFFFFF8ULL, 0xFFFFFFFFFFFFFFFFULL};
+    0,
+    1,
+    7,
+    8,
+    0x1000,
+    0x7FFFFFFFFFFFFFFFULL,
+    0x8000000000000000ULL,
+    0xFFFFFFFFFFFFFFF0ULL,
+    0xFFFFFFFFFFFFFFF8ULL,
+    0xFFFFFFFFFFFFFFFFULL
+  };
   const int64_t widths[] = {1, 2, 4, 8, 16, 4096};
-  const uint64_t bases[] = {
-      0, 8, 0x1000, 0x8000000000000000ULL, 0xFFFFFFFFFFFFFFF8ULL, 0xFFFFFFFFFFFFFFFFULL};
-  const uint64_t sizes[] = {
-      0, 1, 7, 8, 16, 0x1000, 0xFFFFFFFFFFFFFFFFULL};
+  const uint64_t bases[] = {0, 8, 0x1000, 0x8000000000000000ULL, 0xFFFFFFFFFFFFFFF8ULL, 0xFFFFFFFFFFFFFFFFULL};
+  const uint64_t sizes[] = {0, 1, 7, 8, 16, 0x1000, 0xFFFFFFFFFFFFFFFFULL};
 
   for (uint64_t a : addrs) {
     for (int64_t w : widths) {
@@ -92,8 +103,10 @@ void test_windows() {
         assert(vos_within_htif_writable(a, w, b) == ref_within_htif_writable(a, w, b));
         for (uint64_t s : sizes) {
           assert(vos_within_window64(a, w, b, s) == ref_within_window64(a, w, b, s));
-          assert(vos_range_subset64(a, static_cast<uint64_t>(w), b, s) ==
-                 ref_range_subset64(a, static_cast<uint64_t>(w), b, s));
+          assert(
+            vos_range_subset64(a, static_cast<uint64_t>(w), b, s) ==
+            ref_range_subset64(a, static_cast<uint64_t>(w), b, s)
+          );
         }
       }
     }
@@ -107,11 +120,10 @@ void test_windows() {
 
 void test_cap_bounds() {
   const uint64_t mantissas[] = {0x00, 0x01, 0x1F, 0x20, 0x40, 0x7F, 0x80, 0xE0, 0xFF};
-  const uint64_t addrs[] = {
-      0ULL, 0x100ULL, (UINT64_C(1) << 35) - 1U, UINT64_C(1) << 35,
-      (UINT64_C(1) << 36) - 1U, UINT64_C(0xF80000000)};
-  const uint64_t test_addrs[] = {
-      0ULL, 0x100ULL, (UINT64_C(1) << 36) - 8U, UINT64_C(1) << 36, UINT64_C(0xFFFFFFFFFFFFFFFF)};
+  const uint64_t addrs[] =
+    {0ULL, 0x100ULL, (UINT64_C(1) << 35) - 1U, UINT64_C(1) << 35, (UINT64_C(1) << 36) - 1U, UINT64_C(0xF80000000)};
+  const uint64_t test_addrs[] =
+    {0ULL, 0x100ULL, (UINT64_C(1) << 36) - 8U, UINT64_C(1) << 36, UINT64_C(0xFFFFFFFFFFFFFFFF)};
   const int64_t sizes[] = {0, 1, 8, 16, static_cast<int64_t>(UINT64_C(1) << 36)};
 
   for (uint64_t e = 0; e <= 31; ++e) {
@@ -125,8 +137,7 @@ void test_cap_bounds() {
           assert(vos_cap_bounds_top(e, b, t, ca) == ref_t);
           for (uint64_t ta : test_addrs) {
             for (int64_t sz : sizes) {
-              assert(vos_in_cap_bounds(e, b, t, ca, ta, sz) ==
-                     ref_in_cap_bounds(e, b, t, ca, ta, sz));
+              assert(vos_in_cap_bounds(e, b, t, ca, ta, sz) == ref_in_cap_bounds(e, b, t, ca, ta, sz));
             }
           }
         }
@@ -173,12 +184,10 @@ bool ref_ranges_overlap64(uint64_t addr, int64_t width, uint64_t base, uint64_t 
 }
 
 void test_align_reg_and_rep() {
-  const uint64_t ov_addrs[] = {
-      0, 1, 7, 8, 0x1000, 0x7FFFFFFFFFFFFFFFULL, 0x8000000000000000ULL,
-      0xFFFFFFFFFFFFFFF8ULL, 0xFFFFFFFFFFFFFFFFULL};
+  const uint64_t ov_addrs[] =
+    {0, 1, 7, 8, 0x1000, 0x7FFFFFFFFFFFFFFFULL, 0x8000000000000000ULL, 0xFFFFFFFFFFFFFFF8ULL, 0xFFFFFFFFFFFFFFFFULL};
   const int64_t ov_widths[] = {0, 1, 4, 8, 4096};
-  const uint64_t ov_bases[] = {
-      0, 8, 0x1000, 0x8000000000000000ULL, 0xFFFFFFFFFFFFFFF8ULL, 0xFFFFFFFFFFFFFFFFULL};
+  const uint64_t ov_bases[] = {0, 8, 0x1000, 0x8000000000000000ULL, 0xFFFFFFFFFFFFFFF8ULL, 0xFFFFFFFFFFFFFFFFULL};
   const uint64_t ov_sizes[] = {0, 1, 8, 0x1000, 0xFFFFFFFFFFFFFFFFULL};
   for (uint64_t a : ov_addrs) {
     for (int64_t w : ov_widths) {
@@ -200,14 +209,21 @@ void test_align_reg_and_rep() {
     }
   }
   const uint64_t bs[] = {0x00, 0x1F, 0x20, 0x21, 0x80, 0xE0, 0xFF};
-  const uint64_t cas[] = {
-      0ULL, 1ULL, 0xFFULL, 0x100ULL, (UINT64_C(1) << 35) - 1U, UINT64_C(1) << 35,
-      (UINT64_C(1) << 36) - 1U};
+  const uint64_t cas[] =
+    {0ULL, 1ULL, 0xFFULL, 0x100ULL, (UINT64_C(1) << 35) - 1U, UINT64_C(1) << 35, (UINT64_C(1) << 36) - 1U};
   const uint64_t incs[] = {
-      0ULL, 1ULL, 0xFEULL, 0xFFULL, 0x100ULL, 0x1000ULL,
-      (UINT64_C(1) << 35) - 1U, UINT64_C(1) << 35,
-      ((UINT64_C(1) << 36) - 1U) & ~UINT64_C(0xFF),
-      (UINT64_C(1) << 36) - 2U, (UINT64_C(1) << 36) - 1U};
+    0ULL,
+    1ULL,
+    0xFEULL,
+    0xFFULL,
+    0x100ULL,
+    0x1000ULL,
+    (UINT64_C(1) << 35) - 1U,
+    UINT64_C(1) << 35,
+    ((UINT64_C(1) << 36) - 1U) & ~UINT64_C(0xFF),
+    (UINT64_C(1) << 36) - 2U,
+    (UINT64_C(1) << 36) - 1U
+  };
   for (uint64_t e = 0; e <= 31; ++e) {
     for (uint64_t b : bs) {
       for (uint64_t ca : cas) {

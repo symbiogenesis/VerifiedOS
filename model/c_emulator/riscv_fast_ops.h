@@ -34,8 +34,13 @@ inline bool vos_ltu_u64(uint64_t a, uint64_t b) {
 }
 
 inline void vos_cap_bounds_parts(
-    uint64_t E_raw, uint64_t B_raw, uint64_t T_raw, uint64_t addr_raw,
-    uint64_t &base36_out, uint64_t &top37_out) {
+  uint64_t E_raw,
+  uint64_t B_raw,
+  uint64_t T_raw,
+  uint64_t addr_raw,
+  uint64_t &base36_out,
+  uint64_t &top37_out
+) {
   constexpr uint64_t kAddrMask = (UINT64_C(1) << 36) - 1U;
   constexpr uint64_t kLenMask = (UINT64_C(1) << 37) - 1U;
   constexpr unsigned kMantissaWidth = 8U;
@@ -91,13 +96,18 @@ inline uint64_t vos_cap_bounds_top(uint64_t E_raw, uint64_t B_raw, uint64_t T_ra
 }
 
 inline bool vos_in_cap_bounds(
-    uint64_t E_raw, uint64_t B_raw, uint64_t T_raw, uint64_t cap_addr, uint64_t addr, int64_t size) {
+  uint64_t E_raw,
+  uint64_t B_raw,
+  uint64_t T_raw,
+  uint64_t cap_addr,
+  uint64_t addr,
+  int64_t size
+) {
   uint64_t base36 = 0;
   uint64_t top37 = 0;
   vos_cap_bounds_parts(E_raw, B_raw, T_raw, cap_addr, base36, top37);
   if (size < 0) {
-    return addr >= base36 &&
-           static_cast<__int128>(addr) + static_cast<__int128>(size) <= static_cast<__int128>(top37);
+    return addr >= base36 && static_cast<__int128>(addr) + static_cast<__int128>(size) <= static_cast<__int128>(top37);
   }
   return addr >= base36 && addr <= top37 && static_cast<uint64_t>(size) <= (top37 - addr);
 }
