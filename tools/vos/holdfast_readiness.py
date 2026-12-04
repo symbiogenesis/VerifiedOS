@@ -35,6 +35,9 @@ _NON_ACCEPTANCE_TOP_FLAGS: Final[tuple[str, ...]] = (
     "production_admission",
     "full_machine_refinement_closed",
 )
+_PACKET_SOURCE: Final = "examples/first_slice.hf"
+_PACKET_SOURCE_CORE: Final = "tools/toolchain/packet_source_core.py"
+_PACKET_SOURCE_CORE_PROOF: Final = "tools/rocq/packet_authored_core.v"
 
 
 class ReadinessError(ValueError):
@@ -51,11 +54,13 @@ def _sha256_file(path: Path) -> str:
     return _sha256_bytes(path.read_bytes())
 
 
-def _load_json_object(path: Path, *, gzipped: bool = False) -> dict[str, Any]:
+def _load_json_object(path: Path, *, gzipped: bool = False, sha256: str | None = None) -> dict[str, Any]:
     if not path.is_file():
         raise ReadinessError(f"missing required JSON file: {path}")
     try:
         raw = path.read_bytes()
+        if sha256 is not None and _sha256_bytes(raw) != sha256:
+            raise ValueError("SHA-256 differs from comparison receipt")
         text = (gzip.decompress(raw) if gzipped else raw).decode("utf-8")
         loaded = json.loads(text, object_pairs_hook=unique_object)
     except (OSError, UnicodeDecodeError, json.JSONDecodeError, ValueError) as exc:
@@ -88,18 +93,21 @@ def _require_revision(value: object, label: str, expected: str | None = None) ->
     return revision
 
 
-def canonical_handoff_digest(payload: Mapping[str, Any]) -> str:
-    """Compute the compact canonical SHA-256 used by HoldFast handoff manifests."""
-    copy = dict(payload)
-    copy.pop("manifest_sha256", None)
-    encoded = json.dumps(
-        copy,
+def _canonical_json(payload: Mapping[str, Any]) -> bytes:
+    return json.dumps(
+        dict(payload),
         sort_keys=True,
         separators=(",", ":"),
         ensure_ascii=True,
         allow_nan=False,
     ).encode("ascii")
-    return hashlib.sha256(encoded).hexdigest()
+
+
+def canonical_handoff_digest(payload: Mapping[str, Any]) -> str:
+    """Compute the compact canonical SHA-256 used by HoldFast handoff manifests."""
+    copy = dict(payload)
+    copy.pop("manifest_sha256", None)
+    return _sha256_bytes(_canonical_json(copy))
 
 
 def _verify_protected_entry_cases(report: Mapping[str, Any], expected_revision: str, label: str) -> None:
@@ -119,7 +127,64 @@ def _verify_protected_entry_cases(report: Mapping[str, Any], expected_revision: 
                 raise ReadinessError(f"{label}.cases.truncated: expected non-null refusal_pc")
 
 
-def verify_handoff_payload(payload: dict[str, Any], *, expected_revision: str | None = None) -> dict[str, Any]:
+def _verify_handoff_source_core(handoff: Mapping[str, Any], *, required: bool) -> dict[str, Any] | None:
+    label = "handoff.local_producers.Q25at"
+    producers = handoff.get("local_producers")
+    raw_frontend = producers.get("Q25at") if isinstance(producers, dict) else None
+    frontend = raw_frontend if isinstance(raw_frontend, dict) else {}
+    live = frontend.get("live_check")
+    if not isinstance(live, dict) or "packet_source_core" not in live:
+        if required:
+            raise ReadinessError(f"{label}: missing packet source-core coverage")
+        return None
+    if (
+        handoff.get("run_live_checks") is not True
+        or handoff.get("replay_rocq") is not True
+        or live.get("ran") is not True
+        or live.get("check") != "frontend-qualification"
+        or live.get("accepted") is not True
+        or live.get("rocq_verified") is not True
+    ):
+        raise ReadinessError(f"{label}: packet source-core coverage requires accepted Rocq replay")
+
+    coverage = _as_dict(live["packet_source_core"], f"{label}.packet_source_core")
+    if (
+        type(coverage.get("schema")) is not int
+        or coverage["schema"] != 1
+        or coverage.get("item") != "Q25at"
+        or coverage.get("accepted") is not True
+        or coverage.get("deployed_claims_closed") is not False
+    ):
+        raise ReadinessError(f"{label}: malformed or overclaimed packet source-core coverage")
+
+    closure = _as_dict(handoff.get("source_closure"), "handoff.source_closure")
+    source_sha = _require_sha256(closure.get(_PACKET_SOURCE), f"handoff.source_closure.{_PACKET_SOURCE}")
+    producer_sha = _require_sha256(closure.get(_PACKET_SOURCE_CORE), f"handoff.source_closure.{_PACKET_SOURCE_CORE}")
+    _require_sha256(closure.get(_PACKET_SOURCE_CORE_PROOF), f"handoff.source_closure.{_PACKET_SOURCE_CORE_PROOF}")
+    siblings = _as_dict(frontend.get("optional_sibling_modules"), f"{label}.optional_sibling_modules")
+    if siblings.get(_PACKET_SOURCE_CORE) != producer_sha:
+        raise ReadinessError(f"{label}: packet source-core producer differs from the committed closure")
+    examples = _as_dict(live.get("example_sources"), f"{label}.live_check.example_sources")
+    core = _as_dict(coverage.get("core"), f"{label}.packet_source_core.core")
+    if core.get("deployed_claims_closed") is not False:
+        raise ReadinessError(f"{label}: packet source-core projection asserts deployed claims")
+    package = _as_dict(core.get("source_package"), f"{label}.packet_source_core.core.source_package")
+    if (
+        package.get("source_sha256") != source_sha
+        or examples.get(_PACKET_SOURCE) != source_sha
+    ):
+        raise ReadinessError(f"{label}: packet source-core source differs from the committed validator")
+
+    rocq = _as_dict(coverage.get("rocq"), f"{label}.packet_source_core.rocq")
+    if rocq.get("rocq_verified") is not True or rocq.get("axioms") != []:
+        raise ReadinessError(f"{label}: packet source-core binding requires Rocq replay with zero axioms")
+    _require_sha256(rocq.get("binding_sha256"), f"{label}.packet_source_core.rocq.binding_sha256")
+    return coverage
+
+
+def verify_handoff_payload(
+    payload: dict[str, Any], *, expected_revision: str | None = None, require_packet_source_core: bool = False,
+) -> dict[str, Any]:
     """Verify integrity, revision binding, non-acceptance flags, and toolchain IDs of a handoff JSON."""
     if type(payload.get("schema")) is not int or payload.get("schema") != 1:
         raise ReadinessError(f"handoff.schema: expected integer 1, got {payload.get('schema')!r}")
@@ -173,6 +238,7 @@ def verify_handoff_payload(payload: dict[str, Any], *, expected_revision: str | 
         "verifiedos_tools": tools,
         "deployed_claims": normalized_claims,
         "non_acceptance": dict.fromkeys(_NON_ACCEPTANCE_TOP_FLAGS, False),
+        "packet_source_core": _verify_handoff_source_core(payload, required=require_packet_source_core),
     }
 
 
@@ -297,13 +363,16 @@ def _verify_readiness_audits(
     simulator_sha: str,
     profile_sha: str,
     q25ba_comparison: Mapping[str, Any],
+    verified_handoff: Mapping[str, Any],
+    handoff_verify: Mapping[str, Any],
 ) -> dict[str, Any] | None:
     meta = q25ba_comparison.get("readiness_audits")
     has_files = any(
         (q25ba_dir / name).is_file()
         for name in ("packet-entry-audit.json", "packet-source-core.json", "smt-trial.json")
     )
-    if meta is None and not has_files:
+    coverage = verified_handoff["packet_source_core"]
+    if meta is None and not has_files and coverage is None:
         return None
     audits_out: dict[str, Any] = {}
 
@@ -338,8 +407,12 @@ def _verify_readiness_audits(
         }
 
     sc_path = q25ba_dir / "packet-source-core.json"
-    if sc_path.is_file() or (isinstance(meta, Mapping) and "Q25at_source_core" in meta):
-        sc = _load_json_object(sc_path)
+    sc_meta = meta.get("Q25at_source_core") if isinstance(meta, Mapping) else None
+    if sc_path.is_file() or sc_meta is not None or coverage is not None:
+        expected_sha = None
+        if isinstance(sc_meta, dict) and sc_meta.get("handoff_bound") is True:
+            expected_sha = _require_sha256(sc_meta.get("sha256"), "q25ba.comparison.Q25at_source_core.sha256")
+        sc = _load_json_object(sc_path, sha256=expected_sha)
         if sc.get("accepted") is not True or sc.get("deployed_claims_closed") is not False:
             raise ReadinessError("q25ba/packet-source-core.json: must be accepted with deployed_claims_closed False")
         sc_rocq = _as_dict(sc.get("rocq"), "q25ba.packet-source-core.rocq")
@@ -350,6 +423,23 @@ def _verify_readiness_audits(
             "binding_theorems": len(cast(list[Any], sc_rocq.get("binding_theorems", []))),
             "axioms": [],
         }
+        if coverage is not None:
+            normalized = {
+                **sc,
+                "rocq": {key: value for key, value in sc_rocq.items() if key not in {"compile_ms", "rocqchk_ms"}},
+            }
+            if _canonical_json(coverage) != _canonical_json(normalized):
+                raise ReadinessError("q25ba/packet-source-core.json coverage differs from handoff")
+            receipt_coverage = _as_dict(handoff_verify.get("packet_source_core"), "q25ba.handoff-verify.packet_source_core")
+            if (
+                handoff_verify.get("status") != "matched"
+                or handoff_verify.get("git_revision") != verified_handoff["revision"]
+                or handoff_verify.get("manifest_sha256") != verified_handoff["manifest_sha256"]
+                or any(handoff_verify.get(flag) is not False for flag in _NON_ACCEPTANCE_TOP_FLAGS)
+                or _canonical_json(receipt_coverage) != _canonical_json(coverage)
+            ):
+                raise ReadinessError("q25ba/handoff-verify.json packet source-core verification differs from handoff")
+            audits_out["Q25at_source_core"]["handoff_bound"] = True
 
     st_path = q25ba_dir / "smt-trial.json"
     if st_path.is_file() or (isinstance(meta, Mapping) and "Q25fe_smt_trial" in meta):
@@ -404,8 +494,19 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
     q25ba_dir, q25ba_rev = _resolve_artifact_bundle(
         ev_root, bundle_dirs["q25ba"], q25ba_comparison, "q25ba", revision
     )
+    handoff_verify_path = q25ba_dir / "handoff-verify.json"
+    handoff_verify = _load_json_object(handoff_verify_path) if handoff_verify_path.is_file() else {}
+    audit_meta = q25ba_comparison.get("readiness_audits")
+    source_core_meta = audit_meta.get("Q25at_source_core") if isinstance(audit_meta, dict) else None
+    required_source_core = "packet_source_core" in handoff_verify
+    if isinstance(source_core_meta, dict) and "handoff_bound" in source_core_meta:
+        if source_core_meta["handoff_bound"] is not True:
+            raise ReadinessError("q25ba.comparison.Q25at_source_core.handoff_bound must be True")
+        required_source_core = True
     handoff = _load_json_object(q25ba_dir / "verifiedos-handoff.json.gz", gzipped=True)
-    verified_handoff = verify_handoff_payload(handoff, expected_revision=q25ba_rev)
+    verified_handoff = verify_handoff_payload(
+        handoff, expected_revision=q25ba_rev, require_packet_source_core=required_source_core,
+    )
     tools = cast(dict[str, str], verified_handoff["verifiedos_tools"])
     ccomp_sha = tools["ccomp"]
     simulator_sha = tools["simulator"]
@@ -504,7 +605,9 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
     if q35_cfg_sha != profile_sha:
         raise ReadinessError(f"q35/report.json configuration_sha256 {q35_cfg_sha} != {profile_sha}")
 
-    readiness_audits = _verify_readiness_audits(q25ba_dir, simulator_sha, profile_sha, q25ba_comparison)
+    readiness_audits = _verify_readiness_audits(
+        q25ba_dir, simulator_sha, profile_sha, q25ba_comparison, verified_handoff, handoff_verify,
+    )
 
     live_profile_path = root / "model" / "config" / "verifiedos.json"
     live_profile_sha = _sha256_file(live_profile_path)

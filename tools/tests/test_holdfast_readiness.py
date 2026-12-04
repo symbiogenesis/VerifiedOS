@@ -8,6 +8,7 @@ import re
 import shutil
 import tempfile
 from collections.abc import Callable
+from copy import deepcopy
 from pathlib import Path
 from typing import Any
 
@@ -54,6 +55,10 @@ def _refresh_manifest_member(bundle_dir: Path, member_rel: str) -> str:
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     raw = (bundle_dir / member_rel).read_bytes()
     entry = manifest["files"][member_rel]
+    if entry.get("encoding") == "gzip":
+        entry["stored_bytes"] = len(raw)
+        entry["stored_sha256"] = hashlib.sha256(raw).hexdigest()
+        raw = gzip.decompress(raw)
     entry["bytes"] = len(raw)
     entry["sha256"] = hashlib.sha256(raw).hexdigest()
     manifest_path.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
@@ -363,11 +368,14 @@ def _refuses_tampered_readiness_audit_receipts() -> None:
             "raw_entry_exclusion": {"guard_binding": "STB_GLOBAL", "raw_binding": "STB_LOCAL"},
             "cold_branch_control": {"scanner_refused": True, "sail_passing_trace_matches": True},
         }
-        valid_sc = {
-            "accepted": True,
-            "deployed_claims_closed": False,
-            "rocq": {"rocq_verified": True, "axioms": [], "core_theorems": ["a"], "binding_theorems": ["b"]},
-        }
+        sc_path = q25ba_dir / "packet-source-core.json"
+        valid_sc = (
+            json.loads(sc_path.read_bytes()) if sc_path.is_file() else {
+                "accepted": True,
+                "deployed_claims_closed": False,
+                "rocq": {"rocq_verified": True, "axioms": [], "core_theorems": ["a"], "binding_theorems": ["b"]},
+            }
+        )
         valid_st = {
             "production_admission": False,
             "rocq_replay": {"replayed": True, "search_disabled": True, "zero_axioms": True, "reported_axioms": []},
@@ -375,7 +383,8 @@ def _refuses_tampered_readiness_audit_receipts() -> None:
         }
 
         _write_q25ba_json("packet-entry-audit.json", valid_ea)
-        _write_q25ba_json("packet-source-core.json", valid_sc)
+        if not sc_path.is_file():
+            _write_q25ba_json("packet-source-core.json", valid_sc)
         _write_q25ba_json("smt-trial.json", valid_st)
         ok_card = holdfast_readiness.verify_active_pin(root)
         ensure("q25fe_reflective_smt_checker" in ok_card["ready_locally"], "expected readiness audit flags")
@@ -392,13 +401,15 @@ def _refuses_tampered_readiness_audit_receipts() -> None:
 
         bad_sc = json.loads(json.dumps(valid_sc))
         bad_sc["deployed_claims_closed"] = True
+        sc_raw = sc_path.read_bytes()
         _write_q25ba_json("packet-source-core.json", bad_sc)
         _expect_readiness_error(
-            "deployed_claims_closed False",
+            "deployed_claims_closed False|SHA-256 differs from comparison receipt",
             lambda: holdfast_readiness.verify_active_pin(root),
             "tampered packet-source-core",
         )
-        _write_q25ba_json("packet-source-core.json", valid_sc)
+        sc_path.write_bytes(sc_raw)
+        _recompute_pin_replay_sha(root, "q25ba", _refresh_manifest_member(q25ba_dir, sc_path.name))
 
         bad_st = json.loads(json.dumps(valid_st))
         bad_st["rocq_replay"]["search_disabled"] = False
@@ -407,6 +418,98 @@ def _refuses_tampered_readiness_audit_receipts() -> None:
             "search-off zero-axiom",
             lambda: holdfast_readiness.verify_active_pin(root),
             "tampered smt-trial",
+        )
+
+
+def _source_core_coverage_matches_retained_reports() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp) / "VerifiedOS"
+        _copy_pin_checkout(root)
+        pin = holdfast_pin.load_pin(root)
+        q25ba = root / holdfast_pin.EVIDENCE_REL / Path(pin["replays"]["q25ba"]["path"]).parent
+        handoff_name = "verifiedos-handoff.json.gz"
+        verify_name = "handoff-verify.json"
+        core_name = "packet-source-core.json"
+        handoff = json.loads(gzip.decompress((q25ba / handoff_name).read_bytes()))
+        verify = json.loads((q25ba / verify_name).read_bytes())
+        core = json.loads((q25ba / core_name).read_bytes())
+        comparison = json.loads((q25ba / "comparison.json").read_bytes())
+        sub = comparison["readiness_audits"]["Q25at_source_core"]
+
+        def write_member(name: str, payload: dict[str, Any]) -> None:
+            raw = (json.dumps(payload, indent=2, sort_keys=True) + "\n").encode()
+            path = q25ba / name
+            path.write_bytes(gzip.compress(raw) if path.suffix == ".gz" else raw)
+            _recompute_pin_replay_sha(root, "q25ba", _refresh_manifest_member(q25ba, name))
+
+        def write_handoff(payload: dict[str, Any], receipt: dict[str, Any]) -> None:
+            payload["manifest_sha256"] = holdfast_readiness.canonical_handoff_digest(payload)
+            write_member(handoff_name, payload)
+            write_member(verify_name, {**receipt, "manifest_sha256": payload["manifest_sha256"]})
+
+        coverage = {
+            **core,
+            "rocq": {key: value for key, value in core["rocq"].items() if key not in {"compile_ms", "rocqchk_ms"}},
+        }
+        handoff["local_producers"]["Q25at"]["live_check"]["packet_source_core"] = coverage
+        verify["packet_source_core"] = coverage
+        sub["handoff_bound"] = True
+        write_member("comparison.json", comparison)
+        write_handoff(handoff, verify)
+
+        audits = holdfast_readiness.verify_active_pin(root)["readiness_audits"]
+        ensure(audits["Q25at_source_core"]["handoff_bound"] is True, "source-core handoff must be bound")
+
+        for field, message in (
+            ("tools/rocq/packet_authored_core.v", "packet_authored_core.v"),
+            ("tools/toolchain/packet_source_core.py", "producer differs from the committed closure"),
+            ("examples/first_slice.hf", "committed validator"),
+        ):
+            altered = deepcopy(handoff)
+            altered["source_closure"][field] = "f" * 64
+            if field.endswith(".v"):
+                del altered["source_closure"][field]
+            write_handoff(altered, verify)
+            _expect_readiness_error(message, lambda: holdfast_readiness.verify_active_pin(root), field)
+
+        write_handoff(handoff, verify)
+        bad_core = deepcopy(core)
+        bad_core["core"]["proof_erasure_runtime_projection_identical"] = 1
+        write_member(core_name, bad_core)
+        sub["sha256"] = hashlib.sha256((q25ba / core_name).read_bytes()).hexdigest()
+        write_member("comparison.json", comparison)
+        _expect_readiness_error(
+            "coverage differs from handoff",
+            lambda: holdfast_readiness.verify_active_pin(root),
+            "source-core report with a rehashed type substitution",
+        )
+        write_member(core_name, core)
+        sub["sha256"] = hashlib.sha256((q25ba / core_name).read_bytes()).hexdigest()
+        write_member("comparison.json", comparison)
+
+        no_verdict_coverage = {key: value for key, value in verify.items() if key != "packet_source_core"}
+        write_handoff(handoff, no_verdict_coverage)
+        _expect_readiness_error(
+            "handoff-verify.packet_source_core",
+            lambda: holdfast_readiness.verify_active_pin(root),
+            "omitted verification receipt coverage",
+        )
+
+        no_manifest_coverage = deepcopy(handoff)
+        del no_manifest_coverage["local_producers"]["Q25at"]["live_check"]["packet_source_core"]
+        write_handoff(no_manifest_coverage, no_verdict_coverage)
+        _expect_readiness_error(
+            "missing packet source-core coverage",
+            lambda: holdfast_readiness.verify_active_pin(root),
+            "omitted source-core coverage required by comparison",
+        )
+        del sub["handoff_bound"]
+        write_member("comparison.json", comparison)
+        write_handoff(no_manifest_coverage, verify)
+        _expect_readiness_error(
+            "missing packet source-core coverage",
+            lambda: holdfast_readiness.verify_active_pin(root),
+            "omitted source-core coverage required by the verification receipt",
         )
 
 
@@ -419,5 +522,6 @@ def cases() -> list[Case]:
         Case("holdfast-readiness-premature-claim-refused", _refuses_premature_deployed_claim_or_acceptance),
         Case("holdfast-readiness-reused-bundles-follow-reused-from", _reused_q25ba_q25bb_bundles_follow_reused_from),
         Case("holdfast-readiness-tampered-audit-receipts-refused", _refuses_tampered_readiness_audit_receipts),
+        Case("holdfast-readiness-source-core-coverage-bound", _source_core_coverage_matches_retained_reports),
         Case("holdfast-readiness-portable-bundle-positive-and-refusals", _portable_bundle_positive_and_tamper_refusals),
     ]
