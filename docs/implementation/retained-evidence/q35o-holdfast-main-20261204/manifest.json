@@ -1,22 +1,22 @@
 {
   "files": {
     "commands.json": {
-      "bytes": 15269,
+      "bytes": 15124,
       "encoding": "identity",
       "path": "commands.json",
-      "sha256": "b224f8d7e8634c1a26ef4035acfb5a6e0af7c60f91f713d8a29ac5c81c7aa139"
+      "sha256": "d7c4e08091a8f172bd03d96e77d7c3407b925bf9b9f201f9da9b3bb55eece4c6"
     },
     "comparison.json": {
       "bytes": 1199,
       "encoding": "identity",
       "path": "comparison.json",
-      "sha256": "f43240da93713496972420554e91e07e98847ee86a5144f85bc5af868accb92b"
+      "sha256": "5a507f72817fda6a073bcc3505cf7a0be61a8cea2f6d1baf3e0a35b9681dc420"
     },
     "inputs.json": {
       "bytes": 697,
       "encoding": "identity",
       "path": "inputs.json",
-      "sha256": "959c7ccce888e60d332297745d5d1821367f07004b1ce7392be3bb3d4b13dd2e"
+      "sha256": "46f718ff81ff5ba154f8d538fe85d50b66554737167ad5540a995535e9dfc6b3"
     },
     "library-inputs-before.json": {
       "bytes": 141850,
@@ -25,26 +25,22 @@
       "sha256": "13571c2dc44e92dd3dc5345f9ff01a11ad44a943dbe0153c4de81f516df13032"
     },
     "matched-reading-digests.json.gz": {
-      "bytes": 1897423,
-      "encoding": "gzip",
+      "bytes": 467018,
+      "encoding": "identity",
       "path": "matched-reading-digests.json.gz",
-      "sha256": "986f8a38bd6c81f8c15871d6818e65306a16c9d5b9481a1f324c6608f71aeda9",
-      "stored_bytes": 465533,
-      "stored_sha256": "b252e4692a70fc24c57db72f2bb480a4cc643f95e6264c0e5131ff34e33d0362"
+      "sha256": "dd8adc1d8586bc7421ee487f07279e1cc10f847eff52bad4aae156011b8d0b67"
     },
     "original-main.stderr": {
-      "bytes": 1176,
+      "bytes": 1152,
       "encoding": "identity",
       "path": "original-main.stderr",
-      "sha256": "4b3a3574cdcc1e3beb5841dfc41d6cbc13ad7450283649923e80c1d6a65bae67"
+      "sha256": "4d74d81f0370d06c7c4b78fcc6a0c294e90d88c1a00cb748d9f35d8c614e6a8e"
     },
     "original-types.stderr.gz": {
-      "bytes": 237117,
-      "encoding": "gzip",
+      "bytes": 6742,
+      "encoding": "identity",
       "path": "original-types.stderr.gz",
-      "sha256": "0588cacc1e0a9acde8561c3fda2106ae6f151792a97fb9f68c03a2e82cd554bc",
-      "stored_bytes": 6745,
-      "stored_sha256": "2603a2842216eafd466c3d70d65555a7dccef96c4b29807cdf96f51555f90049"
+      "sha256": "ab464e44429cfb86dff550404c8f4fbb1785c647d50de0a36d8dda3931bbf6f5"
     }
   }
 }

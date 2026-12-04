@@ -33,9 +33,9 @@
     "rv64d.riscv_ui64ToF32",
     "rv64d.riscv_ui64ToF64"
   ],
-  "kernel_check_command": "/root/.opam/verifiedos-rocq-9.3.0-ocaml-5.4.1/bin/rocq check -silent -o -boot -R /root/.opam/verifiedos-rocq-9.3.0-ocaml-5.4.1/lib/coq/theories Corelib -Q /root/.opam/verifiedos-rocq-9.3.0-ocaml-5.4.1/lib/coq/user-contrib/Stdlib Stdlib -Q /root/build/fanout-retained/4b3b843a3b9fe80d0323/holdfast-20261124-canonical/lane/replay-inputs/private/lib/coq/user-contrib/stdpp stdpp -R /root/build/fanout-retained/4b3b843a3b9fe80d0323/holdfast-20261124-canonical/lane/replay-inputs/canonical-support SailStdpp -R /root/build/lane-q35o-refresh-20261204/strict-candidate   rv64d",
+  "kernel_check_command": "/root/.opam/verifiedos-rocq-9.3.0-ocaml-5.4.1/bin/rocq check -silent -o -boot -R /root/.opam/verifiedos-rocq-9.3.0-ocaml-5.4.1/lib/coq/theories Corelib -Q /root/.opam/verifiedos-rocq-9.3.0-ocaml-5.4.1/lib/coq/user-contrib/Stdlib Stdlib -Q /root/build/fanout-retained/4b3b843a3b9fe80d0323/holdfast-20261124-canonical/lane/replay-inputs/private/lib/coq/user-contrib/stdpp stdpp -R /root/build/fanout-retained/4b3b843a3b9fe80d0323/holdfast-20261124-canonical/lane/replay-inputs/canonical-support SailStdpp -R /root/build/lane-perf-q35o-refresh/strict-candidate   rv64d",
   "kernel_check_exit_code": 0,
   "kernel_stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
   "kernel_stderr_sha256": "50718d7209ba9a991d6307d6b75bc5f2596b83cfad539365c5ac1ca236bcc769",
-  "elapsed_seconds": 45.877
+  "elapsed_seconds": 19.742
 }

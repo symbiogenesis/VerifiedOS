@@ -1,6 +1,6 @@
 {
-  "checkout": "33508d2a79a4cfcd1699d202003441ebd15c8c06",
-  "generation_receipt_sha256": "1191e745f7d8c999ace568b7f306588377306353e167cc14e58453f13b176297",
+  "checkout": "305c07509dc2ae5925ab97ab14aab927ec166d95",
+  "generation_receipt_sha256": "dcac0ed84375483c2135eab4567651693b092f88de1b36ec82b99427579c19ca",
   "rocq_version": "The Rocq Prover, version 9.3.0\ncompiled with OCaml 5.4.1",
   "rocq_sha256": "e514e102881b5501b5d4d665e191ac1d0a8429e1a30094a719e73dfb1b545e90",
   "plugin_sha256": "3f2fb3bdbbc3eb31e9e48afc299f7b1da0f13d9bbbde18b01795c39cf920f821",
@@ -24,7 +24,7 @@
         "/root/build/fanout-retained/4b3b843a3b9fe80d0323/holdfast-20261124-canonical/lane/replay-inputs/canonical-support",
         "SailStdpp",
         "-R",
-        "/root/build/lane-q35o-refresh-20261204/strict-candidate",
+        "/root/build/lane-perf-q35o-refresh/strict-candidate",
         "",
         "-q",
         "-w",
@@ -32,10 +32,10 @@
         "-set",
         "Default Goal Selector=!",
         "-disallow-sprop",
-        "/root/build/lane-q35o-refresh-20261204/strict-candidate/riscv_extras.v"
+        "/root/build/lane-perf-q35o-refresh/strict-candidate/riscv_extras.v"
       ],
       "source_sha256": "915b983983421afcacb14a534c50f56619dd85a5bbb35097bb595c3116a9089e",
-      "elapsed_seconds": 0.8115635450012633,
+      "elapsed_seconds": 0.5346510950039374,
       "exit": 0,
       "diagnostics": {
         "stdout": {
@@ -49,8 +49,8 @@
           "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         }
       },
-      "object_bytes": 5445,
-      "object_sha256": "7fe3934edbc8e1718865421399ec74851a61705508d746e0226175af6d3f4ce6"
+      "object_bytes": 5441,
+      "object_sha256": "aafdec42bdf3d5ee68010f4097632716b3a09e3dfe62edbb03c92901014e145f"
     },
     {
       "name": "rv64d_types.v",
@@ -71,7 +71,7 @@
         "/root/build/fanout-retained/4b3b843a3b9fe80d0323/holdfast-20261124-canonical/lane/replay-inputs/canonical-support",
         "SailStdpp",
         "-R",
-        "/root/build/lane-q35o-refresh-20261204/strict-candidate",
+        "/root/build/lane-perf-q35o-refresh/strict-candidate",
         "",
         "-q",
         "-w",
@@ -79,10 +79,10 @@
         "-set",
         "Default Goal Selector=!",
         "-disallow-sprop",
-        "/root/build/lane-q35o-refresh-20261204/strict-candidate/rv64d_types.v"
+        "/root/build/lane-perf-q35o-refresh/strict-candidate/rv64d_types.v"
       ],
       "source_sha256": "776bc8f9e08efa63dbb767726506de988240791e847043d5fe6322c572ab97d8",
-      "elapsed_seconds": 14.425031771999784,
+      "elapsed_seconds": 8.482221033002133,
       "exit": 0,
       "diagnostics": {
         "stdout": {
@@ -96,8 +96,8 @@
           "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         }
       },
-      "object_bytes": 4653157,
-      "object_sha256": "76b8d3b681dc022f10a5faa77f2a24adaa6d77e8cb54bba25bc101ed387f5b0c"
+      "object_bytes": 4653153,
+      "object_sha256": "e66ec473f4fecc1566cc774f4c035b8a9fd5dfa353b4f9a05c1fc9240fe55906"
     },
     {
       "name": "rv64d.v",
@@ -118,7 +118,7 @@
         "/root/build/fanout-retained/4b3b843a3b9fe80d0323/holdfast-20261124-canonical/lane/replay-inputs/canonical-support",
         "SailStdpp",
         "-R",
-        "/root/build/lane-q35o-refresh-20261204/strict-candidate",
+        "/root/build/lane-perf-q35o-refresh/strict-candidate",
         "",
         "-q",
         "-w",
@@ -126,10 +126,10 @@
         "-set",
         "Default Goal Selector=!",
         "-disallow-sprop",
-        "/root/build/lane-q35o-refresh-20261204/strict-candidate/rv64d.v"
+        "/root/build/lane-perf-q35o-refresh/strict-candidate/rv64d.v"
       ],
-      "source_sha256": "1a8dfaa4ed477ccf9d21291c416b1f3461488ec0342a49a6d400a98c71feab93",
-      "elapsed_seconds": 52.31677052300074,
+      "source_sha256": "82c5dbcdd24da2233509d31916c72b3b20ce17fafaf6008283b3f5500921091e",
+      "elapsed_seconds": 25.351051764002477,
       "exit": 0,
       "diagnostics": {
         "stdout": {
@@ -143,8 +143,8 @@
           "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         }
       },
-      "object_bytes": 5222880,
-      "object_sha256": "c03fd8f1684fb9377734fd1750df7e4ed75d9da5aaf0e166f37705e4982dee9c"
+      "object_bytes": 5230333,
+      "object_sha256": "a389708c6cbff35541570ec04cddcbf2b14881765d58471cfe8726bcf66da0d9"
     }
   ]
 }

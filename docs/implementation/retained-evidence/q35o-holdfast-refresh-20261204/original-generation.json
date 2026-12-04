@@ -37,7 +37,7 @@
   },
   "checkout": {
     "model_dirty": false,
-    "revision": "33508d2a79a4cfcd1699d202003441ebd15c8c06"
+    "revision": "305c07509dc2ae5925ab97ab14aab927ec166d95"
   },
   "command": [
     "/root/.opam/verifiedos-sail-0.20.3-ocaml-5.4.1/bin/sail",
@@ -63,8 +63,8 @@
     "--all-modules",
     "riscv.sail_project"
   ],
-  "elapsed_seconds": 535.834,
-  "finished_at": "2026-12-04T04:37:35Z",
+  "elapsed_seconds": 208.719,
+  "finished_at": "2026-12-04T05:33:16Z",
   "format": "verifiedos-rocq-term-1",
   "inputs": {
     "configuration": {
@@ -76,13 +76,13 @@
       "sha256": "e22ce7fca44ab5abb625fc17288ef5adbeb37f1bc52d4c2e85133c0e831c5bfe"
     },
     "sources": {
-      "aggregate": "07c0a1a51c42362c1a3af2ac159a8d3bc17fc8de09da0d354d41ce7948f43c3d",
+      "aggregate": "ab67c310f8cb99069a5c548c9c1ef53f85f78561e7219baa371033bd52285af5",
       "files": 133,
       "sha256": {
         "model/model/core/addr_checks.sail": "95719808062e1e1cf168dabd46c1fa1fb548705bbcfdb1d65f00e19f71f91c44",
         "model/model/core/addr_checks_common.sail": "7089db8f9641d448872104951d9b6249ca4467bf5b4c280d51240b851f9685a5",
         "model/model/core/arithmetic.sail": "e96d68eadd62816e02e5bed6ff428aa2098df37294675f066284370eb21dfcde",
-        "model/model/core/callbacks.sail": "7d77adbdb962bddd1a2022299e9af2d94291b2c7ba10c0f95372ab974fa591ec",
+        "model/model/core/callbacks.sail": "98089b59d9087f885c68ae19395a2ced5c71ae985cfa19efe46f46b623ae3da3",
         "model/model/core/cap_causes.sail": "791d73010321f02beba10b65966305a3a26eb872ca1961a603271e2cf38a737b",
         "model/model/core/cap_common.sail": "6f6754875956f64af7f3ed3424a40a3f71945b4586b58576f03f584325ccc4b6",
         "model/model/core/cap_format.sail": "15bdd637318720551243d0f7a94d60e57870abe4bca6d5c5b099c3e24d92766a",
@@ -96,7 +96,7 @@
         "model/model/core/isa_version.sail": "4e34b21b46dc97ac836edfef40a5dba0c507bc79dd5d60e98659e35e18aef875",
         "model/model/core/mem_access_types.sail": "3f8e1eef9bd467fdb2d7cc7a3eea22ebe22ac03ecd0a7649da20a68115d70405",
         "model/model/core/mem_addrtype.sail": "a919c38d9e71cf400fac088935b58c107ab412d16713be5edd8e107276fef49e",
-        "model/model/core/mem_metadata.sail": "6f6ec6b80e8ed63c0330c21926197671738a478f811dcf0ce87d33f06bfe2718",
+        "model/model/core/mem_metadata.sail": "bc5726c1f941d4d1b3faac8f368195cfa7a20b531ff4ccb326ad944d1b14b1a4",
         "model/model/core/mem_type_utils.sail": "43de9b08fd062335d0abf416fa8b38e94a25ca6be09531e33b4b9340fda00860",
         "model/model/core/memory_class.sail": "53522e98770c4d737addb79a2a9e21e0f66aa0b19992001e3a5f3106401f2fef",
         "model/model/core/pc_access.sail": "9c33e2910ac8be84005128f06dc25e2336eb33080fbd98553d13270ba5989282",
@@ -128,8 +128,8 @@
         "model/model/extensions/B/zbs_insts.sail": "5588f7af349c68f274b025bddbb8baf06fed6bc296ecd62413d7ec333c3bd8f1",
         "model/model/extensions/CHERI/cheri_custom.sail": "e3feb405f424392724930ddf2bafad70ff41b754486c7c6093d1a0c8ef2b51ab",
         "model/model/extensions/CHERI/cheri_insts.sail": "42dc2225714300f6b3da42db76565344475757135c24edb2619d75a5b09823bc",
-        "model/model/extensions/CHERI/cheri_mem.sail": "6b9329d9766573ac0e84d6a0e502bfce7e565f4e21acd42a5d3a99699b0e25f5",
-        "model/model/extensions/I/base_insts.sail": "84418c1a688d7f4feb2bfae28703ad3fc13a0ebe6a902b85bc99aebc1cfa3320",
+        "model/model/extensions/CHERI/cheri_mem.sail": "9d48db0e19f147e12e8d8609de8fdd425bd22e97ef2277cd50dfb30c8cd2c085",
+        "model/model/extensions/I/base_insts.sail": "19ddfd30e694e2f1c9a6fc5e5ea4198b4e14ad71e3799394072a55cb47ca035b",
         "model/model/extensions/I/base_types.sail": "dc2a3b901c8efeb34d1f84941156a56eb34f2493649c398a386618737b871f0e",
         "model/model/extensions/K/types_kext.sail": "51281682c4f8ebf7a1077f8d0e1c833bdbdbac3a2c9933dc91eaec00c72f955c",
         "model/model/extensions/K/zbkb_insts.sail": "a99b38cbf1aca7d9e1084556dd20b70095dde817d4223f2face83e2b1f96a01e",
@@ -176,18 +176,18 @@
         "model/model/main/main.sail": "98ff133f1ab17a1ba4367c0c73ac02a25d9bb5f2c1f43fac5df3d50d59188698",
         "model/model/postlude/cap_traps.sail": "b5fba48ca9ef29aa61ad51f72589200b3d1467ad09464660a127bd5c3637ec99",
         "model/model/postlude/csr_end.sail": "529b5b345654a23d081d21d259edca876745920d0d63f7dc4026430d63fd4c47",
-        "model/model/postlude/decode_ext.sail": "f189b14dcdb590830da38d0f0a09cfcb2899d4deb50919525ce3eabe03cadd9b",
+        "model/model/postlude/decode_ext.sail": "e061916f1c3de928b7b4d05d7e0753876f572728e8b419b7191623f70ece6cb7",
         "model/model/postlude/device_tree.sail": "9882cb059b7fbe7a2790b792ffa07d58929cbe053dc851351dc27ea554b4333d",
-        "model/model/postlude/fetch.sail": "c2eeb583c556356d02a381b31ca77cfaae7f1a2caa105bf265aa7233dd3469c4",
+        "model/model/postlude/fetch.sail": "58060e80d1817d5790680ac0b1baf8f8f21e0ecbd4164c088b0e8d6ca6ec8e22",
         "model/model/postlude/fetch_rvfi.sail": "b091da17f4c8c0336e3b7150fd318a53e38ceb4ae3c7893e41dd707c438c7b15",
         "model/model/postlude/insts_end.sail": "81e6ff368953cdbcab1efb0ac9281cb94b0ea450471494ccdcae7740c2369f7f",
         "model/model/postlude/model.sail": "7156bc7b2295025dea3a05d23a5013efbf06735401d90eb42d2954c3add02f6c",
-        "model/model/postlude/step.sail": "f8c48783a52f59fb2b5ab56183c230b14484f0bd61b9beeb99db5392c05edc97",
+        "model/model/postlude/step.sail": "2aed14c16dc17eff89fbdf3add4bf8a31040b3a6514d9f608e13ab1264fea678",
         "model/model/postlude/step_common.sail": "3ef928dfbbaa5bd4a80d9efc153e64dcfaa0e805782c761b815781440541d58d",
         "model/model/postlude/step_ext.sail": "146fc9baf6eaa07a2ff94cf9604411c65b7fee0a4824eef22d51ba03135444bb",
         "model/model/postlude/validate_config.sail": "7f4b407ec9465b3a2ee2cd4a0c037eb715fd913a1060c557af30a96107457bf6",
         "model/model/prelude/errors.sail": "2d848d05bd6b20ccfeb054d639aef4c2e03692aa1dfb5d356544e99ecae97d3a",
-        "model/model/prelude/prelude.sail": "9ce365afb198d91e60fcb493569ca1098f5f15c867f2145a10bb06b3c36aa7ff",
+        "model/model/prelude/prelude.sail": "6bace0d5fff6059f12e9a70c8dd22faa337a03696810de25a74d2b55d04b08dd",
         "model/model/sys/block_device.sail": "ff9547494a6289a465a47fe6ad73c3227bf44740c1b5996d55f0745b630703c6",
         "model/model/sys/callbacks.sail": "fa31b6d0ebee8ad922e5c468682b88911a2f4af126ac9c22f11c53e5a794e1d2",
         "model/model/sys/insts_begin.sail": "b320608d1eedde95ca55d48ceb04d6e4651182e310d4e688ce2f28fd2461f4b1",
@@ -221,9 +221,9 @@
   },
   "outputs": {
     "rv64d.v": {
-      "bytes": 3912290,
-      "lines": 73707,
-      "sha256": "ad132d225a6b50864a1242d04ac1b7961063cfa0cc249cf432ed5d84162856aa"
+      "bytes": 3916752,
+      "lines": 73815,
+      "sha256": "bc5bd66924ea6f0051270107bc45830f04cd7f1428ffbd1a8e981d4654abf12d"
     },
     "rv64d_types.v": {
       "bytes": 507698,
@@ -237,7 +237,7 @@
     "library": "every file ending .sail under `sail --dir`/lib, keyed relative to it, aggregated as the sources are",
     "sources": "the files `sail riscv.sail_project --all-modules --list-files-separated ';'` lists from model/model, keyed by repository path; the aggregate is the SHA-256 of the lines `<sha256>  <path>` sorted by path, each ending in a newline"
   },
-  "started_at": "2026-12-04T04:28:39Z",
+  "started_at": "2026-12-04T05:29:47Z",
   "target": "generated_rocq_rv64d",
   "toolchain": {
     "library": {
@@ -308,61 +308,61 @@
     },
     "loaded_plugins": [
       {
-        "path": "/root/build/lane-q35o-refresh-20261204/plugins-stock/sail_plugin_latex.cmxs",
+        "path": "/root/build/fanout-retained/3c393c9118dae88de8c2/q35o-refresh-20261204/lane/plugins-stock/sail_plugin_latex.cmxs",
         "sha256": "825543bb3e6f5e255bb79000213a8624592dd0653ad21ce3ea07995afb310569",
         "version": ""
       },
       {
-        "path": "/root/build/lane-q35o-refresh-20261204/plugins-stock/sail_plugin_coq.cmxs",
+        "path": "/root/build/fanout-retained/3c393c9118dae88de8c2/q35o-refresh-20261204/lane/plugins-stock/sail_plugin_coq.cmxs",
         "sha256": "1d12cc9bff610853d3f6478cb4f031b396da4b86fb90fafd7d4ee95b29ef8ce1",
         "version": ""
       },
       {
-        "path": "/root/build/lane-q35o-refresh-20261204/plugins-stock/sail_plugin_lean.cmxs",
+        "path": "/root/build/fanout-retained/3c393c9118dae88de8c2/q35o-refresh-20261204/lane/plugins-stock/sail_plugin_lean.cmxs",
         "sha256": "503386b8aadb4fabbde17565d8d3180e40971af908d38cf40010847306d9ed99",
         "version": ""
       },
       {
-        "path": "/root/build/lane-q35o-refresh-20261204/plugins-stock/sail_plugin_sv.cmxs",
+        "path": "/root/build/fanout-retained/3c393c9118dae88de8c2/q35o-refresh-20261204/lane/plugins-stock/sail_plugin_sv.cmxs",
         "sha256": "3a424c95d1a3d86088734c75e500e75943edb0240072c27d6ee811aea2f83351",
         "version": ""
       },
       {
-        "path": "/root/build/lane-q35o-refresh-20261204/plugins-stock/sail_plugin_smt.cmxs",
+        "path": "/root/build/fanout-retained/3c393c9118dae88de8c2/q35o-refresh-20261204/lane/plugins-stock/sail_plugin_smt.cmxs",
         "sha256": "e9885b1ed1f333386e763f200a9b982d297ea543284e54963314f03672d11bd1",
         "version": ""
       },
       {
-        "path": "/root/build/lane-q35o-refresh-20261204/plugins-stock/sail_plugin_lem.cmxs",
+        "path": "/root/build/fanout-retained/3c393c9118dae88de8c2/q35o-refresh-20261204/lane/plugins-stock/sail_plugin_lem.cmxs",
         "sha256": "b2d2aa9e4f681b9d3b5412b7f783c07f6865392dc9ecbf0352adfa1c96642070",
         "version": ""
       },
       {
-        "path": "/root/build/lane-q35o-refresh-20261204/plugins-stock/sail_plugin_output.cmxs",
+        "path": "/root/build/fanout-retained/3c393c9118dae88de8c2/q35o-refresh-20261204/lane/plugins-stock/sail_plugin_output.cmxs",
         "sha256": "e6e831ea6580e6d98ffde493087be978792285012a22e97077bf5fff0a08c1b0",
         "version": ""
       },
       {
-        "path": "/root/build/lane-q35o-refresh-20261204/plugins-stock/sail_plugin_ocaml.cmxs",
+        "path": "/root/build/fanout-retained/3c393c9118dae88de8c2/q35o-refresh-20261204/lane/plugins-stock/sail_plugin_ocaml.cmxs",
         "sha256": "1b7b0643090f8d415108c668df3d7bc926237074a06277a3ddb0f0507b26ddb9",
         "version": ""
       },
       {
-        "path": "/root/build/lane-q35o-refresh-20261204/plugins-stock/sail_plugin_c.cmxs",
+        "path": "/root/build/fanout-retained/3c393c9118dae88de8c2/q35o-refresh-20261204/lane/plugins-stock/sail_plugin_c.cmxs",
         "sha256": "652eecd4fe77b093e653e0cf154f66633caab8859e06bbb4ed950d3e947ef2b8",
         "version": ""
       },
       {
-        "path": "/root/build/lane-q35o-refresh-20261204/plugins-stock/sail_plugin_doc.cmxs",
+        "path": "/root/build/fanout-retained/3c393c9118dae88de8c2/q35o-refresh-20261204/lane/plugins-stock/sail_plugin_doc.cmxs",
         "sha256": "8ba51e6dd365ac10eafd897878d064582b81d0a1f1885d42c65af3496c231c98",
         "version": ""
       }
     ],
     "plugin_directories": [
-      "/root/build/lane-q35o-refresh-20261204/plugins-stock"
+      "/root/build/fanout-retained/3c393c9118dae88de8c2/q35o-refresh-20261204/lane/plugins-stock"
     ],
     "rocq_plugin": {
-      "path": "/root/build/lane-q35o-refresh-20261204/plugins-stock/sail_plugin_coq.cmxs",
+      "path": "/root/build/fanout-retained/3c393c9118dae88de8c2/q35o-refresh-20261204/lane/plugins-stock/sail_plugin_coq.cmxs",
       "sha256": "1d12cc9bff610853d3f6478cb4f031b396da4b86fb90fafd7d4ee95b29ef8ce1",
       "version": ""
     },

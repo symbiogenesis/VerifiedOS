@@ -18,12 +18,12 @@
       "/root/build/fanout-retained/4b3b843a3b9fe80d0323/holdfast-20261124-canonical/lane/replay-inputs/canonical-support",
       "SailStdpp",
       "-R",
-      "/root/build/lane-q35o-refresh-20261204/frozen-main/original",
+      "/root/build/lane-perf-q35o-refresh/frozen-main/original",
       "",
-      "/root/build/lane-q35o-refresh-20261204/frozen-main/original/riscv_extras.v"
+      "/root/build/lane-perf-q35o-refresh/frozen-main/original/riscv_extras.v"
     ],
-    "cwd": "/root/build/lane-q35o-refresh-20261204/frozen-main/original",
-    "elapsed_seconds": 0.598,
+    "cwd": "/root/build/lane-perf-q35o-refresh/frozen-main/original",
+    "elapsed_seconds": 0.362,
     "exit": 0,
     "mode": "original",
     "phase": "compile_riscv_extras.v",
@@ -55,18 +55,18 @@
       "/root/build/fanout-retained/4b3b843a3b9fe80d0323/holdfast-20261124-canonical/lane/replay-inputs/canonical-support",
       "SailStdpp",
       "-R",
-      "/root/build/lane-q35o-refresh-20261204/frozen-main/original",
+      "/root/build/lane-perf-q35o-refresh/frozen-main/original",
       "",
-      "/root/build/lane-q35o-refresh-20261204/frozen-main/original/rv64d_types.v"
+      "/root/build/lane-perf-q35o-refresh/frozen-main/original/rv64d_types.v"
     ],
-    "cwd": "/root/build/lane-q35o-refresh-20261204/frozen-main/original",
-    "elapsed_seconds": 29.781,
+    "cwd": "/root/build/lane-perf-q35o-refresh/frozen-main/original",
+    "elapsed_seconds": 8.358,
     "exit": 0,
     "mode": "original",
     "phase": "compile_rv64d_types.v",
     "stderr": {
-      "bytes": 237117,
-      "sha256": "0588cacc1e0a9acde8561c3fda2106ae6f151792a97fb9f68c03a2e82cd554bc"
+      "bytes": 232973,
+      "sha256": "8c8ceccfaf7460d9de54bea40d93b5ac179f78b0d689ab6635bd9fb3a7cb9d56"
     },
     "stdout": {
       "bytes": 0,
@@ -92,18 +92,18 @@
       "/root/build/fanout-retained/4b3b843a3b9fe80d0323/holdfast-20261124-canonical/lane/replay-inputs/canonical-support",
       "SailStdpp",
       "-R",
-      "/root/build/lane-q35o-refresh-20261204/frozen-main/original",
+      "/root/build/lane-perf-q35o-refresh/frozen-main/original",
       "",
-      "/root/build/lane-q35o-refresh-20261204/frozen-main/original/rv64d.v"
+      "/root/build/lane-perf-q35o-refresh/frozen-main/original/rv64d.v"
     ],
-    "cwd": "/root/build/lane-q35o-refresh-20261204/frozen-main/original",
-    "elapsed_seconds": 62.742,
+    "cwd": "/root/build/lane-perf-q35o-refresh/frozen-main/original",
+    "elapsed_seconds": 25.561,
     "exit": 0,
     "mode": "original",
     "phase": "compile_rv64d.v",
     "stderr": {
-      "bytes": 1176,
-      "sha256": "4b3a3574cdcc1e3beb5841dfc41d6cbc13ad7450283649923e80c1d6a65bae67"
+      "bytes": 1152,
+      "sha256": "4d74d81f0370d06c7c4b78fcc6a0c294e90d88c1a00cb748d9f35d8c614e6a8e"
     },
     "stdout": {
       "bytes": 0,
@@ -129,12 +129,12 @@
       "/root/build/fanout-retained/4b3b843a3b9fe80d0323/holdfast-20261124-canonical/lane/replay-inputs/canonical-support",
       "SailStdpp",
       "-R",
-      "/root/build/lane-q35o-refresh-20261204/frozen-main/candidate",
+      "/root/build/lane-perf-q35o-refresh/frozen-main/candidate",
       "",
-      "/root/build/lane-q35o-refresh-20261204/frozen-main/candidate/riscv_extras.v"
+      "/root/build/lane-perf-q35o-refresh/frozen-main/candidate/riscv_extras.v"
     ],
-    "cwd": "/root/build/lane-q35o-refresh-20261204/frozen-main/candidate",
-    "elapsed_seconds": 0.57,
+    "cwd": "/root/build/lane-perf-q35o-refresh/frozen-main/candidate",
+    "elapsed_seconds": 0.37,
     "exit": 0,
     "mode": "candidate",
     "phase": "compile_riscv_extras.v",
@@ -166,12 +166,12 @@
       "/root/build/fanout-retained/4b3b843a3b9fe80d0323/holdfast-20261124-canonical/lane/replay-inputs/canonical-support",
       "SailStdpp",
       "-R",
-      "/root/build/lane-q35o-refresh-20261204/frozen-main/candidate",
+      "/root/build/lane-perf-q35o-refresh/frozen-main/candidate",
       "",
-      "/root/build/lane-q35o-refresh-20261204/frozen-main/candidate/rv64d_types.v"
+      "/root/build/lane-perf-q35o-refresh/frozen-main/candidate/rv64d_types.v"
     ],
-    "cwd": "/root/build/lane-q35o-refresh-20261204/frozen-main/candidate",
-    "elapsed_seconds": 12.899,
+    "cwd": "/root/build/lane-perf-q35o-refresh/frozen-main/candidate",
+    "elapsed_seconds": 8.986,
     "exit": 0,
     "mode": "candidate",
     "phase": "compile_rv64d_types.v",
@@ -203,12 +203,12 @@
       "/root/build/fanout-retained/4b3b843a3b9fe80d0323/holdfast-20261124-canonical/lane/replay-inputs/canonical-support",
       "SailStdpp",
       "-R",
-      "/root/build/lane-q35o-refresh-20261204/frozen-main/candidate",
+      "/root/build/lane-perf-q35o-refresh/frozen-main/candidate",
       "",
-      "/root/build/lane-q35o-refresh-20261204/frozen-main/candidate/rv64d.v"
+      "/root/build/lane-perf-q35o-refresh/frozen-main/candidate/rv64d.v"
     ],
-    "cwd": "/root/build/lane-q35o-refresh-20261204/frozen-main/candidate",
-    "elapsed_seconds": 63.565,
+    "cwd": "/root/build/lane-perf-q35o-refresh/frozen-main/candidate",
+    "elapsed_seconds": 26.618,
     "exit": 0,
     "mode": "candidate",
     "phase": "compile_rv64d.v",
@@ -240,12 +240,12 @@
       "/root/build/fanout-retained/4b3b843a3b9fe80d0323/holdfast-20261124-canonical/lane/replay-inputs/canonical-support",
       "SailStdpp",
       "-R",
-      "/root/build/lane-q35o-refresh-20261204/frozen-main/original",
+      "/root/build/lane-perf-q35o-refresh/frozen-main/original",
       "",
-      "/root/build/lane-q35o-refresh-20261204/frozen-main/original/VosReadingInventory_rv64d.v"
+      "/root/build/lane-perf-q35o-refresh/frozen-main/original/VosReadingInventory_rv64d.v"
     ],
-    "cwd": "/root/build/lane-q35o-refresh-20261204/frozen-main/original",
-    "elapsed_seconds": 0.89,
+    "cwd": "/root/build/lane-perf-q35o-refresh/frozen-main/original",
+    "elapsed_seconds": 0.519,
     "exit": 0,
     "mode": "original",
     "phase": "Inventory_rv64d",
@@ -254,8 +254,8 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     "stdout": {
-      "bytes": 539502,
-      "sha256": "97a0e7bb3079309ac07ce91dba674558cc209a063c9ec3c14135df76564f2d41"
+      "bytes": 542110,
+      "sha256": "58f5f3aae7745df480a98e8fb8319af9e48a6554748aaead422e3caea6007979"
     }
   },
   {
@@ -277,12 +277,12 @@
       "/root/build/fanout-retained/4b3b843a3b9fe80d0323/holdfast-20261124-canonical/lane/replay-inputs/canonical-support",
       "SailStdpp",
       "-R",
-      "/root/build/lane-q35o-refresh-20261204/frozen-main/original",
+      "/root/build/lane-perf-q35o-refresh/frozen-main/original",
       "",
-      "/root/build/lane-q35o-refresh-20261204/frozen-main/original/VosReadingFacts_rv64d.v"
+      "/root/build/lane-perf-q35o-refresh/frozen-main/original/VosReadingFacts_rv64d.v"
     ],
-    "cwd": "/root/build/lane-q35o-refresh-20261204/frozen-main/original",
-    "elapsed_seconds": 3.778,
+    "cwd": "/root/build/lane-perf-q35o-refresh/frozen-main/original",
+    "elapsed_seconds": 2.063,
     "exit": 0,
     "mode": "original",
     "phase": "Facts_rv64d",
@@ -291,8 +291,8 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     "stdout": {
-      "bytes": 2433348,
-      "sha256": "cdb6d13840db023b52561e100cdcfd1770d2f591a0c88826249437857f93b77b"
+      "bytes": 2442605,
+      "sha256": "fe152aed6e02dbaac0137a2fe01c7856ddd4dbdee9c7afb2f733c940c6e75bff"
     }
   },
   {
@@ -314,12 +314,12 @@
       "/root/build/fanout-retained/4b3b843a3b9fe80d0323/holdfast-20261124-canonical/lane/replay-inputs/canonical-support",
       "SailStdpp",
       "-R",
-      "/root/build/lane-q35o-refresh-20261204/frozen-main/original",
+      "/root/build/lane-perf-q35o-refresh/frozen-main/original",
       "",
-      "/root/build/lane-q35o-refresh-20261204/frozen-main/original/VosReadingBodies_rv64d.v"
+      "/root/build/lane-perf-q35o-refresh/frozen-main/original/VosReadingBodies_rv64d.v"
     ],
-    "cwd": "/root/build/lane-q35o-refresh-20261204/frozen-main/original",
-    "elapsed_seconds": 40.725,
+    "cwd": "/root/build/lane-perf-q35o-refresh/frozen-main/original",
+    "elapsed_seconds": 12.182,
     "exit": 0,
     "mode": "original",
     "phase": "Bodies_rv64d",
@@ -328,8 +328,8 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     "stdout": {
-      "bytes": 167427194,
-      "sha256": "628f048b721070bfabd27bd5bc347ea78cfcdc7937362b6ff651053ad0f82906"
+      "bytes": 167549184,
+      "sha256": "841f67f8c0dbe1b8a566fccc5cc5bdc299dbab8a28fbd742e110e0d97e64ee56"
     }
   },
   {
@@ -351,12 +351,12 @@
       "/root/build/fanout-retained/4b3b843a3b9fe80d0323/holdfast-20261124-canonical/lane/replay-inputs/canonical-support",
       "SailStdpp",
       "-R",
-      "/root/build/lane-q35o-refresh-20261204/frozen-main/candidate",
+      "/root/build/lane-perf-q35o-refresh/frozen-main/candidate",
       "",
-      "/root/build/lane-q35o-refresh-20261204/frozen-main/candidate/VosReadingInventory_rv64d.v"
+      "/root/build/lane-perf-q35o-refresh/frozen-main/candidate/VosReadingInventory_rv64d.v"
     ],
-    "cwd": "/root/build/lane-q35o-refresh-20261204/frozen-main/candidate",
-    "elapsed_seconds": 0.743,
+    "cwd": "/root/build/lane-perf-q35o-refresh/frozen-main/candidate",
+    "elapsed_seconds": 0.547,
     "exit": 0,
     "mode": "candidate",
     "phase": "Inventory_rv64d",
@@ -365,8 +365,8 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     "stdout": {
-      "bytes": 539502,
-      "sha256": "97a0e7bb3079309ac07ce91dba674558cc209a063c9ec3c14135df76564f2d41"
+      "bytes": 542110,
+      "sha256": "58f5f3aae7745df480a98e8fb8319af9e48a6554748aaead422e3caea6007979"
     }
   },
   {
@@ -388,12 +388,12 @@
       "/root/build/fanout-retained/4b3b843a3b9fe80d0323/holdfast-20261124-canonical/lane/replay-inputs/canonical-support",
       "SailStdpp",
       "-R",
-      "/root/build/lane-q35o-refresh-20261204/frozen-main/candidate",
+      "/root/build/lane-perf-q35o-refresh/frozen-main/candidate",
       "",
-      "/root/build/lane-q35o-refresh-20261204/frozen-main/candidate/VosReadingFacts_rv64d.v"
+      "/root/build/lane-perf-q35o-refresh/frozen-main/candidate/VosReadingFacts_rv64d.v"
     ],
-    "cwd": "/root/build/lane-q35o-refresh-20261204/frozen-main/candidate",
-    "elapsed_seconds": 4.024,
+    "cwd": "/root/build/lane-perf-q35o-refresh/frozen-main/candidate",
+    "elapsed_seconds": 2.124,
     "exit": 0,
     "mode": "candidate",
     "phase": "Facts_rv64d",
@@ -402,8 +402,8 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     "stdout": {
-      "bytes": 2433353,
-      "sha256": "78b6465d424cd30fc0ade5dea5ad9bff9242cc966c7cf52d24189f2ca64347ba"
+      "bytes": 2442609,
+      "sha256": "fdb8bb4ed72e9c3cb14da192cca947d0ee80508d2830993ee8a0d8b31ff55bd4"
     }
   },
   {
@@ -425,12 +425,12 @@
       "/root/build/fanout-retained/4b3b843a3b9fe80d0323/holdfast-20261124-canonical/lane/replay-inputs/canonical-support",
       "SailStdpp",
       "-R",
-      "/root/build/lane-q35o-refresh-20261204/frozen-main/candidate",
+      "/root/build/lane-perf-q35o-refresh/frozen-main/candidate",
       "",
-      "/root/build/lane-q35o-refresh-20261204/frozen-main/candidate/VosReadingBodies_rv64d.v"
+      "/root/build/lane-perf-q35o-refresh/frozen-main/candidate/VosReadingBodies_rv64d.v"
     ],
-    "cwd": "/root/build/lane-q35o-refresh-20261204/frozen-main/candidate",
-    "elapsed_seconds": 20.535,
+    "cwd": "/root/build/lane-perf-q35o-refresh/frozen-main/candidate",
+    "elapsed_seconds": 12.136,
     "exit": 0,
     "mode": "candidate",
     "phase": "Bodies_rv64d",
@@ -439,8 +439,8 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     "stdout": {
-      "bytes": 167427194,
-      "sha256": "628f048b721070bfabd27bd5bc347ea78cfcdc7937362b6ff651053ad0f82906"
+      "bytes": 167549184,
+      "sha256": "841f67f8c0dbe1b8a566fccc5cc5bdc299dbab8a28fbd742e110e0d97e64ee56"
     }
   }
 ]
