@@ -354,7 +354,7 @@ def qualify(checkout: Path, root: Path, upload: Path) -> None:
         command([sys.executable, "tools/run.py", "model", "rocq"], checkout, upload / f"{run}.log",
                 timeout=900, environment={**environment, "VOS_BUILD_ROOT": str(build_root),
                                           "VOS_BUILD_DIR": str(tree), "SAIL_PLUGIN_DIR": str(private)})
-        outputs = rocqterm.output_dir(tree)
+        outputs = rocqterm.output_dir(tree.with_name(f"{tree.name}-source"))
         receipt = outputs / rocqterm.RECEIPT
         record = load(receipt)
         if record["outputs"] != {name: rocqterm.file_identity(outputs / name) for name in rocqterm.OUTPUTS}:
