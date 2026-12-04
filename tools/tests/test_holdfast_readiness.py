@@ -453,8 +453,6 @@ def _source_core_coverage_matches_retained_reports() -> None:
         }
         handoff["local_producers"]["Q25at"]["live_check"]["packet_source_core"] = coverage
         verify["packet_source_core"] = coverage
-        sub["handoff_bound"] = True
-        write_member("comparison.json", comparison)
         write_handoff(handoff, verify)
 
         audits = holdfast_readiness.verify_active_pin(root)["readiness_audits"]
@@ -497,20 +495,15 @@ def _source_core_coverage_matches_retained_reports() -> None:
 
         no_manifest_coverage = deepcopy(handoff)
         del no_manifest_coverage["local_producers"]["Q25at"]["live_check"]["packet_source_core"]
-        write_handoff(no_manifest_coverage, no_verdict_coverage)
-        _expect_readiness_error(
-            "missing packet source-core coverage",
-            lambda: holdfast_readiness.verify_active_pin(root),
-            "omitted source-core coverage required by comparison",
-        )
-        del sub["handoff_bound"]
-        write_member("comparison.json", comparison)
         write_handoff(no_manifest_coverage, verify)
         _expect_readiness_error(
             "missing packet source-core coverage",
             lambda: holdfast_readiness.verify_active_pin(root),
             "omitted source-core coverage required by the verification receipt",
         )
+        write_handoff(no_manifest_coverage, no_verdict_coverage)
+        legacy_audits = holdfast_readiness.verify_active_pin(root)["readiness_audits"]
+        ensure("handoff_bound" not in legacy_audits["Q25at_source_core"], "legacy source-core receipt stays unbound")
 
 
 def cases() -> list[Case]:

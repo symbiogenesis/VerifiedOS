@@ -410,8 +410,8 @@ def _verify_readiness_audits(
     sc_meta = meta.get("Q25at_source_core") if isinstance(meta, Mapping) else None
     if sc_path.is_file() or sc_meta is not None or coverage is not None:
         expected_sha = None
-        if isinstance(sc_meta, dict) and sc_meta.get("handoff_bound") is True:
-            expected_sha = _require_sha256(sc_meta.get("sha256"), "q25ba.comparison.Q25at_source_core.sha256")
+        if isinstance(sc_meta, Mapping) and "sha256" in sc_meta:
+            expected_sha = _require_sha256(sc_meta["sha256"], "q25ba.comparison.Q25at_source_core.sha256")
         sc = _load_json_object(sc_path, sha256=expected_sha)
         if sc.get("accepted") is not True or sc.get("deployed_claims_closed") is not False:
             raise ReadinessError("q25ba/packet-source-core.json: must be accepted with deployed_claims_closed False")
@@ -496,16 +496,9 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
     )
     handoff_verify_path = q25ba_dir / "handoff-verify.json"
     handoff_verify = _load_json_object(handoff_verify_path) if handoff_verify_path.is_file() else {}
-    audit_meta = q25ba_comparison.get("readiness_audits")
-    source_core_meta = audit_meta.get("Q25at_source_core") if isinstance(audit_meta, dict) else None
-    required_source_core = "packet_source_core" in handoff_verify
-    if isinstance(source_core_meta, dict) and "handoff_bound" in source_core_meta:
-        if source_core_meta["handoff_bound"] is not True:
-            raise ReadinessError("q25ba.comparison.Q25at_source_core.handoff_bound must be True")
-        required_source_core = True
     handoff = _load_json_object(q25ba_dir / "verifiedos-handoff.json.gz", gzipped=True)
     verified_handoff = verify_handoff_payload(
-        handoff, expected_revision=q25ba_rev, require_packet_source_core=required_source_core,
+        handoff, expected_revision=q25ba_rev, require_packet_source_core="packet_source_core" in handoff_verify,
     )
     tools = cast(dict[str, str], verified_handoff["verifiedos_tools"])
     ccomp_sha = tools["ccomp"]
