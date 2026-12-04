@@ -346,7 +346,7 @@ def _add_replay_flags(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--lane", default="/root/build/holdfast-pin-update")
     parser.add_argument(
         "--compiler",
-        default="/root/build/lane-hf-q25ba-85b9462-20261127/ccomp-readonly/compiler/ccomp",
+        default=holdfast_pin.DEFAULT_REPLAY_COMPILER,
     )
     parser.add_argument("--simulator-build", default="/root/build/q25b-simulator-1125/build")
     parser.add_argument("--menhir-cache", default="/root/build/holdfast-menhir-fork")

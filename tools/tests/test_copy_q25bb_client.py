@@ -448,12 +448,47 @@ def _trace_fingerprint() -> None:
     _refuse(lambda: q25bb._trace_details(b"SUCCESS\n"), "trace contains zero commit records")
 
 
+def _qualified_compiler_provenance() -> None:
+    report, envelope, controls = q25bb.validate_bundle_dir(BUNDLE_DIR)
+    native_parity = json.loads((BUNDLE_DIR / "native-parity.json").read_bytes())
+    qualification_path = EVIDENCE_ROOT / "q39/validator-repair-qualification-20261203/report.json"
+    qualification = json.loads(qualification_path.read_bytes())
+    primary = qualification["compiler_provenance_read_verdict"]["qual-v2-1"]
+    toolchain = next(
+        entry["toolchain"] for entry in qualification["qualifications"]
+        if entry["ccomp_sha256"] == primary["compiler_sha256"]
+    )
+    qualified = dict(report)
+    del qualified["qualified_target_entry_producer_refusal"]
+    qualified["compiler_sha256"] = primary["compiler_sha256"]
+    qualified["compiler_provenance"] = {
+        key: primary[key] for key in ("build_receipt", "compiler_sha256", "revision", "source_count")
+    } | {"toolchain": toolchain}
+    q25bb.validate_bundle(qualified, envelope, controls, native_parity)
+
+    for changes, diagnostic in (
+        ({"compiler_provenance": None}, "requires complete contained compiler provenance"),
+        ({"compiler_sha256": "0" * 64}, "compiler_sha256 mismatch"),
+        ({"qualified_target_entry_producer_refusal": "refused"}, "qualified compiler includes a producer refusal"),
+        ({"compiler_sha256": report["compiler_sha256"]}, "historical compiler includes qualified provenance"),
+    ):
+        _refuse(lambda changes=changes: q25bb.validate_bundle(
+            qualified | changes, envelope, controls, native_parity,
+        ), diagnostic)
+
+    wrong_producer = copy.deepcopy(qualified)
+    wrong_producer["compiler_provenance"]["compiler_sha256"] = report["compiler_sha256"]
+    _refuse(lambda: q25bb.validate_bundle(wrong_producer, envelope, controls, native_parity),
+            "compiler provenance digest mismatch")
+
+
 def cases() -> list[Case]:
     return [
         Case("copy-q25bb-client-retained-bundle-passes", _retained_bundle_positive),
         Case("copy-q25bb-client-stages-exact-pinned-inputs", _pinned_snapshot),
         Case("copy-q25bb-client-wrapper-and-scoping", _wrapper_and_client_scoping),
         Case("copy-q25bb-client-preserves-trace-fingerprint", _trace_fingerprint),
+        Case("copy-q25bb-client-binds-qualified-compiler-provenance", _qualified_compiler_provenance),
         Case("copy-q25bb-client-refuses-mutated-reports", _mutated_report_refusals),
         Case("copy-q25bb-client-refuses-incomplete-resource-evidence", _resource_evidence_refusals),
     ]

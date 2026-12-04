@@ -1,0 +1,10 @@
+{
+  "files": {
+    "packet-package.json": {
+      "bytes": 3610,
+      "encoding": "identity",
+      "path": "packet-package.json",
+      "sha256": "84526ef24b705061e17c5e87477c0f15f1bac798f6fdf98789e15a043c53b203"
+    }
+  }
+}
