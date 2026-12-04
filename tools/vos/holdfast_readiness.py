@@ -62,6 +62,8 @@ _PRE_LENGTH_REVISIONS: Final = frozenset({
 _PRE_FRAMING_REVISIONS: Final = _PRE_LENGTH_REVISIONS | {"ab6802087abbe75a7c94d50fe7a7684b7c7db721"}
 # These retained handoffs predate the Rocq binding of the scrub extent and copy program.
 _PRE_WRITE_REVISIONS: Final = _PRE_FRAMING_REVISIONS | {"9e354edceff349c1c94ca749c6c014e65432f1d9"}
+# These retained handoffs predate the source-bound returned-view byte and extent proofs.
+_PRE_RETURNED_VIEW_REVISIONS: Final = _PRE_WRITE_REVISIONS | {"4ded1d72e021a409b0da8fc14dc2601a43bd906c"}
 _PACKET_FRAMING_PROGRAM: Final = {"destination_minimum": 8, "packet_minimum": 4}
 _PACKET_FRAMING_OPERATIONS: Final = ("destination extent", "packet extent", "disjoint call")
 _PACKET_FRAMING_CLAIMS: Final = {
@@ -111,6 +113,21 @@ _PACKET_SCRUB_CLAIMS: Final = {
     "binding_theorems": "binding_protocol_error_scrub_extent",
 }
 _PACKET_SCRUB_EFFECT: Final = {"target": "dst", "offset": 0, "length": 8, "fill": 0}
+_PACKET_RETURNED_VIEW: Final = {"origin": "dst", "offset": 4, "length_binding": "payloadLen", "read_only": True}
+_PACKET_RETURNED_VIEW_CLAIMS: Final = {
+    "core_theorems": (
+        "authored_core_accepted_returns_readonly_view",
+        "authored_core_returned_view_reads_payload",
+        "authored_core_rejected_returns_no_view",
+        "authored_returned_view_case_controls",
+    ),
+    "binding_theorems": (
+        "binding_accepted_returns_readonly_view",
+        "binding_returned_view_reads_payload",
+        "binding_rejected_returns_no_view",
+    ),
+}
+_PACKET_EXITS: Final = ("FramingShort", "BadMagicOrFlags", "LengthOutOfBounds", "ChecksumRejected", "ValidatedPacket")
 
 
 class ReadinessError(ValueError):
@@ -430,6 +447,44 @@ def _verify_packet_scrub(core: Mapping[str, Any], rocq: Mapping[str, Any], *, re
         raise ReadinessError("packet source-core scrub call must match its step between framing and header checks")
 
 
+def _verify_packet_returned_view(core: Mapping[str, Any], rocq: Mapping[str, Any], *, required: bool) -> None:
+    if not required and "returned_view" not in core:
+        return
+    view = _as_dict(core.get("returned_view"), "packet source-core returned view")
+    projection = {field: value for field, value in view.items() if field not in {"slice_span", "read_only_span"}}
+    if _canonical_json(projection) != _canonical_json(_PACKET_RETURNED_VIEW):
+        raise ReadinessError("packet source-core returned view must read the destination payload at offset four")
+    for field, claims in _PACKET_RETURNED_VIEW_CLAIMS.items():
+        inventory = rocq.get(field)
+        if not isinstance(inventory, list) or any(inventory.count(claim) != 1 for claim in claims):
+            raise ReadinessError("packet source-core returned view proof inventory is incomplete or contains duplicates")
+
+    paths = core.get("return_paths")
+    if not isinstance(paths, list) or len(paths) != len(_PACKET_EXITS):
+        raise ReadinessError("packet source-core returned view must describe all five exits")
+    for path, name in zip(paths, _PACKET_EXITS, strict=True):
+        success = name == "ValidatedPacket"
+        if (
+            not isinstance(path, dict) or path.get("exit") != name
+            or path.get("outcome") != ("Ok" if success else "Err") or path.get("readonly_view") is not success
+        ):
+            raise ReadinessError(f"packet source-core returned view has an invalid {name} exit")
+
+    steps = core.get("steps")
+    _, copy_end = _packet_event_span(steps, "step", "StepCopyPayload", program="returned view")
+    return_span = _packet_event_span(steps, "step", "StepReturnReadOnlyView", program="returned view")
+    exit_span = _packet_event_span(paths, "exit", "ValidatedPacket", program="returned view")
+    slice_start, slice_end = _source_byte_span(view.get("slice_span"), "packet source-core returned view slice")
+    read_only_start, read_only_end = _source_byte_span(
+        view.get("read_only_span"), "packet source-core returned view conversion"
+    )
+    if (
+        exit_span != return_span
+        or not copy_end <= return_span[0] <= slice_start == read_only_start < slice_end < read_only_end <= return_span[1]
+    ):
+        raise ReadinessError("packet source-core returned view sites must identify the slice and conversion in the return after copy")
+
+
 def _verify_handoff_source_core(handoff: Mapping[str, Any], *, required: bool) -> dict[str, Any] | None:
     label = "handoff.local_producers.Q25at"
     producers = handoff.get("local_producers")
@@ -498,6 +553,7 @@ def _verify_handoff_source_core(handoff: Mapping[str, Any], *, required: bool) -
     _verify_packet_framing(core, rocq, required=framing_required)
     _verify_packet_copy(core, rocq, required=writes_required)
     _verify_packet_scrub(core, rocq, required=writes_required)
+    _verify_packet_returned_view(core, rocq, required=revision not in _PRE_RETURNED_VIEW_REVISIONS)
     return coverage
 
 
@@ -639,6 +695,8 @@ def verify_portable_bundle(
                 source_core.update({program: core[program], sites: len(core[sites])})
         if _PACKET_SCRUB_CLAIMS["binding_theorems"] in coverage["rocq"].get("binding_theorems", []):
             source_core["scrub_calls"] = core["scrub_calls"]
+        if "returned_view" in core:
+            source_core["returned_view"] = core["returned_view"]
         if source_core:
             result["source_core"] = source_core
     if (protected_dir / "short.s").is_file():
@@ -791,6 +849,10 @@ def _verify_readiness_audits(
             if coverage is None:
                 raise ReadinessError("q25ba: missing packet source-core coverage for the retained scrub call")
             audits_out["Q25at_source_core"]["scrub_calls"] = sc_core["scrub_calls"]
+        if "returned_view" in sc_core:
+            if coverage is None:
+                raise ReadinessError("q25ba: missing packet source-core coverage for the retained returned view")
+            audits_out["Q25at_source_core"]["returned_view"] = sc_core["returned_view"]
 
     st_path = q25ba_dir / "smt-trial.json"
     if st_path.is_file() or (isinstance(meta, Mapping) and "Q25fe_smt_trial" in meta):
@@ -847,6 +909,8 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
     )
     if revision not in _PRE_WRITE_REVISIONS and q25ba_rev in _PRE_WRITE_REVISIONS:
         raise ReadinessError("q25ba: the active pin requires a replay with checked packet write coverage")
+    if revision not in _PRE_RETURNED_VIEW_REVISIONS and q25ba_rev in _PRE_RETURNED_VIEW_REVISIONS:
+        raise ReadinessError("q25ba: the active pin requires a replay with checked packet returned-view coverage")
     handoff_verify_path = q25ba_dir / "handoff-verify.json"
     handoff_verify = _load_json_object(handoff_verify_path) if handoff_verify_path.is_file() else {}
     handoff = _load_json_object(q25ba_dir / "verifiedos-handoff.json.gz", gzipped=True)
