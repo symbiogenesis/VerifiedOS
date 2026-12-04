@@ -1,5 +1,0 @@
-=== tests ===
-ok test_holdfast_runtime_bindings: 1 case(s)
-       skipped: 0 slow case(s), 2 case(s) for unavailable lanes
-1 case(s) run; 0 slow case(s) skipped; 2 case(s) skipped for unavailable lanes.
-the tools behave as their tests hold them to.

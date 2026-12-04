@@ -320,8 +320,6 @@ plugin populations and between stock repeats. [Pinned Sail option](https://githu
 The native handoff at `f64137a` matches the 9 HoldFast producer contracts' Owner, Start and Check clauses against `3ad4cb8` while recording updates in 2 producer boundary file(s) (`first-release.md`, `packet_source_correspondence.v`). The current model passes the emitter preflight. The handoff rechecks both historical emulator toolchain identities and the historical private caller inputs, including canonical and support modules, locked Rocq binaries, stdpp and proof readers. The matching inputs support reuse of the `db9179c` audit of 1,079 closed declarations and both recursive kernel contexts, each with 31 classified floating-point axioms. All 29 focused emitter and tag-outcome cases pass. Both the stale-pin and substituted-machine-term controls refuse.
 [Native Q35 handoff at f64137a](../implementation/retained-evidence/holdfast-q35-f64137a-20261204/manifest.json),
 SHA256 `fe055c31bed35edf8782ce2ae046b732a65832c66ed9f20bf0bffa5da6d55d8b`.
-Superseded per-pin Q35 handoff baselines are bound in
-[the HoldFast pin manifest](../../tools/holdfast-pin.json).
 <!-- holdfast-pin:q35-bindings:end -->
 
 HoldFast's packet layout proof derives framing and field readability from
