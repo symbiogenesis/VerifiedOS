@@ -72,7 +72,7 @@
         },
         {
           "path": "tools/vos/python_dependencies.py",
-          "sha256": "49161c5e127298a939f9ecfc7fe0e41581659fba2c49e1106c95d403cbf932a5"
+          "sha256": "2bc88450098ad7d153e54e93180c375ad26806bb9829f051d110f777d9eea864"
         },
         {
           "path": "tools/vos/receipts.py",
@@ -193,7 +193,7 @@
         },
         {
           "path": "tools/vos/python_dependencies.py",
-          "sha256": "49161c5e127298a939f9ecfc7fe0e41581659fba2c49e1106c95d403cbf932a5"
+          "sha256": "2bc88450098ad7d153e54e93180c375ad26806bb9829f051d110f777d9eea864"
         },
         {
           "path": "tools/vos/receipts.py",
@@ -546,7 +546,7 @@
         },
         {
           "path": "tools/vos/composition.py",
-          "sha256": "e4d7c65daa249cc7b9266513bbff4cfa9b25c6dd6c4410051da25e283c5e3a7f"
+          "sha256": "9e0b5607dc8405c5b9f8d9dc0c8963893ff5b7804d6350d096552cc91f8c0cd0"
         },
         {
           "path": "tools/vos/config.py",
@@ -662,7 +662,7 @@
         },
         {
           "path": "tools/vos/python_dependencies.py",
-          "sha256": "49161c5e127298a939f9ecfc7fe0e41581659fba2c49e1106c95d403cbf932a5"
+          "sha256": "2bc88450098ad7d153e54e93180c375ad26806bb9829f051d110f777d9eea864"
         },
         {
           "path": "tools/vos/receipts.py",
@@ -715,7 +715,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/copy-service.json",
-        "sha256": "e7fad343550ce48aab4d67fb671315e325d8127b2826983c1fc9018709a5f229"
+        "sha256": "96e00e705ea1f14dd39717fa157735dfce122063647eea16ac17cf2f1e6dd1ce"
       },
       "artifact_slot": "copy-service-artifact",
       "entry": null,
@@ -758,7 +758,7 @@
         },
         {
           "path": "tools/vos/composition.py",
-          "sha256": "e4d7c65daa249cc7b9266513bbff4cfa9b25c6dd6c4410051da25e283c5e3a7f"
+          "sha256": "9e0b5607dc8405c5b9f8d9dc0c8963893ff5b7804d6350d096552cc91f8c0cd0"
         },
         {
           "path": "tools/composer/composition.schema.json",
@@ -950,7 +950,7 @@
         },
         {
           "path": "tools/vos/python_dependencies.py",
-          "sha256": "49161c5e127298a939f9ecfc7fe0e41581659fba2c49e1106c95d403cbf932a5"
+          "sha256": "2bc88450098ad7d153e54e93180c375ad26806bb9829f051d110f777d9eea864"
         },
         {
           "path": "tools/vos/receipts.py",
@@ -979,7 +979,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/composer.json",
-        "sha256": "0a86f361025c1848c71d44d779e530fee3e54b98df557c6ad8cd1fad7c74d987"
+        "sha256": "4a24bd1978bc80ad6e4db4fc0503ffccd76cc5d0e4a5678901660640c3ee76d2"
       },
       "artifact_slot": "composer-artifact",
       "entry": null,
@@ -1030,7 +1030,7 @@
         },
         {
           "path": "tools/vos/composition.py",
-          "sha256": "e4d7c65daa249cc7b9266513bbff4cfa9b25c6dd6c4410051da25e283c5e3a7f"
+          "sha256": "9e0b5607dc8405c5b9f8d9dc0c8963893ff5b7804d6350d096552cc91f8c0cd0"
         },
         {
           "path": "tools/composer/composition.schema.json",
@@ -1150,7 +1150,7 @@
         },
         {
           "path": "tools/vos/python_dependencies.py",
-          "sha256": "49161c5e127298a939f9ecfc7fe0e41581659fba2c49e1106c95d403cbf932a5"
+          "sha256": "2bc88450098ad7d153e54e93180c375ad26806bb9829f051d110f777d9eea864"
         },
         {
           "path": "tools/vos/receipts.py",
@@ -1183,7 +1183,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/admission.json",
-        "sha256": "e98dcdf3d06d270bc0e5255fbda09685db12f93646080f20b4ef1f903ed5a40a"
+        "sha256": "af069fbb6a866d9c59bbdb3c7d5abfc02e2bfdcaf97b48566848ae18596b49c0"
       },
       "artifact_slot": "admission-artifact",
       "entry": null,
