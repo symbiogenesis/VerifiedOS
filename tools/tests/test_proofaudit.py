@@ -187,6 +187,11 @@ def _audit_goals_open_with_proof() -> None:
     query = proofaudit.assumption_query("M", [claimed])
     ensure(query.count("Goal True.") == 2 and query.count("Goal True. Proof. ") == 2,
            f"a generated audit goal opened without Proof: {query!r}")
+    ensure("Set Printing Fully Qualified.\n" not in query,
+           f"default assumption query unexpectedly changed printing mode: {query!r}")
+    qualified = proofaudit.assumption_query("M", [claimed], fully_qualified=True)
+    ensure("Set Printing Fully Qualified.\n" in qualified,
+           f"qualified assumption query omitted Set Printing Fully Qualified: {qualified!r}")
 
 
 def _kernel_verdict_needs_a_clean_summary() -> None:
