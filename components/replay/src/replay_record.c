@@ -257,7 +257,8 @@ static int check_core_retire_monotonic(const struct vos_rr_event *events,
     return 1;
 }
 
-static enum vos_rr_status validate_record_against(
+/* The caller has checked the expected binding, limits and interface table. */
+static enum vos_rr_status validate_record_contents(
     const struct vos_rr_record *record,
     const struct vos_rr_binding *expected_binding,
     uint32_t expected_events,
@@ -265,10 +266,6 @@ static enum vos_rr_status validate_record_against(
     const struct vos_rr_interface *interfaces,
     size_t interface_count)
 {
-    if (record == NULL || !binding_is_valid(expected_binding) ||
-        !check_limits_and_interfaces(limits, interfaces, interface_count)) {
-        return VOS_RR_ERR_INVALID_ARG;
-    }
     if (expected_events > limits->max_events) {
         return VOS_RR_ERR_OVER_CAPACITY;
     }
@@ -791,7 +788,7 @@ enum vos_rr_status vos_rr_decode_wire(
         return VOS_RR_ERR_TRAILING_BYTES;
     }
 
-    const enum vos_rr_status val_st = validate_record_against(
+    const enum vos_rr_status val_st = validate_record_contents(
         &parsed, expected_binding, expected_events,
         limits, interfaces, interface_count);
     if (val_st != VOS_RR_OK) {
@@ -1473,7 +1470,7 @@ enum vos_rr_status vos_rr_decode_json(
         return VOS_RR_ERR_TRAILING_BYTES;
     }
 
-    const enum vos_rr_status val_st = validate_record_against(
+    const enum vos_rr_status val_st = validate_record_contents(
         &parsed, expected_binding, expected_events,
         limits, interfaces, interface_count);
     if (val_st != VOS_RR_OK) {
@@ -1501,7 +1498,12 @@ enum vos_rr_status vos_rr_cursor_init(
         return VOS_RR_ERR_INVALID_ARG;
     }
     memset(cursor, 0, sizeof(*cursor));
-    const enum vos_rr_status st = validate_record_against(
+    if (record == NULL || !binding_is_valid(expected_binding) ||
+        !check_limits_and_interfaces(limits, interfaces, interface_count)) {
+        cursor->failed = 1u;
+        return VOS_RR_ERR_INVALID_ARG;
+    }
+    const enum vos_rr_status st = validate_record_contents(
         record, expected_binding, expected_events,
         limits, interfaces, interface_count);
     if (st != VOS_RR_OK) {

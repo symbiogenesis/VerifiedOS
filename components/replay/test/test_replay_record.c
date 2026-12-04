@@ -493,8 +493,20 @@ static int test_refusals_and_latches(void)
                              profiles, 4u, &bad_rec) == VOS_RR_ERR_CLASS_MISMATCH,
           "caller-selected classification accepted in json");
 
-    /* Trailing event ignored by cursor finish must be refused. */
     struct vos_rr_cursor cur;
+    const struct vos_rr_interface duplicate_profiles[] = {profiles[1], profiles[1]};
+    const uint32_t too_many_events = limits.max_events + 1u;
+    CHECK(vos_rr_decode_wire(wire, wire_len, &binding, too_many_events, &limits,
+                             duplicate_profiles, 2u, &bad_rec) == VOS_RR_ERR_INVALID_ARG,
+          "wire decode did not refuse duplicate profiles before event capacity");
+    CHECK(vos_rr_decode_json(json, json_len, &binding, too_many_events, &limits,
+                             duplicate_profiles, 2u, &bad_rec) == VOS_RR_ERR_INVALID_ARG,
+          "JSON decode did not refuse duplicate profiles before event capacity");
+    CHECK(vos_rr_cursor_init(&cur, &out_rec, &binding, too_many_events, &limits,
+                             duplicate_profiles, 2u) == VOS_RR_ERR_INVALID_ARG && cur.failed == 1u,
+          "cursor init did not latch duplicate-profile refusal before event capacity");
+
+    /* Trailing event ignored by cursor finish must be refused. */
     CHECK(vos_rr_cursor_init(&cur, &out_rec, &binding, 2u, &limits,
                              profiles, 4u) == VOS_RR_OK,
           "cursor init 2 failed");
