@@ -46,6 +46,16 @@ OUTPUT_VARIABLE = "VOS_CENSUS_OUTPUT_FILE"
 PROGRESS_VARIABLE = "VOS_CENSUS_PROGRESS_FILE"
 OUTPUT_SCHEMA = "verifiedos-native-census-output/1"
 CENSUS_SCHEMA = "verifiedos-sail-support-census/1"
+# Upstream coq-sail src/Values_lemmas.v imports Stdlib.Program and Stdlib.Program.Wf;
+# rocqchk reports their transitive axioms even though no Values_lemmas declaration uses
+# them and Values_lemmas is outside the canonical term import closure. Never admitted
+# into support_axioms or the project allowlist.
+VALUES_LEMMAS_MODULE = "SailStdpp.Values_lemmas"
+VALUES_LEMMAS_KERNEL_AXIOMS = (
+    "Stdlib.Logic.Eqdep.Eq_rect_eq.eq_rect_eq",
+    "Stdlib.Logic.FunctionalExtensionality.functional_extensionality_dep",
+    "Stdlib.Logic.ProofIrrelevance.proof_irrelevance",
+)
 
 
 class CensusAPI(Protocol):
@@ -309,6 +319,24 @@ def kernel_reading(code: int, stdout: str, stderr: str, expected: list[str]) -> 
     if sorted(names) != sorted(expected) or len(names) != len(set(names)):
         raise ValueError("whole-environment assumptions differ from exact expected set")
     return names
+
+
+def kernel_expectations(modules: list[str], found: dict[str, Any]) -> dict[str, tuple[list[str], list[str]]]:
+    """Exact rocqchk root partitions and whole-environment expected axioms."""
+    has_values_lemmas = VALUES_LEMMAS_MODULE in modules
+    support_expected = (sorted(set(found["support_axioms"]) | set(VALUES_LEMMAS_KERNEL_AXIOMS))
+                        if has_values_lemmas else list(found["support_axioms"]))
+    axiom_free_roots = [module for module in modules
+                        if module not in {"SailStdpp.Real", VALUES_LEMMAS_MODULE}]
+    checks: dict[str, tuple[list[str], list[str]]] = {
+        "support": (modules, support_expected),
+        "support-axiom-free": (axiom_free_roots, []),
+    }
+    if has_values_lemmas:
+        checks["values-lemmas"] = ([VALUES_LEMMAS_MODULE], list(VALUES_LEMMAS_KERNEL_AXIOMS))
+    for name, entry in found["probes"].items():
+        checks[name] = (["Qualification." + name], list(entry["expected_axioms"]))
+    return checks
 
 
 def snapshot_metadata(text: str, patch_files: dict[str, bytes], source_sha: str) -> None:
@@ -951,10 +979,11 @@ def validate_native_qualification(artifact_root: Path, side: Path, revision: str
                 raise ValueError("native query source or strict flags differ")
             if label not in native_refusals and streams[label][1].strip():
                 raise ValueError("native query printed a diagnostic")
+    expected_kernels = kernel_expectations(modules, found)
     required = {"native-plugin-build", "native-control-compile", "support-native-census", "control-native-census",
         "native-hidden-assumptions", "closure", "baseline-build", *native_refusals, *frozen_labels,
         *(label + str(index) for index in range(29) for label in ("strict-", "inventory-", "assumptions-", "alias-assumptions-")),
-        *("kernel-" + name for name in ("support", "term", "eqdep", "real", "notation")),
+        *("kernel-" + name for name in expected_kernels),
         *("probe-compile-" + name for name in ("term", "eqdep", "real", "notation"))}
     if not required <= commands.keys():
         raise ValueError("native qualification lacks complete strict/census/control/kernel commands")
@@ -1141,10 +1170,8 @@ def validate_native_qualification(artifact_root: Path, side: Path, revision: str
     if load(artifact_root / "native-control-verdicts.json") != {"schema": spec["schema"], "status": "passed",
             "adapter": control_report, "hidden_assumptions": symbols, "native_refusals": sorted(spec["refusals"])}:
         raise ValueError("native control verdict differs from raw replay")
-    for name, expected in {"support": found["support_axioms"],
-            **{name: entry["expected_axioms"] for name, entry in found["probes"].items()}}.items():
+    for name, (roots, expected) in expected_kernels.items():
         command = commands["kernel-" + name]
-        roots = modules if name == "support" else ["Qualification." + name]
         if executable_tail(command) != ["rocqchk", "-silent", "-o", *support_map, *load_paths["probes"], *roots]:
             raise ValueError("recursive kernel check omitted a root or changed its locked settings")
         kernel_reading(command["exit"], *streams["kernel-" + name], expected)
@@ -1297,14 +1324,13 @@ def qualify(campaign: Campaign, found: dict[str, Any], imported: Path | None) ->
     audit_sources(campaign, found, selected, candidate_map)
     freeze_sources(campaign, found, pristine, candidate, mappings)
     native_controls(campaign, [*candidate_map, "-Q", str(control_inputs), ""])
-    for name, roots, expected in [("support", ["SailStdpp." + path.stem for path in selected], found["support_axioms"]),
-                                *[(name, ["Qualification." + name], entry["expected_axioms"])
-                                  for name, entry in found["probes"].items()]]:
+    support_modules = ["SailStdpp." + path.stem for path in selected]
+    for name, (roots, expected) in kernel_expectations(support_modules, found).items():
         result = campaign.run("kernel-" + name, campaign.executable(["rocqchk", "-silent", "-o",
                               *candidate_map, "-Q", str(probes), "Qualification", *roots]), root)
         names = kernel_reading(result.returncode, result.stdout, result.stderr, expected)
         campaign.report.setdefault("kernel_contexts", {})[name] = names
-    publish_native_qualification(campaign, ["SailStdpp." + path.stem for path in selected], input_roots)
+    publish_native_qualification(campaign, support_modules, input_roots)
     exported = campaign.upload / "sail-support.lock"
     campaign.opam("export", ["switch", "export", "--full", "--freeze", "--switch=" + SWITCH, str(exported)])
     snapshot_metadata(exported.read_text(encoding="utf-8"), extra_files, found["source"]["sha256"])
@@ -1320,7 +1346,7 @@ def qualify(campaign: Campaign, found: dict[str, Any], imported: Path | None) ->
     campaign.save()
 
 
-def required_labels(phase: str, frozen_count: int) -> set[str]:
+def required_labels(phase: str, frozen_count: int, *, has_values_lemmas: bool = False) -> set[str]:
     phases = {"build": {"base-import", "package-build-tests", "repository", "repositories"},
               "import": {"snapshot-import", "imported-package-tests"}}
     if phase not in phases:
@@ -1328,7 +1354,9 @@ def required_labels(phase: str, frozen_count: int) -> set[str]:
     return {"create", "invariant", "closure", "baseline-build", "dependency-order", "where", "lib",
             "native-plugin-build", "native-control-compile", "support-native-census", "control-native-census",
             "native-signature-refusal", "native-unsupported-refusal", "native-hidden-assumptions",
-            "kernel-support", "kernel-term", "kernel-eqdep", "kernel-real", "kernel-notation", "export",
+            "kernel-support", "kernel-support-axiom-free",
+            *(("kernel-values-lemmas",) if has_values_lemmas else ()),
+            "kernel-term", "kernel-eqdep", "kernel-real", "kernel-notation", "export",
             *("probe-compile-" + name for name in ("term", "eqdep", "real", "notation")),
             *(label + str(index) for index in range(29)
               for label in ("strict-", "inventory-", "assumptions-", "alias-assumptions-")),
@@ -1346,8 +1374,10 @@ def join(artifacts: Path | None, side: Path, revision: str, root: Path) -> None:
         raise ValueError("campaign job failed, skipped or supplied no success verdict")
     found = load(side / RECIPE)
     frozen_count = len(load(asset(side, found["frozen_inventory"]))["queries"])
-    expected_contexts = {"support": found["support_axioms"],
-                         **{name: entry["expected_axioms"] for name, entry in found["probes"].items()}}
+    support_modules = ["SailStdpp." + name for name in found.get("support_modules", [])]
+    has_values_lemmas = VALUES_LEMMAS_MODULE in support_modules
+    expected_contexts = {name: expected for name, (_, expected)
+                         in kernel_expectations(support_modules, found).items()}
     reports: list[dict[str, Any]] = []
     for path in artifacts.glob("*/receipt.json"):
         row = load(path)
@@ -1382,7 +1412,7 @@ def join(artifacts: Path | None, side: Path, revision: str, root: Path) -> None:
         if commands[:len(native["commands"])] != native["commands"]:
             raise ValueError("full carriage receipt differs from its native qualification commands")
         labels = [entry["label"] for entry in commands]
-        required = required_labels(row["phase"], frozen_count)
+        required = required_labels(row["phase"], frozen_count, has_values_lemmas=has_values_lemmas)
         if len(labels) != len(set(labels)) or not required <= set(labels):
             raise ValueError("artifact lacks complete strict/recursive checks")
         for command in commands:
