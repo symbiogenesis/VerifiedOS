@@ -68,11 +68,11 @@
     },
     {
       "path": "model/model/sys/block_device.sail",
-      "sha256": "fcc61a0abf090af91d7a4ae2610fae01489c59564baf93fb5df836f1235c2d1e"
+      "sha256": "ff9547494a6289a465a47fe6ad73c3227bf44740c1b5996d55f0745b630703c6"
     },
     {
       "path": "model/model/sys/platform.sail",
-      "sha256": "6913de0d1505a02eae25a22a481b2827392d7a155373b519a21decbd21d51996"
+      "sha256": "4d24680034583f16387c5601380abfdf986d26929c2f378eb1dd79168a1bf503"
     },
     {
       "path": "model/model/sys/rot.sail",
@@ -80,7 +80,7 @@
     },
     {
       "path": "tools/generated/sail_riscv_model.json",
-      "sha256": "3d009b3a8c6a29c057d03530e5232d63653fac49e9639d6f4960585e5b04cec8"
+      "sha256": "a0ff231bf75d957e2df12641b3815b0f31634e16c050172595ebac32574aec6f"
     },
     {
       "path": "tools/vos/__init__.py",
