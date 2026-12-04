@@ -414,23 +414,23 @@ These figures cover the priced reference-build, assessment and named hardening b
 | Measure | Value |
 | --- | --- |
 | Total estimate midpoint h | 5,064.9 |
-| Total estimate range h | 3,467.6–6,662.2 |
-| Completed scope h | 1,470.7 |
-| Complete by estimate % | 29.0 |
-| Remaining h | 3,594.2 |
-| Committed remaining h | 2,094.2 |
-| Open class I h | 540.8 |
-| Open class X h | 3,053.4 |
-| Retained completion estimate h | 867.7 |
-| Unmeasured completed items | 82 |
-| Calibrated total h | 6,190.5 |
-| Committed M8a open h | 67.5 |
+| Total estimate range h | 3,471.1–6,658.7 |
+| Completed scope h | 1,477.7 |
+| Complete by estimate % | 29.2 |
+| Remaining h | 3,587.2 |
+| Committed remaining h | 2,087.2 |
+| Open class I h | 537.8 |
+| Open class X h | 3,049.4 |
+| Retained completion estimate h | 874.7 |
+| Unmeasured completed items | 85 |
+| Calibrated total h | 6,189.7 |
+| Committed M8a open h | 64.5 |
 | Committed M8b open h | 104 |
-| Other committed open h | 1,922.7 |
+| Other committed open h | 1,918.7 |
 | Conditional open h | 1,016 |
 | Unfunded option open h | 484 |
 | Committed M8a open class X h | 16 |
-| Committed M8a open range h | 42–93 |
+| Committed M8a open range h | 40.5–88.5 |
 <!-- estimate-summary:end -->
 
 Item cells and [calibration records](#calibration-record) generate this summary. Completed scope includes retained estimates with unavailable actuals. The calibrated total uses [attended authority-pool ratios](#estimate-and-schedule-basis), keeping execution clocks separate. **Committed remaining** sums open M8a, M8b and other committed leaves; **Remaining** also includes conditional work and unfunded options. Reclassifying optional work changes commitment, not full backlog effort. Q34j holds optional Wasm work after the minimal workflow checkpoint; unselected optimizations remain uncommissioned.
@@ -514,13 +514,13 @@ The generated view reports M8a leaf joins from [work-order.json](docs/implementa
 <!-- work-order:start -->
 | Leaf | Authoring inputs | Open acceptance joins |
 | --- | --- | --- |
-| U-26 | blocked: Q35b; checked R-13-016 agreement and R-13-017 rule for the record instance | n/a |
-| Q44-ii | available for authoring | M5.3d-ii: real authenticated storage owner and two-instance target trace |
-| M5.3d-ii | available for authoring | n/a |
-| M7.1a-ii | available for authoring | Q39-ii: qualified locked compiler identity for the final shared target capture; Q43-ii: genuine unchanged compiler reuse before repeated final builds; M5.3d-ii: storage and separate crypto compartment; M7.1b-ii: authenticated target supervisor and full-roster lifecycle observations; M7.1c: image-bound admission record; M7.1d: typed composition input, recipe membership and package graph |
-| M7.1b-ii | available for authoring | M7.1d: generated immutable manifest from the typed composition input; M7.1a-ii: shared target call, completion and restart observations |
-| M7.1c | blocked: U-26; R-18-018(b) executable TAL profile and checker; Q2c artifact-admission producer and checked installed-artifact records; artifact-local CIC consumer with committed environment and bounds; M5.3d/M5.4 installed storage role split; authenticated current-state and successor publication adapters | M7.1d: real package graph and projected admission request skeleton; M7.1a-ii: real image and member derivation records |
-| M7.1d | available for authoring | M7.1a-ii: real member package descriptors |
+| U-26 | blocked: Q35b-ii; checked R-13-016 agreement and R-13-017 rule for the record instance | n/a |
+| Q44-ii | available for authoring | M5.3d-ii-b: real authenticated storage owner and two-instance target trace |
+| M5.3d-ii-b | available for authoring | n/a |
+| M7.1a-ii | available for authoring | Q39-ii: qualified locked compiler identity for the final shared target capture; Q43-ii: genuine unchanged compiler reuse before repeated final builds; M5.3d-ii-b: storage and separate crypto compartment; M7.1b-ii: authenticated target supervisor and full-roster lifecycle observations; M7.1c: image-bound admission record; M7.1d-ii: typed composition input, recipe membership and package graph |
+| M7.1b-ii | available for authoring | M7.1d-ii: projection-bound immutable manifest in the final image; M7.1a-ii: shared target call, completion and restart observations |
+| M7.1c | blocked: U-26; R-18-018(b) executable TAL profile and checker; Q2c artifact-admission producer and checked installed-artifact records; artifact-local CIC consumer with committed environment and bounds; M5.3d/M5.4 installed storage role split; authenticated current-state and successor publication adapters | M7.1d-ii: real package graph and projected admission request skeleton; M7.1a-ii: real image and member derivation records |
+| M7.1d-ii | available for authoring | M7.1a-ii: real member package descriptors |
 | M7.2 | available for authoring | M7.1a-ii: accepted roster and complete allocation capture |
 | M7.3 | available for authoring | M7.1a-ii: accepted roster and complete queue capture |
 | M8a | blocked: M7.1a-ii; M7.2; M7.3 | M7.1a-ii: accepted image and corpus verdict; M7.2: allocation-churn verdict; M7.3: ring-parameter verdict |
@@ -1152,7 +1152,7 @@ No assessment completion automatically increases a performance estimate. For an 
   * [ ] **Q50k · Replay routed-layout equivalence for one security decision** · 32 h, range 16–48 · X
     * **Start:** [digital equivalence at tapeout](docs/spec.md#r-18-013a), Q50a/Q50d and a frozen library and routed block. **Owns:** first independently extracted digital netlist and replayable certificate for a stateful authority commit across RTL, synthesized gates and routed layout. **Check:** accept the correct block, detect a changed recipient or reset behavior and refuse an unmodeled cell or mismatched extraction. **Join:** all reachable production logic, characterized cells and physical assumptions, layout identity and separate fabrication qualification. Price full-chip extraction and proof engineering against the selected flow before dispatch.
 
-**Q subtotal:** 3,217.4 h · 64% · 613.1 h complete · open range 1,461.1–3,747.5 h.
+**Q subtotal:** 3,217.4 h · 64% · 617.1 h complete · open range 1,459.1–3,741.5 h.
 
 ### M0 · Hardware reference
 
@@ -1324,7 +1324,7 @@ Journal/index/FS ([§7](#7-filesystem-coq)) and the content-addressed object sto
   * [ ] **M5.4-ii · Integrate update transactor on purecap target with storage, boot and witness checks** · 6 h, range 4–8 · I · after the M8a gate
     * **Join:** M5.3d-ii's executable storage, M3.5's boot/counter path, M6.2b/c's admission and witness-evidence adapters, and Q44-ii's retained-read interface for the end-to-end update, health-fallback, and rollback target corpus.
 
-**M5 subtotal:** 46.1 h · 1% · 36.1 h complete · open range 7–13 h.
+**M5 subtotal:** 46.1 h · 1% · 37.1 h complete · open range 6.5–11.5 h.
 
 ### M6 · Userland spine
 
@@ -1531,7 +1531,7 @@ The same roster carries the ring-parameter measurement: queue depths, batch size
   * **Dispatch. Start:** the [roster measurement contract](docs/implementation/contracts/roster-measurement.md#ring-parameters) and existing ring declaration fix the analyzer's inputs and limits. **Owns:** ring capture analysis and per-operation accounting tests. **Check:** `run.py test --only ring_measurement` for host instrumentation, then the measurement below over the accepted capture. **Join:** M7.1's accepted roster and its executable queue/notification producer. Abstract declaration costs supply no target WCET or progress proof.
   * Queue depths, batch sizes, notification cadence, and slot budgets read off the composed system against the [§12](docs/spec.md#12-system-servers-contained-outside-the-tcb) per-operation accounting.
 
-**M7 subtotal:** 75 h · 1% · 33.5 h complete · open range 26–57 h.
+**M7 subtotal:** 75 h · 1% · 35.5 h complete · open range 25–54 h.
 
 ### RTL track
 
