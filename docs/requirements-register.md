@@ -6739,7 +6739,7 @@ The table below records the extracted normative sections and their entry counts,
 | **§8 Authority Model** | **extracted** | **96** |
 | **§9 Boot & Root of Trust** | **extracted** | **45** |
 | **§10 Storage & State** | **extracted** | **60** |
-| **§11 Updates** | **extracted** | **41** |
+| **§11 Updates** | **extracted** | **42** |
 | **§12 System Servers** | **extracted** | **139** |
 | **§13 Packaging & Supply Chain** | **extracted** | **46** |
 | **§14 Userland** | **extracted** | **40** |
