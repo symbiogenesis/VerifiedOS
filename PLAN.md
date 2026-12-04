@@ -413,24 +413,24 @@ These figures cover the priced reference-build, assessment and named hardening b
 <!-- estimate-summary:start -->
 | Measure | Value |
 | --- | --- |
-| Total estimate midpoint h | 4,945.9 |
-| Total estimate range h | 3,390.8–6,501 |
+| Total estimate midpoint h | 4,961.9 |
+| Total estimate range h | 3,399.8–6,524 |
 | Completed scope h | 1,437 |
-| Complete by estimate % | 29.1 |
-| Remaining h | 3,508.9 |
-| Committed remaining h | 1,992.9 |
+| Complete by estimate % | 29.0 |
+| Remaining h | 3,524.9 |
+| Committed remaining h | 2,008.9 |
 | Open class I h | 546 |
-| Open class X h | 2,962.9 |
+| Open class X h | 2,978.9 |
 | Retained completion estimate h | 834 |
 | Unmeasured completed items | 73 |
-| Calibrated total h | 6,032 |
-| Committed M8a open h | 55 |
+| Calibrated total h | 6,054.7 |
+| Committed M8a open h | 71 |
 | Committed M8b open h | 105.5 |
 | Other committed open h | 1,832.4 |
 | Conditional open h | 1,022 |
 | Unfunded option open h | 494 |
-| Committed M8a open class X h | 0 |
-| Committed M8a open range h | 35–75 |
+| Committed M8a open class X h | 16 |
+| Committed M8a open range h | 44–98 |
 <!-- estimate-summary:end -->
 
 Item cells and [calibration records](#calibration-record) generate this summary. Completed scope includes retained estimates with unavailable actuals. The calibrated total uses [attended authority-pool ratios](#estimate-and-schedule-basis), keeping execution clocks separate. **Committed remaining** sums open M8a, M8b and other committed leaves; **Remaining** also includes conditional work and unfunded options. Reclassifying optional work changes commitment, not full backlog effort. Q34j holds optional Wasm work after the minimal workflow checkpoint; unselected optimizations remain uncommissioned.
@@ -508,11 +508,12 @@ The generated view reports M8a leaf joins from [work-order.json](docs/implementa
 <!-- work-order:start -->
 | Leaf | Authoring inputs | Open acceptance joins |
 | --- | --- | --- |
+| U-26 | blocked: Q35b; checked R-13-016 agreement and R-13-017 rule for the record instance | n/a |
 | Q44-ii | available for authoring | M5.3d-ii: real authenticated storage owner and two-instance target trace |
 | M5.3d-ii | available for authoring | n/a |
 | M7.1a-ii | available for authoring | Q39: qualified locked compiler identity for the final shared target capture; Q43: genuine unchanged compiler reuse before repeated final builds; M5.3d-ii: storage and separate crypto compartment; M7.1b: target supervisor; M7.1c: image-bound admission record; M7.1d: typed composition input, recipe membership and package graph |
 | M7.1b | available for authoring | M7.1d: generated immutable manifest from the typed composition input; M7.1a-ii: shared target call, completion and restart observations |
-| M7.1c | blocked: R-18-018(b) executable TAL profile and checker; artifact-local source correspondence and CIC consumer; authenticated generation state and installed storage role split | M7.1d: real package graph and projected admission request skeleton; M7.1a-ii: real image and member derivation records |
+| M7.1c | blocked: U-26; R-18-018(b) executable TAL profile and checker; Q2c artifact-admission producer and checked installed-artifact records; artifact-local CIC consumer with committed environment and bounds; M5.3d/M5.4 installed storage role split; authenticated current-state and successor publication adapters | M7.1d: real package graph and projected admission request skeleton; M7.1a-ii: real image and member derivation records |
 | M7.1d | available for authoring | M7.1a-ii: real member package descriptors |
 | M7.2 | available for authoring | M7.1a-ii: accepted roster and complete allocation capture |
 | M7.3 | available for authoring | M7.1a-ii: accepted roster and complete queue capture |
@@ -1257,7 +1258,7 @@ Later device-native artifacts use purecap and follow the [GC-free lowering contr
     * **Check:** every component admitted at its declared tier with its certificate, no compartment holding execute authority over its own output, each pool's exhaustion exercised at its declared threshold, and the self-build producing an artifact the on-device checkers admit. **Join:** M6.10 consumes these compartments as the composer's producers; Q26 prices what they occupy.
     * **Done when** a composed roster carries the toolchain, the self-build runs inside its declared mode and pools, and the closure audit's residue is assigned rather than absorbed: a component that cannot shed its host assumptions is a named sub-port with its own estimate, never an `unsafe` exception.
 
-**M1 subtotal:** 183.2 h · 4% · 113.7 h complete · open range 44–95 h.
+**M1 subtotal:** 199.2 h · 4% · 113.7 h complete · open range 53–118 h.
 
 ### M3 · Boot chain
 
@@ -1272,7 +1273,7 @@ RoT core + firmware ([§2](#2-root-of-trust-sail-scalar-rv64cheri-core--coq-firm
     * **Execute:** Prepare timing observation and success/timeout harness cases from M3.6a and M0.16 while R5/M9a run. Synthetic responses check the harness only. Join the qualified macro and admitted activation set for physical invariance; R1c-ii's modeled sequencer does not wait on this measurement.
     * Close discharge-speed invariance against R5's macro evidence and M9a's droop model.
 
-**M3 subtotal:** 74.2 h · 2% · 63.7 h complete · open range 7–14 h.
+**M3 subtotal:** 74.2 h · 1% · 63.7 h complete · open range 7–14 h.
 
 ### M4 · Kernel
 
