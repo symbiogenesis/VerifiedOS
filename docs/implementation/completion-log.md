@@ -4019,6 +4019,20 @@ Calibration: the prior M7.1a estimate was 18 h, range 12–24. Fixed composition
 
 Landed: Tier A.
 
+<a id="m71b-i-qualify-the-generated-manifest-on-the-scalar-target"></a>
+
+#### M7.1b-i · Qualify the generated manifest on the scalar target
+
+**Archived estimate** · M7 · 3.5 h retained estimate, actual n/a · agent-parallel
+
+The [supervisor target and copy-service join](../../components/supervisor/README.md#joined-scalar-manifest-consumer) use the checked generated C and JSON policy, the contained supervisor, and the kernel's lifecycle effects. The retained 2026-12-03 campaign used the `qual-v2-1` compiler. All ten generated-manifest supervisor target controls passed. Both observers passed the four combined Sail cases for normal operation, stale grant, incomplete completion and a refused manifest write. The standalone and combined bounds were 159,440 of 262,144 steps and 3,678,764 of 4,194,304 steps, respectively. The reaction account charged all four backoff entries. The report binds the compiler and emulator and records per-case source, image and trace hashes. [Retained target report](retained-evidence/m71b-qualified-scalar-join-20261203/manifest.json), SHA256 `728234a19e213a63131c4701db407686183ed891f1789d9b50de26f676ba3d6a`.
+
+The original receipts bind the scalar run to `59e9ff42`. Their input inventories match the Git blobs at that revision, including both generated manifest files and the model. The condensed report was recorded at `beee1f5d`. At review base `2bc15bf3`, the generated C initializer and JSON policy matched the run. The C binding comment, JSON binding metadata and model inputs had changed. Focused manifest and lifecycle controls passed in WSL, and scalar observer controls passed on Windows. M7.1b-ii still requires the authenticated installed manifest and full-roster lifecycle observations, including replay of affected cases on changed inputs. [Original supervisor and join receipts](retained-evidence/m71b-scalar-source-receipts-20261203/manifest.json), SHA256 `0c58bdf03bcc9b3cc8d023fffc86522bac6a5e245ab4ce5a44fa6c5d6964376c` · [Supervisor transport](contracts/supervisor-context.md#timing-faults-and-acceptance)
+
+The previous M7.1b estimate was 7 h, range 4–10 h, class I, with two specified 2–5 h phases. The accepted scalar campaign and the open authenticated join each carry 3.5 h. The historical authoring and review intervals are unavailable, so the scalar campaign carries its estimate with actual n/a.
+
+Landed: Tier A.
+
 <a id="m71e-realize-the-copy-based-service"></a>
 
 #### M7.1e · Realize the copy-based service

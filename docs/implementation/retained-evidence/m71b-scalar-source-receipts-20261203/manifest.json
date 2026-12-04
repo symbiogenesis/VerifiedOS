@@ -1,0 +1,26 @@
+{
+  "files": {
+    "scalar-manifest-join.json.gz": {
+      "bytes": 144121,
+      "encoding": "gzip",
+      "path": "scalar-manifest-join.json.gz",
+      "sha256": "7f7bbaaf34f1e9cb14b6b7dcdf9df8d69f8bb57367c1bd98079f815a1e47c002",
+      "stored_bytes": 43152,
+      "stored_sha256": "78b4c13819e2fd983f13dbeea8ef3ab8d61a75a4936427d017f6c0405d398e3e"
+    },
+    "supervisor-manifest-native.json": {
+      "bytes": 5859,
+      "encoding": "identity",
+      "path": "supervisor-manifest-native.json",
+      "sha256": "5f9c04003a946524a41919ba965fbd59ab15ce642a0cbc16c5223cc326b2456f"
+    },
+    "supervisor-manifest-target.json.gz": {
+      "bytes": 194738,
+      "encoding": "gzip",
+      "path": "supervisor-manifest-target.json.gz",
+      "sha256": "33cbaff20780053ff2e661a2793aaaf201a032fd05420b457dbaa029bb56a97f",
+      "stored_bytes": 43617,
+      "stored_sha256": "85963f96f9767927b3d94b5f902b374138ef11919b087ce86398c97b83f76b4b"
+    }
+  }
+}
