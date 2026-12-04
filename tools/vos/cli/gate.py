@@ -49,6 +49,7 @@ class Launch:
     tool: str
     args: tuple[str, ...]
     decides: str
+    extra_args: tuple[str, ...] = ()
 
     @property
     def name(self) -> str:
@@ -91,8 +92,13 @@ def _plan(fix: bool, tests: bool, shard: Shard | None = None,
     if shard is not None and unpartitioned:
         raise ValueError("--shard cannot be combined with --unpartitioned")
     if shard is not None:
-        members = [Launch(m.tool, (*m.args, "--shard", str(shard)), m.decides)
-                   for m in members if m.tool in PARTITIONED]
+        selected = [m for m in members if m.tool in PARTITIONED]
+        extra: tuple[str, ...] = ()
+        if len(selected) > 1:
+            half = max(1, (os.process_cpu_count() or 2) // 2)
+            extra = ("--jobs", str(half))
+        members = [Launch(m.tool, (*m.args, "--shard", str(shard)), m.decides, extra)
+                   for m in selected]
     elif unpartitioned:
         members = [REPAIR_PATH if m.tool == REPAIR_PATH.tool else m
                    for m in members if m.tool != TESTS.tool]
@@ -108,7 +114,8 @@ def _launch(root: Path, member: Launch, record: Path | None = None) -> Result:
 
     Timeouts and launch failures return `NO_VERDICT` rather than raising a traceback.
     """
-    argv = [sys.executable, str(root / "tools" / "run.py"), member.tool, *member.args]
+    argv = [sys.executable, str(root / "tools" / "run.py"),
+            member.tool, *member.args, *member.extra_args]
     environment = {key: value for key, value in os.environ.items() if key != timings.ENV}
     environment["PYTHONUNBUFFERED"] = "1"
     if record is not None:
