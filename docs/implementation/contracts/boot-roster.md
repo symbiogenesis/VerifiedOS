@@ -625,3 +625,10 @@ The source-matched golden emulator reproduced the three-member fixture's recorde
 digests with HTIF exit 0. In the separate signed-chain `entropy-halt` case, the
 ROM recorded the entropy refusal and stopped before the runtime or main die ran.
 [Current-model entropy refusal and boot fixture replay](../retained-evidence/m71a-current-model-entropy-20261204/manifest.json), SHA256 `adfe85382f355d769242796b5ff59d32b3daa91d7d90390fa5068051de033c12`.
+
+The same emulator passed `cold-boot` and `recovery-latched` through the signed
+kernel-entry fixture. Both releases used a 30% CPU quota and the 160 ms watchdog
+clock period, with one accepted pet and three skips each. The main die reused the
+checked cold-boot capture for the `kernel-digest-mismatch` control and refused
+the changed payload with exit 76. These receipts cover the staged fixture chain.
+[Current-model signed-chain replays](../retained-evidence/m71a-current-model-signed-chain-20261204/manifest.json), SHA256 `e7cc76ba26c5c7cf994d9a2c0a4c542213535b61ec84c863aea67cde665f05d3`.
