@@ -154,9 +154,16 @@ static int test_namespaces_and_routing(void)
     const vos_router_ask foreign_dom_ask = { .domain = 1U, .space = 0U, .object = 11U, .rights = 2U };
     const vos_router_ask foreign_sp_ask = { .domain = 0U, .space = 1U, .object = 11U, .rights = 2U };
 
+    CHECK(vos_router_live_session(&comp, sessions, 3U, 0U) == &sessions[0],
+          "live session lookup lost the matching session");
+    CHECK(vos_router_live_session(&bad, sessions, 3U, 0U) == NULL,
+          "live session lookup accepted an invalid composition");
     vos_router_answer ans = vos_router_route(&comp, sessions, 3U, 0U, &valid_ask);
     CHECK(ans.kind == VOS_ROUTER_ANSWER_GRANTED && ans.obj_cap.rights == 2U, "valid ask refused");
     CHECK(vos_router_cap_derivable(&sessions[0].cap, &ans.obj_cap) == 1, "granted cap not derivable");
+
+    ans = vos_router_route(&bad, sessions, 3U, 0U, &valid_ask);
+    CHECK(ans.kind == VOS_ROUTER_ANSWER_REFUSED, "invalid composition granted authority");
 
     ans = vos_router_route(&comp, sessions, 3U, 0U, &wide_ask);
     CHECK(ans.kind == VOS_ROUTER_ANSWER_REFUSED, "widened ask not refused");
@@ -195,6 +202,12 @@ static int test_namespaces_and_routing(void)
     CHECK(vos_router_deliver_results(&comp, sessions, 3U, 0U, cand, 8U, out, 9U, &out_n) == VOS_ROUTER_OK
           && out_n == 8U,
           "bounded result delivery at bound failed");
+    CHECK(vos_router_deliver_results(&bad, sessions, 3U, 2U, cand, 8U, out, 9U, &out_n)
+              == VOS_ROUTER_ERR_INVALID && out_n == 0U,
+          "invalid composition did not precede stale-session refusal");
+    CHECK(vos_router_deliver_results(&comp, NULL, 3U, 0U, cand, 8U, out, 9U, &out_n)
+              == VOS_ROUTER_ERR_STALE_EPOCH && out_n == 0U,
+          "missing session array did not yield stale-session refusal");
     CHECK(vos_router_deliver_results(&comp, sessions, 3U, 0U, cand, 9U, out, 9U, &out_n)
               == VOS_ROUTER_ERR_CAPACITY && out_n == 0U,
           "result delivery past bound accepted");

@@ -235,7 +235,8 @@ def _variants(source: str) -> list[tuple[str, str, str]]:
                  "            && sessions[i].id == sid\n"
                  "            && sessions[i].epoch == comp->live_epoch) {",
                  "        if (sessions[i].active != 0U\n"
-                 "            && sessions[i].id == sid) {"),
+                 "            && sessions[i].id == sid) {\n"
+                 "            (void)comp;"),
          "stale epoch"),
     ]
 

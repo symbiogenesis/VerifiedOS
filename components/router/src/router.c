@@ -167,11 +167,11 @@ static int ask_admitted(const vos_router_ns_cap *ns, const vos_router_ask *ask)
         && (ask->rights & ns->rights) == ask->rights;
 }
 
-const vos_router_session *vos_router_live_session(
+static const vos_router_session *find_live_session(
     const vos_router_composition *comp, const vos_router_session *sessions,
     size_t session_count, uint32_t sid)
 {
-    if (!vos_router_composition_valid(comp) || (session_count > 0U && sessions == NULL)) {
+    if (session_count > 0U && sessions == NULL) {
         return NULL;
     }
     for (size_t i = 0U; i < session_count; ++i) {
@@ -182,6 +182,16 @@ const vos_router_session *vos_router_live_session(
         }
     }
     return NULL;
+}
+
+const vos_router_session *vos_router_live_session(
+    const vos_router_composition *comp, const vos_router_session *sessions,
+    size_t session_count, uint32_t sid)
+{
+    if (!vos_router_composition_valid(comp)) {
+        return NULL;
+    }
+    return find_live_session(comp, sessions, session_count, sid);
 }
 
 static vos_router_answer answer_under(
@@ -226,7 +236,7 @@ vos_router_answer vos_router_route(
     if (!vos_router_composition_valid(comp) || ask == NULL) {
         return refused;
     }
-    const vos_router_session *live = vos_router_live_session(comp, sessions, session_count, sid);
+    const vos_router_session *live = find_live_session(comp, sessions, session_count, sid);
     if (live == NULL) {
         return refused;
     }
@@ -245,7 +255,7 @@ vos_router_status vos_router_deliver_results(
     if (!vos_router_composition_valid(comp)) {
         return VOS_ROUTER_ERR_INVALID;
     }
-    const vos_router_session *live = vos_router_live_session(comp, sessions, session_count, sid);
+    const vos_router_session *live = find_live_session(comp, sessions, session_count, sid);
     if (live == NULL) {
         return VOS_ROUTER_ERR_STALE_EPOCH;
     }
