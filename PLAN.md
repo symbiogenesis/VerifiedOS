@@ -413,20 +413,20 @@ These figures cover the priced reference-build, assessment and named hardening b
 <!-- estimate-summary:start -->
 | Measure | Value |
 | --- | --- |
-| Total estimate midpoint h | 4,961.9 |
-| Total estimate range h | 3,399.8–6,524 |
+| Total estimate midpoint h | 5,061.9 |
+| Total estimate range h | 3,449.8–6,674 |
 | Completed scope h | 1,437 |
-| Complete by estimate % | 29.0 |
-| Remaining h | 3,524.9 |
-| Committed remaining h | 2,008.9 |
+| Complete by estimate % | 28.4 |
+| Remaining h | 3,624.9 |
+| Committed remaining h | 2,108.9 |
 | Open class I h | 546 |
-| Open class X h | 2,978.9 |
+| Open class X h | 3,078.9 |
 | Retained completion estimate h | 834 |
 | Unmeasured completed items | 73 |
-| Calibrated total h | 6,054.7 |
+| Calibrated total h | 6,196.7 |
 | Committed M8a open h | 71 |
 | Committed M8b open h | 105.5 |
-| Other committed open h | 1,832.4 |
+| Other committed open h | 1,932.4 |
 | Conditional open h | 1,022 |
 | Unfunded option open h | 494 |
 | Committed M8a open class X h | 16 |
@@ -638,7 +638,7 @@ Shared decisions, prerequisites and instruments sit outside the milestone track 
     * **Host foundation:** [The fixtures](tools/vos/replay_record.py) check complete bodies and independent binding/count/interface descriptors. The recorder reserves maximum payload capacity before source invocation, validates public fixture bytes and refuses finalization after failure. Its demand cursor rejects mismatches, exhaustion and trailing events. Adapter failures abort the recorder, including trace interruption, retire regression and declined sealing, preventing finalization of an uncertain prefix. `run.py test --only replay` exercises admission, sequencing and refusals; independent review covers capacity, callback failure and finalization.
     * **Producer adapters authored:** [The adapter](tools/vos/replay_adapter.py) derives RoT windows from the composition, door offsets and admitted widths from model declarations/guards, and draw sites from its call graph. Added doors or root callers fail controls. Captures must not also use the old MMIO entropy producer. These adapters and structural fixtures do not close operational qualification.
 
-**S subtotal:** 173.8 h · 4% · 153.8 h complete · open range 12–28 h.
+**S subtotal:** 173.8 h · 3% · 153.8 h complete · open range 12–28 h.
 
 <a id="q-assessment-actions"></a>
 
@@ -1165,11 +1165,11 @@ No assessment completion automatically increases a performance estimate. For an 
   * [ ] **Q50i · Bind a component flow proof to a protected export** · 32 h, range 16–48 · X
     * **Start:** [flow summary](docs/spec.md#r-05-156f), [approved raster](docs/spec.md#r-12-081d), U-01 and U-25. **Owns:** the independent reference projection and one bounded encoder-to-endpoint contract. Try the pinned HoldFast [release footprints](https://github.com/symbiogenesis/VelaLang/blob/6cb9e015187a61a3718d066ba51c12c1ba194923/tools/rocq/release_effects.v) and [relational IFC](https://github.com/symbiogenesis/VelaLang/blob/6cb9e015187a61a3718d066ba51c12c1ba194923/tools/rocq/relational_ifc.v). Bind aliases, object capabilities, licensed release and concrete observations. **Check:** accept a useful output, reject the same call with a hidden field, a secret branch and a rebound adapter. Compare source proof reuse and remaining target obligations with the existing Gallina route on identical cases. **Join:** the Q25am–Q25ar machine, source, compilation and admission obligations for a HoldFast artifact, the trusted display, Q50b/Q50g and final binary. Keep another admitted producer available for obligations beyond that fragment. A proof over a fixture earns only that result.
   * [ ] **Q50j · Qualify a pre-enrolled transfer and remote commit** · 36 h, range 18–54 · X
-    * **Start:** [pair key supply](docs/spec.md#r-09-006d), [paired remote effect](docs/spec.md#r-12-032b), Q50e/Q50f. **Owns:** one bounded two-device document inbox transfer with independent private one-use material, separately keyed authentication, public frame schedule and crash-safe consumption. **Check:** replay matched full transcripts for equal authorized disclosures, demonstrate useful remote commit, cut power at reservation and publication, lose a receipt, exhaust one side and forbid silent downgrade. A repeated submission or late receipt cannot repeat an effect. **Join:** both admitted images, real provisioning/storage boundary, full composable secrecy and forgery proofs, residual physical assumptions, and one-use material consumed or exhausted on either device.
+    * **Start:** [pair key supply](docs/spec.md#r-09-006d), [paired remote effect](docs/spec.md#r-12-032b), Q50e/Q50f. **Owns:** one bounded two-device document inbox transfer with independent private one-use material, separately keyed authentication, public frame schedule and crash-safe consumption. **Check:** prove equality of full observable transcript distributions for equal authorized disclosures under ideal keys, bound the actual key and authentication errors, include visible receipts and backups, demonstrate useful remote commit, cut power at reservation and publication, lose a receipt, exhaust one side and forbid silent downgrade. A repeated submission or late receipt cannot repeat an effect. **Join:** both admitted images, real provisioning/storage boundary, full composable secrecy and forgery proofs, residual physical assumptions, and one-use material consumed or exhausted on either device.
   * [ ] **Q50k · Replay routed-layout equivalence for one security decision** · 32 h, range 16–48 · X
     * **Start:** [digital equivalence at tapeout](docs/spec.md#r-18-013a), Q50a/Q50d and a frozen library and routed block. **Owns:** first independently extracted digital netlist and replayable certificate for a stateful authority commit across RTL, synthesized gates and routed layout. **Check:** accept the correct block, detect a changed recipient or reset behavior and refuse an unmodeled cell or mismatched extraction. **Join:** all reachable production logic, characterized cells and physical assumptions, layout identity and separate fabrication qualification. Price full-chip extraction and proof engineering against the selected flow before dispatch.
 
-**Q subtotal:** 3,117.4 h · 63% · 587.4 h complete · open range 1,424–3,636 h.
+**Q subtotal:** 3,217.4 h · 64% · 587.4 h complete · open range 1,474–3,786 h.
 
 ### M0 · Hardware reference
 
@@ -1555,7 +1555,7 @@ The same roster carries the ring-parameter measurement: queue depths, batch size
   * **Dispatch. Start:** the [roster measurement contract](docs/implementation/contracts/roster-measurement.md#ring-parameters) and existing ring declaration fix the analyzer's inputs and limits. **Owns:** ring capture analysis and per-operation accounting tests. **Check:** `run.py test --only ring_measurement` for host instrumentation, then the measurement below over the accepted capture. **Join:** M7.1's accepted roster and its executable queue/notification producer. Abstract declaration costs supply no target WCET or progress proof.
   * Queue depths, batch sizes, notification cadence, and slot budgets read off the composed system against the [§12](docs/spec.md#12-system-servers-contained-outside-the-tcb) per-operation accounting.
 
-**M7 subtotal:** 75 h · 2% · 30 h complete · open range 28–62 h.
+**M7 subtotal:** 75 h · 1% · 30 h complete · open range 28–62 h.
 
 ### RTL track
 
@@ -1678,7 +1678,7 @@ The RTL track, in parallel from the M0 freeze:
   * **Done when:** the evidence states a maximum confidentiality-relevant recoverability window for each claimed storage path, its tested scope and uncertainty; an operational minimum retention guarantee cannot supply it. The [remanence threat decision](docs/hardware/remanence-threat-decision.md) requires these lifetimes together with R5's bulk evidence for the production all-copy power-loss gate under Q50d. Missing evidence holds the production laptop release.
   * **Estimate boundary:** engineering protocol and evidence analysis only, sharing R5's lab infrastructure where possible. Specimen procurement, fabrication and lab calendar are external dependencies; new erase hardware, memory cryptography or laboratory campaigns receive a separate priced scope before commissioning. No physical qualification is credited at M8a.
 
-**RTL subtotal:** 176.3 h · 4% · 20.3 h complete · open range 105–207 h.
+**RTL subtotal:** 176.3 h · 3% · 20.3 h complete · open range 105–207 h.
 
 ### M8–M10 and later
 
