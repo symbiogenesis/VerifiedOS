@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "vos_crypto_core.h"
+#include "vos_crypto_erase.h"
 
 static void zero_bytes(uint8_t *dst, size_t length)
 {
@@ -763,7 +763,7 @@ int vos_crypto_core_unlock_domain(struct vos_crypto_core *core, uint32_t slot,
 
 int vos_crypto_core_lock_domain(struct vos_crypto_core *core, uint32_t slot)
 {
-    if (core == NULL || slot >= VOS_CRYPTO_MAX_DOMAINS) {
+    if (core == NULL || !crypto_slot_exists(slot)) {
         return 0;
     }
     zero_bytes((uint8_t *)&core->domains[slot], sizeof(core->domains[slot]));
