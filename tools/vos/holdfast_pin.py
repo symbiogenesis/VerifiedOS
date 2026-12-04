@@ -344,6 +344,17 @@ def _render_pin_region(
         )
         if comp.get("generated_parser_changes"):
             p2 += " The Menhir grammar refactor changes the generated parser implementation."
+        if comp.get("codegen_changes"):
+            p2 = (
+                f"The compiler-backed Q25ba replay matches `{prev_short}` on all {elf_count} development ELFs, "
+                f"{call_count} call observations, normalized Sail traces, Clight and assembly. "
+                "The effect syntax changes the authored source, generated parser, and provenance in the lowered C "
+                "and generated Gallina. Six proof audit names move with their source byte offsets. "
+                f"The replay checks {exports} first-slice exports without solver-trusted obligations, "
+                f"and {classifier_count} classifier theorems and {layout_count} layout and guard theorems with "
+                f"{axiom_clause}. The comparison records the changed hashes and retains the prior manifests "
+                "in [the HoldFast pin manifest](tools/holdfast-pin.json)."
+            )
         if comp.get("compiler_change"):
             p2 += " The replay uses the locally qualified Q39 compiler."
         audits = comp.get("readiness_audits")
@@ -359,6 +370,13 @@ def _render_pin_region(
                     f"`PacketEntryExclusion` theorems), Q25at authored packet source-core binding ({src_theorems} "
                     f"zero-axiom theorems), and the Q25fe reflective SMT trial ({int(smt_info['discharged_in_fragment'])} "
                     "in-fragment obligations with zero axioms and search-off replay), with `production_admission: false`."
+                )
+            if "checksum_sites" in src_info:
+                sites = int(src_info["checksum_sites"])
+                refusals = int(src_info["source_core_refusals"])
+                p2 += (
+                    f" The source-core report binds {sites} authored checksum sites and records {refusals} refusals. "
+                    "The core still represents the checksum outcome as a Boolean."
                 )
         return f"{p1}\n\n{p2}"
 
@@ -449,13 +467,17 @@ def _render_pin_region(
                 " The revised purecap adapter footprint check passes CompCert 3.17 replay "
                 f"and catches all {fp_controls} footprint fault controls."
             )
+        syntax_clause = ""
+        if qual.get("source_example_changes"):
+            syntax_clause = " The replay binds the canonical effect syntax and regenerated copy-service Gallina."
         return (
             f"At `{short}`, Q25bb reproduces the {prepared} frozen `498127d6` preparation outputs and passes strict C17 syntax. "
             f"All {elfs} ELFs, normalized Sail traces and {exits} native-to-target exits match `{prev_short}`. "
             f"The service matches both fixed placements at {rx_bytes:,} RX bytes and {abi_count} public ABI offsets. "
             f"The local trial replays all {laws} copy-service laws and {claims} package claims with zero assumptions. "
             "The same AArch64 caller object replays at both provider layouts. "
-            f"Independently regenerated locks match their receipts, and the old lock refuses the reordered provider.{rev_clause} "
+            f"Independently regenerated locks match their receipts, and the old lock refuses the reordered provider."
+            f"{rev_clause}{syntax_clause} "
             f"[Copy-service development replay at `{short}`]({EVIDENCE_REL}/{entry['path']}), "
             f"SHA256 `{entry['sha256']}`."
         )
