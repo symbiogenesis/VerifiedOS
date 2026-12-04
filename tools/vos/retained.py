@@ -559,7 +559,16 @@ class Cache:
                      sensitive: tuple[bytes, ...], folded: tuple[bytes, ...], *,
                      glyphs: tuple[bytes, ...] = ()) -> None:
         """Warm the cache across many archives in one worker pool, skipping failures."""
-        workers = min(12, os.process_cpu_count() or 1)
+        raw_workers = os.environ.get("VOS_RETAINED_WORKERS", "").strip()
+        if raw_workers:
+            try:
+                workers = max(1, int(raw_workers))
+            except ValueError:
+                workers = 1
+        elif bool(os.environ.get("VOS_SELFTEST_WORKER")):
+            workers = 1
+        else:
+            workers = min(12, os.process_cpu_count() or 1)
         if len(items) <= 1 or workers < 2 or multiprocessing.current_process().daemon:
             return
         key = (names, sensitive, folded, glyphs)

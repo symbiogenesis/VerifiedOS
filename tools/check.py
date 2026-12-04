@@ -51,7 +51,7 @@ if __name__ == "__main__":
 
 _IMPORTING = timings.reading()
 
-from vos.checks import GROUPS, Context, generated  # noqa: E402  (timed by the readings either side)
+from vos.checks import GROUPS, Context, generated, group_closure  # noqa: E402  (timed by the readings either side)
 from vos.register import read_artifacts, read_register  # noqa: E402
 from vos.report import Reporter  # noqa: E402
 
@@ -66,13 +66,19 @@ def _utf8_output() -> None:
 
 
 def run(root: Path, fix: bool = False, through: str | None = None,
+        only_rule: str | None = None,
         clock: timings.Clock | None = None) -> Reporter:
     """Run the corpus checker and return its [`Reporter`](vos/report.py#Reporter).
 
-    `through` stops the run after the group that decides that rule. `clock` records
-    durations for the pre-group phases, each executed group, and sub-steps measured
-    within a group.
+    `through` stops the run after the group that decides that rule. `only_rule` runs
+    only that rule's owning group and its transitive prerequisite groups. `clock`
+    records durations for the pre-group phases, each executed group, and sub-steps
+    measured within a group.
     """
+    if fix and (through is not None or only_rule is not None):
+        raise ValueError("--fix repairs the whole run; it cannot stop at or narrow to one rule")
+    if through is not None and only_rule is not None:
+        raise ValueError("--through and --only-rule are mutually exclusive")
     measured = clock or timings.Clock()
     with measured.timing("phase", "corpus load"):
         corpus = corpus_mod.load(root)
@@ -89,20 +95,36 @@ def run(root: Path, fix: bool = False, through: str | None = None,
     except (OSError, ValueError, TypeError, AttributeError) as exc:
         ctx.rep.report("K-00", "invalid executable rule registry:", [str(exc)])
         return ctx.rep
-    decided = re.compile(rf"\s*(?:ok|FAIL) {re.escape(through)}:") if bool(through) else None
-    skipped = 0
-    for index, group in enumerate(groups):
+    decided = re.compile(rf"\s*(?:ok|FAIL) {re.escape(through)}:") if through is not None and through else None
+    target_group: str | None = None
+    needed_groups: set[str] | None = None
+    if only_rule is not None and only_rule:
+        target_group = next(
+            (group.name for group in groups if any(r.ident == only_rule for r in group.rules)),
+            None,
+        )
+        if target_group is not None:
+            needed_groups = group_closure(target_group, only_rule)
+            ctx.target_rule = only_rule
+    selected = [group for group in groups if needed_groups is None or group.name in needed_groups]
+    skipped = len(groups) - len(selected)
+    for index, group in enumerate(selected):
         start = len(ctx.rep.out)
         ctx.group_start = len(ctx.rep.decisions)
         ctx.group_findings = ctx.rep.findings
         with measured.timing("group", group.name):
             group.run(ctx)
         if group.name != "meta":
+            expected_rules = (
+                tuple(r for r in group.rules if r.ident == only_rule)
+                if only_rule is not None and group.name == target_group and group.name == "pins"
+                else group.rules
+            )
             ctx.registry_faults += checkregistry.verdict_faults(
-                group.rules, ctx.rep.decisions[ctx.group_start:],
+                expected_rules, ctx.rep.decisions[ctx.group_start:],
                 clean=ctx.rep.findings == ctx.group_findings)
         if decided is not None and any(decided.match(line) for line in ctx.rep.out[start:]):
-            skipped = len(GROUPS) - index - 1
+            skipped = len(groups) - index - 1
             break
 
     if fix:
@@ -124,8 +146,12 @@ def run(root: Path, fix: bool = False, through: str | None = None,
                      else "nothing to rewrite.")
 
     if skipped:
-        ctx.rep.line(f"stopped after the group deciding {through}; "
-                     f"the {skipped} later group(s) decided nothing.")
+        if only_rule is not None:
+            ctx.rep.line(f"ran {len(groups) - skipped} of {len(groups)} group(s) for "
+                         f"{only_rule}; {skipped} unrelated group(s) decided nothing.")
+        else:
+            ctx.rep.line(f"stopped after the group deciding {through}; "
+                         f"the {skipped} later group(s) decided nothing.")
     if ctx.rep.findings:
         ctx.rep.line(f"{ctx.rep.findings} finding(s).")
     elif not skipped:
@@ -141,15 +167,20 @@ def main(argv: list[str] | None = None) -> int:
                         help="rewrite the figures that are arithmetic over an artifact")
     parser.add_argument("--through", metavar="RULE",
                         help="stop after the group that decides RULE (a K- id)")
+    parser.add_argument("--only-rule", metavar="RULE",
+                        help="run only the group that decides RULE and its prerequisites")
     args = parser.parse_args(argv)
-    if args.fix and args.through:
-        parser.error("--fix repairs the whole run; it cannot stop at one rule's group")
+    if args.fix and (args.through or args.only_rule):
+        parser.error("--fix repairs the whole run; it cannot stop at or narrow to one rule")
+    if args.through and args.only_rule:
+        parser.error("--through and --only-rule are mutually exclusive")
 
     # Claim the timing record path before running groups so child processes do not inherit it.
     record = timings.claim()
     clock = timings.Clock(cpu=True, origin=_IMPORTING.wall)
     clock.span("phase", "imports", _IMPORTING, _IMPORTED)
-    report = run(corpus_mod.find_root(), fix=args.fix, through=args.through, clock=clock)
+    report = run(corpus_mod.find_root(), fix=args.fix, through=args.through,
+                 only_rule=args.only_rule, clock=clock)
     print("\n".join(report.out))
     timings.write(record, clock.units())
     return 1 if report.findings else 0

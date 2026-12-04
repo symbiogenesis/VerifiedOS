@@ -20,11 +20,11 @@ from typing import cast
 from unittest.mock import patch
 
 import check
-from tests.harness import Case, ensure, sandbox_tree
+from tests.harness import TOOLS, Case, ensure, sandbox_tree
 from tests.test_checks import _REGISTER_MIN, _context, _findings_under
-from vos import checkregistry, corpus, timings
-from vos.checks import Context, citations, meta
-from vos.cli import selftest
+from vos import checkregistry, corpus, retained, timings
+from vos.checks import GROUP_DEPS, GROUPS, RULE_DEPS, Context, citations, meta
+from vos.cli import gate, selftest
 from vos.seeded import KILLED, SURVIVED, UNSEEDED, Verdict
 from vos.sharding import Shard
 
@@ -78,8 +78,10 @@ class _Baseline:
         self.code = code
 
     def check(self, fix: bool = False,
-              through: str | None = None) -> tuple[int, list[str], list[str]]:
-        ensure(not fix and through is None, "the baseline is one whole read-only run")
+              through: str | None = None,
+              only_rule: str | None = None) -> tuple[int, list[str], list[str]]:
+        ensure(not fix and through is None and only_rule is None,
+               "the baseline is one whole read-only run")
         return self.code, ["FAIL K-01: broken before any mutant"] if self.code else [], []
 
     def reset(self) -> None:
@@ -203,18 +205,21 @@ def _baseline_overlaps_setup_and_never_enters_the_case_queue() -> None:
             return box
 
         def check(box: selftest.Sandbox, fix: bool = False,
-                  through: str | None = None) -> tuple[int, list[str], list[str]]:
+                  through: str | None = None,
+                  only_rule: str | None = None) -> tuple[int, list[str], list[str]]:
             ensure(not fix, "this selection owns no repair sandbox")
             checker_paths.append(box.path)
-            if through is None:
+            selected_rule = only_rule if only_rule is not None else through
+            if selected_rule is None:
                 ensure(box.path == template and not box.touched,
                        "the baseline must read the immutable template")
                 ensure(setup_started.wait(10), "baseline started without overlapping setup")
                 baseline_started.set()
                 return 0, [], []
             ensure(box.path != template, "a case mutated the baseline template")
-            ensure(box.read("subject.txt") == through, "a case saw another worker's mutant")
-            return 1, [], [through]
+            ensure(box.read("subject.txt") == selected_rule,
+                   "a case saw another worker's mutant")
+            return 1, [], [selected_rule]
 
         def seed(rule: str) -> selftest.Mutation:
             def apply(box: selftest.Sandbox) -> bool:
@@ -265,8 +270,9 @@ def _repair_only_constructs_no_case_sandbox() -> None:
             return [], ["--- the repair path ---", "  ok: held"]
 
         def check(box: selftest.Sandbox, fix: bool = False,
-                  through: str | None = None) -> tuple[int, list[str], list[str]]:
-            ensure(box.path == template and not fix and through is None,
+                  through: str | None = None,
+                  only_rule: str | None = None) -> tuple[int, list[str], list[str]]:
+            ensure(box.path == template and not fix and through is None and only_rule is None,
                    "repair-only still needs one complete immutable baseline")
             return 0, [], []
 
@@ -708,9 +714,10 @@ class _Scripted:
         self.calls: list[str | None] = []
 
     def check(self, fix: bool = False,
-              through: str | None = None) -> tuple[int, list[str], list[str]]:
+              through: str | None = None,
+              only_rule: str | None = None) -> tuple[int, list[str], list[str]]:
         ensure(not fix, "a case never repairs")
-        self.calls.append(through)
+        self.calls.append(only_rule if only_rule is not None else through)
         return self.answers.pop(0)
 
 
@@ -883,6 +890,112 @@ def _repair_snapshots_share_only_unchanged_inputs() -> None:
             raise AssertionError("a snapshot must not be reused for another corpus root")
 
 
+def _checker_only_rule_runs_dependency_closure() -> None:
+    group_names = [g.__name__.rpartition(".")[2] for g in GROUPS]
+    ensure(set(GROUP_DEPS) == set(group_names),
+           f"GROUP_DEPS must cover every group in GROUPS: {set(GROUP_DEPS) ^ set(group_names)}")
+    order = {name: i for i, name in enumerate(group_names)}
+    for name, deps in GROUP_DEPS.items():
+        for dep in deps:
+            ensure(dep in order and order[dep] < order[name],
+                   f"GROUP_DEPS[{name!r}] names {dep!r}, which must precede {name!r}")
+    for rule, deps in RULE_DEPS.items():
+        for dep in deps:
+            ensure(dep in order, f"RULE_DEPS[{rule!r}] names unknown group {dep!r}")
+
+    for argv in (["--fix", "--only-rule", "K-01"], ["--through", "K-01", "--only-rule", "K-01"]):
+        with contextlib.redirect_stderr(io.StringIO()):
+            try:
+                check.main(argv)
+            except SystemExit as err:
+                ensure(err.code == 2, f"{argv!r} must be refused during parsing")
+            else:
+                raise AssertionError(f"check.main accepted {argv!r}")
+
+    root = TOOLS.parent
+    registry = checkregistry.read(root)
+    representative: dict[str, str] = {}
+    for rule in registry.rules:
+        representative.setdefault(rule.group, rule.ident)
+    targets = [(name, representative[name]) for name in group_names]
+    targets.extend(("pins", ident) for ident in ("K-81", "K-116", "K-118")
+                   if ident != representative["pins"])
+
+    loaded_corpus = corpus.load(root)
+    loaded_reg = check.read_register(loaded_corpus)
+    loaded_art = check.read_artifacts(loaded_corpus)
+    with (patch.object(check.corpus_mod, "load", return_value=loaded_corpus),
+          patch.object(check, "read_register", return_value=loaded_reg),
+          patch.object(check, "read_artifacts", return_value=loaded_art)):
+        for group_name, rule_id in targets:
+            clock = timings.Clock()
+            report = check.run(root, only_rule=rule_id, clock=clock)
+            ran = [line.split(":", 1)[0].removeprefix("=== ")
+                   for line in report.out if line.startswith("=== ")]
+            timed_groups = {str(u["name"]) for u in clock.units() if u["kind"] == "group"}
+            ensure(set(ran) == timed_groups,
+                   f"reported headings {ran} disagree with timed groups {sorted(timed_groups)}")
+            ensure(report.findings == 0,
+                   f"--only-rule {rule_id} ({group_name}) reported findings: {report.out}")
+            ensure(any(line.lstrip().startswith(f"ok {rule_id}:") for line in report.out),
+                   f"--only-rule {rule_id} ({group_name}) omitted its own ok verdict: {report.out}")
+            if rule_id in ("K-118", "K-116"):
+                ensure(ran == ["pins"], f"--only-rule {rule_id} ran {ran}, expected ['pins']")
+                others = {"K-81", "K-116", "K-118"} - {rule_id}
+                ensure(not any(any(line.lstrip().startswith((f"ok {o}:", f"FAIL {o}:"))
+                                   for line in report.out) for o in others),
+                       f"--only-rule {rule_id} should not run sibling pins rules: {report.out}")
+            elif rule_id == "K-81":
+                ensure(ran == ["generated", "views", "confers", "counts", "pins"],
+                       f"--only-rule K-81 ran {ran}")
+            elif group_name == "meta":
+                ensure(ran == ["meta"], f"--only-rule {rule_id} ran {ran}, expected ['meta']")
+        unknown = check.run(root, only_rule="K-999")
+        ensure(unknown.findings == 0 and unknown.out[-1] == "every derived fact agrees with its artifact.",
+               f"unknown --only-rule must fall back cleanly: {unknown.out[-3:]}")
+
+
+def _worker_sandboxes_cap_retained_worker_pools() -> None:
+    with tempfile.TemporaryDirectory(prefix="vos-selftest-env-") as td:
+        root = Path(td)
+        pristine, worker = root / "template", root / "w0"
+        pristine.mkdir()
+        worker.mkdir()
+        envs: list[dict[str, str] | None] = []
+
+        def fake_run(_argv: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+            envs.append(cast("dict[str, str] | None", kwargs.get("env")))
+            return subprocess.CompletedProcess([], 0, "ok K-41: clean\n", "")
+
+        with patch.object(selftest.subprocess, "run", side_effect=fake_run):
+            selftest.Sandbox(pristine, pristine).check()
+            selftest.Sandbox(worker, pristine).check(only_rule="K-41")
+        ensure(envs[0] is None, "template baseline check should inherit the default environment")
+        ensure(envs[1] is not None
+               and envs[1].get("VOS_SELFTEST_WORKER") == "1"
+               and envs[1].get("VOS_RETAINED_WORKERS") == "1",
+               f"worker sandbox must cap retained worker pools: {envs[1]!r}")
+
+    cache = retained.Cache()
+    items = [("a.gz", b"\x1f\x8b0"), ("b.gz", b"\x1f\x8b1")]
+    for var in ("VOS_RETAINED_WORKERS", "VOS_SELFTEST_WORKER"):
+        with (patch.dict(os.environ, {var: "1"}),
+              patch.object(retained, "ProcessPoolExecutor",
+                           side_effect=AssertionError("nested worker pool spawned"))):
+            cache.prescan_many(items, (), (b"needle",), ())
+
+
+def _sharded_gate_balances_worker_jobs() -> None:
+    with patch.object(gate.os, "process_cpu_count", return_value=4):
+        both = gate._plan(False, True, Shard(1, 4))[0]
+        alone = gate._plan(False, False, Shard(1, 4))[0]
+    ensure([m.name for m in both] == ["selftest --shard 1/4", "test --shard 1/4"]
+           and all(m.extra_args == ("--jobs", "2") for m in both),
+           f"concurrent sharded members must balance --jobs: {both!r}")
+    ensure(len(alone) == 1 and alone[0].extra_args == (),
+           f"single sharded member should keep full worker count: {alone!r}")
+
+
 def cases() -> list[Case]:
     return [
         Case("shards-cover-cases-and-repair-once", _shards_cover_cases_and_repair_once),
@@ -900,6 +1013,11 @@ def cases() -> list[Case]:
         Case("bytecode-preparation-does-not-turn-unused-syntax-into-a-finding",
              _bytecode_preparation_does_not_turn_unused_syntax_into_a_finding),
         Case("checker-stops-after-the-rules-group", _checker_stops_after_the_rules_group),
+        Case("checker-only-rule-runs-dependency-closure",
+             _checker_only_rule_runs_dependency_closure),
+        Case("worker-sandboxes-cap-retained-worker-pools",
+             _worker_sandboxes_cap_retained_worker_pools),
+        Case("sharded-gate-balances-worker-jobs", _sharded_gate_balances_worker_jobs),
         Case("case-verdict-reruns-only-survivors", _case_verdict_reruns_only_survivors),
         Case("repair-snapshots-share-only-unchanged-inputs", _repair_snapshots_share_only_unchanged_inputs),
         Case("proof-citation-seed-survives-prose-edits", _proof_citation_seed_survives_prose_edits),

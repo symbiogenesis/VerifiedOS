@@ -303,9 +303,17 @@ BINDINGS: list[tuple[str, str, Callable[[str], str], str]] = [
 def run(ctx: Context) -> None:
     rep = ctx.rep
     rep.line(HEADING)
-    _pins(ctx)
-    _dev_tools(ctx)
-    _bindings(ctx)
+    target = ctx.target_rule
+    if target == "K-118":
+        _dev_tools(ctx)
+    elif target == "K-116":
+        _bindings(ctx)
+    elif target == "K-81":
+        _pins(ctx)
+    else:
+        _pins(ctx)
+        _dev_tools(ctx)
+        _bindings(ctx)
     rep.line()
 
 
