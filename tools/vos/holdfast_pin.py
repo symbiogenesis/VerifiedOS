@@ -84,11 +84,6 @@ def _sha256_bytes(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def _sha256_file(path: Path) -> str:
-    with path.open("rb") as handle:
-        return hashlib.file_digest(handle, "sha256").hexdigest()
-
-
 def _git(repo: Path, *args: str) -> bytes:
     resolved = str(repo.resolve())
     return subprocess.check_output(
@@ -636,9 +631,11 @@ def _check_manifest_entry(
     manifest_path = (evidence_root / rel).resolve()
     if not manifest_path.is_relative_to(evidence_root.resolve()) or not manifest_path.is_file():
         return None
-    if _sha256_file(manifest_path) != sha:
+    raw = manifest_path.read_bytes()
+    if _sha256_bytes(raw) != sha:
         return None
-    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    # Keep text-mode newline handling for JSON diagnostics.
+    manifest = json.loads(raw.decode("utf-8").replace("\r\n", "\n").replace("\r", "\n"))
     _require(isinstance(manifest, dict) and isinstance(manifest.get("files"), dict),
              f"{label}: malformed manifest.json at {rel}")
     return manifest_path, cast(dict[str, Any], manifest)

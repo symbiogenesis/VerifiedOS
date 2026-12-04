@@ -165,6 +165,20 @@ def _manifest_digest_mismatch_refused() -> None:
         ensure(any("replays.q25ba manifest missing or SHA-256 mismatch" in f for f in findings), str(findings))
 
 
+def _manifest_json_uses_verified_bytes() -> None:
+    with tempfile.TemporaryDirectory(prefix="vos-hf-pin-") as td:
+        root = Path(td)
+        manifest = root / "bundle" / "manifest.json"
+        manifest.parent.mkdir()
+        raw = b'{\r\n"files": {}\r\n}\r\n'
+        manifest.write_bytes(raw)
+        entry = {"path": "bundle/manifest.json", "sha256": hashlib.sha256(raw).hexdigest()}
+        with patch.object(Path, "open", autospec=True, side_effect=Path.open) as opened:
+            checked = holdfast_pin._check_manifest_entry(root, entry, "test")
+        ensure(checked == (manifest.resolve(), {"files": {}}), f"incorrect verification: {checked}")
+        ensure(opened.call_count == 1, f"expected one manifest read, got {opened.call_count}")
+
+
 def _non_acceptance_flag_refused() -> None:
     with tempfile.TemporaryDirectory(prefix="vos-hf-pin-") as td:
         vos_root, _, rev = _make_fixture(Path(td))
@@ -576,6 +590,7 @@ def cases() -> list[Case]:
         Case("holdfast-pin-live-check-passes", _live_pin_passes),
         Case("holdfast-pin-stale-url-refused-and-repaired", _stale_url_refused_and_repaired),
         Case("holdfast-pin-manifest-digest-mismatch-refused", _manifest_digest_mismatch_refused),
+        Case("holdfast-pin-manifest-json-uses-verified-bytes", _manifest_json_uses_verified_bytes),
         Case("holdfast-pin-non-acceptance-flag-refused", _non_acceptance_flag_refused),
         Case("holdfast-pin-mismatched-report-revision-refused", _mismatched_report_revision_refused),
         Case("holdfast-pin-license-change-refused", _license_change_refused_unless_acknowledged),
