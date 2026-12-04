@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Source-only Python dependency discovery follows independent import fixtures."""
 
+import os
 import tempfile
 from collections.abc import Callable
 from pathlib import Path
@@ -95,15 +96,14 @@ def _refusals() -> None:
         _refused(lambda: dependencies.sources(root, ("../outside.py",)), "entry point")
         _refused(lambda: dependencies.sources(root, ()), "at least one")
         _write(root, entry, "")
-        read = Path.read_text
+        read = Path.read_bytes
 
-        def unreadable(path: Path, encoding: str | None = None,
-                       errors: str | None = None, newline: str | None = None) -> str:
+        def unreadable(path: Path) -> bytes:
             if path == root / entry:
                 raise PermissionError("fixture unreadable Python source")
-            return read(path, encoding=encoding, errors=errors, newline=newline)
+            return read(path)
 
-        with patch.object(Path, "read_text", unreadable):
+        with patch.object(Path, "read_bytes", unreadable):
             _refused(lambda: dependencies.sources(root, (entry,)), "unreadable")
 
 
@@ -119,8 +119,50 @@ def _redirects_refuse() -> None:
         _refused(lambda: dependencies.sources(root, ("tools/vos/start.py",)), "within tools")
 
 
+def _same_size_and_mtime_invalidation() -> None:
+    with tempfile.TemporaryDirectory(prefix="vos-python-cache-") as temporary:
+        root = Path(temporary).resolve()
+        _write(root, "tools/vos/__init__.py", "")
+        _write(root, "tools/vos/alpha.py", "")
+        _write(root, "tools/vos/bravo.py", "")
+        start_before = "from . import alpha\n"
+        start_after = "from . import bravo\n"
+        ensure(len(start_before.encode("utf-8")) == len(start_after.encode("utf-8")),
+               "fixture imports must retain identical byte length")
+        _write(root, "tools/vos/start.py", start_before)
+        start = root / "tools/vos/start.py"
+        start_stat = start.stat()
+        ensure(dependencies.sources(root, ("tools/vos/start.py",))
+               == ("tools/vos/__init__.py", "tools/vos/alpha.py", "tools/vos/start.py"),
+               "initial import resolves only the initially imported module")
+
+        # Rewrite start.py with identical byte length and preserved timestamps.
+        _write(root, "tools/vos/start.py", start_after)
+        os.utime(start, ns=(start_stat.st_atime_ns, start_stat.st_mtime_ns))
+        ensure(dependencies.sources(root, ("tools/vos/start.py",))
+               == ("tools/vos/__init__.py", "tools/vos/bravo.py", "tools/vos/start.py"),
+               "same-size same-mtime edit must invalidate memoized parse and reflect changed import edge")
+
+        # Also verify same-size same-mtime invalidation on runtime bindings in __init__.py.
+        init_before = "export_a = 1\n"
+        init_after = "export_b = 1\n"
+        ensure(len(init_before.encode("utf-8")) == len(init_after.encode("utf-8")),
+               "fixture exports must retain identical byte length")
+        _write(root, "tools/vos/__init__.py", init_before)
+        _write(root, "tools/vos/check_export.py", "from . import export_a\n")
+        init = root / "tools/vos/__init__.py"
+        init_stat = init.stat()
+        ensure(dependencies.sources(root, ("tools/vos/check_export.py",))
+               == ("tools/vos/__init__.py", "tools/vos/check_export.py"),
+               "initial runtime binding satisfies from-import")
+        _write(root, "tools/vos/__init__.py", init_after)
+        os.utime(init, ns=(init_stat.st_atime_ns, init_stat.st_mtime_ns))
+        _refused(lambda: dependencies.sources(root, ("tools/vos/check_export.py",)), "vos.export_a")
+
+
 def cases() -> list[Case]:
     return [Case("transitive lexical imports without execution", _transitive_imports),
             Case("bound exports and current import edges", _exports_and_changed_edges),
             Case("missing unreadable and malformed inputs refuse", _refusals),
+            Case("same-size same-mtime edits invalidate parse memoization", _same_size_and_mtime_invalidation),
             Case("redirected source paths refuse", _redirects_refuse, lane="guest")]
