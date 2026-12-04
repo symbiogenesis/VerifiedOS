@@ -375,9 +375,15 @@ def _render_pin_region(
                 sites = int(src_info["checksum_sites"])
                 refusals = int(src_info["source_core_refusals"])
                 p2 += (
-                    f" The source-core report binds {sites} authored checksum sites and records {refusals} refusals. "
-                    "The core still represents the checksum outcome as a Boolean."
+                    f" The source-core report binds {sites} authored checksum sites and records {refusals} refusals."
                 )
+                if "checksum_program" in src_info:
+                    p2 += (
+                        " The core computes the checksum from packet bytes and proves the guarded payload reads "
+                        "stay within the packet extent."
+                    )
+                else:
+                    p2 += " The core still represents the checksum outcome as a Boolean."
         return f"{p1}\n\n{p2}"
 
     if name == "protected-entry":

@@ -317,7 +317,7 @@ Both pins nest `logsem/machine_utils` at the head of its `cerise` branch, and [G
 
 The [pilot plan](PLAN.md#sequencing) pins the external HoldFast first-slice
 harness, its packet-validator binding checker and the copy-service trial driver.
-That revision's [license manifest](https://github.com/symbiogenesis/VelaLang/blob/3ad4cb88de59b5bf0773cba2786f9d3c30974c18/REUSE.toml)
+That revision's [license manifest](https://github.com/symbiogenesis/VelaLang/blob/f64137a5f3c71def5f28e432054cb1635306afd8/REUSE.toml)
 assigns Apache-2.0 to the tools and examples. The license texts match the
 previous pilot revision. HoldFast builds its parser generator and checked
 parser support from the same [Menhir fork revision](https://github.com/symbiogenesis/Menhir/tree/3f178a1fe1fb22edde7fc8333864d1dcf4997256).
@@ -326,7 +326,7 @@ is GPL-2.0-only and the [Rocq support library](https://github.com/symbiogenesis/
 is LGPL-3.0-or-later. VerifiedOS retains harness and binding reports,
 simulator traces and compiler-input digests as development evidence. The HoldFast
 source, compiled parser, generated proofs and executables stay in the external
-checkout and native build storage. [HoldFast parser licensing record](https://github.com/symbiogenesis/VelaLang/blob/3ad4cb88de59b5bf0773cba2786f9d3c30974c18/THIRD-PARTY.md#development-parser-generator)
+checkout and native build storage. [HoldFast parser licensing record](https://github.com/symbiogenesis/VelaLang/blob/f64137a5f3c71def5f28e432054cb1635306afd8/THIRD-PARTY.md#development-parser-generator)
 
 ### GMP, linked into the golden emulator
 

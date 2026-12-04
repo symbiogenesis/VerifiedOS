@@ -543,6 +543,34 @@ def _effect_syntax_replay_refuses_substitutions() -> None:
             raise AssertionError("unreviewed source provenance was accepted")
 
 
+def _packet_checksum_requires_checked_program_and_claims() -> None:
+    program = {"seed": 90, "start": 0, "limit": 4, "payload_offset": 4}
+    claims = {
+        "core_theorems": [
+            "authored_checksum_matches_reference",
+            "authored_checksum_reads_payload_prefix",
+            "authored_checksum_reads_present_bytes",
+            "authored_checksum_case_controls",
+        ],
+        "binding_theorems": ["binding_checksum_matches_reference", "binding_checksum_reads_present_bytes"],
+    }
+    extract = holdfast_pin_replay._packet_checksum_program
+    legacy_claims = {"core_theorems": [], "binding_theorems": []}
+    ensure(extract({}, legacy_claims) is None, "legacy source-core reports omit the checksum program")
+    ensure(extract({"checksum_program": program}, claims) == program, "checked program must be retained")
+    for core, audited in (
+        ({}, claims),
+        ({"checksum_program": {**program, "seed": False}}, claims),
+        ({"checksum_program": program}, claims | {"binding_theorems": claims["binding_theorems"][:1]}),
+    ):
+        try:
+            extract(core, audited)
+        except ValueError as error:
+            ensure("packet checksum program" in str(error), str(error))
+        else:
+            raise AssertionError("accepted incomplete checksum evidence")
+
+
 def cases() -> list[Case]:
     return [
         Case("holdfast-pin-live-check-passes", _live_pin_passes),
@@ -558,4 +586,6 @@ def cases() -> list[Case]:
         Case("holdfast-pin-reused-bundles-checked-and-refused", _reused_bundles_checked_and_refused_on_tamper_or_chain),
         Case("holdfast-pin-cli-forwards-fresh-flag", _cli_forwards_fresh_flag),
         Case("holdfast-pin-effect-syntax-refuses-substitutions", _effect_syntax_replay_refuses_substitutions),
+        Case("holdfast-pin-packet-checksum-requires-checked-program-and-claims",
+             _packet_checksum_requires_checked_program_and_claims),
     ]
