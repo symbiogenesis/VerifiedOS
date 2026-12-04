@@ -75,55 +75,67 @@ the firmware campaign's frozen bytes and regenerate derived C through its owner.
 ## Worktree isolation and ownership
 
 **Never push anything. Finish every session with all of its work merged into
-local `main`.** The user owns every push, including `main`, branches and tags.
-Worktrees and work branches provide temporary local isolation; a branch handoff
-does not complete a session. Integrate and resolve conflicts on local `main`,
-complete the local validation handoff, then retire the session's eligible owned
-worktrees and local branches. Preserve another active session's uncommitted work;
-coordinate integration rather than ending with this session's work stranded.
+local `main` and its owned worktrees and temporary branches retired.** The user
+owns every push, including `main`, branches and tags. Worktrees and work
+branches provide temporary local isolation; a branch handoff does not complete
+a session. Never author edits, run builds, or invoke mutating tools directly in
+the primary `main` checkout—keep `main` clean and reserved for integration,
+post-merge conflict/repair/`coread` resolution, and retirement. Integrate and
+resolve conflicts on local `main`, complete the local validation handoff, then
+retire every eligible batch-owned worktree and its local branch. Preserve
+another active session's uncommitted work; coordinate integration rather than
+ending with this session's work stranded.
 
-**Put logical changes into individual commits, and inspect hunks before staging by path; never use `git add -A`.** Run `git status --short` and `git diff -- <path>` before staging. Investigate unexpected paths and leave another session's hunks to their owner, even inside a file you edited. The integrator owns shared instructions, arithmetic repair, and the final gate for the settled batch.
+**Put logical changes into individual commits, and inspect hunks before staging by path; never use `git add -A`.** Run `git status --short` and `git diff -- <path>` before staging. Investigate unexpected paths and leave another session's hunks to their owner, even inside a file you edited. In a multi-lane fan-out, the integrator owns shared instructions, arithmetic repair, and the final gate for the settled batch; a session whose own task edits shared instructions still works in a dedicated worktree and integrates through `fanout`.
 
-**Use the Python fan-out workflow for every fan-out.** Run
+**Use the Python fan-out workflow for every editing, build, or mutating session—including single-agent sessions with no subagents.** Run
 `python tools/run.py worktree` for setup and `python tools/run.py fanout` for
 integration and cleanup. On Linux, use `python3`.
 
-1. **Create and verify worktrees before dispatch.** From the host, provision
-   dedicated Git worktrees at the intended committed revision for every
-   **writing** subagent and any subagent running builds or mutating tools, using
-   batch `python tools/run.py worktree create <lane1> <lane2> ... --base HEAD --json`
-   (or `worktree verify` for host-provisioned worktrees). **Read-only scouts and
-   reviewers** do not need a dedicated worktree when reading a clean, quiescent
-   checkout (such as clean `main` before integration edits begin, or a committed,
-   stopped worker checkout) and running no gates or builds; isolate a reader
-   only if its target checkout is concurrently mutated (e.g., active edits or
-   `seed properties`). Give each isolated worker its absolute path, base
-   revision, owned files, focused checks and integrator. Every worker call
-   targets its assigned checkout and follows the output placement rules. Only
-   the integrator writes the integration checkout. [Isolation procedure](tools/README.md#worktree-isolation-during-fan-out) · [Filesystem placement](tools/README.md#where-a-file-lives-and-which-lane-touches-it)
-2. **Authoring feedback and handoff — verify once.** Workers run only narrow
-   feedback needed to guide their own edit (such as `test --only <edited_module>`,
-   `selftest --rule K-xxx`, `prepare python --path <file>`, `prepare model --path <file>`,
-   or targeted single-module compilation). Workers **do not** run whole-corpus
-   `check`, `check --fix`, `typecheck`, `markdown`, bare `run.py`, full-corpus
+1. **Create and verify worktrees before editing or dispatch.** From the host,
+   provision dedicated Git worktrees (each on its own fresh branch under
+   `.worktrees/`) at the intended committed revision for **all work**—both a
+   single-agent session's own edits, builds, or mutating runs and every
+   **writing** subagent or subagent running builds or mutating tools—using
+   `python tools/run.py worktree create <lane1> [<lane2> ...] --base HEAD --json`
+   (or `worktree verify` for host-provisioned worktrees). **Read-only sessions,
+   scouts, and reviewers** do not need a dedicated worktree when reading a
+   clean, quiescent checkout (such as clean `main` before integration edits
+   begin, or a committed, stopped worker checkout) and running no gates or
+   builds; isolate a reader only if its target checkout is concurrently mutated
+   (e.g., active edits or `seed properties`). Give each isolated worker its
+   absolute path, base revision, owned files, focused checks and integrator.
+   Every authoring call targets its assigned worktree and follows the output
+   placement rules; only integration touches `main`. [Isolation procedure](tools/README.md#worktree-isolation-during-fan-out) · [Filesystem placement](tools/README.md#where-a-file-lives-and-which-lane-touches-it)
+2. **Author in the worktree, commit each logical change separately, and verify once.**
+   Inside each worktree lane (single-agent or subagent), put each logical change
+   into its own individual commit—inspecting `git status --short` and
+   `git diff -- <path>` and staging explicitly by path, never `git add -A`. Run
+   only narrow feedback needed to guide the lane's own edit (such as
+   `test --only <edited_module>`, `selftest --rule K-xxx`,
+   `prepare python --path <file>`, `prepare model --path <file>`, or targeted
+   single-module compilation). Lanes **do not** run whole-corpus `check`,
+   `check --fix`, `typecheck`, `markdown`, bare `run.py`, full-corpus
    `run.py proofs`, or broad multi-module sweeps unless debugging a failure that
    requires them, and **do not** modify or commit shared derived files or
    receipts (`proofs/proof-evidence.json`, `tools/co-read.json`, `PLAN.md`
    aggregate totals) unless explicitly assigned. Skip separate pre-merge
-   vetting or review loops on unmerged worker branches unless a merge-blocking
-   design question requires it. Workers put each logical change into a separate
-   commit, report the handoff revision, narrow check results and open risks, and
-   stop using their worktrees before integration.
-3. **One-shot integration, single-pass vetting, validation and retirement.**
+   vetting or review loops on unmerged branches unless a merge-blocking design
+   question requires it. Leave each worktree clean with all logical commits
+   recorded, report the handoff revision, narrow check results and open risks,
+   and stop using the worktree before integration.
+3. **Integrate everything back to `main`, validate, and clean up worktrees and branches.**
    From clean `main`, run `python tools/run.py fanout complete <batch> --worktree <path> ...`
-   (using `--host-worktree` for host-managed lanes) to initialize, merge,
-   repair derived facts, run applicable precompletion checks in parallel, freeze
-   recommended CI scope, and retire eligible owned lanes in one pass. If
-   conflicts, shared edits, co-reads, or findings stop completion, perform the
-   **single post-merge vetting and `coread` pass** on settled `main`, commit
-   explicit repairs, and resume with `python tools/run.py fanout finish <batch>`
-   (`fanout init` and `fanout integrate` remain available when stepping
-   manually). Keep host-managed worktrees at their assigned locations and leave
+   (using `--host-worktree` for host-managed lanes) to initialize, merge every
+   lane into local `main`, repair derived facts, run applicable precompletion
+   checks in parallel, freeze recommended CI scope, and retire every eligible
+   batch-owned worktree and its local branch in one pass. If conflicts, shared
+   edits, co-reads, or findings stop completion, perform the **single post-merge
+   vetting and `coread` pass** on settled `main`, commit explicit repairs by
+   path, and resume with `python tools/run.py fanout finish <batch>` (`fanout
+   init` and `fanout integrate` remain available when stepping manually). Confirm
+   afterward that no batch-owned worktrees or temporary local branches remain
+   behind; keep host-managed worktrees at their assigned locations and leave
    their cleanup to the host. Use `fanout status <batch>` to read the journal. [Fan-out usage](tools/fanout.md#usage) · [Validation handoff](#tool-execution-and-validation) · [Retirement rules](tools/fanout.md#required-behavior)
 4. **Verify once after merge.** Do not re-run a worker's focused unit test or
    targeted check on `main` when the merge was clean and no other lane or
@@ -196,10 +208,13 @@ acceptance checks outside the CI workflows. `fanout complete` and
 `fanout finish` complete without
 publishing, dispatching, querying, polling or waiting for either Host CI or Guest CI.
 
-1. Finish authored and generated changes, track deliverables by path, resolve
-   co-reads and known findings, then merge all session work into local `main` and
-   commit. A session is not complete while its work remains off local `main`.
-   Never push, including through scripts or other indirect commands.
+1. Finish authored and generated changes in their worktree lanes, track
+   deliverables by path, merge all session work into local `main` through
+   `fanout`, resolve co-reads and known findings, commit any post-merge repairs
+   by path, and retire every eligible batch-owned worktree and local branch. A
+   session is not complete while its work remains off local `main` or while its
+   batch-owned worktrees or temporary local branches remain unretired. Never
+   push, including through scripts or other indirect commands.
 2. The user owns [Host CI](.github/workflows/host-gates.yml) and
    [Guest CI](.github/workflows/guest-gates.yml), including publication, dispatch,
    monitoring and verdicts. Do not dispatch or monitor CI unless the user explicitly
