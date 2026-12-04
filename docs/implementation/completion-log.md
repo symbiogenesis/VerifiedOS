@@ -1610,6 +1610,18 @@ Retained evidence: [`/root/build/lane-solve-20261010-c/q35m/evidence/receipt.jso
 
 Landed: Tier A. The integrator read the frozen source/interface choices and licences, strict diagnostic refusals, separately scoped Iris and equality probes, explicit unavailable closure fields, preserved switch exports, runner and retained evidence, and the continuation against the permitted refusal endpoint. Focused retained-evidence tests, lint and both type-check platforms pass. Host CI and cold Guest CI supply the settled batch's validation handoff; the guest verdict remains pending until supplied externally.
 
+#### Q35n-i · Complete the bounded strict Sail support source trial
+
+**Archived estimate** · Q · 6 h retained estimate, actual n/a · agent-parallel
+
+The receipt at `52a10ade7` records all 29 selected support modules compiling under the locked strict settings with zero diagnostics. The comparison preserves 823 elaborated readings across 21 modules. The term and notation probes have empty kernel assumption contexts, and the Eqdep and Real controls report their expected contexts. The shared switch exports agree. [Source qualification and receipts](../../tools/opam/sail-compatibility.md#focused-strict-source-result) · [Retained trial](retained-evidence/q35n-20261013/manifest.json), SHA256 `ae642cb4d20b7d2d414f8f2f7617007b40ea7cd7aa75c5ae74b34c0357cd7db7`.
+
+The locked-prover trial reached its permitted refusal endpoint. The two cold attempts stopped on native declaration inventory before complete assumption queries or snapshot export. Q35q owns the full hosted native inventory and recursive audit. Q35n-ii owns cold snapshot portability, and Q35b requires the qualified canonical consumer before production carriage. [Hosted refusal and portability contract](../../tools/opam/sail-compatibility.md#standalone-hosted-source-campaign)
+
+The original 4–12 h range allocates 3–9 h to strict syntax, frozen readings, closure controls and review, and 1–3 h to cold export and independent re-import. Complete authoring and verification intervals are unavailable.
+
+Landed: Tier A. The retained manifest's stored and decoded identities, the strict-source and kernel-probe outcomes, and the bounded refusal were reviewed against the trial contract.
+
 <a id="q36-upgrade-the-proof-switch-to-rocq-930"></a>
 
 ### Q36 · Upgrade the proof switch to Rocq 9.3.0
