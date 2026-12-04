@@ -215,6 +215,12 @@ change between reads: every consumed chunk is checked against the same admitted
 manifest, so an earlier pass or mutable source handle supplies no authorization.
 Only exact complete coverage and canonical typed decoding reach `Complete` and
 authorize atomic publication. No streaming prefix becomes current profile state.
+On the production laptop the trusted path identifies the selected historical
+source and the old receiving state. Publication binds the complete replacement
+snapshot into a new receiving lineage under the current
+[durable-save acknowledgement](../../spec.md#r-10-013j) before completion is reported. A
+power cut exposes the former or complete successor state. Backup media cannot
+select a prior receiving epoch or import the source checkpoint commitment.
 
 The intended source profile and object identity are supplied by the holder's
 trusted selection, not learned as authorization from untrusted object fields.

@@ -243,6 +243,13 @@ item 4 left out (section 3), so its generation register holds item 5 alone, and
 a chain that measures the RoT runtime reaches a different generation register
 for the same M-mode image. Items 6 and 7 belong to the later stages.
 
+The one-signature headers and keys below are the frozen scalar campaign. The
+[production firmware policy](../../spec.md#r-09-036) additionally requires
+independent endorsements for each stage. Its separately versioned fixed header
+must bind stage, profile, version, payload and signer roster to one canonical
+decision and charge every verification to boot and re-entry. The campaign's
+receipt supplies no verdict on that production verifier.
+
 **Operations.** Every cryptographic operation the boot image's two stages call,
 and where each one's executable form is:
 
