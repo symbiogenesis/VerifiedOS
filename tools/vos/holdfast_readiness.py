@@ -60,6 +60,8 @@ _PRE_LENGTH_REVISIONS: Final = frozenset({
 })
 # The length proof landed before the authored framing proof.
 _PRE_FRAMING_REVISIONS: Final = _PRE_LENGTH_REVISIONS | {"ab6802087abbe75a7c94d50fe7a7684b7c7db721"}
+# These retained handoffs predate the Rocq binding of the scrub extent and copy program.
+_PRE_WRITE_REVISIONS: Final = _PRE_FRAMING_REVISIONS | {"9e354edceff349c1c94ca749c6c014e65432f1d9"}
 _PACKET_FRAMING_PROGRAM: Final = {"destination_minimum": 8, "packet_minimum": 4}
 _PACKET_FRAMING_OPERATIONS: Final = ("destination extent", "packet extent", "disjoint call")
 _PACKET_FRAMING_CLAIMS: Final = {
@@ -91,6 +93,24 @@ _PACKET_LENGTH_CLAIMS: Final = {
         "binding_length_guards_payload_extents",
     ),
 }
+_PACKET_COPY_PROGRAM: Final = {
+    "header_writes": [[0, 0], [1, 1], [2, 2], [3, 3]],
+    "destination_offset": 4,
+    "packet_offset": 4,
+}
+_PACKET_COPY_OPERATIONS: Final = (
+    "header write", "header write", "header write", "header write", "payload helper call",
+    "destination slice", "packet slice", "payload copy",
+)
+_PACKET_COPY_CLAIMS: Final = {
+    "core_theorems": ("authored_copy_case_controls", "authored_core_accepted_destination_matches_reference"),
+    "binding_theorems": ("binding_copy_sites_present", "binding_accepted_destination_matches_reference"),
+}
+_PACKET_SCRUB_CLAIMS: Final = {
+    "core_theorems": "authored_core_protocol_error_scrub_extent",
+    "binding_theorems": "binding_protocol_error_scrub_extent",
+}
+_PACKET_SCRUB_EFFECT: Final = {"target": "dst", "offset": 0, "length": 8, "fill": 0}
 
 
 class ReadinessError(ValueError):
@@ -336,6 +356,80 @@ def _verify_packet_length(core: Mapping[str, Any], rocq: Mapping[str, Any], *, r
         raise ReadinessError("packet source-core length sites must order all three checks inside the guard before checksum")
 
 
+def _verify_packet_copy(core: Mapping[str, Any], rocq: Mapping[str, Any], *, required: bool) -> None:
+    inventories = {
+        field: items if isinstance(items := rocq.get(field), list) else [] for field in _PACKET_COPY_CLAIMS
+    }
+    has_copy_claims = any(
+        claim in inventories[field] for field, claims in _PACKET_COPY_CLAIMS.items() for claim in claims
+    )
+    if not (required or "copy_program" in core or has_copy_claims):
+        return
+
+    program = core.get("copy_program")
+    if not isinstance(program, dict) or _canonical_json(program) != _canonical_json(_PACKET_COPY_PROGRAM):
+        raise ReadinessError("packet source-core copy program must identify the four header writes and both payload offsets")
+    if any(
+        inventories[field].count(claim) != 1 for field, claims in _PACKET_COPY_CLAIMS.items() for claim in claims
+    ):
+        raise ReadinessError("packet source-core copy proof inventory is incomplete or contains duplicates")
+
+    sites = core.get("copy_sites")
+    if not isinstance(sites, list) or len(sites) != len(_PACKET_COPY_OPERATIONS):
+        raise ReadinessError("packet source-core copy sites must identify all header writes, the helper call, slices and copy")
+    spans: list[tuple[int, int]] = []
+    for index, (site, operation) in enumerate(zip(sites, _PACKET_COPY_OPERATIONS, strict=True)):
+        if not isinstance(site, dict) or site.get("operation") != operation:
+            raise ReadinessError(f"packet source-core copy sites: expected {operation}")
+        if operation == "header write" and (type(site.get("index")) is not int or site["index"] != index):
+            raise ReadinessError(f"packet source-core copy sites: expected header write at index {index}")
+        spans.append(_source_byte_span(site.get("span"), f"packet source-core copy sites.{operation}"))
+
+    first_header, second_header, third_header, fourth_header, call, destination, packet, copy = spans
+    steps = core.get("steps")
+    framing_start, _ = _packet_event_span(steps, "step", "StepCheckFraming", program="copy")
+    _, checksum_end = _packet_event_span(steps, "step", "StepCheckChecksum", program="copy")
+    copy_step = _packet_event_span(steps, "step", "StepCopyPayload", program="copy")
+    return_start, return_end = _packet_event_span(steps, "step", "StepReturnReadOnlyView", program="copy")
+    if not (
+        checksum_end <= first_header[0] and first_header[1] <= second_header[0]
+        and second_header[1] <= third_header[0] and third_header[1] <= fourth_header[0]
+        and fourth_header[1] <= call[0] and call == copy_step and call[1] <= return_start
+    ):
+        raise ReadinessError("packet source-core copy sites must order header writes and the helper call before returning")
+    if not (
+        destination[1] <= packet[0] and packet[1] <= copy[0]
+        and (copy[1] <= framing_start or return_end <= destination[0])
+    ):
+        raise ReadinessError("packet source-core copy sites must order both slices and payload copy in the separate helper")
+
+
+def _verify_packet_scrub(core: Mapping[str, Any], rocq: Mapping[str, Any], *, required: bool) -> None:
+    counts = [
+        items.count(claim) if isinstance(items := rocq.get(field), list) else 0
+        for field, claim in _PACKET_SCRUB_CLAIMS.items()
+    ]
+    if not required and not any(counts):
+        return
+    if any(count != 1 for count in counts):
+        raise ReadinessError("packet source-core scrub proof inventory is incomplete or contains duplicates")
+
+    calls = core.get("scrub_calls")
+    if not isinstance(calls, list) or len(calls) != 1 or not isinstance(call := calls[0], dict):
+        raise ReadinessError("packet source-core scrub must identify one call")
+    effect = {field: value for field, value in call.items() if field != "span"}
+    if _canonical_json(effect) != _canonical_json(_PACKET_SCRUB_EFFECT):
+        raise ReadinessError("packet source-core scrub must zero exactly the first eight destination bytes")
+
+    span = _source_byte_span(call.get("span"), "packet source-core scrub call")
+    steps = core.get("steps")
+    scrub = _packet_event_span(steps, "step", "StepScrubWorkArea", program="scrub")
+    _, framing_end = _packet_event_span(steps, "step", "StepCheckFraming", program="scrub")
+    header_start, _ = _packet_event_span(steps, "step", "StepCheckHeader", program="scrub")
+    if span != scrub or not framing_end <= scrub[0] < scrub[1] <= header_start:
+        raise ReadinessError("packet source-core scrub call must match its step between framing and header checks")
+
+
 def _verify_handoff_source_core(handoff: Mapping[str, Any], *, required: bool) -> dict[str, Any] | None:
     label = "handoff.local_producers.Q25at"
     producers = handoff.get("local_producers")
@@ -352,8 +446,9 @@ def _verify_handoff_source_core(handoff: Mapping[str, Any], *, required: bool) -
     revision = handoff.get("git_revision")
     length_required = revision not in _PRE_LENGTH_REVISIONS and (required or source_core_present)
     framing_required = length_required and revision not in _PRE_FRAMING_REVISIONS
+    writes_required = revision not in _PRE_WRITE_REVISIONS
     if not isinstance(live, dict) or "packet_source_core" not in live:
-        if required or header_required or length_required:
+        if required or header_required or length_required or writes_required:
             raise ReadinessError(f"{label}: missing packet source-core coverage")
         return None
     if (
@@ -401,6 +496,8 @@ def _verify_handoff_source_core(handoff: Mapping[str, Any], *, required: bool) -
     _verify_packet_header(core, rocq, required=header_required or length_required)
     _verify_packet_length(core, rocq, required=length_required)
     _verify_packet_framing(core, rocq, required=framing_required)
+    _verify_packet_copy(core, rocq, required=writes_required)
+    _verify_packet_scrub(core, rocq, required=writes_required)
     return coverage
 
 
@@ -536,10 +633,12 @@ def verify_portable_bundle(
     if coverage is not None:
         core = coverage["core"]
         source_core: dict[str, Any] = {}
-        for projection in ("framing", "length"):
+        for projection in ("framing", "length", "copy"):
             if (program := f"{projection}_program") in core:
                 sites = f"{projection}_sites"
                 source_core.update({program: core[program], sites: len(core[sites])})
+        if _PACKET_SCRUB_CLAIMS["binding_theorems"] in coverage["rocq"].get("binding_theorems", []):
+            source_core["scrub_calls"] = core["scrub_calls"]
         if source_core:
             result["source_core"] = source_core
     if (protected_dir / "short.s").is_file():
@@ -680,12 +779,18 @@ def _verify_readiness_audits(
             _verify_packet_header(sc_core, sc_rocq, required=False)
             _verify_packet_length(sc_core, sc_rocq, required=False)
             _verify_packet_framing(sc_core, sc_rocq, required=False)
-        for projection in ("header", "length", "framing"):
+            _verify_packet_copy(sc_core, sc_rocq, required=False)
+            _verify_packet_scrub(sc_core, sc_rocq, required=False)
+        for projection in ("header", "length", "framing", "copy"):
             if (program := f"{projection}_program") in sc_core:
                 if coverage is None:
                     raise ReadinessError(f"q25ba: missing packet source-core coverage for the retained {projection} program")
                 sites = f"{projection}_sites"
                 audits_out["Q25at_source_core"].update({program: sc_core[program], sites: len(sc_core[sites])})
+        if _PACKET_SCRUB_CLAIMS["binding_theorems"] in sc_rocq.get("binding_theorems", []):
+            if coverage is None:
+                raise ReadinessError("q25ba: missing packet source-core coverage for the retained scrub call")
+            audits_out["Q25at_source_core"]["scrub_calls"] = sc_core["scrub_calls"]
 
     st_path = q25ba_dir / "smt-trial.json"
     if st_path.is_file() or (isinstance(meta, Mapping) and "Q25fe_smt_trial" in meta):
@@ -740,6 +845,8 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
     q25ba_dir, q25ba_rev = _resolve_artifact_bundle(
         ev_root, bundle_dirs["q25ba"], q25ba_comparison, "q25ba", revision
     )
+    if revision not in _PRE_WRITE_REVISIONS and q25ba_rev in _PRE_WRITE_REVISIONS:
+        raise ReadinessError("q25ba: the active pin requires a replay with checked packet write coverage")
     handoff_verify_path = q25ba_dir / "handoff-verify.json"
     handoff_verify = _load_json_object(handoff_verify_path) if handoff_verify_path.is_file() else {}
     handoff = _load_json_object(q25ba_dir / "verifiedos-handoff.json.gz", gzipped=True)

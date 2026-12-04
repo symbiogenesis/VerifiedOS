@@ -465,6 +465,11 @@ def _source_core_coverage_matches_retained_reports() -> None:
             ensure(audits["Q25at_source_core"]["length_sites"] == 5, "all length sites are bound")
         if "framing_program" in core["core"]:
             ensure(audits["Q25at_source_core"]["framing_sites"] == 3, "both framing comparisons and disjointness are bound")
+        if "copy_program" in core["core"]:
+            ensure(audits["Q25at_source_core"]["copy_sites"] == 8, "header writes, call, slices and payload copy are bound")
+            ensure(audits["Q25at_source_core"]["copy_program"] == core["core"]["copy_program"], "copy program is bound")
+        if "binding_protocol_error_scrub_extent" in core["rocq"]["binding_theorems"]:
+            ensure(audits["Q25at_source_core"]["scrub_calls"] == core["core"]["scrub_calls"], "scrub extent is bound")
 
         for field, message in (
             ("tools/rocq/packet_authored_core.v", "packet_authored_core.v"),
@@ -641,6 +646,33 @@ def _span_source_core_refusals() -> None:
             "binding_framing_matches_reference",
             "binding_framing_accepts_disjoint_backing",
         ])
+        core["copy_program"] = {
+            "header_writes": [[0, 0], [1, 1], [2, 2], [3, 3]], "destination_offset": 4, "packet_offset": 4,
+        }
+        core["copy_sites"] = [
+            {"operation": "header write", "index": 0, "span": [180, 183]},
+            {"operation": "header write", "index": 1, "span": [185, 188]},
+            {"operation": "header write", "index": 2, "span": [190, 193]},
+            {"operation": "header write", "index": 3, "span": [195, 198]},
+            {"operation": "payload helper call", "span": [200, 210]},
+            {"operation": "destination slice", "span": [225, 230]},
+            {"operation": "packet slice", "span": [235, 240]},
+            {"operation": "payload copy", "span": [245, 250]},
+        ]
+        core["scrub_calls"] = [{"target": "dst", "offset": 0, "length": 8, "fill": 0, "span": [20, 21]}]
+        core["steps"].insert(1, {"step": "StepScrubWorkArea", "span": [20, 21]})
+        core["steps"].extend([
+            {"step": "StepCopyPayload", "span": [200, 210]},
+            {"step": "StepReturnReadOnlyView", "span": [215, 220]},
+        ])
+        coverage["rocq"]["core_theorems"].extend([
+            "authored_copy_case_controls", "authored_core_accepted_destination_matches_reference",
+            "authored_core_protocol_error_scrub_extent",
+        ])
+        coverage["rocq"]["binding_theorems"].extend([
+            "binding_copy_sites_present", "binding_accepted_destination_matches_reference",
+            "binding_protocol_error_scrub_extent",
+        ])
 
         def verify(candidate: dict[str, Any]) -> dict[str, Any]:
             candidate["manifest_sha256"] = holdfast_readiness.canonical_handoff_digest(candidate)
@@ -652,6 +684,9 @@ def _span_source_core_refusals() -> None:
         ensure(verdict["source_core"]["length_program"] == core["length_program"], "the checked length program is reported")
         ensure(verdict["source_core"]["framing_sites"] == 3, "all three framing sites are verified")
         ensure(verdict["source_core"]["framing_program"] == core["framing_program"], "the checked framing program is reported")
+        ensure(verdict["source_core"]["copy_sites"] == 8, "all eight copy sites are verified")
+        ensure(verdict["source_core"]["copy_program"] == core["copy_program"], "the checked copy program is reported")
+        ensure(verdict["source_core"]["scrub_calls"] == core["scrub_calls"], "the checked scrub effect is reported")
 
         for message, label, mutate in (
             ("length program", "Boolean length-byte offset", lambda c, r: c["length_program"].update(byte_offset=True)),
@@ -663,7 +698,7 @@ def _span_source_core_refusals() -> None:
             ("inside the guard before checksum", "extent comparison outside the predicate",
              lambda c, r: c["length_sites"][4].update(span=[131, 138])),
             ("inside the guard before checksum", "checksum before the length guard finishes",
-             lambda c, r: c["steps"][3].update(span=[140, 160])),
+             lambda c, r: c["steps"][4].update(span=[140, 160])),
             ("length proof inventory", "omitted length theorem",
              lambda c, r: r["binding_theorems"].remove("binding_length_guards_payload_extents")),
             ("framing program", "substituted packet minimum", lambda c, r: c["framing_program"].update(packet_minimum=5)),
@@ -676,13 +711,32 @@ def _span_source_core_refusals() -> None:
              lambda c, r: r["binding_theorems"].remove("binding_framing_accepts_disjoint_backing")),
             ("framing proof inventory", "duplicated framing theorem",
              lambda c, r: r["core_theorems"].append("authored_framing_matches_reference")),
+            ("copy program", "substituted packet slice offset", lambda c, r: c["copy_program"].update(packet_offset=3)),
+            ("copy program", "float destination slice offset", lambda c, r: c["copy_program"].update(destination_offset=4.0)),
+            ("copy program", "Boolean source header index", lambda c, r: c["copy_program"]["header_writes"][0].__setitem__(1, False)),
+            ("copy sites", "omitted payload copy", lambda c, r: c["copy_sites"].pop()),
+            ("copy sites", "Boolean header write index", lambda c, r: c["copy_sites"][0].update(index=False)),
+            ("order header writes", "header write before the checksum guard", lambda c, r: c["copy_sites"][0].update(span=[170, 174])),
+            ("order header writes", "copy call shifted from its step", lambda c, r: c["copy_sites"][4].update(span=[201, 210])),
+            ("order both slices", "payload copy before the packet slice", lambda c, r: c["copy_sites"][7].update(span=[231, 234])),
+            ("order both slices", "helper spans overlap the caller",
+             lambda c, r: c["copy_sites"][5].update(span=[212, 216])),
+            ("copy proof inventory", "omitted destination correspondence",
+             lambda c, r: r["binding_theorems"].remove("binding_accepted_destination_matches_reference")),
+            ("copy proof inventory", "duplicated copy controls", lambda c, r: r["core_theorems"].append("authored_copy_case_controls")),
+            ("scrub must identify one call", "omitted scrub sites", lambda c, r: c["scrub_calls"].clear()),
+            ("scrub must zero exactly", "short work-area scrub", lambda c, r: c["scrub_calls"][0].update(length=7)),
+            ("scrub must zero exactly", "Boolean scrub fill", lambda c, r: c["scrub_calls"][0].update(fill=False)),
+            ("scrub call must match", "scrub call and step disagree", lambda c, r: c["scrub_calls"][0].update(span=[21, 22])),
+            ("scrub proof inventory", "omitted scrub extent theorem",
+             lambda c, r: r["binding_theorems"].remove("binding_protocol_error_scrub_extent")),
         ):
             altered = deepcopy(handoff)
             proof = altered["local_producers"]["Q25at"]["live_check"]["packet_source_core"]
             mutate(proof["core"], proof["rocq"])
             _expect_readiness_error(message, lambda candidate=altered: verify(candidate), label)
 
-        for projection in ("length", "framing"):
+        for projection in ("length", "framing", "copy"):
             altered = deepcopy(handoff)
             proof = altered["local_producers"]["Q25at"]["live_check"]["packet_source_core"]
             del proof["core"][f"{projection}_program"], proof["core"][f"{projection}_sites"]
@@ -696,6 +750,25 @@ def _span_source_core_refusals() -> None:
         missing = deepcopy(handoff)
         del missing["local_producers"], missing["source_closure"]
         _expect_readiness_error("missing packet source-core coverage", lambda: verify(missing), "omitted all source-core evidence")
+
+        legacy = deepcopy(handoff)
+        legacy["git_revision"] = "9e354edceff349c1c94ca749c6c014e65432f1d9"
+        legacy_coverage = legacy["local_producers"]["Q25at"]["live_check"]["packet_source_core"]
+        del legacy_coverage["core"]["copy_program"]
+        for field, new_claims in (
+            ("core_theorems", ("authored_copy_case_controls", "authored_core_accepted_destination_matches_reference",
+                               "authored_core_protocol_error_scrub_extent")),
+            ("binding_theorems", ("binding_copy_sites_present", "binding_accepted_destination_matches_reference",
+                                  "binding_protocol_error_scrub_extent")),
+        ):
+            legacy_coverage["rocq"][field] = [claim for claim in legacy_coverage["rocq"][field] if claim not in new_claims]
+        legacy["manifest_sha256"] = holdfast_readiness.canonical_handoff_digest(legacy)
+        ensure(
+            holdfast_readiness.verify_handoff_payload(legacy)["packet_source_core"] == legacy_coverage,
+            "legacy copy sites remain readable without claiming checked copy coverage",
+        )
+        legacy["git_revision"] = revision
+        _expect_readiness_error("copy program", lambda: verify(legacy), "new revision with all write claims and copy program removed")
 
 
 def cases() -> list[Case]:
