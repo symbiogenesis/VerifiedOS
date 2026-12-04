@@ -18,10 +18,12 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock, Mock, patch
 
 from tests.harness import Case, ensure, sandbox_tree
-from vos import env, receipts
+from vos import env, python_dependencies, receipts
 from vos.cli import evidence
 from vos.cli import model as model_cli
 from vos.report import Reporter
+
+ROOT = Path(__file__).resolve().parents[2]
 
 _OUTPUT = {
     "build": "build completed\n",
@@ -188,10 +190,17 @@ def _pin(root: Path, path: str, commit: str) -> None:
                     f"160000,{commit},{path}"], check=True, capture_output=True, timeout=60)
 
 
+def _implementation_files() -> dict[str, str]:
+    implementation = python_dependencies.sources(ROOT, model_cli.BUILD_ENTRYPOINTS)
+    return {name: (ROOT / name).read_text(encoding="utf-8") for name in implementation}
+
+
 def _proof_receipt_is_an_output() -> None:
-    with sandbox_tree({"proofs/Theorem.v": "Theorem bytes\n",
-                       "proofs/proof-evidence.json": "old receipt\n",
-                       "proofs/README.md": "proof metadata\n"}) as root:
+    files = _implementation_files()
+    files.update({"proofs/Theorem.v": "Theorem bytes\n",
+                  "proofs/proof-evidence.json": "old receipt\n",
+                  "proofs/README.md": "proof metadata\n"})
+    with sandbox_tree(files) as root:
         _pin(root, model_cli.ORACLE_SRC, "1" * 40)
         before = evidence._inputs(root)
         receipt = root / "proofs/proof-evidence.json"
@@ -215,7 +224,9 @@ def _proof_receipt_is_an_output() -> None:
 
 def _read_later_gitlinks_are_not_inputs() -> None:
     """The sweep binds the gitlinks a model command opens, as the build identity does."""
-    with sandbox_tree({"proofs/Theorem.v": "Theorem bytes\n"}) as root:
+    files = _implementation_files()
+    files["proofs/Theorem.v"] = "Theorem bytes\n"
+    with sandbox_tree(files) as root:
         _pin(root, model_cli.ORACLE_SRC, "1" * 40)
         _pin(root, "upstream/katamaran", "2" * 40)
         before = evidence._inputs(root)
