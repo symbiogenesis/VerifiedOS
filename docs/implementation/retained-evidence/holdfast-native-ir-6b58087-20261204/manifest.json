@@ -1,0 +1,16 @@
+{
+  "files": {
+    "input-bindings.json": {
+      "bytes": 1068,
+      "encoding": "identity",
+      "path": "input-bindings.json",
+      "sha256": "4e90266696b85cac3c1238d9d751303de699bef5b85920aa84215f7e85c59279"
+    },
+    "native-stage0-ir.json": {
+      "bytes": 6656,
+      "encoding": "identity",
+      "path": "native-stage0-ir.json",
+      "sha256": "6b6419e97cbdd65c1cb01a710fdfaefe12832b7968aa951935da6436a8e7aec7"
+    }
+  }
+}
