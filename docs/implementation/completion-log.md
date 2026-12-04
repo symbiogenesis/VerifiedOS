@@ -4212,6 +4212,20 @@ Retained evidence: [`/root/build/lane-bootcrypto-20260927/host-common-final/repo
 
 ## RTL track
 
+<a id="r2a-qualify-standalone-scalar-register-result-references"></a>
+
+#### R2a · Qualify standalone scalar register-result references
+
+**Archived estimate** · RTL · 2 h retained estimate, actual n/a · agent-parallel
+
+The [standalone RV64M reference](../assurance/rtl-cosimulation-harness.md#rv64m-register-result-candidates) passes 30 register assertions on pinned Verilator 5.054. Its seven independently compiled controls fail at the expected assertions. The [permutation and conditional-zero references](../assurance/rtl-cosimulation-harness.md#permutation-and-conditional-zero-register-result-candidates) agree with 1,052 Sail result writes over 263 operand pairs, covering `xperm4`, `xperm8`, `czero.eqz` and `czero.nez`. All five compiled controls fail at their expected assertions. [RV64M fixture and controls](retained-evidence/r2-rv64m-pinned-20261202/manifest.json) · [Permutation and conditional-zero fixture and controls](retained-evidence/r2-bit-results-20261130/manifest.json)
+
+Both Verilator campaigns replayed at `9fc52e4f` with the pinned binaries. The historical Sail simulator regenerated the same ELF, commit-trace digest and vector bytes. The profile and both exercised execute files match that simulator's recorded inputs. Other model sources differ. R2 retains formal front-end qualification, instruction selection, RVFI PC and writeback checks, the live-core corpus comparison and the bounded smoke.
+
+Calibration. The 22–32 h R2 range assigns 1–3 h to the standalone reference modules, vectors and compiled controls. The integrated harness and smoke retain 21–29 h. Complete authoring intervals are unavailable.
+
+Landed: Tier A.
+
 <a id="r1a-the-capability-formats-algebra-and-the-cross-check-that-decides-it"></a>
 
 #### R1a · The capability format's algebra, and the cross-check that decides it
