@@ -24,14 +24,11 @@ does not identify the source program's allocation boundaries or lifetimes:
 arena confinement alone permits an overflow between guest objects and reuse of
 a guest pointer after its source-level free. A safe source language, successful
 compilation, bundle digest or publisher signature is not a proof that those
-properties survived compilation. Stronger guest claims need checked evidence
-for the exact artifact and property under R-14-005. Platform secrets remain
-outside the ordinary guest interface. On the production laptop a guest receiving
-[nonpublic user data](../../spec.md#r-14-011d) requires the
-[protected guest judgment](../../spec.md#r-14-013i). The protected binding
-checks the exact bundle, configuration, import adapters and object contract
-before admitting private input, including restored data. The bounded host
-and its lifecycle model have yet to establish this judgment.
+properties survived compilation. Every production execution requires an [object-safety judgment](../../spec.md#r-14-013i)
+for the exact bundle, configuration, import adapters and object contract before
+any guest instruction, including start, Build-time preinitialization and restore.
+The same rule covers public inputs. Platform secrets stay in the fixed tier.
+The bounded host and its lifecycle model have yet to establish this judgment.
 
 The interpreter's implementation must also distinguish a language failure from
 a host failure. The complete [Wasm 3.0 memory instruction semantics](https://webassembly.github.io/spec/core/exec/instructions.html#memory-instructions)
@@ -44,7 +41,9 @@ preserves the guest-visible semantics and no import observes partial state.
 The compatibility gate requires the full Core 3.0 binary language under
 R-14-013b. The host can construct a descriptor around an unchanged downloaded
 `.wasm`, using validated declarations, quantitative resource policy and explicit
-import grants. This adds no custom compilation requirement for public-data use. Absent WASI/DOM or
+import grants. A detached or locally reconstructed object proof can accompany
+unchanged standard bytes. A Core-valid guest without such evidence receives a
+distinct activation refusal. Absent WASI/DOM or
 other embedding APIs are import failures, not missing core features. Qualification
 includes independent unmodified modules exercising every core feature and
 cross-feature interactions; a partially implemented engine cannot close the gate.
@@ -123,8 +122,9 @@ host does not silently inherit a browser, DOM, WASI namespace or native bridge.
 ## Capacity, scheduling and reuse
 
 Composition declares host count and supported profiles, initial floors and
-maxima, and all R-14-013g structures under R-08-046. Each instance is a distinct
-application group even where engine code is shared, ensuring inter-app clearing.
+maxima, and all R-14-013g structures under R-08-046. Each concurrent production activation has a [separate principal's envelope](../../spec.md#r-14-011d)
+with its own queues, service slots and transition reservations, and a distinct
+application group for inter-app clearing. Immutable engine code can be shared.
 Capacity qualification includes simultaneous unrelated guests, two instances
 of the same bundle, preparation beside a live app, and old quarantined memory
 beside replacement reservations. Immutable code is counted once; mutable state

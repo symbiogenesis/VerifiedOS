@@ -16,10 +16,10 @@ envelope. Either the manifest's isolation bit or the holder's isolation input
 places the application in its isolated domain. The other input cannot clear
 that declaration. Other applications bind to their profile's general
 domain in this reference. The [production laptop policy](../spec.md#r-14-011d)
-also derives mandatory isolation from the data an application can obtain,
-including through later grants and restore. The explicit bits in this model
-cover only requested isolation. Production acceptance still needs the
-eligibility check, service-queue separation and whole-roster workload.
+requires one resource envelope per app principal and concurrent guest activation,
+including public-data work. The explicit bits in this model cover only requested
+isolation. Production acceptance still needs principal-derived placement, service
+queue and slot separation, and the eight-principal [desktop workload](../spec.md#r-18-004a).
 One isolated application can contain several compartments. They share
 one application's manifest, label, fixed reservation, class-specific pools and
 session manager.
@@ -110,9 +110,9 @@ plan, isolated-application footprint, measured class supply or operating-point
 grant can therefore be substituted into this record. Actual roster capacity
 pricing remains Q34i's unresolved acceptance clause. Bandwidth, area, yield,
 unit cost and supply qualification retain R-18-004b's instruments and are not
-accepted by these two capacity comparisons. Q34e still owes the general
-domain's focus dispatch and input-to-response measurements with isolated
-domains beside it; Q10 owns the product judgment of their cost.
+accepted by these two capacity comparisons. Q34e still owes focus dispatch and input-to-response evidence with eight
+mutually distrusting principals in separate domains under simultaneous load.
+Q10 owns the product judgment of their cost.
 
 ## Delivery evidence
 
