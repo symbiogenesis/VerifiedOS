@@ -448,6 +448,7 @@ void run_sail(
   }
 
   auto interval_start = steady_clock::now();
+  uint64_t watchdog_poll_cnt = 0;
 
   while (!model.htif_done() && !(stop_at_pc && stop_at_pc->stop_requested()) &&
          (opts.insn_limit == 0 || run_info.total_insns < opts.insn_limit)) {
@@ -585,7 +586,10 @@ void run_sail(
     // short that the run's opening loop iterations already exceed the late
     // bound (see `--rot-slow-clock-ns`); the latter's retired count is in the
     // low single digits.
-    if (watchdog && !model.htif_done() && watchdog->pump()) {
+    const bool check_watchdog =
+      watchdog && !model.htif_done() &&
+      (is_waiting || opts.rot_slow_clock_ns < 1000000ULL || (watchdog_poll_cnt++ & 1023ULL) == 0);
+    if (check_watchdog && watchdog->pump()) {
       fprintf(
         stdout,
         "FAILURE: the RoT watchdog bit and asserted the die reset after %" PRIu64

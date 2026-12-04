@@ -284,19 +284,21 @@ function setCapPerms(cap : Capability, want : CapPermsBits) -> Capability =
   { cap with perms = perms_narrow(want) }
 
 function encCapabilityToCapability(t : bool, c : EncCapability) -> Capability = {
-  let ef = unsigned(c.E);
   // A zero exponent field is the denormal case: effective exponent zero and a
   // length mantissa below its own half, so the length's top two bits are 0b00.
   // Any other value is the normalized case at effective exponent ef - 1, where
   // the exponent was chosen to make those two bits 0b01.
-  let normalized : bool = ef != 0;
-  let E : bits(cap_E_width) = if normalized then to_bits_truncate(cap_E_width, ef - 1) else zeros();
+  let normalized : bool = c.E != zeros();
+  let E : bits(cap_E_width) = if normalized then c.E - 0b00001 else zeros();
   let lenMSBs : bits(2) = if normalized then 0b01 else 0b00;
   let Bs : bits(cap_mantissa_width) = c.B;
   // Reconstruct the top two bits of T from the top two bits of B, the length
   // MSBs implied by the case above, and the carry out of B + len that is
   // implied when T's low bits are below B's.
-  let carry_out : bits(2) = if c.T <_u Bs[cap_mantissa_width - 3 .. 0] then 0b01 else 0b00;
+  let carry_out : bits(2) =
+    if vos_ltu_u64(zero_extend(64, c.T), zero_extend(64, Bs[cap_mantissa_width - 3 .. 0]))
+    then 0b01
+    else 0b00;
   let Ttop2 = Bs[cap_mantissa_width - 1 .. cap_mantissa_width - 2] + lenMSBs + carry_out;
   struct {
     tag        = t,
@@ -316,7 +318,7 @@ function capBitsToCapability(t : bool, c : CapBits) -> Capability =
 function capToEncCap(cap : Capability) -> EncCapability = struct {
   perms   = cap.perms,
   otype   = cap.otype,
-  E       = if cap.normalized then to_bits_truncate(cap_E_width, unsigned(cap.E) + 1) else zeros(),
+  E       = if cap.normalized then cap.E + 0b00001 else zeros(),
   B       = cap.B,
   T       = cap.T[cap_mantissa_width - 3 .. 0],
   address = cap.address,
@@ -515,8 +517,8 @@ function clearTagIfSealed(cap : Capability) -> Capability = clearTagIf(cap, isCa
 function clearTag(cap : Capability) -> Capability = { cap with tag = false }
 
 function capBoundsEqual(c1 : Capability, c2 : Capability) -> bool = {
-  let (base1, top1) = getCapBounds(c1);
-  let (base2, top2) = getCapBounds(c2);
+  let (base1, top1) = getCapBoundsBits(c1);
+  let (base2, top2) = getCapBoundsBits(c2);
   (base1 == base2) & (top1 == top2)
 }
 
@@ -537,7 +539,7 @@ function setCapAddrChecked(c : Capability, addr : xlenbits) -> Capability = {
   clearTagIf(newCap, not(representable) | isCapSealed(c))
 }
 
-function fastRepCheck(c : Capability, i : CapAddrBits) -> bool = {
+private function fastRepCheck_sail(c : Capability, i : CapAddrBits) -> bool = {
   let E = unsigned(c.E);
   if E >= cap_max_E - 2 then {
     true // the representable region is the whole address space
@@ -562,6 +564,15 @@ function fastRepCheck(c : Capability, i : CapAddrBits) -> bool = {
     }
   }
 }
+
+val vos_fast_rep_check = pure {cpp: "vos_fast_rep_check"} : (bits(cap_E_width), bits(cap_mantissa_width), CapAddrBits, CapAddrBits) -> bool
+function vos_fast_rep_check(e, b, cap_addr, i_off) = {
+  let dummy : Capability = struct { tag = false, perms = zeros(), normalized = false, E = e, B = b, T = zeros(), otype = zeros(), address = cap_addr };
+  fastRepCheck_sail(dummy, i_off)
+}
+
+function fastRepCheck(c : Capability, i : CapAddrBits) -> bool =
+  vos_fast_rep_check(c.E, c.B, c.address, i)
 
 function setCapOffset(c : Capability, offset : xlenbits) -> (bool, Capability) = {
   let (base, _) = getCapBoundsBits(c);

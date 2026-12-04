@@ -15,6 +15,10 @@ public:
   // callbacks_if
   bool observes_mem_reads() const override { return false; }
   bool observes_fetch_mem_reads() const override { return false; }
+  bool observes_mem_writes() const override { return false; }
+  bool observes_mem_write_type() const override { return false; }
+  bool observes_xreg_writes() const override { return false; }
+  bool observes_xreg_write_names() const override { return false; }
   void trap_callback(ModelImpl &model, bool is_interrupt, fbits cause) override;
   void xret_callback(ModelImpl &model, bool is_mret) override;
   void instret_callback(ModelImpl &model) override;

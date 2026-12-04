@@ -110,7 +110,7 @@ mapping sp_reg_name : unit <-> string = {
 mapping creg_name : cregidx <-> string = { Cregidx(i) <-> reg_name(encdec_reg(0b01 @ i)) }
 
 function xreg_write_callback(reg : regidx, value : xlenbits, tag : bool) -> unit = {
-  let name = reg_name(reg);
+  let name : string = if has_xreg_write_name_callbacks() then reg_name(reg) else "";
   xreg_full_write_callback(name, reg, value, tag);
 }
 
@@ -225,7 +225,7 @@ function wX (Regno(r) : regno, in_v : xlenbits) -> unit = {
   };
   // An integer write is an untagged capability at that address, so the tag it
   // reports is false rather than absent (core/reg_type.sail).
-  if r != 0 then xreg_write_callback(Regidx(to_bits(r)), in_v, false)
+  if r != 0 & has_xreg_write_callbacks() then xreg_write_callback(Regidx(truncate(vos_bits5_of_regno(r), regidx_bit_width)), in_v, false)
 }
 
 // Capability accessors over the same file. `X(r)` reads register `r`'s 64 data
@@ -306,7 +306,7 @@ function wC (Regno(r) : regno, v : regtype) -> unit = {
   };
   // The trace carries the register whole: its 64 data bits, which are its
   // integer reading, and the validity tag outside them (R-15-007i, M0.12).
-  if r != 0 then xreg_write_callback(Regidx(to_bits(r)), regval_from_reg(v), v.tag)
+  if r != 0 & has_xreg_write_callbacks() then xreg_write_callback(Regidx(truncate(vos_bits5_of_regno(r), regidx_bit_width)), regval_from_reg(v), v.tag)
 }
 
 function rC_bits(Regidx(i) : regidx) -> regtype = rC(Regno(unsigned(i)))

@@ -9,6 +9,10 @@ public:
 
   virtual bool observes_mem_reads() const { return true; }
   virtual bool observes_fetch_mem_reads() const { return true; }
+  virtual bool observes_mem_writes() const { return true; }
+  virtual bool observes_mem_write_type() const { return true; }
+  virtual bool observes_xreg_writes() const { return true; }
+  virtual bool observes_xreg_write_names() const { return true; }
 
   // Callback invoked before each step
   virtual void pre_step_callback(ModelImpl &model, bool is_waiting);

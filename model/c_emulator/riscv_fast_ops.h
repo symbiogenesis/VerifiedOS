@@ -101,3 +101,42 @@ inline bool vos_in_cap_bounds(
   }
   return addr >= base36 && addr <= top37 && static_cast<uint64_t>(size) <= (top37 - addr);
 }
+
+inline uint64_t vos_bits5_of_regno(int64_t r) {
+  return static_cast<uint64_t>(r) & UINT64_C(0x1F);
+}
+
+inline bool vos_is_aligned64(uint64_t addr, int64_t width) {
+  if (width <= 0) {
+    return false;
+  }
+  const uint64_t w = static_cast<uint64_t>(width);
+  if ((w & (w - UINT64_C(1))) == 0) {
+    return (addr & (w - UINT64_C(1))) == 0;
+  }
+  return (addr % w) == 0;
+}
+
+inline bool vos_fast_rep_check(uint64_t E_raw, uint64_t B_raw, uint64_t addr_raw, uint64_t inc_raw) {
+  const unsigned E = static_cast<unsigned>(E_raw & UINT64_C(0x1F));
+  if (E >= 28U) {
+    return true;
+  }
+  constexpr uint64_t kAddrMask = (UINT64_C(1) << 36) - 1U;
+  const uint64_t i36 = inc_raw & kAddrMask;
+  const unsigned top_shift = E + 8U;
+  const uint64_t top_bits = i36 >> top_shift;
+  const uint64_t top_mask = (UINT64_C(1) << (36U - top_shift)) - 1U;
+  const unsigned i_mid = static_cast<unsigned>((i36 >> E) & UINT64_C(0xFF));
+  const unsigned a_mid = static_cast<unsigned>(((addr_raw & kAddrMask) >> E) & UINT64_C(0xFF));
+  const unsigned R = static_cast<unsigned>((((B_raw >> 5U) - UINT64_C(1)) & UINT64_C(7)) << 5U);
+  const unsigned diff = (R - a_mid) & 0xFFU;
+  const unsigned diff1 = (diff - 1U) & 0xFFU;
+  if (top_bits == 0) {
+    return i_mid < diff1;
+  }
+  if (top_bits == top_mask) {
+    return (i_mid >= diff) && (R != a_mid);
+  }
+  return false;
+}

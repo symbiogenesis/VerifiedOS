@@ -267,6 +267,24 @@ function has_mem_read_callbacks() = true
 val has_fetch_mem_read_callbacks = pure {cpp: "has_fetch_mem_read_callbacks"} : unit -> bool
 function has_fetch_mem_read_callbacks() = true
 
+val has_mem_write_callbacks = pure {cpp: "has_mem_write_callbacks"} : unit -> bool
+function has_mem_write_callbacks() = true
+
+val has_mem_write_type_callbacks = pure {cpp: "has_mem_write_type_callbacks"} : unit -> bool
+function has_mem_write_type_callbacks() = true
+
+val has_xreg_write_callbacks = pure {cpp: "has_xreg_write_callbacks"} : unit -> bool
+function has_xreg_write_callbacks() = true
+
+val has_xreg_write_name_callbacks = pure {cpp: "has_xreg_write_name_callbacks"} : unit -> bool
+function has_xreg_write_name_callbacks() = true
+
+val vos_bits5_of_regno = pure {cpp: "vos_bits5_of_regno"} : range(0, 31) -> bits(5)
+function vos_bits5_of_regno(r) = to_bits(5, r)
+
+val vos_is_aligned64 = pure {cpp: "vos_is_aligned64"} : (bits(64), mem_access_width) -> bool
+function vos_is_aligned64(addr, width) = unsigned(addr) % width == 0
+
 val vos_within_window64 = pure {cpp: "vos_within_window64"} : (bits(64), mem_access_width, bits(64), bits(64)) -> bool
 function vos_within_window64(addr, width, base, size) = {
   let addr_int = unsigned(addr);

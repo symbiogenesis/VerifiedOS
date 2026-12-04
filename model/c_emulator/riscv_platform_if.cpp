@@ -16,6 +16,22 @@ bool PlatformInterface::has_fetch_mem_read_callbacks(unit) {
   return false;
 }
 
+bool PlatformInterface::has_mem_write_callbacks(unit) {
+  return false;
+}
+
+bool PlatformInterface::has_mem_write_type_callbacks(unit) {
+  return false;
+}
+
+bool PlatformInterface::has_xreg_write_callbacks(unit) {
+  return false;
+}
+
+bool PlatformInterface::has_xreg_write_name_callbacks(unit) {
+  return false;
+}
+
 unit PlatformInterface::fetch_callback([[maybe_unused]] sbits opcode) {
   return UNIT;
 }

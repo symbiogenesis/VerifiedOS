@@ -18,6 +18,10 @@ public:
   // callbacks_if
   bool observes_mem_reads() const override { return config_print_mem_access; }
   bool observes_fetch_mem_reads() const override { return config_print_mem_access; }
+  bool observes_mem_writes() const override { return config_print_mem_access; }
+  bool observes_mem_write_type() const override { return config_print_mem_access; }
+  bool observes_xreg_writes() const override { return config_print_gpr; }
+  bool observes_xreg_write_names() const override { return config_print_gpr; }
   void mem_write_callback(
     ModelImpl &model,
     const char *type,

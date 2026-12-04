@@ -26,6 +26,10 @@ class PlatformInterface {
 public:
   virtual bool has_mem_read_callbacks(unit);
   virtual bool has_fetch_mem_read_callbacks(unit);
+  virtual bool has_mem_write_callbacks(unit);
+  virtual bool has_mem_write_type_callbacks(unit);
+  virtual bool has_xreg_write_callbacks(unit);
+  virtual bool has_xreg_write_name_callbacks(unit);
 
   virtual unit fetch_callback(sbits opcode);
 
