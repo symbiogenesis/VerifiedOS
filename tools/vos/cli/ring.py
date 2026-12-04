@@ -3,10 +3,11 @@
 """Emit or compare the ring interface artifact from its declaration and register."""
 
 import argparse
+from pathlib import Path
 
 from vos import corpus as corpus_mod
 from vos.cli import Table, dispatch
-from vos.ring import ARTIFACT, DECLARATION, RingError, emit
+from vos.ring import ARTIFACT, DECLARATION, RingError, dma_stream_header, emit
 
 
 def _emit(args: argparse.Namespace) -> int:
@@ -48,11 +49,29 @@ def _check(args: argparse.Namespace) -> int:
     return 0
 
 
+def _dma_header(args: argparse.Namespace) -> int:
+    root = corpus_mod.find_root()
+    try:
+        text = dma_stream_header(root)
+        args.path.write_text(text, encoding="utf-8", newline="")
+    except (OSError, RingError) as exc:
+        print(f"FAIL: {exc}")
+        return 1
+    print(f"emitted {args.path} from {DECLARATION}")
+    return 0
+
+
 TABLE: Table = {
     "emit": (_emit, "write the generated interface artifact from its owners"),
     "check": (_check, "re-emit and compare, byte for byte"),
+    "dma-header": (_dma_header, "write the typed DMA stream pilot header"),
 }
 
 
+def _flags(command: str, parser: argparse.ArgumentParser) -> None:
+    if command == "dma-header":
+        parser.add_argument("path", type=Path, help="output path for the generated header")
+
+
 def main(argv: list[str] | None = None) -> int:
-    return dispatch(__doc__, TABLE, argv, prog="run.py ring")
+    return dispatch(__doc__, TABLE, argv, flags=_flags, prog="run.py ring")

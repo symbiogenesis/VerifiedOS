@@ -97,6 +97,7 @@ static void reset_slot_fields(vos_dma_slot *slot)
     slot->extent_validated = 0U;
     slot->validated_before_start = 0U;
     slot->segment_count = 0U;
+    slot->incarnation = 0U;
 }
 
 static void release_all_capabilities(vos_dma_ring *ring)
@@ -137,6 +138,7 @@ int vos_dma_init(
     ring->armed = 0U;
     ring->generation = config->initial_generation;
     ring->fail_stopped = 0U;
+    ring->last_incarnation = 0U;
     for (size_t i = 0U; i < (size_t)config->capacity; ++i) {
         slots[i].segments = &slot_seg_bufs[i * seg_stride];
         slots[i].segment_cap = seg_stride;
@@ -229,6 +231,7 @@ vos_dma_status vos_dma_submit(
         return VOS_DMA_STATUS_RESOURCE_EXHAUSTED;
     }
     slot->state = VOS_DMA_WRITING;
+    slot->incarnation = 0U;
     slot->request_id = desc->request_id;
     slot->generation = desc->generation;
     slot->op = desc->op;

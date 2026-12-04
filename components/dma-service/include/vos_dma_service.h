@@ -123,6 +123,7 @@ typedef struct {
     vos_dma_buffer_ref *segments;
     size_t segment_cap;
     size_t segment_count;
+    uint64_t incarnation;
 } vos_dma_slot;
 
 typedef struct {
@@ -136,6 +137,7 @@ typedef struct {
     uint8_t armed;
     uint32_t generation;
     uint8_t fail_stopped;
+    uint64_t last_incarnation;
 } vos_dma_ring;
 
 uint32_t vos_dma_occupancy(const vos_dma_ring *ring);
