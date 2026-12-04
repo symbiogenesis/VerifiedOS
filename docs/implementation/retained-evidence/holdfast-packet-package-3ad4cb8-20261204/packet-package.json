@@ -6,13 +6,13 @@
   ],
   "component_assembly_sha256": "56c602e23b40f72a1da06065b956b84cdf526103ba306560e0be1a0562a5f572",
   "composed_image": {
-    "artifact": "acb67871148eed100d88be98ee3f165d5af7b37cdc8c2060de5f893012ada2a1",
+    "artifact": "110c912c0e2ec90917ef1e3ea2b87c5f94791c66955e3a08168577cbc3e77e15",
     "image": {
-      "path": "out/holdfast-packet-3ad4cb8/composed/packet.elf",
+      "path": "out/holdfast-packet-3ad4cb8/final/composed/packet.elf",
       "sha256": "c054464a1735453f8566afda301d3a715bceeb92e55298e24572ff60401c9bf8"
     },
-    "recipe": "out/holdfast-packet-3ad4cb8/composed/recipe.json",
-    "recipe_sha256": "4b68b7b72c008fceb781e8d0cf95664865c3c20283d68e76a2f333e2a52642c5",
+    "recipe": "out/holdfast-packet-3ad4cb8/final/composed/recipe.json",
+    "recipe_sha256": "678975c0b20f2236215df311d8586b25278f0e87de78eb3347160baaac04b807",
     "static_storage": {
       "loaded_bytes_by_memory_class": {
         "FirstClass": {
@@ -28,13 +28,13 @@
       },
       "package_reservations": {
         "holdfast-packet-validator": {
-          "artifact": "acb67871148eed100d88be98ee3f165d5af7b37cdc8c2060de5f893012ada2a1",
+          "artifact": "110c912c0e2ec90917ef1e3ea2b87c5f94791c66955e3a08168577cbc3e77e15",
           "base": 2147483648,
           "bytes": 3248
         }
       }
     },
-    "store": "out/holdfast-packet-3ad4cb8/composed/store"
+    "store": "out/holdfast-packet-3ad4cb8/final/composed/store"
   },
   "fixed_package": {
     "alignment": 4,
@@ -48,8 +48,8 @@
       "target": "708b59c251dcd6c3896bc532d015744293301e89da12feb71385e8750fccd700"
     },
     "contract": {
-      "bytes": 19448,
-      "sha256": "61e830c4db05ef5fe02da7020b8ef0b6ac129dea3b32135f8579f9dbe7210a9c"
+      "bytes": 19581,
+      "sha256": "97a05c273c17a44d330fea86c652dfbe37abdd71d1abfa7218d8965a92af2e32"
     },
     "entry": 0,
     "exports": [
@@ -61,12 +61,12 @@
     "package_id": "holdfast-packet-validator",
     "proofs": {
       "correspondence": {
-        "bytes": 25187,
-        "sha256": "fbd9271c0257b60c018d2ac86eb38230395eaa983bc9b98c2a4c7d8b2421052a"
+        "bytes": 25320,
+        "sha256": "85b46494cbfb62c5f7fc29044decd82dd3bdbc72d17d3fe6240a81dd28919a3e"
       },
       "derivation_template": {
-        "bytes": 11005,
-        "sha256": "93d8e2a51f3861be078d3226f01c3273d4e22bbc42f2e4541eed279af0f177f2"
+        "bytes": 11138,
+        "sha256": "77d63e5bbcf244e4592fd9bd718bc6c7663e5124abe3b8ec97aa1b79ac513f19"
       },
       "hyperproperties": []
     },
@@ -90,7 +90,7 @@
     },
     "span": 3248
   },
-  "fixed_package_sha256": "acb67871148eed100d88be98ee3f165d5af7b37cdc8c2060de5f893012ada2a1",
+  "fixed_package_sha256": "110c912c0e2ec90917ef1e3ea2b87c5f94791c66955e3a08168577cbc3e77e15",
   "installed_wiring": "pending-import-sentry-and-caller-derivation",
   "producer_revision": "3ad4cb88de59b5bf0773cba2786f9d3c30974c18",
   "production_admission": false,
