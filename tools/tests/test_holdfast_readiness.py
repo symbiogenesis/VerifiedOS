@@ -136,6 +136,14 @@ def _live_pin_readiness_passes() -> None:
     ensure(scorecard["cross_bundle_toolchain_consistent"] is True, "toolchain must match across bundles")
     ensure(scorecard["revision"] == pin["revision"], "scorecard revision mismatch")
     ensure(scorecard["primetime_ready"] is False, "primetime_ready must remain False")
+    ensure(
+        scorecard["pending_verifiedos_hosted_ci"] == ["Q35o", "Q35q", "Q35n", "Q39", "Q43"],
+        "pending hosted CI must match the open emitter, support, compiler, and reuse checks",
+    )
+    ensure(
+        scorecard["pending_verifiedos_producers"] == ["Q35p", "Q35b", "M7.1"],
+        "pending producer work must match the open binding, canonical term, and installation work",
+    )
     for suite, suite_claims in scorecard["deployed_claims"].items():
         for name, value in suite_claims.items():
             ensure(value is False, f"{suite}.{name} must remain False")
