@@ -259,6 +259,20 @@ def _syntax_consumes_checked_snapshot() -> None:
         ensure((output / package.RECORD).read_bytes() == record, "syntax refusal preserves the prepared record")
 
 
+def _target_preprocessing_closure() -> None:
+    with _fixture() as (root, output):
+        package.prepare(root, output)
+        source = output / package.UNIT
+        header = output / "include/vos_copy_service.h"
+        unit = output.parent / "package_unit.i"
+        local = f'# 1 "{source.name}"\n# 1 "<built-in>"\n# 1 "{header.as_posix()}" 1\n'
+        unit.write_text(local, encoding="utf-8")
+        package._check_preprocessed_headers(unit, source, {source, header})
+        unit.write_text(local + '# 1 "unbound.h" 1\n', encoding="utf-8")
+        _refuses(lambda: package._check_preprocessed_headers(unit, source, {source, header}),
+                 "unbound preprocessing input")
+
+
 def cases() -> list[Case]:
     return [Case("complete comparison-free standalone source recipe", _complete_recipe),
             Case("source, include and required-adapter refusals", _source_and_include_refusals),
@@ -269,5 +283,6 @@ def cases() -> list[Case]:
             Case("replay refuses changed, missing, added or substituted outputs", _output_refusals),
             Case("hardlink aliases preserve inputs and useful prior record", _aliases_preserve_inputs_and_record),
             Case("host public preparation and replay", _public_command),
+            Case("target preprocessing identifies undeclared headers", _target_preprocessing_closure),
             Case("native syntax uses checked bytes and refuses persistent preparation drift", _syntax_consumes_checked_snapshot),
             Case("strict native standalone C syntax", _native_syntax, lane="guest")]

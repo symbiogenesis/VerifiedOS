@@ -172,12 +172,16 @@ before publication. Unexpected includes, aliases and drift refuse; replay also
 refuses missing, substituted or extra outputs. Files are published atomically and
 the record last; a partial publication is not a valid snapshot until replay passes.
 
-The recorded compiler arguments identify the intended target mode and snapshot
-include path. They invoke no compiler. Q39 still owes the qualified producer and
-its standard-header/configuration identity, after which the entire emitted stream
-and both runtime adapters must be retained. Installed activation roots, extents,
-initializer, capability wiring, placement, final image and production proof inputs
-remain open. This source record carries no native object or admission verdict.
+`python tools/run.py copy-service lower-package --prepared DIRECTORY --ccomp COMPILER`
+replays the prepared snapshot and the contained compiler's source and toolchain
+receipt. It binds the compiler configuration, preprocessor, standard-header
+population and effective preprocessed input. The native lane's
+`copy-package-target/` directory contains `package.s`, the complete emitted C
+stream and both adapters, and `target-record.json`, which binds the assembly and
+records the assembler's observed instruction and section extents. Those extents
+are measured at the assembler's default bases. Installed activation roots,
+initializer, capability wiring, placement, final image and proof inputs remain
+open.
 
 `python tools/run.py copy-service check-package-syntax --prepared out/copy-package`
 runs the strict native C17 syntax check in the guest. It replays the prepared

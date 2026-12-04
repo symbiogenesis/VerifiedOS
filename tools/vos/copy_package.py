@@ -3,19 +3,33 @@
 
 import json
 import re
+import shlex
 import subprocess
 import tempfile
 from pathlib import Path
 from typing import Final
 
-from vos import copy_notification, copy_service, copy_target
+from vos import (
+    asm,
+    compiler_diff,
+    compiler_provenance,
+    copy_envelope,
+    copy_notification,
+    copy_service,
+    copy_target,
+    dialect,
+)
 from vos.atomic import atomic_path
+from vos.boot_target import compiler_inputs
 from vos.copy_package_sources import ADAPTERS, C_FILES, DATA_INPUTS, source_paths
 from vos.jsonutil import unique_object
 from vos.receipts import digest, digest_bytes
 
 FORMAT: Final = "verifiedos-copy-package-sources-1"
 RECORD: Final = "source-record.json"
+TARGET_RECORD: Final = "target-record.json"
+TARGET_STREAM: Final = "package.s"
+UNIT: Final = "src/package_unit.c"
 LIMITS: Final = (
     "Source preparation only: no target emission, installed activation or wiring, "
     "fixed artifact, correspondence, TAL/CIC or production-admission verdict."
@@ -120,7 +134,7 @@ def _record(captured: dict[str, bytes], outputs: dict[str, bytes]) -> dict[str, 
         "format": FORMAT, "member": "copy-service",
         "sources": {name: digest_bytes(raw) for name, raw in captured.items()},
         "outputs": {name: digest_bytes(raw) for name, raw in sorted(outputs.items())},
-        "recipe": {"translation_unit": "src/package_unit.c", "include_directories": ["include"],
+        "recipe": {"translation_unit": UNIT, "include_directories": ["include"],
                    "compiler_arguments": ["-S", "-fverifiedos-typed"], "assembly_adapters": list(ADAPTERS),
                    "dead_elimination": False, "comparison_wrapper": False},
         "native_output": None, "producer_qualification": None, "installed_entry_set": None,
@@ -222,6 +236,107 @@ def _checked_sources(root: Path, output: Path) -> tuple[dict[str, object], dict[
 def check(root: Path, output: Path) -> dict[str, object]:
     """Recompute the recipe and refuse any changed input, record or output population."""
     record, _ = _checked_sources(root, output)
+    return record
+
+
+def _target_inputs(compiler: Path) -> tuple[list[str], dict[str, str]]:
+    configuration = compiler.with_name("compcert.ini")
+    runtime = compiler.parent / "runtime"
+    arguments = ["-conf", str(configuration), "-stdlib", str(runtime)]
+    identities = compiler_inputs(["-conf", str(configuration), "-stdlib", str(runtime / "include")])
+    commands = [line.removeprefix("prepro=") for line in configuration.read_text(encoding="utf-8").splitlines()
+                if line.startswith("prepro=")]
+    if len(commands) != 1 or not (prepro := shlex.split(commands[0])) or not Path(prepro[0]).is_absolute():
+        raise PackageError("contained compiler configuration must name one absolute preprocessor executable")
+    executable = Path(prepro[0]).resolve(strict=True)
+    identities[str(executable)] = digest(executable)
+    return arguments, identities
+
+
+def _check_preprocessed_headers(unit: Path, source: Path, allowed: set[Path]) -> None:
+    for include in re.findall(r'^# \d+ "([^"\n]+)"', unit.read_text(encoding="utf-8"), re.MULTILINE):
+        if include in {"<built-in>", "<command line>"}:
+            continue
+        if (source.parent / include).resolve() not in allowed:
+            raise PackageError(f"standalone copy package used an unbound preprocessing input: {include}")
+
+
+def lower(root: Path, prepared: Path, output: Path, compiler: Path) -> dict[str, object]:
+    """Lower the complete prepared unit and adapters without selecting an installed layout."""
+    root, output, compiler = root.resolve(), output.absolute(), compiler.resolve(strict=True)
+    captured, paths, source_record, outputs = _checked_sources_detail(root, prepared)
+    lock = root / compiler_provenance.LOCK
+    provenance, provenance_files = compiler_provenance.read(compiler, lock=lock)
+    arguments, inputs = _target_inputs(compiler)
+    table = root / dialect.TABLE_PATH
+    table_sha256 = digest(table)
+    if dialect._load(root) != dialect.TABLE:
+        raise PackageError("standalone copy package assembler loaded a different dialect table")
+    protected = [*(root / name for name in captured), *paths.values(), compiler, table,
+                 *(Path(name) for name in (*inputs, *provenance_files))]
+    names = {TARGET_RECORD, TARGET_STREAM}
+    destinations = _destinations(output, names, protected)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=".copy-package-target-", dir=output.parent) as directory:
+        staged = Path(directory)
+        for relative, raw in outputs.items():
+            path = staged / relative
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(raw)
+        source = staged / UNIT
+        compiled = compiler_diff.compile_c([str(compiler), *arguments, "-fverifiedos-typed",
+                                            f"-I{staged / 'include'}"], source, staged / "build")
+        if compiled.exit_code or compiled.stream is None:
+            raise PackageError(f"standalone copy package compilation failed: {compiled.said}")
+        _check_preprocessed_headers(compiled.preprocessed.path, source,
+                                    {*(staged / name for name in outputs), *(Path(name) for name in inputs)})
+        if any((staged / name).read_bytes() != raw for name, raw in outputs.items()):
+            raise PackageError("standalone copy package snapshot changed during compilation")
+        core = compiled.stream.encode("utf-8")
+        if digest_bytes(core) != compiled.stream_sha256:
+            raise PackageError("standalone copy package emission is not UTF-8")
+        stream = b"\n".join([core, *(outputs[name] for name in ADAPTERS)])
+        assembler = asm.Assembler(compiler_diff.normalize(stream.decode("utf-8")), "standalone copy package")
+        sections, symbols, _ = assembler.assemble()
+        entries: dict[str, int] = {}
+        for name in copy_envelope.PUBLIC_ENTRIES:
+            symbol = symbols.get(name)
+            if symbol is None or symbol[0] != ".text":
+                raise PackageError(f"standalone copy package assembly lacks executable public symbol {name}")
+            entries[name] = symbol[1] - assembler.text_base
+
+    record: dict[str, object] = {
+        "format": "verifiedos-copy-package-target-1", "member": "copy-service",
+        "source_record_sha256": digest_bytes(_encoded(source_record)),
+        "compiler_provenance": provenance, "compiler_receipts_sha256": provenance_files,
+        "compiler_inputs_sha256": inputs, "preprocessed_sha256": compiled.preprocessed.sha256,
+        "components_sha256": {"compiled_c": compiled.stream_sha256,
+                              **{name: digest_bytes(outputs[name]) for name in ADAPTERS}},
+        "assembly_sha256": digest_bytes(stream),
+        "assembly_observation": {
+            "dialect_table_sha256": table_sha256,
+            "instructions": len(assembler.sites),
+            "public_entry_offsets": entries,
+            "sections": {section.name: {"address": section.addr, "bytes": len(section.data),
+                                        "sha256": digest_bytes(section.data)} for section in sections},
+        },
+        "installed_entry_set": None, "production_admission": False,
+    }
+    _destinations(output, names, protected)
+    if (check(root, prepared) != source_record or digest(table) != table_sha256
+            or _target_inputs(compiler) != (arguments, inputs)
+            or compiler_provenance.read(compiler, lock=lock) != (provenance, provenance_files)):
+        raise PackageError("standalone copy package inputs changed during target emission")
+    output.mkdir(parents=True, exist_ok=True)
+    with atomic_path(destinations[TARGET_STREAM]) as pending:
+        pending.write_bytes(stream)
+    if destinations[TARGET_STREAM].read_bytes() != stream:
+        raise PackageError("standalone copy package assembly changed before record publication")
+    encoded = _encoded(record)
+    with atomic_path(destinations[TARGET_RECORD]) as pending:
+        pending.write_bytes(encoded)
+        if pending.read_bytes() != encoded:
+            raise PackageError("standalone copy package record was incompletely written")
     return record
 
 
