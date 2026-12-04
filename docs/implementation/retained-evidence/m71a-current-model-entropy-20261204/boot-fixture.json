@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "record_sha256": "d7eb2d319f3c1668308c9967741f55c2484028707dd9a795ac6e7681d890a37a",
+  "image_sha256": "3e4c5ec8220aaba79d056b54488aeeda788cbacf05dbe0c87ac45ae5d54f2ec9",
+  "configuration_sha256": "7ff6f9dec6fbe0c164d52eea4862cc2cd29fd5d73fe59f498ca6011a1b6f88c2",
+  "simulator_sha256": "5dcd820df9abafead83c93f2b1e87b754838468c15cdb9e32e99f9623d97b4e7",
+  "returncode": 0,
+  "timed_out": false,
+  "wall_seconds": 0.007,
+  "emulator_verdict": "SUCCESS",
+  "htif_exit": 0,
+  "console_sha256": "b683cf01f942a2eb9b70175d306b5f8930e3746970a5a1697f9cbdb138fbe8a6",
+  "event_sha256": "a1bcdc933d071c94f6a1609d45c124e83aa8fffef6c38c98fc040f863ba4174d",
+  "events": 10,
+  "trace_digest": "7e4edd0e7693af2f",
+  "retired": 51,
+  "records": 106,
+  "roster_identity": {
+    "roster_revision": "5a019466daeb3de0e5be772d30bb01e67d743c21",
+    "image_sha256": "3e4c5ec8220aaba79d056b54488aeeda788cbacf05dbe0c87ac45ae5d54f2ec9",
+    "composition_sha256": "99fa08404be05396b6cbc667f34a8cff8212f7c910bcac64228153ab1374b9fb"
+  },
+  "roster_identity_withheld": null,
+  "findings": [],
+  "scope": "boot harness evidence at the composed boundary; M7.1 acceptance stays open while any listed join is open"
+}

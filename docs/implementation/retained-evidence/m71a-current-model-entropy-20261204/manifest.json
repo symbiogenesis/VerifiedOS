@@ -1,0 +1,18 @@
+{
+  "files": {
+    "boot-fixture.json": {
+      "bytes": 1212,
+      "encoding": "identity",
+      "path": "boot-fixture.json",
+      "sha256": "6be40311875e243ed11b981ae79422dc95955933387990cd1ba7da0173d7bfcf"
+    },
+    "entropy-halt.json.gz": {
+      "bytes": 154316,
+      "encoding": "gzip",
+      "path": "entropy-halt.json.gz",
+      "sha256": "d361397d59735481e4f440a06e00c94635c5f684c0273b0b86cd7fee32474c83",
+      "stored_bytes": 55596,
+      "stored_sha256": "85ff8fe8597de91bf21d550ba65ca39c6156741a14ea4230bf5c43b1f3a5ed52"
+    }
+  }
+}

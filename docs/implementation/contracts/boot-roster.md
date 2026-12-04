@@ -620,3 +620,8 @@ against [S4's projected budget](../completion-log.md#s4-measure-sail-emulator-th
 and must reproduce its digests on rerun. M7.2 and M7.3 need installed-workload
 captures from that image. R2 owns the RVFI trap convention, and R3 consumes the
 accepted image and its console and event digests under section 6.
+
+The source-matched golden emulator reproduced the three-member fixture's recorded
+digests with HTIF exit 0. In the separate signed-chain `entropy-halt` case, the
+ROM recorded the entropy refusal and stopped before the runtime or main die ran.
+[Current-model entropy refusal and boot fixture replay](../retained-evidence/m71a-current-model-entropy-20261204/manifest.json), SHA256 `adfe85382f355d769242796b5ff59d32b3daa91d7d90390fa5068051de033c12`.
