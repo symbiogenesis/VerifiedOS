@@ -3,6 +3,7 @@
 
 import hashlib
 import json
+import struct
 from collections.abc import Mapping, Sequence
 from functools import cache
 from pathlib import Path
@@ -61,6 +62,7 @@ _GUARD_SPECS: Final[tuple[tuple[str, int, int, int], ...]] = (
 _OBJECT_ALIGNMENT: Final = 8
 
 _SOURCE_MARKER: Final = "# source-profile:"
+_OPCODE_MASK: Final = 0x7F
 
 
 class PacketPackageError(ValueError):
@@ -295,13 +297,23 @@ def verify_guard_machine_code(
 
 
 @cache
-def _scalar_profile_rows() -> tuple[dialect.Row, ...]:
-    return tuple(
-        row
-        for name, row in dialect.TABLE.items()
-        if name not in _PRIVILEGED_MNEMONICS
-        and (name == "fence" or any(f"/{ext}/" in row.site for ext in _SCALAR_SITE_FOLDERS))
-    )
+def _scalar_profile_rows_by_opcode() -> tuple[tuple[dialect.Row, ...], ...]:
+    """Select rows whose fixed opcode bits agree with each 7-bit opcode."""
+    buckets: list[list[dialect.Row]] = [[] for _ in range(_OPCODE_MASK + 1)]
+    for name, row in dialect.TABLE.items():
+        if name in _PRIVILEGED_MNEMONICS or (
+            name != "fence" and not any(f"/{ext}/" in row.site for ext in _SCALAR_SITE_FOLDERS)
+        ):
+            continue
+        mask = row.mask & _OPCODE_MASK
+        opcode = row.word & _OPCODE_MASK
+        if mask == _OPCODE_MASK:
+            buckets[opcode].append(row)
+        else:
+            for candidate, bucket in enumerate(buckets):
+                if candidate & mask == opcode:
+                    bucket.append(row)
+    return tuple(tuple(bucket) for bucket in buckets)
 
 
 def _decode_slot(word: int, slot: dialect.Slot) -> int:
@@ -335,10 +347,10 @@ def verify_scalar_profile_words(rx: bytes, text_base: int) -> dict[str, Any]:
     """Verify every 32-bit instruction in ``rx`` (including cold paths) fits the scalar profile."""
     if not rx or len(rx) % 4:
         raise PacketPackageError("packet RX image must be a non-empty sequence of 32-bit instructions")
-    rows = _scalar_profile_rows()
-    for off in range(0, len(rx), 4):
-        word = int.from_bytes(rx[off : off + 4], "little")
-        if not any(_row_matches_word(word, row) for row in rows):
+    rows_by_opcode = _scalar_profile_rows_by_opcode()
+    for index, (word,) in enumerate(struct.iter_unpack("<I", rx)):
+        if not any(_row_matches_word(word, row) for row in rows_by_opcode[word & _OPCODE_MASK]):
+            off = index * 4
             pc = text_base + off
             raise PacketPackageError(
                 f"out-of-profile instruction at offset {off:#x} (pc {pc:#x}): {word:#010x}"

@@ -6,11 +6,13 @@ import json
 import re
 import tempfile
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
+from unittest.mock import patch
 
 from tests.harness import Case, ensure
-from vos import composition_packet
+from vos import composition_packet, dialect
 from vos.corpus import find_root
 
 INDEPENDENT_CASES = True
@@ -323,6 +325,22 @@ def _refuses_data_section_out_of_first_class_or_premature_admission() -> None:
         )
 
 
+def _opcode_index_handles_partial_masks() -> None:
+    add = dialect.TABLE["add"]
+    partial = replace(add, mask=add.mask & ~0x04)
+    rows_by_opcode = composition_packet._scalar_profile_rows_by_opcode
+    rows_by_opcode.cache_clear()
+    try:
+        with patch.dict(dialect.TABLE, {"partial": partial}, clear=True):
+            buckets = rows_by_opcode()
+            matching_opcodes = {opcode for opcode, rows in enumerate(buckets) if rows}
+            ensure(matching_opcodes == {0x33, 0x37}, f"incorrect opcode buckets: {matching_opcodes}")
+            ensure(all(buckets[opcode] == (partial,) for opcode in matching_opcodes),
+                   "each compatible opcode must retain the full row and its mask")
+    finally:
+        rows_by_opcode.cache_clear()
+
+
 def _refuses_cold_branch_out_of_profile_word() -> None:
     with tempfile.TemporaryDirectory() as tmp:
         cold_stub = _COMPONENT_S + f"\n.L_cold:\n\t.word {composition_packet.SCALAR_COLD_BRANCH_WORD:#x}\n"
@@ -404,6 +422,7 @@ def cases() -> list[Case]:
         Case("composition-packet-raw-entry-refused", _refuses_raw_entry_export_or_raw_entrypoint),
         Case("composition-packet-mutated-guard-refused", _refuses_mutated_guard_or_bad_branch_target),
         Case("composition-packet-data-placement-admission-refused", _refuses_data_section_out_of_first_class_or_premature_admission),
+        Case("composition-packet-partial-opcode-mask", _opcode_index_handles_partial_masks),
         Case("composition-packet-cold-branch-scalar-profile-refused", _refuses_cold_branch_out_of_profile_word),
         Case("composition-packet-compose-cas-elf-roundtrip", _compose_and_verify_real_package_roundtrip),
     ]
