@@ -1,0 +1,28 @@
+{
+  "files": {
+    "cold-boot.json.gz": {
+      "bytes": 158910,
+      "encoding": "gzip",
+      "path": "cold-boot.json.gz",
+      "sha256": "bb1372c97b0992c3a6740d670037c1b24593ef84ff6d800d76ee31a6abcc6dfd",
+      "stored_bytes": 56134,
+      "stored_sha256": "7c5236475fb3e8d069a95b8c7517240729d0730dd254ec0f91bc64b5fb9bf48c"
+    },
+    "kernel-digest-mismatch.json.gz": {
+      "bytes": 154404,
+      "encoding": "gzip",
+      "path": "kernel-digest-mismatch.json.gz",
+      "sha256": "ea14e515357e9b898debe2deaba7d2a20ccca7ef0fa9f71ea14b5bf2d5a95274",
+      "stored_bytes": 55674,
+      "stored_sha256": "702da44533f2ec602fc4f83855a802ce5efaefa7352fcc6afa4ed87420d75f11"
+    },
+    "recovery-latched.json.gz": {
+      "bytes": 158747,
+      "encoding": "gzip",
+      "path": "recovery-latched.json.gz",
+      "sha256": "51c168113d6931e23f048f3feb11083767bcd14c73b1bfe075c3d9d1fb3729b2",
+      "stored_bytes": 56072,
+      "stored_sha256": "d93ef2d3c83b79f889427bc7c74d794fdba855036efbb98343812bcf1e030cc6"
+    }
+  }
+}
