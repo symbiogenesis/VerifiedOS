@@ -102,6 +102,7 @@ def _cmd_packet_package(root: Path, args: argparse.Namespace) -> int:
     if not cfg_path.is_absolute():
         cfg_path = root / cfg_path
     cfg_bytes = cfg_path.read_bytes()
+    call_layout_bytes = (root / composition_packet.CALL_LAYOUT_REL).read_bytes()
 
     stream, report = composition_packet.extract_protected_stream(
         protected_dir,
@@ -138,7 +139,6 @@ def _cmd_packet_package(root: Path, args: argparse.Namespace) -> int:
         "target": _sha256_hex(b"holdfast-packet-target:" + cfg_sha.encode("ascii")),
         "specification": _sha256_hex(f"holdfast-packet-spec:{rev}".encode("ascii")),
         "model": cfg_sha,
-        "descriptor": _sha256_hex(b"holdfast-packet-descriptor-40B"),
         "profile": cfg_sha,
         "decoder": _sha256_hex(b"verifiedos-scalar-profile-v1"),
         "dictionary": _sha256_hex(b"holdfast-packet-dictionary-v1"),
@@ -162,6 +162,7 @@ def _cmd_packet_package(root: Path, args: argparse.Namespace) -> int:
             configuration_path=cfg_path,
             compose_dir_rel=args.compose_dir,
             context=context,
+            call_layout_bytes=call_layout_bytes,
             source_closure_bytes=source_closure,
             contract_bytes=contract_bytes,
             proofs=proofs,
@@ -172,6 +173,7 @@ def _cmd_packet_package(root: Path, args: argparse.Namespace) -> int:
             assembled,
             report=report,
             context=context,
+            call_layout_bytes=call_layout_bytes,
             source_closure_bytes=source_closure,
             contract_bytes=contract_bytes,
             proofs=proofs,
