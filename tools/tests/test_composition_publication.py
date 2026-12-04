@@ -15,6 +15,8 @@ from vos.cli import composer as cli
 
 OUTPUT = "out/project"
 
+INDEPENDENT_CASES = True
+
 
 def _sentinels(root: Path) -> None:
     destination = root / OUTPUT

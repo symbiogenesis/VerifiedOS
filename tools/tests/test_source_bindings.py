@@ -19,6 +19,8 @@ from vos.receipts import digest
 
 ROOT = Path(__file__).resolve().parents[2]
 
+INDEPENDENT_CASES = True
+
 
 @contextmanager
 def _fixture() -> Generator[Path]:

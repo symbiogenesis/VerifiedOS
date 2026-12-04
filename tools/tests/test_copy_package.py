@@ -19,6 +19,8 @@ from vos import copy_service
 from vos.cli import copy_service as cli
 from vos.receipts import digest
 
+INDEPENDENT_CASES = True
+
 
 @contextmanager
 def _fixture() -> Generator[tuple[Path, Path]]:

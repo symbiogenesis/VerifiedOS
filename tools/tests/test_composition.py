@@ -22,6 +22,8 @@ ROOT = Path(__file__).resolve().parents[2]
 IMAGES = ["mmode-firmware", "kernel", "supervisor", "crypto-core", "storage", "copy-service"]
 SERVICES = ["crypto-core", "storage", "copy-service"]
 
+INDEPENDENT_CASES = True
+
 
 def _write(root: Path, raw: dict[str, Any]) -> None:
     (root / c.EXAMPLE).write_bytes(composer.canonical_bytes(raw))

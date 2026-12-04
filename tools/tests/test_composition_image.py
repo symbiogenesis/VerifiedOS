@@ -12,6 +12,8 @@ from tests.test_composition_build_cli import IMAGE, PROJECT, RECORD, _build, _ch
 from vos import composer, image
 from vos import composition as c
 
+INDEPENDENT_CASES = True
+
 
 def _parts(root: Path) -> list[image.Section]:
     raw = c.load(root)

@@ -28,6 +28,8 @@ STRICT_ROCQ_FLAGS = (
 
 JSONObject = dict[str, object]
 
+INDEPENDENT_CASES = True
+
 
 def _nat_list(values: list[int]) -> str:
     text = "nil"
