@@ -162,6 +162,9 @@ def main(argv: list[str] | None = None) -> int:
         code_object.add_argument("--check-code-object", help="check an existing raw development code object under out/")
         code_object.add_argument("--check-composed", nargs=3, metavar=("RECIPE", "STORE", "ELF"),
                                  help="check retained copy-service code and ABI in a composed fixed-package ELF")
+        if command is qualified_copy:
+            code_object.add_argument("--check-production", nargs=4, metavar=("SOURCE", "RECORD", "GRAPH", "ELF"),
+                                     help="bind qualified copy-service code and ABI to a production composition ELF")
         command.add_argument("--configuration", help="check composed package placement against this target memory map")
     select = commands.add_parser("check-staged-boot-product", suggest_on_error=True, help="replay a retained product selection against actual bytes")
     select.add_argument("source")
@@ -226,9 +229,12 @@ def main(argv: list[str] | None = None) -> int:
             composed = (None if args.check_composed is None else
                         composition_copy.ComposedImage(*args.check_composed, configuration=args.configuration))
             if args.command == "export-qualified-copy":
+                production_image = (None if args.check_production is None else
+                                    composition_copy.ProductionImage(*args.check_production))
                 record = composition_copy.export_qualified(
                     root, args.prepared, args.target, code_object=args.code_object,
-                    check_code_object=args.check_code_object, composed_image=composed)
+                    check_code_object=args.check_code_object, composed_image=composed,
+                    production_image=production_image)
             else:
                 record = composition_copy.export(root, args.archive, code_object=args.code_object,
                                                  check_code_object=args.check_code_object,
