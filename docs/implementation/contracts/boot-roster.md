@@ -45,9 +45,10 @@ controls check the declared service order and current-epoch start/restart grants
 The default scalar target uses the [handwritten comparison manifest](../../../components/supervisor/test/context_join.c).
 [The generated target mode](../../../components/supervisor/README.md#generated-manifest-target) prepares the exact
 checked production manifest for the bounded contained consumer; its native object
-layout and compiled mutation checks pass. Actual generated-manifest target execution
-requires valid locked compiler provenance. Binding the manifest to the admitted image
-and authenticated target handoff remains open.
+layout and compiled mutation checks pass. The generated manifest also passes the
+bounded [Q39-qualified scalar campaign](../../../components/supervisor/README.md#shared-boot-observations-for-the-scalar-join).
+Binding the manifest to the admitted image and observing the complete roster's
+authenticated start and fault order remain open.
 
 The final shared M7.1 target capture and re-staged producer manifests consume
 Q39's qualified locked compiler identity. Q43 demonstrates genuine unchanged
@@ -141,6 +142,18 @@ M4.4b-i supplies the trusted effects, M7.1b the supervisor and M7.1e the
 copy-service implementation. Those owners retain their entry, notification,
 completion and restart interfaces under the scalar ABI. M7.1a owns the
 authenticated handoff and storage/crypto join for the complete roster.
+
+The [signed stage-2 fixture layout](../../../firmware/chain/vos_chain.h) reserves
+one eight-byte root-table entry and a header-only initialization descriptor.
+The [compiled two-slot kernel consumer](../../../tools/vos/kernel_target.py#consumer_source)
+requires a 48-byte root table and compares the full initialization descriptor.
+The fixture's signed layout cannot enter that consumer with the required timer,
+partition and revocation authority. The integrated producer must sign the real
+kernel bytes and bind the exact layout, initialization and root slots to the
+composition. The target run must observe firmware establishing those authorities
+before the no-link jump and the kernel consuming them before its first dispatch.
+The RoT's item-6 response still needs independent origin authentication, and item 7
+must bind the static image. [Target chain boundary](boot-handoff.md#915-what-the-predicate-does-not-decide-and-findings) · [Kernel entry interface](purecap-abi.md#7-the-kernel-entry-interface)
 
 The [supervisor context-slot contract](supervisor-context.md) owns the contained
 lifecycle transport. M7.1b supplies the nonblocking reaction adapter.
@@ -598,13 +611,12 @@ any real member's behaviour.
 
 ## 9. What stays open
 
-No recipe composes accepted products for the whole roster. The supervisor, copy-service and offline
-reference programs are partial implementations, with their open joins recorded above.
-A version 2 recipe binds reference admission metadata; production derivations remain open.
-The RoT stage is not driven. The supervisor's static C manifest is a proposed source
-pending target qualification. The RVFI trap convention R3's comparison depends on is
-R2's to fix. The expected digests of the
-composed image, its boot measurement against S4's projection, and the rerun that
-reproduces them wait for the executable members. M7.2 and M7.3 read captures from a
-producer this harness does not yet supply. R3 consumes the accepted image and its console
-and event digests under section 6.
+The complete roster still needs installed executable products, capability wiring
+and a signed boot through the real kernel and services. Version 2 recipes bind
+reference admission metadata. The installed image needs [production derivations
+and generation acceptance](production-admission.md#first-executable-case-and-acceptance).
+The accepted image supplies the final boot digests and the timing observation
+against [S4's projected budget](../completion-log.md#s4-measure-sail-emulator-throughput-against-the-m2-gate),
+and must reproduce its digests on rerun. M7.2 and M7.3 need installed-workload
+captures from that image. R2 owns the RVFI trap convention, and R3 consumes the
+accepted image and its console and event digests under section 6.
