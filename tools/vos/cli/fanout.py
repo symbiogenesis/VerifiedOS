@@ -6,7 +6,7 @@ import json
 import re
 import subprocess
 import sys
-from collections.abc import Generator
+from collections.abc import Callable, Generator
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from dataclasses import asdict
@@ -339,15 +339,52 @@ def _prepare(root: Path, paths: list[str], message: str | None, *, require_clean
             raise ValueError(f"{err}\nInspect diffs and commit explicitly by path before rerunning fanout finish.") from err
 
 
-_ALL_PRECOMPLETION: tuple[tuple[str, ...], ...] = (
-    ("typecheck",),
-    ("test", "--only", "test_lanes"),
-    ("test", "--only", "test_retained_evidence"),
-)
 _LANES_PREFIXES = (
     "tools/", "model/", "rtl/", "proofs/", "corpus/", "firmware/",
     "kernel/", "components/", "interfaces/",
     "docs/implementation/contracts/", "docs/hardware/",
+)
+_COMPOSE_PATHS = frozenset({
+    "tools/corpus-image-baseline.json",
+    "tools/vos/corpus_images.py",
+    "tools/vos/block_authority.py",
+})
+_EVIDENCE_PATHS = frozenset({
+    "tools/vos/cli/model.py",
+    "tools/vos/cli/evidence.py",
+    "tools/vos/python_dependencies.py",
+})
+_SELFTEST_K24_PATHS = frozenset({
+    "docs/spec.md",
+    "tools/vos/cli/selftest.py",
+})
+
+
+def _is_ci_surface(path: str) -> bool:
+    return path.startswith((".github/", "tools/ci/")) or path == "tools/vos/ci_scope.py"
+
+
+_PRECOMPLETION_RULES: tuple[tuple[tuple[str, ...], Callable[[str], bool]], ...] = (
+    (("typecheck",), lambda p: p.startswith("tools/")),
+    (("test", "--only", "test_lanes"), lambda p: p.startswith(_LANES_PREFIXES)),
+    (("test", "--only", "test_retained_evidence"),
+     lambda p: p.startswith(("tools/", "docs/implementation/retained-evidence/"))
+     or p.endswith((".md", ".json"))),
+    (("test", "--only", "test_compose"),
+     lambda p: p.startswith("corpus/") or p in _COMPOSE_PATHS),
+    (("test", "--only", "test_sail_emitter_qualification"),
+     lambda p: p.startswith(("model/", "docs/implementation/retained-evidence/q35"))
+     or p == "tools/ci/sail_emitter_qualification.py"),
+    (("test", "--only", "test_ci_"), _is_ci_surface),
+    (("test", "--only", "test_instrument_route"), _is_ci_surface),
+    (("test", "--only", "test_fanout_ci"), _is_ci_surface),
+    (("test", "--only", "test_guest_report"), _is_ci_surface),
+    (("test", "--only", "test_boot_crypto_plan"), _is_ci_surface),
+    (("test", "--only", "test_evidence"), lambda p: p in _EVIDENCE_PATHS),
+    (("selftest", "--rule", "K-24"), lambda p: p in _SELFTEST_K24_PATHS),
+)
+_ALL_PRECOMPLETION: tuple[tuple[str, ...], ...] = tuple(
+    command for command, _ in _PRECOMPLETION_RULES
 )
 
 
@@ -356,15 +393,10 @@ def _precompletion_commands(selection: ci_scope.Selection | None) -> tuple[tuple
     if selection is None or selection["reason"] not in {"changed paths", "guest override"}:
         return _ALL_PRECOMPLETION
     paths = selection["paths"]
-    selected: list[tuple[str, ...]] = []
-    if any(p.startswith("tools/") for p in paths):
-        selected.append(("typecheck",))
-    if any(p.startswith(_LANES_PREFIXES) for p in paths):
-        selected.append(("test", "--only", "test_lanes"))
-    if any(p.startswith(("tools/", "docs/implementation/retained-evidence/"))
-           or p.endswith((".md", ".json")) for p in paths):
-        selected.append(("test", "--only", "test_retained_evidence"))
-    return tuple(selected)
+    return tuple(
+        command for command, matches in _PRECOMPLETION_RULES
+        if any(matches(path) for path in paths)
+    )
 
 
 def _run_precompletion(root: Path, command: tuple[str, ...]) -> tuple[str, int]:

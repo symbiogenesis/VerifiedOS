@@ -397,14 +397,18 @@ def _scoped_precompletion_and_parallel() -> None:
 
     ensure(fanout._precompletion_commands(sel(["proofs/Example.v"])) == (("test", "--only", "test_lanes"),),
            "proof changes need only test_lanes locally")
-    ensure(fanout._precompletion_commands(sel(["docs/spec.md"])) == (("test", "--only", "test_retained_evidence"),),
-           "executable prose changes need only test_retained_evidence locally")
-    ensure(fanout._precompletion_commands(sel(["tools/vos/cli/fanout.py"])) == fanout._ALL_PRECOMPLETION,
-           "tool changes run all three preparation checks")
+    ensure(fanout._precompletion_commands(sel(["docs/spec.md"]))
+           == (("test", "--only", "test_retained_evidence"), ("selftest", "--rule", "K-24")),
+           "spec changes run retained evidence and K-24 selftest locally")
+    ensure(fanout._precompletion_commands(sel(["tools/vos/cli/fanout.py"])) == (
+        ("typecheck",),
+        ("test", "--only", "test_lanes"),
+        ("test", "--only", "test_retained_evidence"),
+    ), "general tool changes run the three core tool preparation checks")
     ensure(fanout._precompletion_commands(sel(["proofs/Example.v"], reason="full override"))
-           == fanout._ALL_PRECOMPLETION, "full override keeps all three preparation checks")
+           == fanout._ALL_PRECOMPLETION, "full override keeps all preparation checks")
     ensure(fanout._precompletion_commands(sel([], reason="comparison unavailable", base=None))
-           == fanout._ALL_PRECOMPLETION, "unavailable comparison keeps all three preparation checks")
+           == fanout._ALL_PRECOMPLETION, "unavailable comparison keeps all preparation checks")
 
     with fixture() as (root, lane, _):
         base = git(root, "rev-parse", "HEAD")

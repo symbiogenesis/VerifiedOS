@@ -9,9 +9,9 @@ from io import StringIO
 from pathlib import Path
 from unittest.mock import patch
 
-from tests.fanout_fixture import commit, fixture, git, init, refuses
+from tests.fanout_fixture import commit, finish_args, fixture, git, init, refuses
 from tests.harness import Case, ensure
-from vos import fanout_ci, fanout_retire
+from vos import ci_scope, fanout_ci, fanout_retire
 from vos.cli import fanout
 
 # Each case builds its own repository, remote and lane through fanout_fixture, so the
@@ -253,8 +253,105 @@ def _complete_oneshot_and_resume() -> None:
         ensure(not lane.exists(), "resumed finish retires the lane")
 
 
+def _precompletion_surface_selectors() -> None:
+    def sel(paths: list[str], *, reason: str = "changed paths",
+            base: str | None = "b" * 40) -> ci_scope.Selection:
+        decision = ci_scope.classify(paths) if reason in {"changed paths", "guest override"} else {
+            "host_full": True, "model_hooks": True, "guest_lanes": ["model", "rtl", "proofs"]}
+        return {**decision, "base": base, "revision": "a" * 40, "paths": paths, "reason": reason}
+
+    ensure(len(set(fanout._ALL_PRECOMPLETION)) == len(fanout._ALL_PRECOMPLETION),
+           "precompletion command catalog must not contain duplicates")
+    ensure(fanout._precompletion_commands(None) == fanout._ALL_PRECOMPLETION,
+           "missing selection runs all precompletion checks")
+    for reason in ("full override", "comparison unavailable", "empty comparison"):
+        base = "b" * 40 if reason == "full override" else None
+        paths = ["README.md"] if reason == "full override" else []
+        ensure(fanout._precompletion_commands(sel(paths, reason=reason, base=base)) == fanout._ALL_PRECOMPLETION,
+               f"{reason} runs all precompletion checks")
+
+    compose_cmd = ("test", "--only", "test_compose")
+    for path in ("corpus/sample.s", "tools/corpus-image-baseline.json",
+                 "tools/vos/corpus_images.py", "tools/vos/block_authority.py"):
+        selected = fanout._precompletion_commands(sel([path]))
+        ensure(compose_cmd in selected and len(set(selected)) == len(selected),
+               f"{path} must select test_compose without duplicates: {selected}")
+
+    sail_cmd = ("test", "--only", "test_sail_emitter_qualification")
+    for path in ("model/core.sail", "tools/ci/sail_emitter_qualification.py",
+                 "docs/implementation/retained-evidence/q35",
+                 "docs/implementation/retained-evidence/q35o-scope-20261023/manifest.json"):
+        selected = fanout._precompletion_commands(sel([path]))
+        ensure(sail_cmd in selected and len(set(selected)) == len(selected),
+               f"{path} must select test_sail_emitter_qualification without duplicates: {selected}")
+
+    ci_cmds = (
+        ("test", "--only", "test_ci_"),
+        ("test", "--only", "test_instrument_route"),
+        ("test", "--only", "test_fanout_ci"),
+        ("test", "--only", "test_guest_report"),
+        ("test", "--only", "test_boot_crypto_plan"),
+    )
+    for path in (".github/workflows/host-gates.yml", "tools/ci/bootstrap_guest.py", "tools/vos/ci_scope.py"):
+        selected = fanout._precompletion_commands(sel([path]))
+        ensure(all(cmd in selected for cmd in ci_cmds) and len(set(selected)) == len(selected),
+               f"{path} must select all CI surface tests without duplicates: {selected}")
+
+    combined = fanout._precompletion_commands(sel([
+        ".github/workflows/host-gates.yml",
+        "tools/ci/sail_emitter_qualification.py",
+        "tools/vos/ci_scope.py",
+    ]))
+    ensure(len(set(combined)) == len(combined) and sail_cmd in combined and all(cmd in combined for cmd in ci_cmds),
+           f"overlapping CI and emitter paths must deduplicate cleanly: {combined}")
+
+    evidence_cmd = ("test", "--only", "test_evidence")
+    for path in ("tools/vos/cli/model.py", "tools/vos/cli/evidence.py", "tools/vos/python_dependencies.py"):
+        selected = fanout._precompletion_commands(sel([path]))
+        ensure(evidence_cmd in selected and len(set(selected)) == len(selected),
+               f"{path} must select test_evidence without duplicates: {selected}")
+
+    k24_cmd = ("selftest", "--rule", "K-24")
+    ensure(ci_scope.classify(["docs/spec.md"])["host_full"] is True,
+           "docs/spec.md must classify as executable prose so precompletion runs")
+    ensure(fanout._precompletion_commands(sel(["docs/spec.md"])) == (
+        ("test", "--only", "test_retained_evidence"),
+        k24_cmd,
+    ), "docs/spec.md selects retained evidence and K-24 selftest")
+    ensure(k24_cmd in fanout._precompletion_commands(sel(["tools/vos/cli/selftest.py"])),
+           "tools/vos/cli/selftest.py selects K-24 selftest")
+
+    ensure(fanout._precompletion_commands(sel(["corpus/sample.s"], reason="guest override")) == (
+        ("test", "--only", "test_lanes"),
+        compose_cmd,
+    ), "guest override preserves changed-path precompletion scoping")
+
+    for prose_path in ("README.md", "docs/background/critique.md", "model/doc/README.md"):
+        ensure(not ci_scope.classify([prose_path])["host_full"],
+               f"ordinary prose {prose_path} omits host_full precompletion")
+
+    with fixture() as (root, lane, _):
+        base = git(root, "rev-parse", "HEAD")
+        git(root, "update-ref", "refs/remotes/origin/main", base)
+        (lane / "README.md").write_text("prose only update\n", encoding="utf-8")
+        git(lane, "add", "--", "README.md")
+        commit(lane, "prose only change")
+        state, path = init(root, lane)
+        state["cold"] = False
+        out = io.StringIO()
+        with (patch.object(fanout_retire, "_guest", return_value={}),
+              patch.object(fanout, "_precompletion") as preparation,
+              redirect_stdout(out)):
+            ensure(fanout.finish(root, state, path, finish_args()),
+                   "prose-only batch completes")
+            preparation.assert_not_called()
+        ensure("Prose-only changes: omit unchanged Python preparation checks" in out.getvalue(),
+               out.getvalue())
+
+
 def cases() -> list[Case]:
     return [Case("journal, merge ancestry and changed handoff", _roundtrip_and_handoff),
+            Case("precompletion surface selectors and prose omission", _precompletion_surface_selectors),
             Case("one-shot complete and conflict resume", _complete_oneshot_and_resume),
             Case("conflict remains for integrator", _conflict),
             Case("paths, journal identity and exclusive mutation", _paths_and_journal),
