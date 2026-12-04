@@ -4131,6 +4131,22 @@ The previous M7.1b estimate was 7 h, range 4–10 h, class I, with two specified
 
 Landed: Tier A.
 
+<a id="m71d-i-emit-the-scalar-package-graph-and-qualified-standalone-copy-product"></a>
+
+#### M7.1d-i · Emit the scalar package graph and qualified standalone copy product
+
+**Archived estimate** · M7 · 2 h retained estimate, actual n/a · agent-parallel
+
+The source-owned inventories identify each scalar roster member in declaration order. Separate declarations describe startup, supervisor authority and service imports. At `1c0709ac`, `composer project` reproduced all five checked-in projections from the authored scalar composition. `composer compose` emitted a nine-member graph with zero object-intent routes, SHA-256 `42a24218f76404bcec789ce2edf8b03c296d76a3900fcad25cc3a479f7517497`. The source-predicate `composer compare` campaign passed four accepted edges, twelve spoiled edges and twelve dropped-conjunct controls. All ten `test_composition_packages` cases passed, including an accepted wrapped descriptor and refusals for wrong owners, targets, intents, bounds and source bindings. [Package inventories](../../tools/composer/README.md#source-owned-package-inventories) · [Projection contract](contracts/boot-roster.md#production-composition-input-and-projections)
+
+The standalone source recipe assembles the complete C unit and both declaration-generated adapters through Q39's qualified compiler. The original lowering at `de3a92f1` produced 5,436 RX bytes matching the development product. At `1c0709ac`, `composer export-qualified-copy` reassembled the retained qualified stream with the same code SHA-256 `47c9ba774c0a27c26797f1fcc915305b9e95a25039c538e07032b25ddfdd9802` and all eight public ABI offsets at bases `0x80400000` and `0x81400000`. All twelve `test_composition_copy` controls passed, including drift and layout refusals. [Source preparation](../../components/copy-service/README.md#standalone-source-preparation) · [Qualified copy export](../../tools/composer/README.md#qualified-copy-service-bytes) · [Qualified emission](retained-evidence/m71d-qualified-copy-20261204/manifest.json), SHA-256 `7fe68bf301d3f1040595fe7644253451f7c1a6c0f9926b654ea5f2c3010331d9`.
+
+M7.1d-ii retains the installed composition, activation and authority wiring, bindings to the final graph and image, and the handoff to M7.1c's independent admission.
+
+Calibration. The prior 4–10 h range assigns 1–3 h to composing the source-owned scalar graph and checking the standalone copy export and 3–7 h to installed products and the final handoff. The earlier authoring and campaign intervals are unavailable.
+
+Landed: Tier A.
+
 <a id="m71e-realize-the-copy-based-service"></a>
 
 #### M7.1e · Realize the copy-based service

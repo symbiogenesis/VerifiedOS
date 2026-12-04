@@ -15,7 +15,8 @@
       "M7.1b-i",
       "M7.1b-ii",
       "M7.1c",
-      "M7.1d",
+      "M7.1d-i",
+      "M7.1d-ii",
       "M7.1e",
       "M7.1f",
       "M7.2",
@@ -411,7 +412,7 @@
           "output": "image-bound admission record"
         },
         {
-          "item": "M7.1d",
+          "item": "M7.1d-ii",
           "output": "typed composition input, recipe membership and package graph"
         },
         {
@@ -457,8 +458,8 @@
       "unmet": [],
       "join": [
         {
-          "item": "M7.1d",
-          "output": "generated immutable manifest from the typed composition input"
+          "item": "M7.1d-ii",
+          "output": "projection-bound immutable manifest in the final image"
         },
         {
           "item": "M4.4b-i",
@@ -494,7 +495,7 @@
       ],
       "join": [
         {
-          "item": "M7.1d",
+          "item": "M7.1d-ii",
           "output": "real package graph and projected admission request skeleton"
         },
         {
@@ -504,9 +505,21 @@
       ]
     },
     {
-      "item": "M7.1d",
+      "item": "M7.1d-i",
       "start": [
         "M6.3a"
+      ],
+      "artifacts": [
+        "proofs/HandlerGraph.v",
+        "docs/implementation/contracts/boot-roster.md"
+      ],
+      "unmet": [],
+      "join": []
+    },
+    {
+      "item": "M7.1d-ii",
+      "start": [
+        "M7.1d-i"
       ],
       "artifacts": [
         "proofs/HandlerGraph.v",
