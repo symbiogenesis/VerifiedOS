@@ -5,6 +5,9 @@
 #include "vos_storage_publish.h"
 
 /* Internal wire primitives shared by publication and the typed device adapters. */
+#define TYPED_STORAGE_FRAME_TAG UINT64_C(0x3152464a54534f56) /* VOSTJFR1 */
+#define TYPED_STORAGE_CHECKPOINT_TAG UINT64_C(0x314b484354534f56) /* VOSTCHK1 */
+
 enum {
     CHECKPOINT_HEADER_BYTES = 8u + 4u + 4u + 8u + 8u + 8u + 8u + 4u + 4u + 8u +
                               8u + 8u + 8u + 4u * VOS_CRYPTO_DIGEST_BYTES + 4u + 4u + 4u,
@@ -59,13 +62,6 @@ static inline uint64_t get_le64(const uint8_t *src)
         result |= (uint64_t)src[i] << (8u * i);
     }
     return result;
-}
-
-static inline void write_tag8(uint8_t *dst, const char tag[8])
-{
-    for (size_t i = 0u; i < 8u; ++i) {
-        dst[i] = (uint8_t)tag[i];
-    }
 }
 
 static inline uint32_t get_le32(const uint8_t *src)

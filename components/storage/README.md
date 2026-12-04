@@ -421,6 +421,13 @@ reset and reopen.
 
 ### Target lowering preflight
 
+[Authenticated publication](src/storage_publish.c) now writes fixed
+eight-byte labels as little-endian scalar words. Its checkpoint and frame
+writers share those labels with the typed device decoder. The qualified
+Q39 compiler advances through the global-layout check to its refusal for
+calls without an admitted implementation. The installed call boundary still
+needs the complete storage source closure and protected crypto transport.
+
 The [numeric node codec](src/node_image.c) and [typed entry codec](src/typed_entry.c)
 emit typed purecap assembly with the retained development compiler from the
 [executive-clock campaign](../../kernel/README.md#executive-clock-horizon). The
