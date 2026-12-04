@@ -432,19 +432,20 @@ static uint32_t eff_request(const struct vos_elastic_decl *d,
   return is_focus(st, i) ? d->focus_request : d->requests[i];
 }
 
-static uint32_t eff_coop_request(const struct vos_elastic_decl *d,
-                                 const struct vos_elastic_domain_state *st, uint32_t i)
+static int64_t cooperative_request(const struct vos_elastic_decl *d, uint32_t request)
 {
-  return eff_request(d, st, i) + vos_elastic_call_bound(d);
+  /* Charge the final sink separately in the
+   * [effective request](../../proofs/ElasticDispatch.v#eff_coop_request). */
+  return (int64_t)request + vos_elastic_call_bound(d) + d->yield_bound;
 }
 
 static struct vos_rat coop_deadline_at(const struct vos_elastic_decl *d,
                                        const struct vos_elastic_domain_state *st,
                                        uint32_t i, struct vos_rat ve)
 {
-  const uint32_t req = eff_coop_request(d, st, i);
+  const int64_t req = cooperative_request(d, eff_request(d, st, i));
   const uint32_t w = eff_weight(d, st, i);
-  return vos_rat_add(ve, vos_rat_make((int64_t)req, (int64_t)w));
+  return vos_rat_add(ve, vos_rat_make(req, (int64_t)w));
 }
 
 static int competing(const struct vos_elastic_decl *d,
@@ -841,11 +842,11 @@ struct vos_rat vos_elastic_lag_bound(const struct vos_elastic_decl *d)
   if (d == 0) {
     return vos_rat_make(0, 1);
   }
-  uint32_t max_req = 0u;
+  uint32_t max_req = d->focus_request;
   for (uint32_t j = 0u; j < d->count; ++j) {
     if (d->requests[j] > max_req) {
       max_req = d->requests[j];
     }
   }
-  return vos_rat_make((int64_t)(max_req + vos_elastic_call_bound(d)), 1);
+  return vos_rat_make(cooperative_request(d, max_req), 1);
 }

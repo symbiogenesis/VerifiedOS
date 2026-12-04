@@ -11,13 +11,16 @@ from pathlib import Path
 from tests.harness import TOOLS, Case, ensure
 from vos import toolenv
 
+REQUESTS = (4, 1, 4)
+CALL_INTERVAL = 2
+YIELD_BOUND = 2
+
 
 def _eevdf_oracle_trace() -> list[tuple[int, int, Fraction, Fraction, Fraction, Fraction]]:
     """Exact rational Fraction simulation of ElasticDispatch.v cooperative EEVDF."""
     weights = [1, 9, 90]
-    requests = [4, 1, 4]
-    call_bound = 4
-    coop_requests = [r + call_bound for r in requests]
+    call_bound = CALL_INTERVAL + YIELD_BOUND
+    coop_requests = [request + call_bound + YIELD_BOUND for request in REQUESTS]
     vtime = Fraction(0)
     eligible = [Fraction(0) for _ in range(3)]
     deadline = [Fraction(coop_requests[i], weights[i]) for i in range(3)]
@@ -45,23 +48,20 @@ def _eevdf_oracle_trace() -> list[tuple[int, int, Fraction, Fraction, Fraction, 
 def elastic_dispatch_rational_oracle() -> None:
     """Verify ElasticDispatch.v cooperative EEVDF lag bound and omitted-padding refutation."""
     trace = _eevdf_oracle_trace()
-    bound = Fraction(max(4, 1, 4) + 4)  # max_request + call_bound + yield_bound = 8
+    bound = Fraction(max(REQUESTS) + CALL_INTERVAL + 2 * YIELD_BOUND)
     for _, _, _, l0, l1, l2 in trace:
         ensure(l0 + l1 + l2 == 0, "zero-sum accounting lag violated")
         for lag in (l0, l1, l2):
             ensure(abs(lag) <= bound, f"lag {lag} exceeded cooperative bound {bound}")
 
-    # ElasticDispatch.v Section 8 omitted_vd_decl refutation: omitting call_bound + yield_bound (4)
-    # causes member 2's lag to reach 101/10 > 10 = sink_inclusive_lag_bound.
+    # The [omitted-padding refutation](../../proofs/ElasticDispatch.v#mutant_omitted_coop_padding_exceeds_lag_bound)
+    # shows member 2's lag exceeding the sink-inclusive bound.
     weights = [1, 9, 90]
-    requests = [4, 1, 4]
     vtime = Fraction(0)
     eligible = [Fraction(0) for _ in range(3)]
-    # Steps from ElasticDispatch.v omitted_vd_steps: (2,9), (1,1), (2,1), (0,6), (2,6), (1,6)
     for member, used in ((2, 9), (1, 1), (2, 1), (0, 6), (2, 6), (1, 6)):
         vtime += Fraction(used, sum(weights))
         eligible[member] += Fraction(used, weights[member])
-        _ = eligible[member] + Fraction(requests[member], weights[member])
     lag2 = weights[2] * (vtime - eligible[2])
     ensure(lag2 == Fraction(101, 10) and lag2 > 10,
            f"omitted-padding refutation mismatch: got {lag2}")
@@ -115,9 +115,16 @@ def _variants(source: str) -> list[tuple[str, str, str]]:
                   "const int perform_vmclear = ((void)ssm, 0);"),
          "static switch with VS!=Off must execute vmclear"),
         ("omitted-coop-padding",
-         replaced("return eff_request(d, st, i) + vos_elastic_call_bound(d);",
-                  "return eff_request(d, st, i);"),
+         replaced("return (int64_t)request + vos_elastic_call_bound(d) + d->yield_bound;",
+                  "return ((void)d, (int64_t)request);"),
          "__TRACE_DIFF__"),
+        ("omitted-coop-sink",
+         replaced("return (int64_t)request + vos_elastic_call_bound(d) + d->yield_bound;",
+                  "return (int64_t)request + vos_elastic_call_bound(d);"),
+         "cooperative deadline includes the sink yield bound"),
+        ("omitted-focus-request",
+         replaced("uint32_t max_req = d->focus_request;", "uint32_t max_req = 0u;"),
+         "lag bound includes the largest focused request without wrapping"),
     ]
 
 
@@ -139,7 +146,7 @@ def _parse_trace_lines(stdout: str) -> list[tuple[int, int, Fraction, Fraction, 
 
 
 def native_elastic_exec_and_mutant_controls() -> None:
-    """Compile kernel elastic exec C with ASan/UBSan, check EEVDF trace, and kill all 7 mutants."""
+    """Compile elastic exec C with ASan/UBSan and check the EEVDF trace and mutants."""
     if sys.platform == "win32":
         return
     compiler = shutil.which("cc") or shutil.which("gcc") or shutil.which("clang")
@@ -216,6 +223,6 @@ def cases() -> list[Case]:
              elastic_dispatch_rational_oracle),
         Case("R-11-023 permutation and CSR disposition oracle",
              table_permutation_and_csr_oracle),
-        Case("native ASan/UBSan kernel elastic exec, EEVDF trace, and 7 mutant kills",
+        Case("native ASan/UBSan kernel elastic exec, EEVDF trace, and mutation controls",
              native_elastic_exec_and_mutant_controls, lane="guest"),
     ]

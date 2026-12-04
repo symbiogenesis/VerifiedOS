@@ -227,7 +227,8 @@ static int test_eevdf_dispatch_vmclear_boundary_and_leave(void)
                 !st.contexts[2].dispatch.active,
             "unplaced launch must refuse");
 
-  /* Member 1's deadline is 8 / 2 = 4, earlier than member 0's 8. */
+  CHECK_MSG(vos_rat_eq(st.contexts[1].dispatch.deadline, vos_rat_make(5, 1)),
+            "cooperative deadline includes the sink yield bound");
   enum vos_yield_outcome out = VOS_YIELD_CONTINUE;
   int32_t next = -1;
   struct vos_context post = {0};
@@ -284,14 +285,25 @@ static int test_eevdf_dispatch_vmclear_boundary_and_leave(void)
   CHECK_MSG(vos_elastic_select(&d, &leave_st) == 1,
             "dropped EEVDF leave adjustment causes starvation of eligible member");
 
-  /* Cooperative lag bound check: |lag| <= max_request + call_bound. */
+  /* The cooperative lag bound includes the separate sink budget. */
   const struct vos_rat bound = vos_elastic_lag_bound(&d);
+  CHECK_MSG(vos_rat_eq(bound, vos_rat_make(10, 1)), "lag bound includes the sink yield bound");
   for (uint32_t i = 0u; i < d.count; ++i) {
     if (st.contexts[i].dispatch.active && st.contexts[i].dispatch.pending) {
       const struct vos_rat lag_i = vos_rat_abs(vos_elastic_accounting_lag(&d, &st, i));
       CHECK_MSG(vos_rat_cmp(lag_i, bound) <= 0, "accounting lag within cooperative bound");
     }
   }
+
+  struct vos_elastic_decl focused = d;
+  focused.focus_request = UINT32_MAX;
+  const int64_t padded_focus = (int64_t)UINT32_MAX + 6;
+  CHECK_MSG(vos_rat_eq(vos_elastic_lag_bound(&focused), vos_rat_make(padded_focus, 1)),
+            "lag bound includes the largest focused request without wrapping");
+  CHECK_MSG(vos_elastic_init_state(&d, &st, 0u, 0x3u) == VOS_ELASTIC_OK &&
+                vos_elastic_reweight(&d, &focused, &st, 1u, 1u) == VOS_ELASTIC_OK &&
+                vos_rat_eq(st.contexts[1].dispatch.deadline, vos_rat_make(padded_focus, 2)),
+            "focused deadline includes the sink and preserves the widened request");
   return 0;
 }
 
