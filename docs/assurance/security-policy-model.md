@@ -102,9 +102,9 @@ The positive T theorems have explicit `FunExt2`, `FunExt3` and `PropExt` premise
 
 ## 8. Arrival timing under release
 
-The register has not explicitly settled whether an object release also releases that object's arrival timing. R-08-026 names the object bound; R-05-156a requires an explicit arrival label. The present instance releases content only. `may_time_wide` and `indistinguishable_wide` represent the alternative for manifest channels, and `the_two_arrival_arms_are_different_policies` proves that the choice changes the policy.
+[The apex requirement](../spec.md#r-05-156c) makes content-only release the default for manifest edges and powerbox acts. A timing right names an observer, site, time resolution, event count and validity interval. The reference instance releases only content. Its `may_time_wide` and `indistinguishable_wide` alternatives demonstrate how an implicit arrival permission changes the policy.
 
-The alternative runtime timing-release relation is not implemented here. An owner decision in the register must state which timing observations, if any, follow a runtime grant and with which scope. Until then, the content-only instance is a review candidate and a proof against it does not establish the other reading.
+Production acceptance still needs the history-indexed judgment at the composed apex, including a positive timed release and a refutation of an incidental timing bit on a content-only release. The observer may act on a payload after receiving it. The platform must preserve its side-channel histories when the payload changes and the observer takes the same actions, modulo separately authorized timing observations. The [joint metadata bound](../spec.md#r-05-156d) additionally covers collusion, adaptive queries and restarts over the same source. The snapshot artifact supplies neither result.
 
 ## 9. Evidence index
 
@@ -121,7 +121,7 @@ The following is an authored traceability map, not a generated enumeration of th
 | Typed witness and freshness | R-06-017, R-08-025, R-08-036, R-08-040 | `a_site_name_is_not_a_consent_witness`, `scope_state_decides_authority`, `both_lease_boundaries_are_live`, `both_one_shot_boundaries_are_live` |
 | Robustness and exact D | R-08-025, R-05-160 | `the_shipped_powerbox_is_robust`, `robustness_fixes_whether_what_and_to_whom`, `an_attacker_driven_powerbox_is_refused`, `an_unrelated_D_is_not_authorized`, `a_backdated_release_is_not_authorized` |
 | Apex positive and rejected instances | R-05-156, R-05-165, R-05-166 | `a_named_release_is_inside_T`, `the_same_release_after_expiry_is_outside_T`, `the_leaking_composition_is_rejected_by_T` |
-| Unresolved arrival-release choice | R-05-156a, R-08-026 | `the_two_arrival_arms_are_different_policies` |
+| Sensitivity to an implicit arrival permission | R-05-156a, R-05-156c, R-08-026 | `the_two_arrival_arms_are_different_policies` |
 
 ## 10. Acceptance predicate and remaining work
 
