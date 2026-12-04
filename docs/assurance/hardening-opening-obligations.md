@@ -105,8 +105,13 @@ needs its actual interface/state inventory as evidence.
    statement review remains separate from tool success.
 
 Until this chain reaches the actual artifact, R-17-058c continues to forbid a
-combined-coverage claim. Multi-fault attacks, beyond-order collection and the
-safe-error oracle remain at R-17-058b; no third silicon axiom is introduced.
+combined-coverage claim. The production laptop also requires a joint proof for
+up to two physical fault events on the actual protected operation. Include
+common-mode fanout, observable trips and restarts and show how corrupted state
+can survive between activations. Replay the applicable proof on the extracted
+digital implementation and qualify its physical assumptions on the released
+construction. The single-event reduction remains an input with its original
+scope. [Commit model](../spec.md#r-16-008h) · [Joint qualification](../spec.md#r-17-058j)
 
 ## Characterization, rehearsal and first silicon
 
