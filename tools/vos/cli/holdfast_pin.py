@@ -8,7 +8,7 @@ import sys
 from datetime import datetime
 from pathlib import Path, PureWindowsPath
 
-from vos import composition_packet, holdfast_pin, holdfast_readiness
+from vos import composition_packet, holdfast_packet_entry, holdfast_pin, holdfast_readiness
 from vos.corpus import find_root
 
 
@@ -94,6 +94,32 @@ def _sha256_hex(raw: bytes) -> str:
     return hashlib.sha256(raw).hexdigest()
 
 
+def _active_q25ba_report(root: Path) -> tuple[str, str, str]:
+    from vos import holdfast_pin_replay
+
+    pin = holdfast_pin.load_pin(root)
+    pin_revision = pin.get("revision")
+    if not isinstance(pin_revision, str) or holdfast_pin._HEX40_RE.fullmatch(pin_revision) is None:
+        raise ValueError("invalid active HoldFast pin revision")
+    revision, manifest_path, manifest, _, _, _ = holdfast_pin_replay._resolve_baseline_bundle(
+        root / holdfast_pin.EVIDENCE_REL, pin, "q25ba",
+    )
+    if holdfast_pin._HEX40_RE.fullmatch(revision) is None:
+        raise ValueError("invalid Q25ba protected-entry producer revision")
+    verification = holdfast_pin_replay._bundle_member_json(
+        manifest_path.parent, manifest, "handoff-verify.json",
+    )
+    if verification.get("status") != "matched" or verification.get("git_revision") != revision:
+        raise ValueError("Q25ba handoff verification does not match the protected-entry producer")
+    protected = verification.get("protected_entry")
+    digest = protected.get("report_sha256") if isinstance(protected, dict) else None
+    report_entry = manifest["files"].get("protected-entry-report.json")
+    if (not isinstance(digest, str) or holdfast_pin._HEX64_RE.fullmatch(digest) is None
+            or not isinstance(report_entry, dict) or report_entry.get("sha256") != digest):
+        raise ValueError("Q25ba protected-entry report digest differs between the manifest and handoff verification")
+    return pin_revision, revision, digest
+
+
 def _cmd_packet_package(root: Path, args: argparse.Namespace) -> int:
     protected_dir = Path(args.protected_dir)
     if not protected_dir.is_absolute():
@@ -104,10 +130,28 @@ def _cmd_packet_package(root: Path, args: argparse.Namespace) -> int:
     cfg_bytes = cfg_path.read_bytes()
     call_layout_bytes = (root / composition_packet.CALL_LAYOUT_REL).read_bytes()
 
+    report_path = protected_dir / "report.json"
+    report_bytes = report_path.read_bytes()
+    report_sha = _sha256_hex(report_bytes)
+    expected_revision = args.expected_revision
+    pin_revision = None
+    if args.active_q25ba:
+        pin_revision, producer_revision, expected_sha = _active_q25ba_report(root)
+        if expected_revision is not None and expected_revision != producer_revision:
+            raise ValueError("expected revision differs from the active Q25ba protected-entry producer")
+        if report_sha != expected_sha:
+            raise ValueError("local protected-entry report SHA-256 differs from the active Q25ba replay")
+        holdfast_packet_entry.replay(report_path, expected_sha, producer_revision)
+        expected_revision = producer_revision
+
     stream, report = composition_packet.extract_protected_stream(
         protected_dir,
-        expected_revision=args.expected_revision,
+        expected_revision=expected_revision,
+        report_bytes=report_bytes,
     )
+    cfg_sha = _sha256_hex(cfg_bytes)
+    if pin_revision is not None and report["producers"]["configuration"]["sha256"] != cfg_sha:
+        raise ValueError("target configuration SHA-256 differs from the active Q25ba protected-entry replay")
     elf_checks: list[tuple[Path, int]] = []
     for case_name in ("overlap", "short", "truncated"):
         elf_path = protected_dir / f"{case_name}.elf"
@@ -133,8 +177,10 @@ def _cmd_packet_package(root: Path, args: argparse.Namespace) -> int:
     comp_bytes = (protected_dir / "packet_component.c").read_bytes()
     pre_bytes = (protected_dir / "compiler" / "packet_component.i").read_bytes()
     asm_bytes = (protected_dir / "compiler" / "packet_component.s").read_bytes()
-    report_bytes = (protected_dir / "report.json").read_bytes()
-    cfg_sha = _sha256_hex(cfg_bytes)
+    for raw, field in ((comp_bytes, "component_sha256"), (pre_bytes, "preprocessed_sha256"),
+                       (asm_bytes, "component_assembly_sha256")):
+        if _sha256_hex(raw) != report[field]:
+            raise ValueError(f"protected-entry input changed during package construction: {field}")
     context = {
         "target": _sha256_hex(b"holdfast-packet-target:" + cfg_sha.encode("ascii")),
         "specification": _sha256_hex(f"holdfast-packet-spec:{rev}".encode("ascii")),
@@ -179,6 +225,9 @@ def _cmd_packet_package(root: Path, args: argparse.Namespace) -> int:
             proofs=proofs,
         )
 
+    receipt["protected_report_sha256"] = report_sha
+    if pin_revision is not None:
+        receipt["q25ba_pin_revision"] = pin_revision
     if args.json:
         print(json.dumps(receipt, indent=2, sort_keys=True))
     else:
@@ -395,6 +444,10 @@ def main(argv: list[str] | None = None) -> int:
     p_pkg.add_argument("--protected-dir", required=True, help="protected-entry build/bundle directory")
     p_pkg.add_argument("--configuration", default="model/config/verifiedos.json")
     p_pkg.add_argument("--expected-revision", help="optional expected 40-char HoldFast producer revision")
+    p_pkg.add_argument(
+        "--active-q25ba", action="store_true",
+        help="require the exact protected report, ELFs and traces verified by the active Q25ba replay",
+    )
     p_pkg.add_argument("--base", default="0x80000000", help="primary FirstClass base address")
     p_pkg.add_argument("--check-base", action="append", help="translated FirstClass placement base (repeatable)")
     p_pkg.add_argument(
