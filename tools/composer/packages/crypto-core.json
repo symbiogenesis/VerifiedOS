@@ -4,7 +4,19 @@
   "sources": [
     {
       "path": "components/storage/src/crypto_core.c",
-      "sha256": "816a4444f9669ba45d0d58f1da8d79c9e5881192037daf65ad78ac7d0f51b9df"
+      "sha256": "7f090ad3e2b14a28ff50b42a9fdc10b3609ece525e34914d122a6106929e7ea2"
+    },
+    {
+      "path": "components/storage/src/crypto_erase_target.c",
+      "sha256": "20e878c66beaa1a6959e4593cd107d367c8002a89f1e0d25513baec828b7bdd0"
+    },
+    {
+      "path": "components/storage/src/crypto_erase_target.s",
+      "sha256": "17bc4d10e7f04a6345d76e5081c77960f0f9be323b14516ba4ea33572f956d2f"
+    },
+    {
+      "path": "components/storage/include/vos_crypto_erase.h",
+      "sha256": "220fd462b9367e1ac1be65d166c7298362161d6da42cefc2dab19f85199d191c"
     },
     {
       "path": "components/storage/include/vos_crypto_core.h",
