@@ -414,19 +414,19 @@ These figures cover the priced reference-build, assessment and named hardening b
 | Measure | Value |
 | --- | --- |
 | Total estimate midpoint h | 5,064.9 |
-| Total estimate range h | 3,459.3–6,670.5 |
-| Completed scope h | 1,453.5 |
-| Complete by estimate % | 28.7 |
-| Remaining h | 3,611.4 |
-| Committed remaining h | 2,105.4 |
-| Open class I h | 542.5 |
-| Open class X h | 3,068.9 |
-| Retained completion estimate h | 850.5 |
-| Unmeasured completed items | 76 |
-| Calibrated total h | 6,196.5 |
+| Total estimate range h | 3,460.3–6,669.5 |
+| Completed scope h | 1,456.5 |
+| Complete by estimate % | 28.8 |
+| Remaining h | 3,608.4 |
+| Committed remaining h | 2,102.4 |
+| Open class I h | 541 |
+| Open class X h | 3,067.4 |
+| Retained completion estimate h | 853.5 |
+| Unmeasured completed items | 78 |
+| Calibrated total h | 6,196.3 |
 | Committed M8a open h | 67.5 |
-| Committed M8b open h | 105.5 |
-| Other committed open h | 1,932.4 |
+| Committed M8b open h | 104 |
+| Other committed open h | 1,930.9 |
 | Conditional open h | 1,022 |
 | Unfunded option open h | 484 |
 | Committed M8a open class X h | 16 |
@@ -1174,7 +1174,7 @@ No assessment completion automatically increases a performance estimate. For an 
   * [ ] **Q50k · Replay routed-layout equivalence for one security decision** · 32 h, range 16–48 · X
     * **Start:** [digital equivalence at tapeout](docs/spec.md#r-18-013a), Q50a/Q50d and a frozen library and routed block. **Owns:** first independently extracted digital netlist and replayable certificate for a stateful authority commit across RTL, synthesized gates and routed layout. **Check:** accept the correct block, detect a changed recipient or reset behavior and refuse an unmodeled cell or mismatched extraction. **Join:** all reachable production logic, characterized cells and physical assumptions, layout identity and separate fabrication qualification. Price full-chip extraction and proof engineering against the selected flow before dispatch.
 
-**Q subtotal:** 3,217.4 h · 64% · 597.4 h complete · open range 1,469–3,771 h.
+**Q subtotal:** 3,217.4 h · 64% · 598.9 h complete · open range 1,468–3,769 h.
 
 ### M0 · Hardware reference
 
@@ -1683,7 +1683,7 @@ The RTL track, in parallel from the M0 freeze:
   * **Done when:** the evidence states a maximum confidentiality-relevant recoverability window for each claimed storage path, its tested scope and uncertainty; an operational minimum retention guarantee cannot supply it. The [remanence threat decision](docs/hardware/remanence-threat-decision.md) requires these lifetimes together with R5's bulk evidence for the production all-copy power-loss gate under Q50d. Missing evidence holds the production laptop release.
   * **Estimate boundary:** engineering protocol and evidence analysis only, sharing R5's lab infrastructure where possible. Specimen procurement, fabrication and lab calendar are external dependencies; new erase hardware, memory cryptography or laboratory campaigns receive a separate priced scope before commissioning. No physical qualification is credited at M8a.
 
-**RTL subtotal:** 176.3 h · 3% · 20.3 h complete · open range 105–207 h.
+**RTL subtotal:** 176.3 h · 3% · 21.8 h complete · open range 104–205 h.
 
 ### M8–M10 and later
 
