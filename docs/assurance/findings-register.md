@@ -958,7 +958,7 @@ A defect this repository's own work introduced and the same item closed is a `me
 
 **F-466** owed-act: R-07-050's fast-path proof has no cell, and R-07-050's trap and context-switch scope makes the slot-boundary timer trap's executive calls plausibly part of it
 · Raised: Q35a
-· Disposition: open, the proof map placing the proof at entry after M1.4 and U-26 decide the instrument, and the scope reading a register question
+· Disposition: open. [U-26](../../PLAN.md#u-26) owns the instrument decision. The fast-path scope reading remains a register question.
 
 **F-467** owed-act: neither of Vélus's correctness theorems covers the library-mode product the supervisor route trial exchanged, both assuming a compiled main node and the assembly-level one also an axiom about builtins
 · Raised: Q35a

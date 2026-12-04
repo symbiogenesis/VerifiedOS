@@ -1,9 +1,9 @@
 # Production admission prerequisite handoff
 
-This is the missing-prerequisite contract for M7.1c in the
-[project plan](../../../PLAN.md). It connects existing
-owners without defining another certificate language or commissioning their missing
-proofs. M7.1c remains open until its executable checker and real-roster joins pass.
+This is the prerequisite contract for M7.1c. The
+[production admission foundations](../../../PLAN.md#production-admission-foundations)
+assign the open work and entry evidence. M7.1c remains open until its executable
+checker and real-roster joins pass.
 
 ## Existing boundary and missing decisions
 
@@ -24,7 +24,7 @@ Before implementation expands, the M7.1 integrator records these owner decisions
 | M7.1a with M7.1d | Select a real post-bootstrap member eligible for checker admission and export its final installed objects, concrete layout, entry points, initializer, immutable tables and wiring from the same composition/build revision. Identify how that export corresponds to the harness image. Pre-admission firmware remains a boot/release-proof input under R-05-091, not the first admitted member. |
 | M7.1c, with the R-18-018(b) TAL workstream | Identify the pinned executable `cheri-rv64` profile, its machine-term/decoder identities, complete rule table and checked metatheory; assign and price absent construction before opening it. The language prose and the demo metadata are insufficient inputs. |
 | Each eligible admitted member's executable owner, joined by M7.1a | Assign its actual tier, emit the canonical typing derivation for those installed objects, and provide its fixed-artifact source-correspondence theorem, placement contract and required tier evidence. The member's producer owns missing derivation generation; M7.1c owns concrete-layout and package-local checking. Bootstrap/TCB members retain their release-proof route. |
-| M1.4 and Q2c's `artifact-admission` foundation owner | Resolve the covering-instrument decision and actual post-CompCert correspondence records. U-26 scopes a decision and one record's shape; it does not supply the producer or records. |
+| Q2c's `artifact-admission` foundation owner | [U-26](../../../PLAN.md#u-26) delivers the instrument decision, record type and one checked instance. The separately scoped producer and per-artifact correspondence records consume that decision and the installed artifact mapping. |
 | M7.1c integrator | Select the composition-time CIC consumer for actual correspondence/tier terms and the trusted current-state adapter for authenticated verdict reuse, including their committed environment, assumption audit and resource contract. An unrelated successful proof-gate receipt cannot stand for that check or supply a prior-state root. |
 
 The [unassigned proof map](../../assurance/unassigned-proof-map.md#8-mandatory-work-outside-the-priced-total)
@@ -184,8 +184,9 @@ bindings and output containment/aliases at atomic publication.
 It supplies no assigned tier, typing certificate, correspondence theorem,
 checked-state root or successful admission flag. Missing profile/rules and
 metatheory return to R-18-018(b); the concrete certificate returns to the member
-producer; artifact-local correspondence returns to M1.4/Q2c; the actual CIC
-consumer and authenticated current-state adapter remain M7.1c's named decisions.
+producer. Q2c's `artifact-admission` workstream owns artifact-local
+correspondence. M7.1c owns the CIC consumer and authenticated current-state
+adapter decisions.
 No one of those absences becomes an empty accepted object.
 
 Acceptance for this export is the unchanged complete normal stage and exact
@@ -230,9 +231,11 @@ the existing core and target adapters, and its
 retains the caller-owned ring and authority obligations. The
 [retained development exporter](../../../tools/composer/README.md#retained-copy-service-development-bytes)
 reassembles the complete standalone compiler stream and both runtime adapters
-without the caller or comparison harness. A qualified producer, installed
-activation and exact target authority wiring remain prerequisites for selecting
-the first accepted case. The
+without the caller or comparison harness. The
+[qualified exporter](../../../tools/composer/README.md#qualified-copy-service-bytes)
+supplies the complete code object and two placement replays. Actual installed
+activation and target authority wiring remain prerequisites for selecting the
+first accepted case. The
 [scalar join](../../../tools/vos/scalar_join.py#source) embeds the compiled copy
 stream, atomic/notification adapters and partition entry in a shared kernel and
 supervisor image. The
@@ -258,7 +261,7 @@ The available consumers have the following concrete boundaries:
 | Required input | Source reading and disposition | Next owner |
 | --- | --- | --- |
 | Executable TAL profile, decoder, rule table and metatheory | [The language status](../../languages/typed-assembly-language.md#15-status) leaves the type system, checker and soundness proof unbuilt. [The certificate carrier](../../../proofs/AdmissionPath.v#Cert) contains versions, an artifact binding and judgment/move/facet/site metadata; [the host decision](../../../tools/vos/admission.py#decide) checks that metadata. [The assembler](../../../tools/vos/dialect.py#encode) encodes selected mnemonic rows; [the excluded-mnemonic matcher](../../../tools/vos/decode.py#encoder_rows) does not decode installed bytes. None supplies TAL-045's independent decoder or the rule-table judgment. | R-18-018(b) owns construction and its estimate before M7.1c consumes it. |
-| Concrete member certificate and source correspondence | The retained standalone product supplies development bytes. The canonical TAL derivation and theorem connecting the installed member to its exact source closure remain missing. [The artifact-admission foundation](../../assurance/unassigned-proof-map.md#5-the-closing-proofs) assigns the post-CompCert instrument and per-image records to their named owners. | The copy-service executable owner supplies the member derivation. M1.4/Q2c's artifact-admission owner supplies the correspondence instrument and record. M7.1a/d supply the actual installed mapping. |
+| Concrete member certificate and source correspondence | The qualified standalone product supplies the copy-service code object and placement evidence. Its canonical TAL derivation and theorem connecting the installed member to its exact source closure remain open. | The copy-service executable owner supplies the derivation. [Q2c's artifact-admission workstream](../../../PLAN.md#production-admission-foundations) supplies the correspondence instrument and record. M7.1a/d supply the actual installed mapping. |
 | Actual CIC consumer for package and fresh linkage terms | [The reuse coordinator](../../../tools/vos/package_admission.py#Checkers) receives package, layout, linkage, generation and current-context checks as caller callbacks. [The CIC corpus reader](../../../tools/vos/cic_corpus.py#Constant) records queried declaration metadata and is no proof-term consumer. [The CIC qualification](../../assurance/cic-checker-qualification.md) retains the actual checker, serialized-term connection, assumptions and bounded-refinement requirements. A normal repository proof-gate receipt does not check the required artifact-local proposition on this install path. | M7.1c selects and binds the actual composition-time consumer; M6.2b retains its deferred checker-foundation and native implementation duties. |
 | Authenticated current-state reuse | [CurrentGeneration](../../../tools/vos/package_admission.py#CurrentGeneration) is a protocol for an externally supplied protected root. [Restoration](../../../tools/vos/package_admission.py#restore) verifies saved bytes against that supplied root; it does not obtain the root from an admitted generation or commit a successor transaction. The callbacks and root exercised in the host tests are fixtures. | M7.1c/M6.10 supply the trusted current-generation and authenticated transaction adapters. |
 
