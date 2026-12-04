@@ -2,6 +2,7 @@
   "version": 1,
   "buckets": {
     "m8a": [
+      "U-26",
       "M3.5b",
       "M4.4b-i",
       "M5.3d-i",
@@ -204,6 +205,23 @@
     ]
   },
   "dispatch": [
+    {
+      "item": "U-26",
+      "start": [
+        "M1.4′",
+        "Q35b",
+        "Q35c"
+      ],
+      "artifacts": [
+        "docs/requirements-register.md",
+        "docs/assurance/canonical-machine-term.md",
+        "docs/assurance/machine-logic-breakdown.md"
+      ],
+      "unmet": [
+        "checked R-13-016 agreement and R-13-017 rule for the record instance"
+      ],
+      "join": []
+    },
     {
       "item": "M3.5b",
       "start": [
@@ -427,7 +445,8 @@
     {
       "item": "M7.1c",
       "start": [
-        "M6.2a"
+        "M6.2a",
+        "U-26"
       ],
       "artifacts": [
         "proofs/AdmissionPath.v",
@@ -436,8 +455,10 @@
       ],
       "unmet": [
         "R-18-018(b) executable TAL profile and checker",
-        "artifact-local source correspondence and CIC consumer",
-        "authenticated generation state and installed storage role split"
+        "Q2c artifact-admission producer and checked installed-artifact records",
+        "artifact-local CIC consumer with committed environment and bounds",
+        "M5.3d/M5.4 installed storage role split",
+        "authenticated current-state and successor publication adapters"
       ],
       "join": [
         {
