@@ -68,7 +68,7 @@
     },
     {
       "path": "docs/requirements-register.md",
-      "sha256": "706c71e32bea17026475b06b3522252a9bd43906abd3554fb5bde5329484342c"
+      "sha256": "0b63e288e7ad6fbaff52247b517b660db8a4d79c0ccdc786b2b3266e7b8f84f6"
     },
     {
       "path": "tools/vos/__init__.py",

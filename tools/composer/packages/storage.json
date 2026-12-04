@@ -68,7 +68,7 @@
     },
     {
       "path": "proofs/JournalIndex.v",
-      "sha256": "556ea77d6337b83ba05eb643d08ee8fe805e022ac1548a4723131e495821bd65"
+      "sha256": "01d73a89a628dd4ded5ac252bd403c5c39ad7e024dda1d86e2923eef721fc766"
     },
     {
       "path": "proofs/StorageRecovery.v",
@@ -76,7 +76,7 @@
     },
     {
       "path": "proofs/KeyspaceDomains.v",
-      "sha256": "cd2970ee37e269858fc063af5499b3b05e76278db9946fa5fd30174a5d1341fb"
+      "sha256": "b8f6066c411a9915201eec6137f876c767ce438fbf418c1c3ef6829c600b67d0"
     },
     {
       "path": "components/storage/src/typed_entry.c",
@@ -88,7 +88,7 @@
     },
     {
       "path": "proofs/ObjectTransactor.v",
-      "sha256": "5667dcedbe051200829747318ccd64c41df8e0252b4f479d3d3bfde9cb95ce9e"
+      "sha256": "e938c12a4aedeec46d284c752ab2d10b1c2242afbef94638f5224f9d217e52e0"
     },
     {
       "path": "components/storage/src/typed_tree.c",
@@ -138,7 +138,7 @@
       "id": "storage-recovery",
       "source": {
         "path": "docs/implementation/storage-recovery-policy.md",
-        "sha256": "4449ec95fdbcc8d601a536c96244a4bd0e5218001b7d4004d8d891508709742d"
+        "sha256": "450b20136f2451b6425613518b1b01cc32e4dd7711928667486001e6b399bb00"
       }
     },
     {

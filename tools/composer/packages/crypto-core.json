@@ -28,7 +28,7 @@
     },
     {
       "path": "proofs/Keccak.v",
-      "sha256": "cc88d0e32e5e7880638db7269fd3b2a0a0983b3fad1795356ba0fbccd62feecb"
+      "sha256": "6397f8280d4d72df66f5bd5a6cc433d00dbe86005e7a583cccd988cff56f5314"
     },
     {
       "path": "proofs/Sha256.v",
@@ -62,7 +62,7 @@
       "id": "storage-authentication",
       "source": {
         "path": "docs/implementation/storage-recovery-policy.md",
-        "sha256": "4449ec95fdbcc8d601a536c96244a4bd0e5218001b7d4004d8d891508709742d"
+        "sha256": "450b20136f2451b6425613518b1b01cc32e4dd7711928667486001e6b399bb00"
       }
     }
   ],

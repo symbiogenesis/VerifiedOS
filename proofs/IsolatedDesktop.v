@@ -11,7 +11,7 @@
    (*| BEGIN derived: cited entries |*)
    Owner: docs/requirements-register.md
    Requirements: R-07-037e R-08-047c R-14-011c R-17-007b
-   SHA256: d7e3948a4419ef73af88f61f08d1f0c7457c9b8c0a4b61ea0e5508694b00a995
+   SHA256: 19715488b1985b81846d573c9cced47a0f04f4ad5a2958938f6f74f017dc83b8
    (*| END derived |*)
    ========================================================================= *)
 

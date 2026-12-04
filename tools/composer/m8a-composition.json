@@ -226,15 +226,15 @@
       "sources": [
         {
           "path": "proofs/RotFirmware.v",
-          "sha256": "69ad3e544aca2f5dbaba8983f546f8ca1364827a660b6f0aef4b131ae81625e9"
+          "sha256": "db0352c802748ff0ee77d92530122a3dd0a7c8097a0d487af3ffe3efb149121a"
         },
         {
           "path": "proofs/RomVerifier.v",
-          "sha256": "b3f9a5ae9988aededc2678a1041b1260b20e148a14943f042faebd5d5b48c967"
+          "sha256": "594af6e92c633f41ed6d921201520bf444407fe6f96b4459fc51d2ea5589a518"
         },
         {
           "path": "proofs/Keccak.v",
-          "sha256": "cc88d0e32e5e7880638db7269fd3b2a0a0983b3fad1795356ba0fbccd62feecb"
+          "sha256": "6397f8280d4d72df66f5bd5a6cc433d00dbe86005e7a583cccd988cff56f5314"
         }
       ],
       "descriptor": {
@@ -342,7 +342,7 @@
       "sources": [
         {
           "path": "proofs/Keccak.v",
-          "sha256": "cc88d0e32e5e7880638db7269fd3b2a0a0983b3fad1795356ba0fbccd62feecb"
+          "sha256": "6397f8280d4d72df66f5bd5a6cc433d00dbe86005e7a583cccd988cff56f5314"
         },
         {
           "path": "proofs/Sha256.v",
@@ -359,7 +359,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/crypto-core.json",
-        "sha256": "a8fcda55f26dae9a6b8e81e11bf22998aee555d1aa6d4072e925c69113964862"
+        "sha256": "8abcdbaf20ee80a92b782a5d191a0de03149b2676127f7b988ef7bbbffc8ef00"
       },
       "artifact_slot": "crypto-core-artifact",
       "entry": null,
@@ -382,7 +382,7 @@
         },
         {
           "path": "proofs/JournalIndex.v",
-          "sha256": "556ea77d6337b83ba05eb643d08ee8fe805e022ac1548a4723131e495821bd65"
+          "sha256": "01d73a89a628dd4ded5ac252bd403c5c39ad7e024dda1d86e2923eef721fc766"
         },
         {
           "path": "proofs/StorageRecovery.v",
@@ -391,7 +391,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/storage.json",
-        "sha256": "fccbd9ff5768babe664fd5dbc66affd1ee0382face4adfc13433f639fd6077eb"
+        "sha256": "9eba240362d20dad60ec0446bc0ac62db3fd826d31ce3c67ef3bbaa0f822b128"
       },
       "artifact_slot": "storage-artifact",
       "entry": null,
@@ -1106,7 +1106,7 @@
         },
         {
           "path": "docs/requirements-register.md",
-          "sha256": "706c71e32bea17026475b06b3522252a9bd43906abd3554fb5bde5329484342c"
+          "sha256": "0b63e288e7ad6fbaff52247b517b660db8a4d79c0ccdc786b2b3266e7b8f84f6"
         },
         {
           "path": "tools/vos/__init__.py",
@@ -1227,7 +1227,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/admission.json",
-        "sha256": "c330b7d6de6900fd4bdac2fa703aaa6ef8e58beb7bcf8ddb5d712649e80d1efb"
+        "sha256": "a6ecea3df7f30512e569a08ff0789dd6bd97aef0521e86431bf6ab04a026c9bf"
       },
       "artifact_slot": "admission-artifact",
       "entry": null,
