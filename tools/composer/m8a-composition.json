@@ -546,7 +546,7 @@
         },
         {
           "path": "tools/vos/composition.py",
-          "sha256": "e340a9580b06fc37ef1b37c43e7484f1206633873db2911c0591b95b5c51d94d"
+          "sha256": "50ce6755a23a3f93e44d52b483cc8f715aca5f9c8e2bfcb3eecaf79b677244ac"
         },
         {
           "path": "tools/vos/config.py",
@@ -634,7 +634,7 @@
         },
         {
           "path": "tools/vos/lifecycle_target.py",
-          "sha256": "d5ef74b14955b0d0fe292626ec0e4c4ca8fd312334fd4643b3ff5cf9b8c419fb"
+          "sha256": "e21c74dd96ea5bc871675e6eedb1b3773e472fbc278cd54bc6161bbfcb7089e3"
         },
         {
           "path": "tools/vos/model_build_receipt.py",
@@ -715,7 +715,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/copy-service.json",
-        "sha256": "0af78c898a5d1188a74b308913ed203bc4a854b02374925e7d1c8953b3de88b7"
+        "sha256": "da36ef071c9db2f3e7f5354ec6fcbb0b282b8dfcde842136362d86111b4428c2"
       },
       "artifact_slot": "copy-service-artifact",
       "entry": null,
@@ -758,7 +758,7 @@
         },
         {
           "path": "tools/vos/composition.py",
-          "sha256": "e340a9580b06fc37ef1b37c43e7484f1206633873db2911c0591b95b5c51d94d"
+          "sha256": "50ce6755a23a3f93e44d52b483cc8f715aca5f9c8e2bfcb3eecaf79b677244ac"
         },
         {
           "path": "tools/composer/composition.schema.json",
@@ -979,7 +979,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/composer.json",
-        "sha256": "7c3f3dbb243041b8b03f6714245e61f3ee95c943f6cf7c05034bc7c86498d126"
+        "sha256": "75ab207bce10efd3240a85c67b174ca4e4654ac7cbbfc36b6f479c7e8db2b4e3"
       },
       "artifact_slot": "composer-artifact",
       "entry": null,
@@ -1030,7 +1030,7 @@
         },
         {
           "path": "tools/vos/composition.py",
-          "sha256": "e340a9580b06fc37ef1b37c43e7484f1206633873db2911c0591b95b5c51d94d"
+          "sha256": "50ce6755a23a3f93e44d52b483cc8f715aca5f9c8e2bfcb3eecaf79b677244ac"
         },
         {
           "path": "tools/composer/composition.schema.json",
@@ -1183,7 +1183,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/admission.json",
-        "sha256": "28cb2583a1ff6219a5df8a9aa7b4509105e6cf02466602b04568eaa8012a0eec"
+        "sha256": "201d044751a5db4735f9de3ca4a67304d1d19a574380b8b1b88a8048d9b6fd6a"
       },
       "artifact_slot": "admission-artifact",
       "entry": null,

@@ -154,8 +154,9 @@ def manifest_unit(root: Path, out: Path) -> tuple[Path, dict[str, bytes], bytes]
         (out / name).write_bytes(data)
     unit = out / "manifest-target.c"
     unit.write_text('#define VOS_JOIN_GENERATED_MANIFEST 1\n'
-                    f'#include "{(root / "components/supervisor/test/context_join.c").as_posix()}"\n'
-                    '#include "manifest.c"\n',
+                    '#define VOS_SUPERVISOR_MANIFEST_NO_GLOBAL 1\n'
+                    '#include "manifest.c"\n'
+                    f'#include "{(root / "components/supervisor/test/context_join.c").as_posix()}"\n',
                     encoding="utf-8", newline="\n")
     return unit, snapshot, expected
 

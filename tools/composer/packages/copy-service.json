@@ -140,7 +140,7 @@
     },
     {
       "path": "tools/vos/composition.py",
-      "sha256": "e340a9580b06fc37ef1b37c43e7484f1206633873db2911c0591b95b5c51d94d"
+      "sha256": "50ce6755a23a3f93e44d52b483cc8f715aca5f9c8e2bfcb3eecaf79b677244ac"
     },
     {
       "path": "tools/vos/config.py",
@@ -228,7 +228,7 @@
     },
     {
       "path": "tools/vos/lifecycle_target.py",
-      "sha256": "d5ef74b14955b0d0fe292626ec0e4c4ca8fd312334fd4643b3ff5cf9b8c419fb"
+      "sha256": "e21c74dd96ea5bc871675e6eedb1b3773e472fbc278cd54bc6161bbfcb7089e3"
     },
     {
       "path": "tools/vos/model_build_receipt.py",

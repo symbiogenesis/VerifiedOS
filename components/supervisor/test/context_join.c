@@ -24,7 +24,12 @@
 void vos_join_manifest(struct vos_supervisor_manifest *out)
 {
 #ifdef VOS_JOIN_GENERATED_MANIFEST
+#ifdef VOS_SUPERVISOR_MANIFEST_NO_GLOBAL
+    struct vos_supervisor_manifest m = VOS_M8A_SUPERVISOR_MANIFEST_INIT;
+    *out = m;
+#else
     *out = vos_m8a_supervisor_manifest;
+#endif
 #else
     struct vos_supervisor_manifest m = {
         3, {0, 1, 2}, {0, 1, 0}, {0}, {0}, {0},
