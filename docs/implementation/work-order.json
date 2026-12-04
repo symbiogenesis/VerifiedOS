@@ -391,6 +391,18 @@
       "join": []
     },
     {
+      "item": "M7.1a-iii",
+      "start": [
+        "M3.5b"
+      ],
+      "artifacts": [
+        "tools/vos/boot_chain_target.py",
+        "docs/implementation/retained-evidence/m71a-current-model-signed-chain-20261204/manifest.json"
+      ],
+      "unmet": [],
+      "join": []
+    },
+    {
       "item": "M7.1a-ii",
       "start": [
         "M7.1a-i",
