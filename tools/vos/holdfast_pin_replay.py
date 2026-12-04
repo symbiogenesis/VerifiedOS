@@ -297,6 +297,34 @@ def _sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
+def _packet_checksum_program(
+    core: Mapping[str, Any], rocq: Mapping[str, Any],
+) -> dict[str, int] | None:
+    core_claims = {
+        "authored_checksum_matches_reference",
+        "authored_checksum_reads_payload_prefix",
+        "authored_checksum_reads_present_bytes",
+        "authored_checksum_case_controls",
+    }
+    binding_claims = {"binding_checksum_matches_reference", "binding_checksum_reads_present_bytes"}
+    checked_core = set(rocq["core_theorems"])
+    checked_binding = set(rocq["binding_theorems"])
+    if "checksum_program" not in core and not (core_claims & checked_core or binding_claims & checked_binding):
+        return None
+
+    program = core.get("checksum_program")
+    _require(
+        isinstance(program, dict) and set(program) == {"seed", "start", "limit", "payload_offset"}
+        and all(type(value) is int and value >= 0 for value in program.values()),
+        "packet checksum program is missing or malformed",
+    )
+    _require(
+        core_claims <= checked_core and binding_claims <= checked_binding,
+        "packet checksum program is missing checked core or binding claims",
+    )
+    return cast(dict[str, int], program)
+
+
 def _sha256_file(path: Path) -> str:
     return _sha256(path.read_bytes())
 
@@ -2112,8 +2140,10 @@ print(json.dumps({
             "axioms": sc_rocq["axioms"],
             "deployed_claims_closed": False,
         }
-        checksum_sites = cast(Mapping[str, Any], sc_doc["core"]).get("checksum_sites")
-        if effect_syntax:
+        source_core = cast(Mapping[str, Any], sc_doc["core"])
+        checksum_sites = source_core.get("checksum_sites")
+        checksum_program = _packet_checksum_program(source_core, sc_rocq)
+        if effect_syntax or checksum_program is not None:
             _require(checksum_sites is not None, "packet checksum source projection missing")
         if checksum_sites is not None:
             negative_controls = cast(list[Mapping[str, Any]], sc_doc["negative_controls"])
@@ -2126,6 +2156,8 @@ print(json.dumps({
             )
             readiness_audits["Q25at_source_core"]["checksum_sites"] = len(checksum_sites)
             readiness_audits["Q25at_source_core"]["source_core_refusals"] = len(negative_controls)
+        if checksum_program is not None:
+            readiness_audits["Q25at_source_core"]["checksum_program"] = checksum_program
         extra_audit_files.append(("packet-source-core.json", sc_raw, "identity"))
 
     if smt_trial_res is not None:
