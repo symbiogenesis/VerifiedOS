@@ -58,6 +58,22 @@ _PRE_LENGTH_REVISIONS: Final = frozenset({
     "fed50ab17284e0e077467f183abef6658e4aeecc",
     "6b58087420739a35ba504bf8bf3f9f0f121c8961",
 })
+# The length proof landed before the authored framing proof.
+_PRE_FRAMING_REVISIONS: Final = _PRE_LENGTH_REVISIONS | {"ab6802087abbe75a7c94d50fe7a7684b7c7db721"}
+_PACKET_FRAMING_PROGRAM: Final = {"destination_minimum": 8, "packet_minimum": 4}
+_PACKET_FRAMING_OPERATIONS: Final = ("destination extent", "packet extent", "disjoint call")
+_PACKET_FRAMING_CLAIMS: Final = {
+    "core_theorems": (
+        "authored_framing_matches_reference",
+        "authored_framing_accepts_disjoint_backing",
+        "authored_framing_case_controls",
+    ),
+    "binding_theorems": (
+        "binding_framing_sites_present",
+        "binding_framing_matches_reference",
+        "binding_framing_accepts_disjoint_backing",
+    ),
+}
 _PACKET_LENGTH_PROGRAM: Final = {"byte_offset": 1, "payload_limit": 4, "packet_offset": 4, "destination_offset": 4}
 _PACKET_LENGTH_OPERATIONS: Final = (
     "length byte read", "length widening", "payload limit", "packet extent", "destination extent",
@@ -187,6 +203,48 @@ def _packet_event_span(
     return _source_byte_span(spans[0], f"{label}.{event}.{span_field}")
 
 
+def _verify_packet_framing(core: Mapping[str, Any], rocq: Mapping[str, Any], *, required: bool) -> None:
+    inventories = {
+        field: items if isinstance(items := rocq.get(field), list) else [] for field in _PACKET_FRAMING_CLAIMS
+    }
+    has_claims = any(
+        claim in inventories[field] for field, claims in _PACKET_FRAMING_CLAIMS.items() for claim in claims
+    )
+    if not (required or "framing_program" in core or "framing_sites" in core or has_claims):
+        return
+
+    program = core.get("framing_program")
+    if (
+        not isinstance(program, dict) or program != _PACKET_FRAMING_PROGRAM
+        or any(type(value) is not int for value in program.values())
+    ):
+        raise ReadinessError("packet source-core framing program must identify the checked destination and packet minima")
+    if any(
+        inventories[field].count(claim) != 1 for field, claims in _PACKET_FRAMING_CLAIMS.items() for claim in claims
+    ):
+        raise ReadinessError("packet source-core framing proof inventory is incomplete or contains duplicates")
+
+    sites = core.get("framing_sites")
+    if not isinstance(sites, list) or len(sites) != len(_PACKET_FRAMING_OPERATIONS):
+        raise ReadinessError("packet source-core framing sites must identify both extents and disjointness")
+    spans: list[tuple[int, int]] = []
+    for site, operation in zip(sites, _PACKET_FRAMING_OPERATIONS, strict=True):
+        if not isinstance(site, dict) or site.get("operation") != operation:
+            raise ReadinessError(f"packet source-core framing sites: expected {operation}")
+        spans.append(_source_byte_span(site.get("span"), f"packet source-core framing sites.{operation}"))
+
+    destination, packet, disjoint = spans
+    framing_start, framing_end = _packet_event_span(core.get("steps"), "step", "StepCheckFraming", program="framing")
+    predicate_start, predicate_end = _packet_event_span(
+        core.get("return_paths"), "exit", "FramingShort", "predicate_span", program="framing",
+    )
+    if not (
+        framing_start <= predicate_start <= destination[0] and destination[1] <= packet[0]
+        and packet[1] <= disjoint[0] and disjoint[1] <= predicate_end <= framing_end
+    ):
+        raise ReadinessError("packet source-core framing sites must order both extents and disjointness inside the guard")
+
+
 def _verify_packet_header(core: Mapping[str, Any], rocq: Mapping[str, Any], *, required: bool) -> None:
     inventories = {
         field: items if isinstance(items := rocq.get(field), list) else [] for field in _PACKET_HEADER_CLAIMS
@@ -291,7 +349,9 @@ def _verify_handoff_source_core(handoff: Mapping[str, Any], *, required: bool) -
     source_core_present = isinstance(source_closure, dict) and any(
         path in source_closure for path in (_PACKET_SOURCE_CORE, _PACKET_SOURCE_CORE_PROOF)
     )
-    length_required = handoff.get("git_revision") not in _PRE_LENGTH_REVISIONS and (required or source_core_present)
+    revision = handoff.get("git_revision")
+    length_required = revision not in _PRE_LENGTH_REVISIONS and (required or source_core_present)
+    framing_required = length_required and revision not in _PRE_FRAMING_REVISIONS
     if not isinstance(live, dict) or "packet_source_core" not in live:
         if required or header_required or length_required:
             raise ReadinessError(f"{label}: missing packet source-core coverage")
@@ -340,6 +400,7 @@ def _verify_handoff_source_core(handoff: Mapping[str, Any], *, required: bool) -
     _require_sha256(rocq.get("binding_sha256"), f"{label}.packet_source_core.rocq.binding_sha256")
     _verify_packet_header(core, rocq, required=header_required or length_required)
     _verify_packet_length(core, rocq, required=length_required)
+    _verify_packet_framing(core, rocq, required=framing_required)
     return coverage
 
 
@@ -472,11 +533,15 @@ def verify_portable_bundle(
         "primetime_ready": False,
     }
     coverage = verified["packet_source_core"]
-    if coverage is not None and "length_program" in coverage["core"]:
-        result["source_core"] = {
-            "length_program": coverage["core"]["length_program"],
-            "length_sites": len(coverage["core"]["length_sites"]),
-        }
+    if coverage is not None:
+        core = coverage["core"]
+        source_core: dict[str, Any] = {}
+        for projection in ("framing", "length"):
+            if (program := f"{projection}_program") in core:
+                sites = f"{projection}_sites"
+                source_core.update({program: core[program], sites: len(core[sites])})
+        if source_core:
+            result["source_core"] = source_core
     if (protected_dir / "short.s").is_file():
         stream, prot_report = composition_packet.extract_protected_stream(
             protected_dir, expected_revision=revision
@@ -614,16 +679,13 @@ def _verify_readiness_audits(
         if coverage is None:
             _verify_packet_header(sc_core, sc_rocq, required=False)
             _verify_packet_length(sc_core, sc_rocq, required=False)
-            if "header_program" in sc_core:
-                raise ReadinessError("q25ba: missing packet source-core coverage for the retained header program")
-            if "length_program" in sc_core:
-                raise ReadinessError("q25ba: missing packet source-core coverage for the retained length program")
-        if "header_program" in sc_core:
-            audits_out["Q25at_source_core"]["header_program"] = sc_core["header_program"]
-            audits_out["Q25at_source_core"]["header_sites"] = len(sc_core["header_sites"])
-        if "length_program" in sc_core:
-            audits_out["Q25at_source_core"]["length_program"] = sc_core["length_program"]
-            audits_out["Q25at_source_core"]["length_sites"] = len(sc_core["length_sites"])
+            _verify_packet_framing(sc_core, sc_rocq, required=False)
+        for projection in ("header", "length", "framing"):
+            if (program := f"{projection}_program") in sc_core:
+                if coverage is None:
+                    raise ReadinessError(f"q25ba: missing packet source-core coverage for the retained {projection} program")
+                sites = f"{projection}_sites"
+                audits_out["Q25at_source_core"].update({program: sc_core[program], sites: len(sc_core[sites])})
 
     st_path = q25ba_dir / "smt-trial.json"
     if st_path.is_file() or (isinstance(meta, Mapping) and "Q25fe_smt_trial" in meta):
