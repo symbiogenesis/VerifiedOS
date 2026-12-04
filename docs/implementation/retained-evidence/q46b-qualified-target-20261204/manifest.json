@@ -1,0 +1,16 @@
+{
+  "files": {
+    "controls.json": {
+      "bytes": 10605,
+      "encoding": "identity",
+      "path": "controls.json",
+      "sha256": "ead9056d6a6d763a00c9a34aba70bbe79bb45c4fec18f2c425a793a04f15e05e"
+    },
+    "report.json": {
+      "bytes": 160842,
+      "encoding": "identity",
+      "path": "report.json",
+      "sha256": "2ef310d662d83ee0d7dc19abd88577ab63fd2c2dfb28815d704e7875315528d4"
+    }
+  }
+}
