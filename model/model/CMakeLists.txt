@@ -278,23 +278,30 @@ foreach (xlen IN ITEMS 64)
     # slow and there aren't any properties that depend on XLEN/FLEN
     # currently.
     if (arch STREQUAL rv64d)
+        find_program(Z3_BIN "z3")
         add_test(
             NAME smt_properties_${arch}
             WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
             COMMAND
-                ${SAIL_BIN}
+                ${Python3_EXECUTABLE}
+                "${CMAKE_CURRENT_SOURCE_DIR}/run_smt_properties.py"
+                --sail ${SAIL_BIN}
+                --z3 "${Z3_BIN}"
+                --stamp "${CMAKE_CURRENT_BINARY_DIR}/smt_properties_${arch}.emit.json"
+                --out-prefix "${CMAKE_CURRENT_BINARY_DIR}/model"
+                --work-dir "${CMAKE_CURRENT_SOURCE_DIR}"
+                --project-file "${CMAKE_CURRENT_SOURCE_DIR}/${project_file}"
+                --config "${config_file}"
+                --
                 ${sail_flags}
                 # A memo of the test's own, which no command the build runs
                 # writes, so that the test can run beside the build: Sail
                 # rewrites its memo whole at exit, and two writers of one file
                 # lose and tear each other's records.
                 --memo-z3-path "${CMAKE_CURRENT_BINARY_DIR}/sail_smt_cache_properties"
-                # Generate SMT files.
+                # Generate SMT files; the runner solves every emitted property
+                # file freshly with Z3 in parallel.
                 --smt
-                # Also prove them.
-                --smt-auto
-                # Use Z3 rather than CBMC since we have it installed.
-                --smt-auto-solver z3
                 # The prefix of the output files.
                 -o "${CMAKE_CURRENT_BINARY_DIR}/model"
                 --config ${config_file}

@@ -69,6 +69,7 @@ endif()
 
 # Enable CTest
 enable_testing()
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
 
 # Export compile_commands.json for IDE support.
 set(CMAKE_EXPORT_COMPILE_COMMANDS TRUE)
