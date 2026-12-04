@@ -1,0 +1,184 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Run the qualified C controller and ordered instructions on the modeled device."""
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+root = Path.cwd().resolve()
+sys.path.insert(0, str(root / "tools"))
+
+from vos import asm, block_authority, block_persistence, compiler_diff, compiler_provenance, model_build_receipt, receipts, trace
+
+work, compiler, simulator, model_receipt = (Path(x).resolve() for x in sys.argv[1:])
+work.mkdir(parents=True, exist_ok=True)
+source = root / "components/storage/src/storage_pio.c"
+adapter = source.with_name("storage_pio_target.s")
+header = root / "components/storage/include/vos_storage_pio.h"
+profile = root / block_authority.CONFIG
+sources = (source, adapter, header, profile, header.with_name("vos_storage_publish.h"))
+source_hashes = {str(path.relative_to(root)): receipts.digest(path) for path in sources}
+provenance = compiler_provenance.read(compiler, root / "tools/opam/contained-compiler.lock")
+build_sha = model_build_receipt.bind(model_receipt, receipts.digest(simulator), receipts.inputs(root, "model"))
+stream = work / "storage_pio.s"
+args = [str(compiler), "-Werror", "-fverifiedos-typed", "-DVOS_STORAGE_TARGET",
+        f"-I{header.parent}", "-S", str(source), "-o", str(stream)]
+subprocess.run(args, check=True, timeout=120)
+fixture = block_authority.fixture(root)
+poll_limit = 128
+payload = block_persistence.payload(fixture.block_bytes)
+
+
+def driver(write: bool) -> str:
+    lines = [".text", "main:", "    cmove c5, c2", "    cincoffsetimm c2, c2, -16",
+             "    sc c1, 0(c2)", "    sc c5, 8(c2)"]
+
+    def put(*commands: str) -> None:
+        lines.extend(f"    {command}" for command in commands)
+
+    def pointer(register: int, label: str, length: int, permissions: int = 0xDF) -> None:
+        target = f"c{register}"
+        put(f"li x31, {label}", f"csetaddr {target}, c4, x31", f"li x31, {length}",
+            f"csetbounds {target}, {target}, x31", f"li x31, {permissions}",
+            f"candperm {target}, {target}, x31")
+
+    def expect(result: int, code: int) -> None:
+        label = f"probe_pass_{code}"
+        put(f"li x5, {result}", f"beq x10, x5, {label}", f"li x10, {code}", "j probe_return")
+        lines.append(f"{label}:")
+
+    def bind(geometry: int) -> None:
+        pointer(10, "probe_device", 64)
+        pointer(11, "probe_aperture", 16)
+        put(f"li x12, {fixture.block_bytes}", f"li x13, {geometry}", f"li x14, {poll_limit}",
+            "call vos_storage_pio_bind_mmio")
+
+    def transfer(label: str, block: int, operation: str) -> None:
+        pointer(10, "probe_device", 64)
+        pointer(12, label, fixture.block_bytes)
+        put(f"li x11, {block}", f"li x13, {fixture.block_bytes}",
+            f"call vos_storage_pio_{operation}")
+
+    def compare(expected: bytes, code: int) -> None:
+        pointer(5, "probe_result", fixture.block_bytes, 3)
+        for offset in range(0, len(expected), 8):
+            value = int.from_bytes(expected[offset:offset + 8], "little")
+            label = f"probe_byte_pass_{code}_{offset}"
+            put(f"ld x6, {offset}(c5)", f"li x7, {value}", f"beq x6, x7, {label}",
+                f"li x10, {code}", "j probe_return")
+            lines.append(f"{label}:")
+
+    pointer(5, "probe_aperture", 16)
+    pointer(6, str(fixture.base), fixture.size, 7)
+    put("sc c6, 0(c5)", f"li x7, {fixture.size // 8}", "sd x7, 8(c5)")
+    bind(fixture.block_count)
+    expect(0, 11)
+    bind(fixture.block_count + 1)
+    expect(4, 12)
+    transfer("probe_result", fixture.block_count, "read")
+    expect(1, 13)
+    transfer("probe_result", 0, "read")
+    expect(0, 14)
+    compare(fixture.backing[:fixture.block_bytes], 15)
+    if write:
+        transfer("probe_payload", fixture.block_count - 1, "write")
+        expect(0, 16)
+        pointer(10, "probe_device", 64)
+        put("call vos_storage_pio_flush")
+        expect(0, 17)
+    transfer("probe_result", fixture.block_count - 1, "read")
+    expect(0, 18)
+    compare(payload, 19)
+    put("li x10, 0")
+    lines.append("probe_return:")
+    put("lc c1, 0(c2)", "lc c2, 8(c2)", "ret", ".data", ".align 6")
+    lines.append("probe_device:")
+    put(".space 64")
+    lines.append("probe_aperture:")
+    put(".space 16", ".align 6")
+    lines.append("probe_result:")
+    put(f".space {fixture.block_bytes}")
+    lines.append("probe_payload:")
+    for offset in range(0, len(payload), 8):
+        put(f".dword {int.from_bytes(payload[offset:offset + 8], 'little')}")
+    return "\n".join(lines) + "\n"
+
+
+def ordered_mmio(records: list[str], write: bool) -> list[tuple[str, int, int]]:
+    groups = list(trace.instruction_groups(records))
+    fence = 0x0FF0000F
+    observed = []
+    for index, group in enumerate(groups):
+        for record in group[1:]:
+            fields = record.split()
+            if fields[0] not in {"R", "W"}:
+                continue
+            address = int(fields[1], 16)
+            if not fixture.base <= address < fixture.base + fixture.size:
+                continue
+            assert fields[2:4] == ["8", "0"], record
+            assert int(groups[index - 1][0].split()[-1], 16) == fence, record
+            assert int(groups[index + 1][0].split()[-1], 16) == fence, record
+            observed.append((fields[0], address - fixture.base, int(fields[4], 16)))
+
+    expected = [("R", 0, 1), ("R", 8, fixture.block_bytes),
+                ("R", 16, fixture.block_count), ("R", 24, 0)] * 2
+
+    def data_words(kind: str, data: bytes) -> list[tuple[str, int, int]]:
+        return [(kind, 0x100 + offset, int.from_bytes(data[offset:offset + 8], "little"))
+                for offset in range(0, len(data), 8)]
+
+    def read(block: int, data: bytes) -> None:
+        expected.extend([("R", 24, 0), ("W", 40, block), ("W", 48, 1), ("R", 24, 2),
+                         *data_words("R", data), ("W", 56, 1)])
+
+    read(0, fixture.backing[:fixture.block_bytes])
+    if write:
+        expected.extend([("R", 24, 0), ("W", 40, fixture.block_count - 1),
+                         *data_words("W", payload), ("W", 48, 2), ("R", 24, 2), ("W", 56, 1),
+                         ("R", 24, 0), ("W", 48, 3), ("R", 24, 2), ("W", 56, 1)])
+    read(fixture.block_count - 1, payload)
+    assert observed == expected, (observed, expected)
+    return observed
+
+
+results = {}
+media = work / "medium.img"
+for name in ("write-and-flush", "reopen"):
+    write = name == "write-and-flush"
+    stream_text = driver(write) + adapter.read_text(encoding="utf-8") + stream.read_text(encoding="utf-8")
+    text = compiler_diff.compose(stream_text)
+    source_file = work / f"{name}.s"
+    source_file.write_text(text, encoding="utf-8", newline="\n")
+    elf = work / f"{name}.elf"
+    asm.assemble_file(source_file, elf)
+    observation = work / f"{name}.jsonl"
+    command = [str(simulator), "--config", str(profile), "--trace-commit", "--inst-limit", "100000",
+               "--blkdev-image-create" if write else "--blkdev-image", str(media),
+               "--blkdev-receipt", str(observation), str(elf)]
+    run = subprocess.run(command, cwd=work, capture_output=True, text=True, timeout=120, check=False)
+    log = run.stdout + run.stderr
+    (work / f"{name}.log").write_text(log, encoding="utf-8")
+    assert block_persistence.htif_verdict(log, run.returncode, None), (name, run.returncode, log[-2500:])
+    records = trace.normalize_commit(log.splitlines())
+    assert records, name
+    assert media.read_bytes() == block_persistence.expected_image(root), name
+    device_events = block_persistence.read_receipt(observation)
+    mmio = ordered_mmio(records, write)
+    results[name] = {"htif_exit": run.returncode, "trace_records": len(records),
+                     "trace_digest": trace.digest(records), "mmio": mmio,
+                     "device_event_count": len(device_events),
+                     "device_receipt_sha256": receipts.digest(observation),
+                     "elf_sha256": receipts.digest(elf), "assembly_sha256": receipts.digest(source_file)}
+
+assert provenance == compiler_provenance.read(compiler, root / "tools/opam/contained-compiler.lock")
+assert build_sha == model_build_receipt.bind(model_receipt, receipts.digest(simulator), receipts.inputs(root, "model"))
+assert source_hashes == {str(path.relative_to(root)): receipts.digest(path) for path in sources}
+report = {"scope": "qualified storage PIO controller over the modeled device",
+          "passed": True, "compiler_provenance": provenance, "compiler_command": args,
+          "driver_sha256": receipts.digest(Path(__file__)),
+          "source_hashes": source_hashes, "compiled_c_sha256": receipts.digest(stream),
+          "model_build_receipt_sha256": build_sha, "simulator_sha256": receipts.digest(simulator),
+          "persisted_medium_sha256": receipts.digest(media), "results": results}
+(work / "report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+print(work / "report.json")
