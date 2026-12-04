@@ -235,12 +235,67 @@ void test_align_reg_and_rep() {
   }
 }
 
+void test_safe_ram_and_u64_ops() {
+  const uint64_t values[] = {
+    UINT64_C(0),
+    UINT64_C(0x7F),
+    UINT64_C(0x80),
+    UINT64_C(0x8001),
+    UINT64_C(0x80000001),
+    UINT64_C(0x0123456789ABCDEF),
+    UINT64_MAX
+  };
+  for (uint64_t v : values) {
+    assert(vos_mask_u64(v, 1) == (v & UINT64_C(0xFF)));
+    assert(vos_mask_u64(v, 2) == (v & UINT64_C(0xFFFF)));
+    assert(vos_mask_u64(v, 4) == (v & UINT64_C(0xFFFFFFFF)));
+    assert(vos_mask_u64(v, 8) == v);
+
+    assert(vos_extend_loaded_u64(v, 1, true) == (v & UINT64_C(0xFF)));
+    assert(vos_extend_loaded_u64(v, 1, false) == static_cast<uint64_t>(static_cast<int64_t>(static_cast<int8_t>(v))));
+    assert(vos_extend_loaded_u64(v, 2, true) == (v & UINT64_C(0xFFFF)));
+    assert(vos_extend_loaded_u64(v, 2, false) == static_cast<uint64_t>(static_cast<int64_t>(static_cast<int16_t>(v))));
+    assert(vos_extend_loaded_u64(v, 4, true) == (v & UINT64_C(0xFFFFFFFF)));
+    assert(vos_extend_loaded_u64(v, 4, false) == static_cast<uint64_t>(static_cast<int64_t>(static_cast<int32_t>(v))));
+    assert(vos_extend_loaded_u64(v, 8, true) == v);
+    assert(vos_extend_loaded_u64(v, 8, false) == v);
+  }
+
+  std::vector<SafeRamRegion> regions;
+  vos_append_pma_ram_region(regions, UINT64_C(0x80000000), UINT64_C(0x10000000), true, true, true);
+  // Empty and non-overlapping subtractions keep region intact.
+  vos_subtract_ram_window(regions, UINT64_C(0x80001000), 0);
+  vos_subtract_ram_window(regions, UINT64_C(0x10000000), UINT64_C(0x1000));
+  vos_subtract_ram_window(regions, UINT64_C(0x90000000), UINT64_C(0x1000));
+  assert(regions.size() == 1);
+  // Interior hole splits into left and right.
+  vos_subtract_ram_window(regions, UINT64_C(0x80100000), UINT64_C(0x1000));
+  assert(regions.size() == 2);
+  assert(vos_safe_ram_ok(regions, UINT64_C(0x800FFFF8), 8, 1));
+  assert(!vos_safe_ram_ok(regions, UINT64_C(0x80100000), 8, 1));
+  assert(!vos_safe_ram_ok(regions, UINT64_C(0x800FFFFC), 8, 1)); // misaligned
+  assert(vos_safe_ram_ok(regions, UINT64_C(0x80101000), 8, 2));
+  // Overlap across boundary trims adjacent side; adjacent subtraction leaves zero-gap intact.
+  vos_subtract_ram_window(regions, UINT64_C(0x80000000), UINT64_C(0x1000));
+  assert(vos_safe_ram_ok(regions, UINT64_C(0x80001000), 4, 0));
+  assert(!vos_safe_ram_ok(regions, UINT64_C(0x80000FFC), 4, 0));
+
+  // Highest 64-bit address range (overflow-free end).
+  std::vector<SafeRamRegion> high;
+  vos_append_pma_ram_region(high, UINT64_C(0xFFFFFFFFFFFFFFF0), UINT64_C(16), true, true, true);
+  assert(vos_safe_ram_ok(high, UINT64_C(0xFFFFFFFFFFFFFFF8), 8, 2));
+  vos_subtract_ram_window(high, UINT64_C(0xFFFFFFFFFFFFFFF8), UINT64_C(8));
+  assert(!vos_safe_ram_ok(high, UINT64_C(0xFFFFFFFFFFFFFFF8), 8, 2));
+  assert(vos_safe_ram_ok(high, UINT64_C(0xFFFFFFFFFFFFFFF0), 8, 2));
+}
+
 } // namespace
 
 int main() {
   test_windows();
   test_cap_bounds();
   test_align_reg_and_rep();
+  test_safe_ram_and_u64_ops();
   std::puts("fast_ops: OK");
   return 0;
 }

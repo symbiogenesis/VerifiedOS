@@ -27,18 +27,41 @@
 // beside it as metadata rather than as a payload class.
 
 val mem_read_cap : (physaddr, bool, bool) -> MemoryOpResult(Capability)
-function mem_read_cap(addr, aq, rl) =
+function mem_read_cap(addr, aq, rl) = {
+  let paddr_bits = bits_of(addr);
+  if not(rl) & fast_ram_access_ok(paddr_bits, cap_size, 1) then {
+    let raw = vos_read_ram_u64(paddr_bits, cap_size);
+    let tag = vos_read_tag_for_paddr(paddr_bits);
+    if has_mem_read_callbacks() then
+      mem_read_u64_callback("R", paddr_bits, cap_size, raw, tag);
+    return Ok(memBitsToCapability(tag, raw));
+  };
   match mem_read_meta(Load(Data), addr, cap_size, aq, rl, true) {
     Ok(v, tag) => Ok(memBitsToCapability(tag, v)),
     Err(a, e)  => Err(a, e),
   }
+}
 
 val mem_write_ea_cap : (physaddr, bool, bool) -> MemoryOpResult(unit)
-function mem_write_ea_cap(addr, aq, rl) = mem_write_ea(addr, cap_size, Store(Data), aq, rl)
+function mem_write_ea_cap(addr, aq, rl) =
+  if not(aq) & not(rl) & fast_ram_access_ok(bits_of(addr), cap_size, 2) then Ok(())
+  else mem_write_ea(addr, cap_size, Store(Data), aq, rl)
 
 val mem_write_cap : (physaddr, Capability, bool, bool) -> MemoryOpResult(bool)
-function mem_write_cap(addr, cap, aq, rl) =
+function mem_write_cap(addr, cap, aq, rl) = {
+  let paddr_bits = bits_of(addr);
+  if not(aq) & not(rl) & fast_ram_access_ok(paddr_bits, cap_size, 2) then {
+    let raw = capToMemBits(cap);
+    vos_write_ram_u64(paddr_bits, cap_size, raw);
+    vos_write_tag_for_paddr(paddr_bits, cap.tag);
+    if has_mem_write_callbacks() then {
+      let access_str : string = if has_mem_write_type_callbacks() then "W" else "";
+      mem_write_u64_callback(access_str, paddr_bits, cap_size, raw, cap.tag);
+    };
+    return Ok(true);
+  };
   mem_write_value_meta(addr, cap_size, capToMemBits(cap), Store(Data), cap.tag, aq, rl)
+}
 
 // The checks a capability-width access owes, in the order a data access owes its
 // own. Two are the capability plane's and appear on the store side only: storing

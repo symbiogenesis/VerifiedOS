@@ -326,3 +326,32 @@ function vos_lteq_u64(a, b) = a <=_u b
 
 val vos_ltu_u64 = pure {cpp: "vos_ltu_u64"} : (bits(64), bits(64)) -> bool
 function vos_ltu_u64(a, b) = a <_u b
+
+val fast_ram_access_ok = pure {cpp: "fast_ram_access_ok"} : (bits(64), mem_access_width, range(-1, 2)) -> bool
+function fast_ram_access_ok(_addr, _width, _kind) = false
+
+val vos_read_ram_u64 = pure {cpp: "vos_read_ram_u64"} : (bits(64), mem_access_width) -> bits(64)
+function vos_read_ram_u64(_addr, _width) = zeros()
+
+val vos_write_ram_u64 = pure {cpp: "vos_write_ram_u64"} : (bits(64), mem_access_width, bits(64)) -> unit
+function vos_write_ram_u64(_addr, _width, _value) = ()
+
+val vos_read_tag_for_paddr = pure {cpp: "vos_read_tag_for_paddr"} : bits(64) -> bool
+function vos_read_tag_for_paddr(_paddr) = false
+
+val vos_write_tag_for_paddr = pure {cpp: "vos_write_tag_for_paddr"} : (bits(64), bool) -> unit
+function vos_write_tag_for_paddr(_paddr, _tag) = ()
+
+val vos_mask_u64 = pure {cpp: "vos_mask_u64"} : (bits(64), mem_access_width) -> bits(64)
+function vos_mask_u64(v, width) =
+  if width == 1 then zero_extend(64, v[7 .. 0])
+  else if width == 2 then zero_extend(64, v[15 .. 0])
+  else if width == 4 then zero_extend(64, v[31 .. 0])
+  else v
+
+val vos_extend_loaded_u64 = pure {cpp: "vos_extend_loaded_u64"} : (bits(64), mem_access_width, bool) -> bits(64)
+function vos_extend_loaded_u64(raw, width, is_unsigned) =
+  if width == 1 then (if is_unsigned then zero_extend(64, raw[7 .. 0]) else sign_extend(64, raw[7 .. 0]))
+  else if width == 2 then (if is_unsigned then zero_extend(64, raw[15 .. 0]) else sign_extend(64, raw[15 .. 0]))
+  else if width == 4 then (if is_unsigned then zero_extend(64, raw[31 .. 0]) else sign_extend(64, raw[31 .. 0]))
+  else raw

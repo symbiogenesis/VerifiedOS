@@ -1,4 +1,5 @@
 #include "riscv_callbacks_if.h"
+#include "riscv_fast_ops.h"
 
 // Default implementations that do nothing.
 
@@ -38,6 +39,42 @@ void callbacks_if::mem_read_callback(
   [[maybe_unused]] lbits value,
   [[maybe_unused]] bool tag
 ) {
+}
+
+void callbacks_if::mem_write_u64_callback(
+  ModelImpl &model,
+  const char *type,
+  uint64_t paddr,
+  int64_t width,
+  uint64_t value,
+  bool tag
+) {
+  if (!observes_mem_writes()) {
+    return;
+  }
+  lbits bits_val;
+  CREATE(lbits)(&bits_val);
+  CONVERT_OF(lbits, fbits)(&bits_val, vos_mask_u64(value, width), static_cast<uint64_t>(width) * 8U, true);
+  mem_write_callback(model, type, paddr, width, bits_val, tag);
+  KILL(lbits)(&bits_val);
+}
+
+void callbacks_if::mem_read_u64_callback(
+  ModelImpl &model,
+  const char *type,
+  uint64_t paddr,
+  int64_t width,
+  uint64_t value,
+  bool tag
+) {
+  if (!observes_mem_reads()) {
+    return;
+  }
+  lbits bits_val;
+  CREATE(lbits)(&bits_val);
+  CONVERT_OF(lbits, fbits)(&bits_val, vos_mask_u64(value, width), static_cast<uint64_t>(width) * 8U, true);
+  mem_read_callback(model, type, paddr, width, bits_val, tag);
+  KILL(lbits)(&bits_val);
 }
 
 void callbacks_if::mem_exception_callback(

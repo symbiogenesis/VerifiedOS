@@ -68,13 +68,13 @@ private function run_hart_active(step_no: nat) -> Step = {
     F_Base(w) => {
       sail_instr_announce(w);
       fetch_callback(w);
-      let instbits : instbits = zero_extend(w);
-      let instruction = ext_decode(w);
+      let instbits : instbits = w;
+      let instruction = if has_decode_cache() then ext_decode_cached(w) else ext_decode(w);
       if   get_config_print_instr()
       then {
         print_log_instr("[" ^ dec_str(step_no) ^ "]: " ^ bits_str(PC) ^ " (" ^ bits_str(w) ^ ") " ^ to_str(instruction), zero_extend(PC));
       };
-      nextPC = PC + 4;
+      nextPC = PC + 0x0000000000000004;
       let result : ExecutionResult = match execute(instruction) {
         ExecuteAs(other_inst) => execute(other_inst),
         result => result,
@@ -178,7 +178,7 @@ function try_step(step_no : nat, exit_wait : bool) -> bool = {
       // The trace order field counts retires. This is not `minstret`,
       // which is deleted with the performance counters (R-15-077), so
       // nothing inhibits or writes it.
-      if retired then retire_count = retire_count + 1;
+      if retired then retire_count = retire_count + 0x0000000000000001;
 
       // Record the next PC for RVFI.
       // TODO: Remove this and implement it in C.

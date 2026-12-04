@@ -2,6 +2,10 @@
 
 #include "riscv_fast_ops.h"
 #include "sail.h"
+#include <cstdint>
+#include <cstring>
+#include <memory>
+#include <type_traits>
 
 class callbacks_if;
 
@@ -32,7 +36,34 @@ public:
   virtual bool has_xreg_write_name_callbacks(unit);
   virtual bool has_fast_ram_fetch(unit);
   virtual bool fast_pma_access_ok(uint64_t addr, int64_t width, int64_t kind);
+  virtual bool fast_ram_access_ok(uint64_t addr, int64_t width, int64_t kind);
   virtual uint64_t vos_read_ram_u32(uint64_t addr);
+  virtual uint64_t vos_read_ram_u64(uint64_t addr, int64_t width);
+  virtual unit vos_write_ram_u64(uint64_t addr, int64_t width, uint64_t value);
+  virtual bool vos_read_tag_for_paddr(uint64_t paddr);
+  virtual unit vos_write_tag_for_paddr(uint64_t paddr, bool tag);
+
+  bool has_decode_cache(unit) const {
+    return m_dc_enabled;
+  }
+
+  template <typename Inst> void ext_decode_cached(Inst *rop, uint64_t word) {
+    static_assert(std::is_trivially_copyable_v<Inst>, "cached instruction must be trivially copyable");
+    static_assert(sizeof(Inst) <= kDecodeCacheMaxInstBytes, "cached instruction exceeds slot size");
+    if (!m_dc_enabled || !m_decode_cache) {
+      decode_instruction_uncached(rop, word);
+      return;
+    }
+    const size_t idx = static_cast<size_t>((word ^ (word >> 12U) ^ (word >> 22U)) & (kDecodeCacheSize - 1U));
+    DecodeCacheSlot &slot = m_decode_cache[idx];
+    if (slot.key == word) {
+      std::memcpy(rop, slot.data, sizeof(Inst));
+      return;
+    }
+    decode_instruction_uncached(rop, word);
+    slot.key = word;
+    std::memcpy(slot.data, rop, sizeof(Inst));
+  }
 
   virtual unit fetch_callback(sbits opcode);
 
@@ -43,6 +74,10 @@ public:
   virtual unit mem_write_callback(const char *type, uint64_t paddr, int64_t width, lbits value, bool tag);
 
   virtual unit mem_read_callback(const char *type, uint64_t paddr, int64_t width, lbits value, bool tag);
+
+  virtual unit mem_write_u64_callback(const char *type, uint64_t paddr, int64_t width, uint64_t value, bool tag);
+
+  virtual unit mem_read_u64_callback(const char *type, uint64_t paddr, int64_t width, uint64_t value, bool tag);
 
   virtual unit mem_exception_callback(uint64_t paddr, uint64_t num_of_exception);
 
@@ -90,4 +125,32 @@ public:
   virtual bool get_config_print_pma(unit);
   virtual bool get_config_rvfi(unit);
   virtual bool get_config_use_abi_names(unit);
+
+protected:
+  static constexpr size_t kDecodeCacheSize = 4096U;
+  static constexpr size_t kDecodeCacheMaxInstBytes = 128U;
+  struct DecodeCacheSlot {
+    uint64_t key = UINT64_MAX;
+    alignas(16) unsigned char data[kDecodeCacheMaxInstBytes] = {};
+  };
+
+  virtual void decode_instruction_uncached(void *rop, uint64_t word);
+
+  void enable_decode_cache() {
+    if (!m_decode_cache) {
+      m_decode_cache = std::make_unique<DecodeCacheSlot[]>(kDecodeCacheSize);
+    }
+    m_dc_enabled = true;
+  }
+
+  void invalidate_decode_cache() {
+    if (m_decode_cache) {
+      for (size_t i = 0; i < kDecodeCacheSize; ++i) {
+        m_decode_cache[i].key = UINT64_MAX;
+      }
+    }
+  }
+
+  bool m_dc_enabled = false;
+  std::unique_ptr<DecodeCacheSlot[]> m_decode_cache;
 };

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <vector>
 
 inline bool vos_within_window64(uint64_t addr, int64_t width, uint64_t base, uint64_t size) {
   if (width <= 0) {
@@ -158,6 +159,118 @@ inline bool vos_fast_rep_check(uint64_t E_raw, uint64_t B_raw, uint64_t addr_raw
   }
   if (top_bits == top_mask) {
     return (i_mid >= diff) && (R != a_mid);
+  }
+  return false;
+}
+
+inline uint64_t vos_mask_u64(uint64_t value, int64_t width) {
+  if (width >= 8) {
+    return value;
+  }
+  if (width <= 0) {
+    return 0;
+  }
+  return value & ((UINT64_C(1) << (static_cast<unsigned>(width) * 8U)) - UINT64_C(1));
+}
+
+inline uint64_t vos_extend_loaded_u64(uint64_t raw, int64_t width, bool is_unsigned) {
+  if (width <= 0) {
+    return 0;
+  }
+  if (width >= 8) {
+    return raw;
+  }
+  const unsigned bits = static_cast<unsigned>(width) * 8U;
+  const uint64_t mask = (UINT64_C(1) << bits) - UINT64_C(1);
+  const uint64_t masked = raw & mask;
+  if (is_unsigned) {
+    return masked;
+  }
+  const uint64_t sign_bit = UINT64_C(1) << (bits - 1U);
+  return (masked ^ sign_bit) - sign_bit;
+}
+
+struct SafeRamRegion {
+  uint64_t begin;
+  uint64_t last;
+  bool executable;
+  bool readable;
+  bool writable;
+};
+
+inline void vos_append_pma_ram_region(
+  std::vector<SafeRamRegion> &regions,
+  uint64_t base,
+  uint64_t size,
+  bool executable,
+  bool readable,
+  bool writable
+) {
+  if (size == 0) {
+    return;
+  }
+  constexpr unsigned __int128 kLimit = static_cast<unsigned __int128>(1) << 64U;
+  const unsigned __int128 begin = base;
+  const unsigned __int128 raw_end = begin + size;
+  const unsigned __int128 end = raw_end > kLimit ? kLimit : raw_end;
+  if (end <= begin) {
+    return;
+  }
+  regions.push_back({base, static_cast<uint64_t>(end - 1U), executable, readable, writable});
+}
+
+inline void vos_subtract_ram_window(std::vector<SafeRamRegion> &regions, uint64_t base, uint64_t size) {
+  if (size == 0 || regions.empty()) {
+    return;
+  }
+  constexpr unsigned __int128 kLimit = static_cast<unsigned __int128>(1) << 64U;
+  const unsigned __int128 w_begin = base;
+  const unsigned __int128 raw_w_end = w_begin + size;
+  const unsigned __int128 w_end = raw_w_end > kLimit ? kLimit : raw_w_end;
+  if (w_end <= w_begin) {
+    return;
+  }
+  std::vector<SafeRamRegion> next;
+  next.reserve(regions.size() + 1U);
+  for (const auto &r : regions) {
+    const unsigned __int128 r_begin = r.begin;
+    const unsigned __int128 r_end = static_cast<unsigned __int128>(r.last) + 1U;
+    if (w_end <= r_begin || w_begin >= r_end) {
+      next.push_back(r);
+      continue;
+    }
+    if (w_begin > r_begin) {
+      next.push_back({r.begin, static_cast<uint64_t>(w_begin - 1U), r.executable, r.readable, r.writable});
+    }
+    if (w_end < r_end) {
+      next.push_back({static_cast<uint64_t>(w_end), r.last, r.executable, r.readable, r.writable});
+    }
+  }
+  regions.swap(next);
+}
+
+inline bool vos_safe_ram_ok(const std::vector<SafeRamRegion> &regions, uint64_t addr, int64_t width, int64_t kind) {
+  if (width <= 0 || !vos_is_aligned64(addr, width)) {
+    return false;
+  }
+  const uint64_t w_m1 = static_cast<uint64_t>(width) - UINT64_C(1);
+  const uint64_t last = addr + w_m1;
+  if (last < addr) {
+    return false;
+  }
+  for (const auto &r : regions) {
+    if (addr >= r.begin && last <= r.last) {
+      if (kind == 0) {
+        return r.executable;
+      }
+      if (kind == 1) {
+        return r.readable;
+      }
+      if (kind == 2) {
+        return r.writable;
+      }
+      return false;
+    }
   }
   return false;
 }

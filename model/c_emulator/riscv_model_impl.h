@@ -140,9 +140,18 @@ private:
   bool has_xreg_write_name_callbacks(unit) override;
   bool has_fast_ram_fetch(unit) override;
   bool fast_pma_access_ok(uint64_t addr, int64_t width, int64_t kind) override;
+  bool fast_ram_access_ok(uint64_t addr, int64_t width, int64_t kind) override;
+  uint64_t vos_read_ram_u32(uint64_t addr) override;
+  uint64_t vos_read_ram_u64(uint64_t addr, int64_t width) override;
+  unit vos_write_ram_u64(uint64_t addr, int64_t width, uint64_t value) override;
+  bool vos_read_tag_for_paddr(uint64_t paddr) override;
+  unit vos_write_tag_for_paddr(uint64_t paddr, bool tag) override;
+  void decode_instruction_uncached(void *rop, uint64_t word) override;
   unit entropy_draw_callback(bool available, uint64_t value) override;
   unit mem_write_callback(const char *type, uint64_t paddr, int64_t width, lbits value, bool tag) override;
   unit mem_read_callback(const char *type, uint64_t paddr, int64_t width, lbits value, bool tag) override;
+  unit mem_write_u64_callback(const char *type, uint64_t paddr, int64_t width, uint64_t value, bool tag) override;
+  unit mem_read_u64_callback(const char *type, uint64_t paddr, int64_t width, uint64_t value, bool tag) override;
   unit mem_exception_callback(uint64_t paddr, uint64_t num_of_exception) override;
   unit xreg_full_write_callback(const_sail_string abi_name, sbits reg, uint64_t value, bool tag) override;
   unit scr_full_write_callback(const_sail_string name, fbits scr, uint64_t value, bool tag) override;
@@ -217,6 +226,29 @@ private:
   };
   std::vector<FastPmaEntry> m_fast_pma;
   const void *m_fast_pma_head = nullptr;
+
+  std::vector<SafeRamRegion> m_fast_ram;
+  const void *m_fast_ram_pma_head = nullptr;
+  FastPmaEntry m_fast_ram_pma0 = {};
+  bool m_fast_ram_has_pma0 = false;
+  bool m_fast_ram_htif_enabled = false;
+  uint64_t m_fast_ram_htif_base = 0;
+  uint64_t m_fast_ram_epoch = UINT64_MAX;
+  uint64_t m_state_epoch = 1;
+
+  uint64_t m_dc_misa = UINT64_MAX;
+  uint64_t m_dc_mstatus = UINT64_MAX;
+  uint64_t m_dc_vtype = UINT64_MAX;
+
+  const void *m_ram_cache_head = nullptr;
+  uint64_t m_ram_cache_id = 0;
+  void *m_ram_cache_blk = nullptr;
+  const void *m_tag_cache_head = nullptr;
+  uint64_t m_tag_cache_id = 0;
+  void *m_tag_cache_blk = nullptr;
+
+  void reset_fast_caches();
+  void sync_decode_cache_state();
 
   // The block device's host image, when the run binds one.
   std::unique_ptr<blkdev::image> m_blkdev_image;

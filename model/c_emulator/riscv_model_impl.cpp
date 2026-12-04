@@ -1,11 +1,125 @@
 #include "riscv_model_impl.h"
 #include <algorithm>
 #include <cassert>
+#include <cstring>
 #include <unistd.h>
 
 #include "config_utils.h"
 #include "riscv_callbacks_if.h"
 #include "symbol_table.h"
+
+extern "C" {
+struct block {
+  uint64_t block_id;
+  uint8_t *mem;
+  struct block *next;
+};
+
+struct tag_block {
+  uint64_t block_id;
+  bool *mem;
+  struct tag_block *next;
+};
+
+extern struct block *sail_memory;
+extern struct tag_block *sail_tags;
+extern uint64_t MASK;
+}
+
+namespace {
+
+inline struct block *lookup_ram_block(uint64_t mask, const void *&cache_head, uint64_t &cache_id, void *&cache_blk) {
+  struct block *const head = sail_memory;
+  if (cache_head == head && cache_blk != nullptr && cache_id == mask) {
+    return static_cast<struct block *>(cache_blk);
+  }
+  for (struct block *cur = head; cur != nullptr; cur = cur->next) {
+    if (cur->block_id == mask) {
+      cache_head = head;
+      cache_id = mask;
+      cache_blk = cur;
+      return cur;
+    }
+  }
+  return nullptr;
+}
+
+inline struct tag_block *lookup_tag_block(
+  uint64_t mask,
+  const void *&cache_head,
+  uint64_t &cache_id,
+  void *&cache_blk
+) {
+  struct tag_block *const head = sail_tags;
+  if (cache_head == head && cache_blk != nullptr && cache_id == mask) {
+    return static_cast<struct tag_block *>(cache_blk);
+  }
+  for (struct tag_block *cur = head; cur != nullptr; cur = cur->next) {
+    if (cur->block_id == mask) {
+      cache_head = head;
+      cache_id = mask;
+      cache_blk = cur;
+      return cur;
+    }
+  }
+  return nullptr;
+}
+
+inline uint64_t read_le_bytes(const uint8_t *p, int64_t width) {
+#if defined(__BYTE_ORDER__) && (__BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__)
+  if (width == 4) {
+    uint32_t v = 0;
+    std::memcpy(&v, p, sizeof(v));
+    return v;
+  }
+  if (width == 8) {
+    uint64_t v = 0;
+    std::memcpy(&v, p, sizeof(v));
+    return v;
+  }
+  if (width == 2) {
+    uint16_t v = 0;
+    std::memcpy(&v, p, sizeof(v));
+    return v;
+  }
+  if (width == 1) {
+    return p[0];
+  }
+#endif
+  uint64_t out = 0;
+  for (int64_t i = 0; i < width; ++i) {
+    out |= static_cast<uint64_t>(p[i]) << (static_cast<unsigned>(i) * 8U);
+  }
+  return out;
+}
+
+inline void write_le_bytes(uint8_t *p, int64_t width, uint64_t value) {
+#if defined(__BYTE_ORDER__) && (__BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__)
+  if (width == 4) {
+    const uint32_t v = static_cast<uint32_t>(value);
+    std::memcpy(p, &v, sizeof(v));
+    return;
+  }
+  if (width == 8) {
+    std::memcpy(p, &value, sizeof(value));
+    return;
+  }
+  if (width == 2) {
+    const uint16_t v = static_cast<uint16_t>(value);
+    std::memcpy(p, &v, sizeof(v));
+    return;
+  }
+  if (width == 1) {
+    p[0] = static_cast<uint8_t>(value);
+    return;
+  }
+#endif
+  for (int64_t i = 0; i < width; ++i) {
+    p[i] = static_cast<uint8_t>((value >> (static_cast<unsigned>(i) * 8U)) & UINT64_C(0xFF));
+  }
+}
+
+} // namespace
 
 void ModelImpl::recompute_callback_masks() {
   bool mem_reads = false;
@@ -100,6 +214,145 @@ bool ModelImpl::fast_pma_access_ok(uint64_t addr, int64_t width, int64_t kind) {
   return false;
 }
 
+bool ModelImpl::fast_ram_access_ok(uint64_t addr, int64_t width, int64_t kind) {
+  if (m_config_rvfi || zphysaddrbits_len != 64 || zlog2_cap_sizze != 3) {
+    return false;
+  }
+  if (width <= 0 || !vos_is_aligned64(addr, width)) {
+    return false;
+  }
+  const auto *head = zpma_regions;
+  const bool has_pma0 = head != nullptr;
+  const bool pma0_changed =
+    (has_pma0 != m_fast_ram_has_pma0) ||
+    (has_pma0 && (m_fast_ram_pma0.base != head->hd.zbase || m_fast_ram_pma0.size != head->hd.zsizze ||
+                  m_fast_ram_pma0.executable != head->hd.zattributes.zexecutable ||
+                  m_fast_ram_pma0.readable != head->hd.zattributes.zreadable ||
+                  m_fast_ram_pma0.writable != head->hd.zattributes.zwritable));
+  const bool htif_enabled = (zhtif_tohost_base.kind == hart::Kind_zSomezIbzK);
+  const uint64_t htif_base = htif_enabled ? CONVERT_OF(fbits, lbits)(zhtif_tohost_base.variants.zSomezIbzK, true) : 0;
+  if (
+    m_fast_ram_epoch != m_state_epoch || m_fast_ram_pma_head != head || pma0_changed ||
+    m_fast_ram_htif_enabled != htif_enabled || (htif_enabled && m_fast_ram_htif_base != htif_base)
+  ) {
+    m_fast_ram.clear();
+    for (const auto *node = head; node != nullptr; node = node->tl) {
+      vos_append_pma_ram_region(
+        m_fast_ram,
+        node->hd.zbase,
+        node->hd.zsizze,
+        node->hd.zattributes.zexecutable,
+        node->hd.zattributes.zreadable,
+        node->hd.zattributes.zwritable
+      );
+    }
+    if (zplat_have_blkdev) {
+      vos_subtract_ram_window(m_fast_ram, zplat_blkdev_base, zplat_blkdev_sizze);
+    }
+    if (zplat_have_clint) {
+      vos_subtract_ram_window(m_fast_ram, zplat_clint_base, zplat_clint_sizze);
+    }
+    if (zplat_have_imsic) {
+      vos_subtract_ram_window(m_fast_ram, zplat_imsic_base, zplat_imsic_sizze);
+    }
+    if (zplat_have_revocation) {
+      vos_subtract_ram_window(m_fast_ram, zplat_revocation_base, zREVOCATION_BITMAP_BYTES_64);
+    }
+    if (zplat_have_memory_sequencer) {
+      vos_subtract_ram_window(m_fast_ram, zplat_memory_sequencer_base, zplat_memory_sequencer_sizze);
+    }
+    if (zplat_have_otp) {
+      vos_subtract_ram_window(m_fast_ram, zplat_otp_base, zplat_otp_sizze);
+    }
+    if (zplat_have_trng) {
+      vos_subtract_ram_window(m_fast_ram, zplat_trng_base, zplat_trng_sizze);
+    }
+    if (zplat_have_monotonic) {
+      vos_subtract_ram_window(m_fast_ram, zplat_monotonic_base, zplat_monotonic_sizze);
+    }
+    if (zplat_have_watchdog) {
+      vos_subtract_ram_window(m_fast_ram, zplat_watchdog_base, zplat_watchdog_sizze);
+    }
+    if (zplat_have_boot_control) {
+      vos_subtract_ram_window(m_fast_ram, zplat_boot_control_base, zplat_boot_control_sizze);
+    }
+    if (htif_enabled) {
+      vos_subtract_ram_window(m_fast_ram, htif_base, UINT64_C(8));
+    }
+    m_fast_ram_pma_head = head;
+    m_fast_ram_has_pma0 = has_pma0;
+    if (has_pma0) {
+      m_fast_ram_pma0 = {
+        head->hd.zbase,
+        head->hd.zsizze,
+        head->hd.zattributes.zexecutable,
+        head->hd.zattributes.zreadable,
+        head->hd.zattributes.zwritable,
+      };
+    }
+    m_fast_ram_htif_enabled = htif_enabled;
+    m_fast_ram_htif_base = htif_base;
+    m_fast_ram_epoch = m_state_epoch;
+  }
+  return vos_safe_ram_ok(m_fast_ram, addr, width, kind);
+}
+
+uint64_t ModelImpl::vos_read_ram_u32(uint64_t addr) {
+  return vos_read_ram_u64(addr, 4);
+}
+
+uint64_t ModelImpl::vos_read_ram_u64(uint64_t addr, int64_t width) {
+  const uint64_t offset = addr & MASK;
+  if (width <= 0 || width > 8 || (offset + static_cast<uint64_t>(width)) > (MASK + UINT64_C(1))) {
+    return PlatformInterface::vos_read_ram_u64(addr, width);
+  }
+  struct block *const blk = lookup_ram_block(addr & ~MASK, m_ram_cache_head, m_ram_cache_id, m_ram_cache_blk);
+  if (blk == nullptr) {
+    return 0;
+  }
+  return read_le_bytes(blk->mem + offset, width);
+}
+
+unit ModelImpl::vos_write_ram_u64(uint64_t addr, int64_t width, uint64_t value) {
+  const uint64_t offset = addr & MASK;
+  if (width <= 0 || width > 8 || (offset + static_cast<uint64_t>(width)) > (MASK + UINT64_C(1))) {
+    return PlatformInterface::vos_write_ram_u64(addr, width, value);
+  }
+  struct block *const blk = lookup_ram_block(addr & ~MASK, m_ram_cache_head, m_ram_cache_id, m_ram_cache_blk);
+  if (blk == nullptr) {
+    return PlatformInterface::vos_write_ram_u64(addr, width, value);
+  }
+  write_le_bytes(blk->mem + offset, width, value);
+  return UNIT;
+}
+
+bool ModelImpl::vos_read_tag_for_paddr(uint64_t paddr) {
+  const uint64_t tag_addr = paddr >> 3U;
+  struct tag_block *const tb = lookup_tag_block(tag_addr & ~MASK, m_tag_cache_head, m_tag_cache_id, m_tag_cache_blk);
+  if (tb == nullptr) {
+    return false;
+  }
+  return tb->mem[tag_addr & MASK];
+}
+
+unit ModelImpl::vos_write_tag_for_paddr(uint64_t paddr, bool tag) {
+  const uint64_t tag_addr = paddr >> 3U;
+  struct tag_block *const tb = lookup_tag_block(tag_addr & ~MASK, m_tag_cache_head, m_tag_cache_id, m_tag_cache_blk);
+  if (tb != nullptr) {
+    tb->mem[tag_addr & MASK] = tag;
+    return UNIT;
+  }
+  if (!tag) {
+    return UNIT;
+  }
+  write_tag_bool(tag_addr, true);
+  return UNIT;
+}
+
+void ModelImpl::decode_instruction_uncached(void *rop, uint64_t word) {
+  zencdec_backwards(static_cast<hart::zinstruction *>(rop), word);
+}
+
 void ModelImpl::register_callback(std::shared_ptr<callbacks_if> cb) {
   if (std::find(m_callbacks.begin(), m_callbacks.end(), cb) == m_callbacks.end()) {
     m_callbacks.push_back(cb);
@@ -151,6 +404,20 @@ unit ModelImpl::mem_write_callback(const char *type, uint64_t paddr, int64_t wid
 unit ModelImpl::mem_read_callback(const char *type, uint64_t paddr, int64_t width, lbits value, bool tag) {
   for (const auto &c : m_callbacks) {
     c->mem_read_callback(*this, type, paddr, width, value, tag);
+  }
+  return UNIT;
+}
+
+unit ModelImpl::mem_write_u64_callback(const char *type, uint64_t paddr, int64_t width, uint64_t value, bool tag) {
+  for (const auto &c : m_callbacks) {
+    c->mem_write_u64_callback(*this, type, paddr, width, value, tag);
+  }
+  return UNIT;
+}
+
+unit ModelImpl::mem_read_u64_callback(const char *type, uint64_t paddr, int64_t width, uint64_t value, bool tag) {
+  for (const auto &c : m_callbacks) {
+    c->mem_read_u64_callback(*this, type, paddr, width, value, tag);
   }
   return UNIT;
 }
@@ -347,6 +614,7 @@ void ModelImpl::set_config_print_pma(bool on) {
 
 void ModelImpl::set_config_rvfi(bool on) {
   m_config_rvfi = on;
+  ++m_state_epoch;
 }
 
 void ModelImpl::set_config_use_abi_names(bool on) {
@@ -446,6 +714,25 @@ void ModelImpl::init_sail_impl() {
     m_blkdev_image->load(zblkdev_medium.data, zblkdev_medium.len);
   }
   zinit_boot_requirements(UNIT);
+  enable_decode_cache();
+  sync_decode_cache_state();
+}
+
+void ModelImpl::reset_fast_caches() {
+  m_ram_cache_head = nullptr;
+  m_ram_cache_blk = nullptr;
+  m_tag_cache_head = nullptr;
+  m_tag_cache_blk = nullptr;
+  m_fast_ram_pma_head = nullptr;
+  ++m_state_epoch;
+  invalidate_decode_cache();
+}
+
+void ModelImpl::sync_decode_cache_state() {
+  m_dc_misa = zmisa.zbits;
+  m_dc_mstatus = zmstatus.zbits;
+  m_dc_vtype = zvtype.zbits;
+  invalidate_decode_cache();
 }
 
 void ModelImpl::reinit_sail() {
@@ -455,10 +742,13 @@ void ModelImpl::reinit_sail() {
 }
 
 void ModelImpl::model_init() {
+  reset_fast_caches();
   hart::Model::model_init();
+  enable_decode_cache();
 }
 
 void ModelImpl::model_fini() {
+  reset_fast_caches();
   hart::Model::model_fini();
 }
 
@@ -533,6 +823,17 @@ void ModelImpl::tick_clock() {
 }
 
 bool ModelImpl::try_step(int64_t step_no, bool exit_wait) {
+  if (m_dc_enabled) {
+    const uint64_t misa_bits = zmisa.zbits;
+    const uint64_t mstatus_bits = zmstatus.zbits;
+    const uint64_t vtype_bits = zvtype.zbits;
+    if (m_dc_misa != misa_bits || m_dc_mstatus != mstatus_bits || m_dc_vtype != vtype_bits) {
+      m_dc_misa = misa_bits;
+      m_dc_mstatus = mstatus_bits;
+      m_dc_vtype = vtype_bits;
+      invalidate_decode_cache();
+    }
+  }
   sail_int sail_step;
   CREATE(sail_int)(&sail_step);
   CONVERT_OF(sail_int, mach_int)(&sail_step, static_cast<mach_int>(step_no));

@@ -56,6 +56,22 @@ public:
     lbits value,
     bool tag
   ) override;
+  void mem_write_u64_callback(
+    ModelImpl &model,
+    const char *type,
+    uint64_t paddr,
+    int64_t width,
+    uint64_t value,
+    bool tag
+  ) override;
+  void mem_read_u64_callback(
+    ModelImpl &model,
+    const char *type,
+    uint64_t paddr,
+    int64_t width,
+    uint64_t value,
+    bool tag
+  ) override;
   void xreg_full_write_callback(
     ModelImpl &model,
     const_sail_string abi_name,
@@ -68,8 +84,8 @@ public:
   void trap_callback(ModelImpl &model, bool is_interrupt, fbits cause) override;
 
 private:
-  void append_formatted(const char *format, ...);
   void access(ModelImpl &model, char kind, uint64_t paddr, int64_t width, lbits value, bool tag);
+  void access_u64(ModelImpl &model, char kind, uint64_t paddr, int64_t width, uint64_t value, bool tag);
 
   FILE *trace_log;
   uint64_t order = 0;
