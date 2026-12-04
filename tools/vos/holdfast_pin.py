@@ -333,13 +333,18 @@ def _render_pin_region(
         )
         p2 = (
             f"The compiler-backed Q25ba replay matches `{prev_short}` on all {elf_count} development ELFs, "
-            f"{call_count} call observations, normalized Sail traces, {gallina_clause} parser outputs, "
+            f"{call_count} call observations, normalized Sail traces, {gallina_clause} "
+            f"{'lexer and parser interface, ' if comp.get('generated_parser_changes') else 'parser outputs, '}"
             "lowered C, Clight and assembly. Proof statements and assumption readings match. "
             f"The replay checks {exports} first-slice exports without solver-trusted obligations, "
             f"and {classifier_count} classifier theorems and {layout_count} layout and guard theorems with {axiom_clause}. "
             "Superseded per-pin Q25ba, Q25bb and Q35 comparison baselines are bound in "
             "[the HoldFast pin manifest](tools/holdfast-pin.json)."
         )
+        if comp.get("generated_parser_changes"):
+            p2 += " The Menhir grammar refactor changes the generated parser implementation."
+        if comp.get("compiler_change"):
+            p2 += " The replay uses the locally qualified Q39 compiler."
         audits = comp.get("readiness_audits")
         if isinstance(audits, Mapping):
             entry_info = cast(Mapping[str, Any], audits.get("Q25ap_entry_audit", {}))
@@ -392,9 +397,15 @@ def _render_pin_region(
         focused_total = sum(
             int(val["cases"]) for val in cast(Mapping[str, Mapping[str, Any]], report["focused_tests"]).values()
         )
+        inputs_clause = "the frozen emitter and private caller inputs, and both emulator toolchain identities. "
+        if report.get("emulator_pair_model_inputs"):
+            inputs_clause = (
+                "and passes the current emitter preflight. The paired emulator identities and private caller inputs "
+                "still bind the historical model sources. "
+            )
         return (
-            f"At `{short}`, the native Q35 handoff matches the {contracts} producer contracts' Owner, Start and Check clauses, "
-            "the frozen emitter and private caller inputs, and both emulator toolchain identities. "
+            f"At `{short}`, the native Q35 handoff matches the {contracts} producer contracts' Owner, Start and Check clauses"
+            f"{(' ' if report.get('emulator_pair_model_inputs') else ', ')}{inputs_clause}"
             f"Those identities carry forward the development audit of {closed_decls:,} closed declarations and both recursive "
             f"kernel contexts with {fp_axioms} classified floating-point axioms. "
             f"Both substitution controls refuse and all {focused_total} focused emitter and tag-outcome checks pass. "
@@ -464,10 +475,16 @@ def _render_pin_region(
         focused_total = sum(
             int(val["cases"]) for val in cast(Mapping[str, Mapping[str, Any]], report["focused_tests"]).values()
         )
+        inputs_clause = "It rechecks the frozen model inputs, both emulator toolchain identities and the private caller inputs, "
+        if report.get("emulator_pair_model_inputs"):
+            inputs_clause = (
+                "The current model passes the emitter preflight. The handoff rechecks both historical emulator "
+                "toolchain identities and the historical private caller inputs, "
+            )
         return (
             f"The native handoff at `{short}` matches the {contracts} HoldFast producer contracts' "
             f"Owner, Start and Check clauses against `{prev_short}` {producer_clause}. "
-            "It rechecks the frozen model inputs, both emulator toolchain identities and the private caller inputs, "
+            f"{inputs_clause}"
             "including canonical and support modules, locked Rocq binaries, stdpp and proof readers. "
             f"The matching inputs support reuse of the `db9179c` audit of {closed_decls:,} closed declarations "
             f"and both recursive kernel contexts, each with {fp_axioms} classified floating-point axioms. "
