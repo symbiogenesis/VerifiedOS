@@ -5,19 +5,24 @@ The roster owns executable status. These projections bind declarations and bytes
 neither a derivation reference nor a build record supplies admission evidence.
 """
 
+import hashlib
 import json
 import re
 from collections.abc import Generator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
+from functools import lru_cache
 from pathlib import Path
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast, override
 
 from vos import boot, composer, receipts, source_bindings
 from vos import image as elf_image
 from vos.jsonutil import unique_object
 from vos.schema import strict_integer_validator
+
+if TYPE_CHECKING:
+    from jsonschema.protocols import Validator
 
 SCHEMA = "tools/composer/composition.schema.json"
 PACKAGE_SCHEMA = "tools/composer/package.schema.json"
@@ -109,6 +114,49 @@ def _decode_json(path: Path, data: bytes) -> object:
         raise CompositionError(f"cannot read {path}: {error}") from error
 
 
+class _SchemaTypeError(Exception):
+    """Internal marker so non-object schemas raise CompositionError outside the cache."""
+
+
+class _SchemaBytes:
+    """Hashable cache key holding `(sha256, byte_length)` without retaining schema bytes."""
+
+    __slots__ = ("digest", "length", "raw")
+
+    def __init__(self, digest: bytes, length: int, raw: bytes) -> None:
+        self.digest = digest
+        self.length = length
+        self.raw = raw
+
+    @override
+    def __hash__(self) -> int:
+        return hash((self.digest, self.length))
+
+    @override
+    def __eq__(self, other: object) -> bool:
+        return isinstance(other, _SchemaBytes) and self.digest == other.digest and self.length == other.length
+
+
+@lru_cache(maxsize=64)
+def _cached_schema_validator(key: _SchemaBytes) -> Validator:
+    schema = json.loads(key.raw, object_pairs_hook=unique_object)
+    if not isinstance(schema, dict):
+        raise _SchemaTypeError
+    key.raw = b""
+    return strict_integer_validator(schema)
+
+
+def _schema_validator(path: Path, kind: str) -> Validator:
+    data = path.read_bytes()
+    key = _SchemaBytes(hashlib.sha256(data).digest(), len(data), data)
+    try:
+        return _cached_schema_validator(key)
+    except (ValueError, UnicodeError) as error:
+        raise CompositionError(f"cannot read {path}: {error}") from error
+    except _SchemaTypeError as error:
+        raise CompositionError(f"{kind} schema must be an object") from error
+
+
 def _package(root: Path, member: dict[str, Any]) -> dict[str, Any] | None:
     """Bind a source-owned package inventory; unresolved handlers remain explicit.
 
@@ -128,10 +176,7 @@ def _package(root: Path, member: dict[str, Any]) -> dict[str, Any] | None:
     session = _ACTIVE_SESSION.get()
     validator = session.package_validator if session is not None and session.root == root else None
     if validator is None:
-        schema = _json(_path(root, PACKAGE_SCHEMA))
-        if not isinstance(schema, dict):
-            raise CompositionError("package schema must be an object")
-        validator = strict_integer_validator(schema)
+        validator = _schema_validator(_path(root, PACKAGE_SCHEMA), "package")
         if session is not None and session.root == root:
             session.package_validator = validator
     errors = list(validator.iter_errors(value))
@@ -271,10 +316,7 @@ def _load(root: Path, source: str) -> tuple[dict[str, Any], dict[str, str], boot
         session = _ACTIVE_SESSION.get()
         validator = session.composition_validator if session is not None and session.root == root else None
         if validator is None:
-            schema = _json(_path(root, SCHEMA))
-            if not isinstance(schema, dict):
-                raise CompositionError("composition schema must be an object")
-            validator = strict_integer_validator(schema)
+            validator = _schema_validator(_path(root, SCHEMA), "composition")
             if session is not None and session.root == root:
                 session.composition_validator = validator
         path = _path(root, source)
