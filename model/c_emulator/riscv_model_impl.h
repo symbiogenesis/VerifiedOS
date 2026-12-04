@@ -138,6 +138,8 @@ private:
   bool has_mem_write_type_callbacks(unit) override;
   bool has_xreg_write_callbacks(unit) override;
   bool has_xreg_write_name_callbacks(unit) override;
+  bool has_fast_ram_fetch(unit) override;
+  bool fast_pma_access_ok(uint64_t addr, int64_t width, int64_t kind) override;
   unit entropy_draw_callback(bool available, uint64_t value) override;
   unit mem_write_callback(const char *type, uint64_t paddr, int64_t width, lbits value, bool tag) override;
   unit mem_read_callback(const char *type, uint64_t paddr, int64_t width, lbits value, bool tag) override;
@@ -205,6 +207,16 @@ private:
   bool m_has_xreg_write_callbacks = false;
   bool m_has_xreg_write_name_callbacks = false;
   void recompute_callback_masks();
+
+  struct FastPmaEntry {
+    uint64_t base;
+    uint64_t size;
+    bool executable;
+    bool readable;
+    bool writable;
+  };
+  std::vector<FastPmaEntry> m_fast_pma;
+  const void *m_fast_pma_head = nullptr;
 
   // The block device's host image, when the run binds one.
   std::unique_ptr<blkdev::image> m_blkdev_image;

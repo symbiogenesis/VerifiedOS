@@ -84,6 +84,15 @@ private function pmaCheck forall 'n, 0 < 'n <= max_mem_access .
   access     : MemoryAccessType(mem_payload),
 )  -> result(Phys_Mem_Access_Info, ExceptionType) = {
 
+  let fast_kind : range(-1, 2) = match access {
+    InstructionFetch() => 0,
+    Load(_)            => 1,
+    Store(_)           => 2,
+    _                  => -1,
+  };
+  if fast_kind >= 0 & fast_pma_access_ok(bits_of(paddr), width, fast_kind) then
+    return Ok(struct { splittable = CannotSplit, granule_size_exp = 0 });
+
   // With no page tables there is no PBMT override: a region's PMA is
   // whatever the platform configuration declares it to be.
   let attributes : PMA = match matching_pma_region(pma_regions, paddr, width) {

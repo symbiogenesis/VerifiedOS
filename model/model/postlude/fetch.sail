@@ -73,6 +73,23 @@ private function fetch() -> FetchResult = {
   if   PC[1 .. 0] != 0b00
   then return F_Error(E_Fetch_Addr_Align(), PC);
 
+  if has_fast_ram_fetch() & not(has_fetch_mem_read_callbacks()) then {
+    let paddr0 = physical_address(Virtaddr(PC));
+    let paddr1 = physical_address(Virtaddr(PC + 0x0000000000000002));
+    let fetch_pma_ok : bool =
+      if currentlyEnabled(Ext_Ziccif)
+      then fast_pma_access_ok(bits_of(paddr0), 4, 0)
+           & not(blkdev_claims(paddr0, 4))
+           & not(within_mmio_readable(paddr0, 4))
+      else fast_pma_access_ok(bits_of(paddr0), 2, 0)
+           & fast_pma_access_ok(bits_of(paddr1), 2, 0)
+           & not(blkdev_claims(paddr0, 2))
+           & not(blkdev_claims(paddr1, 2))
+           & not(within_mmio_readable(paddr0, 2))
+           & not(within_mmio_readable(paddr1, 2));
+    if fetch_pma_ok then return F_Base(vos_read_ram_u32(bits_of(paddr0)));
+  };
+
   // The PC is four-byte aligned by the refusal above, so `Ziccif` alone decides
   // between the two sequences below and the alignment conjunct upstream carries
   // beside it is a condition no run can fail.

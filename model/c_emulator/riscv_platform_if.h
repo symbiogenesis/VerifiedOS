@@ -30,6 +30,9 @@ public:
   virtual bool has_mem_write_type_callbacks(unit);
   virtual bool has_xreg_write_callbacks(unit);
   virtual bool has_xreg_write_name_callbacks(unit);
+  virtual bool has_fast_ram_fetch(unit);
+  virtual bool fast_pma_access_ok(uint64_t addr, int64_t width, int64_t kind);
+  virtual uint64_t vos_read_ram_u32(uint64_t addr);
 
   virtual unit fetch_callback(sbits opcode);
 

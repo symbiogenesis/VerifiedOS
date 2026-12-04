@@ -117,6 +117,17 @@ inline bool vos_is_aligned64(uint64_t addr, int64_t width) {
   return (addr % w) == 0;
 }
 
+inline bool vos_ranges_overlap64(uint64_t addr, int64_t width, uint64_t base, uint64_t size) {
+  if (width <= 0) {
+    return false;
+  }
+  const unsigned __int128 a = addr;
+  const unsigned __int128 w = static_cast<uint64_t>(width);
+  const unsigned __int128 b = base;
+  const unsigned __int128 s = size;
+  return a < (b + s) && b < (a + w);
+}
+
 inline bool vos_fast_rep_check(uint64_t E_raw, uint64_t B_raw, uint64_t addr_raw, uint64_t inc_raw) {
   const unsigned E = static_cast<unsigned>(E_raw & UINT64_C(0x1F));
   if (E >= 28U) {
