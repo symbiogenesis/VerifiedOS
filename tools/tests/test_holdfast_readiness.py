@@ -463,6 +463,8 @@ def _source_core_coverage_matches_retained_reports() -> None:
             ensure(audits["Q25at_source_core"]["header_sites"] == 4, "both header reads and comparisons are bound")
         if "length_program" in core["core"]:
             ensure(audits["Q25at_source_core"]["length_sites"] == 5, "all length sites are bound")
+        if "framing_program" in core["core"]:
+            ensure(audits["Q25at_source_core"]["framing_sites"] == 3, "both framing comparisons and disjointness are bound")
 
         for field, message in (
             ("tools/rocq/packet_authored_core.v", "packet_authored_core.v"),
@@ -593,13 +595,19 @@ def _header_source_core_refusals() -> None:
     _expect_readiness_error("missing packet source-core coverage", verify, "omitted source-core audit with a bound header producer")
 
 
-def _length_source_core_refusals() -> None:
+def _span_source_core_refusals() -> None:
     with tempfile.TemporaryDirectory() as tmp:
         bundle = Path(tmp)
         revision = "a" * 40
         handoff = _source_core_handoff(bundle, revision=revision, producer_sha="e" * 64)
         coverage = handoff["local_producers"]["Q25at"]["live_check"]["packet_source_core"]
         core = coverage["core"]
+        core["framing_program"] = {"destination_minimum": 8, "packet_minimum": 4}
+        core["framing_sites"] = [
+            {"operation": "destination extent", "span": [2, 5]},
+            {"operation": "packet extent", "span": [7, 11]},
+            {"operation": "disjoint call", "span": [13, 17]},
+        ]
         core["length_program"] = {"byte_offset": 1, "payload_limit": 4, "packet_offset": 4, "destination_offset": 4}
         core["length_sites"] = [
             {"operation": "length byte read", "span": [28, 30]},
@@ -612,17 +620,26 @@ def _length_source_core_refusals() -> None:
             {"step": "StepCheckLength", "span": [100, 150]},
             {"step": "StepCheckChecksum", "span": [160, 175]},
         ])
-        core["return_paths"].append({"exit": "LengthOutOfBounds", "predicate_span": [104, 135]})
+        core["return_paths"].extend([
+            {"exit": "FramingShort", "predicate_span": [1, 18]},
+            {"exit": "LengthOutOfBounds", "predicate_span": [104, 135]},
+        ])
         coverage["rocq"]["core_theorems"].extend([
             "authored_length_matches_reference",
             "authored_length_read_present",
             "authored_length_guards_payload_extents",
             "authored_length_case_controls",
+            "authored_framing_matches_reference",
+            "authored_framing_accepts_disjoint_backing",
+            "authored_framing_case_controls",
         ])
         coverage["rocq"]["binding_theorems"].extend([
             "binding_length_matches_reference",
             "binding_length_read_present",
             "binding_length_guards_payload_extents",
+            "binding_framing_sites_present",
+            "binding_framing_matches_reference",
+            "binding_framing_accepts_disjoint_backing",
         ])
 
         def verify(candidate: dict[str, Any]) -> dict[str, Any]:
@@ -633,6 +650,8 @@ def _length_source_core_refusals() -> None:
         verdict = verify(handoff)
         ensure(verdict["source_core"]["length_sites"] == 5, "all five length sites are verified")
         ensure(verdict["source_core"]["length_program"] == core["length_program"], "the checked length program is reported")
+        ensure(verdict["source_core"]["framing_sites"] == 3, "all three framing sites are verified")
+        ensure(verdict["source_core"]["framing_program"] == core["framing_program"], "the checked framing program is reported")
 
         for message, label, mutate in (
             ("length program", "Boolean length-byte offset", lambda c, r: c["length_program"].update(byte_offset=True)),
@@ -647,17 +666,32 @@ def _length_source_core_refusals() -> None:
              lambda c, r: c["steps"][3].update(span=[140, 160])),
             ("length proof inventory", "omitted length theorem",
              lambda c, r: r["binding_theorems"].remove("binding_length_guards_payload_extents")),
+            ("framing program", "substituted packet minimum", lambda c, r: c["framing_program"].update(packet_minimum=5)),
+            ("framing sites must identify", "omitted disjoint call", lambda c, r: c["framing_sites"].pop()),
+            ("inside the guard", "disjoint call before the extent checks",
+             lambda c, r: c["framing_sites"][2].update(span=[1, 2])),
+            ("inside the guard", "disjoint call outside the predicate",
+             lambda c, r: c["framing_sites"][2].update(span=[14, 19])),
+            ("framing proof inventory", "omitted disjointness theorem",
+             lambda c, r: r["binding_theorems"].remove("binding_framing_accepts_disjoint_backing")),
+            ("framing proof inventory", "duplicated framing theorem",
+             lambda c, r: r["core_theorems"].append("authored_framing_matches_reference")),
         ):
             altered = deepcopy(handoff)
             proof = altered["local_producers"]["Q25at"]["live_check"]["packet_source_core"]
             mutate(proof["core"], proof["rocq"])
             _expect_readiness_error(message, lambda candidate=altered: verify(candidate), label)
 
-        altered = deepcopy(handoff)
-        proof = altered["local_producers"]["Q25at"]["live_check"]["packet_source_core"]
-        del proof["core"]["length_program"], proof["core"]["length_sites"]
-        del proof["rocq"]["core_theorems"][3:], proof["rocq"]["binding_theorems"][2:]
-        _expect_readiness_error("length program", lambda: verify(altered), "omitted length proof with a new producer digest")
+        for projection in ("length", "framing"):
+            altered = deepcopy(handoff)
+            proof = altered["local_producers"]["Q25at"]["live_check"]["packet_source_core"]
+            del proof["core"][f"{projection}_program"], proof["core"][f"{projection}_sites"]
+            for field in ("core_theorems", "binding_theorems"):
+                proof["rocq"][field] = [theorem for theorem in proof["rocq"][field] if f"_{projection}_" not in theorem]
+            _expect_readiness_error(
+                f"{projection} program", lambda candidate=altered: verify(candidate),
+                f"omitted {projection} proof with a new producer digest",
+            )
 
         missing = deepcopy(handoff)
         del missing["local_producers"], missing["source_closure"]
@@ -675,6 +709,6 @@ def cases() -> list[Case]:
         Case("holdfast-readiness-tampered-audit-receipts-refused", _refuses_tampered_readiness_audit_receipts),
         Case("holdfast-readiness-source-core-coverage-bound", _source_core_coverage_matches_retained_reports),
         Case("holdfast-readiness-header-source-core-refusals", _header_source_core_refusals),
-        Case("holdfast-readiness-length-source-core-refusals", _length_source_core_refusals),
+        Case("holdfast-readiness-span-source-core-refusals", _span_source_core_refusals),
         Case("holdfast-readiness-portable-bundle-positive-and-refusals", _portable_bundle_positive_and_tamper_refusals),
     ]
