@@ -6,6 +6,8 @@ One command reports both experiments from the
 [session binding model](../../tools/vos/session_binding.py). The TLS section also
 links the separate conditional Gallina theorem.
 
+The [production paired inbox](../spec.md#r-12-032b) additionally requires one actual sender and receiver to refine a common authorization and durable-publication contract. Bind acceptance and receipts to both images, both endpoint identities, the document and operation identity. Include a lost reply after commit, rollback and replay after deduplication records are reclaimed. Neither symbolic experiment supplies remote storage evidence. The ordinary TLS session theorem ends at its advertised endpoint.
+
 ## The TLS 1.3 application binding
 
 Q22c qualifies a candidate binding for the TLS 1.3 service already admitted by

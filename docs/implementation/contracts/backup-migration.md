@@ -534,6 +534,12 @@ object. **Join:** Q42a/Q42b, the M6.9 context/attestation implementation and
 proof owners, and the CJ-ATTEST inventory. An inherited one-direction symbolic
 theorem or a finite host fixture alone closes none of this predicate.
 
+### Disaster-survivable saves
+
+The production [disaster-survivable save](../../spec.md#r-10-038a) uses the typed data-only export and atomic restore above. A holder who selects it authorizes the immutable snapshot and its destinations. The backup object contains rollbackable data. Separately authenticated witness metadata establishes the latest committed head that the surviving recovery parties must present. A fresh receiving profile imports neither the source's counters nor its authority. The [inherited policy](../../spec.md#r-11-005c) binds the restored assets before publication.
+
+Q50e and Q50h must qualify recovery after the original device and any one additional independent domain are lost. Trace shared custody, administration, power and storage through all copies, recovery material and current-head witnesses. Freeze their loss and compromise envelopes and the holder, connectivity and powered-time prerequisites. A replayed older, authentic object can pass ordinary historical-import checks and still fail current disaster recovery. Include that case, a split view, an interrupted key rotation, stale or volatile acknowledgements, and a valid restore of the latest acknowledged edit. Local duress erasure leaves external copies and their independent recovery material subject to the holder's published retention policy.
+
 ## 9. Off-device residual and evidence scope
 
 [R-17-054a](../../spec.md#r-17-054a) is booked, never closed here. The duress
