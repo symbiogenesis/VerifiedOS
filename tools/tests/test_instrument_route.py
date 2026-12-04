@@ -325,7 +325,9 @@ def _workflow_contract_shape() -> None:
     ensure(body.count("retention-days: 30") == 5 and body.count("overwrite: true") == 5,
            "each artifact is replaced on a rerun and kept 30 days")
     for job, block in _workflow_jobs().items():
-        staged = re.search(r"- name: Stage[^\n]*\n        if: \$\{\{ always\(\) \}\}", block)
+        staged = re.search(
+            r"- name: Stage[^\n]*\n        if: \$\{\{ always\(\)"
+            r"(?: && steps\.route-python\.outcome == 'success')? \}\}", block)
         kept = re.search(r"- name: Preserve[^\n]*\n(?:        #[^\n]*\n)*"
                          r"        if: \$\{\{ always\(\) \}\}", block)
         ensure(staged is not None and kept is not None,

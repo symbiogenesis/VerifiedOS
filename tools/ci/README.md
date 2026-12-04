@@ -534,7 +534,9 @@ against a `RECIPE` switch pass `--recipe`:
   parses [seed's `Journal`](../vos/seeded.py) (ignoring `-- ` note lines) and requires the
   closing line to account for every sampled mutant (`decided` plus `undecided`, where
   per-file compile timeouts are journaled as `undecided`). `--jobs` defaults to `1` until
-  sized from the build job's `quickchick properties` peak memory.
+  sized from the build job's `quickchick properties` peak memory; if a seed run reaches
+  its time limit, a follow-up dispatch adjusts `--jobs` or runner sizing rather than
+  lowering the sample so the sample stays 20.
 - **Join job:** Runs when the plan job passed and the workflow was not canceled. It
   validates one artifact per executed job against `plan.json` and the job receipts, then
   writes `report.json` and a job summary listing each step's verdict, every sampled
@@ -547,7 +549,9 @@ dispatching commit, `GITHUB_RUN_ATTEMPT`, built recipe/switch, installed closure
 URLs/commits, runner image, `uname -m`, opam client version, free disk before and after,
 and per-step timeouts, exit codes, GNU `time` figures, and memory-sampler peaks. Steps run
 under `timeout --kill-after` using the limits declared in `instrument_route.py` (derived
-from Q38f's 4,402 s import and Q38e's 378 s property run, with a 15-minute job margin). A
+from Q38f's 4,402 s import and Q38e's 378 s property run, with a 15-minute
+staging-and-upload margin per job and the `seed` job bounded by GitHub's 360-minute
+hosted maximum less a 5-minute margin). A
 background sampler logs peak single-process RSS, process-tree RSS, free disk, and load
 average every minute; `report.json`, the job summary, and `instrument-ci read` report the
 larger of GNU `time`'s `maxrss_kb` and the sampler's single-process peak alongside both
@@ -558,18 +562,21 @@ raw figures and the tree total. Any step that hits its timeout, exhausts disk or
 **Staging.** Each job's staging and upload steps run under `always()` using the
 dispatching commit's `instrument_route.py` (which imports only the standard library,
 `vos.receipts`, and `vos.env`, and never executes code from a refused target revision).
-Staging copies only allowlisted regular files (`.json`, `.log`, `.txt`, `.lock`,
-`.journal`) up to 64 MiB each and 256 MiB total, rejecting files with Wasm/ELF magic or
-NUL bytes so no switches, build trees, `.vo` objects, binaries, or caches are uploaded.
+Staging copies only regular files on the allowlist of `.json`, `.log`, `.txt`, `.lock`
+and `.journal` files, excluding any file that holds more than 64 MiB, would take the
+artifact past 256 MiB, or carries Wasm/ELF magic or NUL bytes so no switches, build
+trees, `.vo` objects, binaries, or caches are uploaded.
 Artifacts are named by job and revision and retained for 30 days.
 
 **Reading.** `run.py instrument-ci read --run ID` downloads and safely extracts artifacts
-under `out/instrument-ci/<run id>/` (enforcing the allowlist and 256 MiB bound),
+under `out/instrument-ci/<run id>/` (enforcing the allowlist and refusing artifacts of
+more than 256 MiB),
 re-verifies job receipts against `report.json`, and prints the run verdict, URL, tested
 revisions, runner images, and step durations/peaks. It also checks whether route inputs
 changed between the candidate's `source_revision`, the dispatching commit, and (when
 `--closing` and `--closing-path` are given) the closing commit, refusing runs that did not
-pass, lack a build export, or modified unexpected route inputs. Route inputs comprise the
+pass, lack a build export, compared a base in a run whose sample is not 20, or modified
+unexpected route inputs. Route inputs comprise the
 workflow, `bootstrap_instrument.py`, `instrument_route.py`, `opam_client.py`, `gallina.py`,
 `quickchick.py`, `seed.py`, `provision.py`, `env.py`, `proofs.py`, `seeded.py`,
 `mutate.py` (and their transitive `vos` imports), `tools/run.py`, `tools/pyproject.toml`,
