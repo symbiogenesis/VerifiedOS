@@ -61,19 +61,30 @@ set(schema_file "${CMAKE_BINARY_DIR}/sail_riscv_config_schema.json")
 if (COVERAGE)
     set(branch_info_file "${c_model_no_ext}.branch_info")
     set(coverage_args "--c-coverage" ${branch_info_file})
+    set(coverage_cache_flag "--branch-info" ${branch_info_file})
 else()
     set(branch_info_file)
     set(coverage_args)
+    set(coverage_cache_flag)
 endif()
 
 sail_generated_command(
     STAMP "${CMAKE_CURRENT_BINARY_DIR}/cpp.stamp"
-    DEPENDS ${sail_srcs} ${project_file}
+    DEPENDS ${sail_srcs} ${project_file} "${CMAKE_CURRENT_SOURCE_DIR}/run_sail_cached.py"
     OUTPUTS ${c_model} ${c_model_header} ${branch_info_file} ${schema_file}
     COMMENT "Building C++ code from Sail model"
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
     COMMAND
-        ${SAIL_BIN}
+        ${Python3_EXECUTABLE}
+        "${CMAKE_CURRENT_SOURCE_DIR}/run_sail_cached.py"
+        --sail ${SAIL_BIN}
+        --work-dir "${CMAKE_CURRENT_SOURCE_DIR}"
+        --project-file "${CMAKE_CURRENT_SOURCE_DIR}/${project_file}"
+        --loader-identity "${VOS_SAIL_LOADER_IDENTITY}"
+        --out-prefix "${c_model_no_ext}"
+        --schema "${schema_file}"
+        ${coverage_cache_flag}
+        --
         ${sail_common}
         # Output file (without extension).
         -o ${c_model_no_ext}

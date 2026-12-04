@@ -331,6 +331,15 @@ def _symlink_selection() -> None:
         alias.unlink()
         alias.symlink_to(other)
         _refuses(subject.validate, original)
+        sibling = at.root / ".vos_src"
+        sibling.symlink_to(at.source)
+        sibling_dep = at.build / "../.vos_src" / at.header.name
+        at.deps[-1] = sibling_dep
+        through_sibling = subject.capture(at.build, at.source)
+        key = str(sibling / at.header.name)
+        ensure(key in through_sibling["files"]
+               and through_sibling["targets"][key] == str(at.header.resolve()),
+               f"sibling symlink dependency must resolve and hash the real header, got {through_sibling['targets']}")
 
 
 def _native_fixture(compiler_args: list[str] | None = None) -> None:

@@ -44,7 +44,7 @@ import tempfile
 import threading
 import time
 import uuid
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Generator, Iterable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from types import ModuleType
@@ -308,7 +308,8 @@ def _prepared_options(e: env.Environment, build_dir: Path, *, source_only: bool 
     from vos import model_dependencies
 
     options = [] if source_only else model_dependencies.prepare(
-        e.model, build_dir, offline=e.model_offline, cache_root=e.lane_root / "model-dependencies")
+        e.model, build_dir, offline=e.model_offline,
+        cache_root=e.build_root / "shared-cache" / "model-dependencies")
     identity = json.dumps({"generator": _generator_identity(), "memo_binding": 1},
                           sort_keys=True, separators=(",", ":"))
     digest = hashlib.sha256(identity.encode("utf-8")).hexdigest()
@@ -336,8 +337,9 @@ def cmd_dependencies(e: env.Environment, args: argparse.Namespace) -> int:
     directory = e.fast_build_dir if args.fast else e.build_dir
     lock = env.build_lock(directory)
     try:
-        flags = model_dependencies.prepare(e.model, directory, offline=e.model_offline,
-                                           cache_root=e.lane_root / "model-dependencies")
+        flags = model_dependencies.prepare(
+            e.model, directory, offline=e.model_offline,
+            cache_root=e.build_root / "shared-cache" / "model-dependencies")
     except (OSError, ValueError, RuntimeError) as err:
         print(f"model preparation refused: {err}", file=sys.stderr)
         return 1
@@ -373,12 +375,14 @@ def cmd_typecheck(e: env.Environment, args: argparse.Namespace) -> int:
     _require("sail", SAIL_HOW)
     solver = _solver_identity()
     primary_fast = e.build_root / f"{env.MODEL_TREE}-fast"
+    shared_memos = _shared_memo_dir(e, solver)
     memo_donors = [
         e.primary_typecheck_cache,
         e.build_dir / BUILD_MEMO,
         e.fast_build_dir / BUILD_MEMO,
         e.primary_build_dir / BUILD_MEMO,
         primary_fast / BUILD_MEMO,
+        shared_memos / "sail_smt_cache",
     ]
     # Lock the lane's typecheck memo cache because Sail rewrites it whole on exit.
     with env.hold_lock(e.typecheck_cache, "a typecheck"):
@@ -390,6 +394,7 @@ def cmd_typecheck(e: env.Environment, args: argparse.Namespace) -> int:
             cwd=e.model / "model", check=False).returncode
         if not code:
             _seal_memos(solver, e.typecheck_cache)
+            _publish_shared_memo(e.typecheck_cache, shared_memos / "sail_smt_cache", solver)
         return code
 
 
@@ -449,6 +454,7 @@ def cmd_bundle(e: env.Environment, args: argparse.Namespace) -> int:
         if code:
             return code
         _seal_memos(solver, build_dir / BUILD_MEMO)
+        _publish_shared_memo(build_dir / BUILD_MEMO, _shared_memo_dir(e, solver) / "sail_smt_cache", solver)
         if not written.is_file():
             print(f"sail exited 0 and wrote no {written}", file=sys.stderr)
             return 1
@@ -513,9 +519,10 @@ def cmd_emit(e: env.Environment, args: argparse.Namespace) -> int:
         if _configure(e, build_dir, source_only=source_only):
             return 1
         if env.stage("emit", ["cmake", "--build", str(build_dir), "-j", str(e.jobs),
-                              "--target", EMIT_TARGET]):
+                              "--target", EMIT_TARGET], add_env=_sail_cache_env(e)):
             return 1
         _seal_memos(solver, build_dir / BUILD_MEMO)
+        _publish_shared_memo(build_dir / BUILD_MEMO, _shared_memo_dir(e, solver) / "sail_smt_cache", solver)
         from vos import config
 
         code, lines = config.validate(build_dir / SCHEMA, e.profile)
@@ -606,6 +613,7 @@ def cmd_rocq(e: env.Environment, args: argparse.Namespace) -> int:
         try:
             _settled(e, build_dir, code, listed, before, sail, z3, tools)
             _seal_memos(solver, build_dir / BUILD_MEMO)
+            _publish_shared_memo(build_dir / BUILD_MEMO, _shared_memo_dir(e, solver) / "sail_smt_cache", solver)
             payload = rocqterm.receipt(
                 command=rocqterm.placeheld(argv, build_dir, e.root), tools=tools,
                 read=before, checkout=checkout, tree=build_dir, started=started,
@@ -641,8 +649,8 @@ def cmd_build(e: env.Environment, args: argparse.Namespace) -> int:
     if args.fast:
         build_dir = e.fast_build_dir
         log = e.log("model-build-fast")
-        extra = ["-DCMAKE_CXX_FLAGS_RELWITHDEBINFO=-O2 -DNDEBUG",
-                 "-DCMAKE_C_FLAGS_RELWITHDEBINFO=-O2 -DNDEBUG"]
+        extra = ["-DCMAKE_CXX_FLAGS_RELWITHDEBINFO=-O3 -DNDEBUG",
+                 "-DCMAKE_C_FLAGS_RELWITHDEBINFO=-O3 -DNDEBUG"]
     else:
         build_dir, log, extra = e.build_dir, e.log("model-build"), []
 
@@ -890,22 +898,23 @@ def _build_locked(e: env.Environment, build_dir: Path, log: Path,
         early: _EarlyRun | None = None
         try:
             if not code:
-                if beside:
-                    with contextlib.suppress(OSError):
-                        early = _EarlyRun(["ctest", "--test-dir", str(build_dir),
-                                           "-R", f"^{EARLY_TEST}$", "--output-on-failure"],
-                                          time.perf_counter())
-                code = stages["build"] = env.stage(
-                    "build", ["cmake", "--build", str(build_dir), "-j", str(e.jobs)],
-                    stdout=handle, stderr=handle, add_env={"NINJA_STATUS": NINJA_STATUS})
-                handle.write(f"BUILD_EXIT={code}\n")
-                handle.flush()
-                if code and early is not None:
-                    early.wait()
-                elif not code:
-                    code = stages["ctest"] = _ctest_stage(e, build_dir, handle, early)
-                    handle.write(f"CTEST_EXIT={code}\n")
+                with _scoped_env(_ccache_build_env(e, build_dir)):
+                    if beside:
+                        with contextlib.suppress(OSError):
+                            early = _EarlyRun(["ctest", "--test-dir", str(build_dir),
+                                               "-R", f"^{EARLY_TEST}$", "--output-on-failure"],
+                                              time.perf_counter())
+                    code = stages["build"] = env.stage(
+                        "build", ["cmake", "--build", str(build_dir), "-j", str(e.jobs)],
+                        stdout=handle, stderr=handle, add_env={"NINJA_STATUS": NINJA_STATUS})
+                    handle.write(f"BUILD_EXIT={code}\n")
                     handle.flush()
+                    if code and early is not None:
+                        early.wait()
+                    elif not code:
+                        code = stages["ctest"] = _ctest_stage(e, build_dir, handle, early)
+                        handle.write(f"CTEST_EXIT={code}\n")
+                        handle.flush()
             handle.write("ALL_DONE\n")
         finally:
             if early is not None:
@@ -920,6 +929,9 @@ def _build_locked(e: env.Environment, build_dir: Path, log: Path,
         try:
             if solver is not None:
                 _seal_memos(solver, build_dir / BUILD_MEMO, build_dir / PROPERTY_MEMO_PATH)
+                shared = _shared_memo_dir(e, solver)
+                _publish_shared_memo(build_dir / BUILD_MEMO, shared / "sail_smt_cache", solver)
+                _publish_shared_memo(build_dir / PROPERTY_MEMO_PATH, shared / PROPERTY_MEMO, solver)
             native_inputs = _native_finish(e, build_dir, native_before)
             receipts.write(build_dir / native_build.STAMP, native_inputs)
             artifacts = build_artifacts(build_dir, e.model)
@@ -975,11 +987,97 @@ def _solver_identity() -> str:
     return receipts.digest(env.pinned_z3())
 
 
+@contextlib.contextmanager
+def _scoped_env(updates: dict[str, str]) -> Generator[None]:
+    previous = {k: os.environ.get(k) for k in updates}
+    os.environ.update(updates)
+    try:
+        yield
+    finally:
+        for k, old in previous.items():
+            if old is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = old
+
+
+def _sail_cache_env(e: env.Environment) -> dict[str, str]:
+    """Return environment enabling the shared Sail emission cache unless overridden."""
+    if "VOS_SAIL_CACHE_DIR" in os.environ:
+        return {"VOS_SAIL_CACHE_DIR": os.environ["VOS_SAIL_CACHE_DIR"]}
+    return {"VOS_SAIL_CACHE_DIR": str(e.build_root / "shared-cache" / "sail-cache")}
+
+
+def _ccache_build_env(e: env.Environment, build_dir: Path) -> dict[str, str]:
+    """Prepare sibling source symlink and ccache/Sail cache env for cross-worktree reuse."""
+    env_vars = _sail_cache_env(e)
+    if sys.platform == "win32" or not e.model.exists():
+        return env_vars
+    parent = build_dir.parent.resolve()
+    parent.mkdir(parents=True, exist_ok=True)
+    source_root = e.model.resolve()
+    slink = parent / ".vos_src"
+    need_link = True
+    try:
+        if slink.is_symlink() and slink.resolve(strict=False) == source_root:
+            need_link = False
+    except OSError:
+        need_link = True
+    if need_link:
+        tmp_link = parent / f".vos_src.{os.getpid()}"
+        tmp_link.unlink(missing_ok=True)
+        tmp_link.symlink_to(source_root)
+        tmp_link.replace(slink)
+    env_vars.update({
+        "CCACHE_BASEDIR": str(parent),
+        "CCACHE_NOHASHDIR": "1",
+        "CCACHE_SLOPPINESS": "include_file_mtime,time_macros",
+        "VOS_CCACHE_SRC_ROOT": str(source_root),
+        "VOS_CCACHE_SRC_LINK": str(slink),
+    })
+    return env_vars
+
+
+def _shared_memo_dir(e: env.Environment, solver: str) -> Path:
+    return e.build_root / "shared-cache" / "smt-memos" / solver
+
+
+def _publish_shared_memo(source: Path, dest: Path, solver: str) -> None:
+    """Publish a sealed memo to the shared solver pool if it grows or initializes it."""
+    from vos import receipts
+
+    digest = _memo_digest(source, solver)
+    if digest is None:
+        return
+    try:
+        src_size = source.stat().st_size
+    except OSError:
+        return
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    with env.hold_lock(dest, "shared memo publication"):
+        if _memo_digest(dest, solver) is not None:
+            try:
+                if dest.stat().st_size >= src_size:
+                    return
+            except OSError:
+                pass
+        try:
+            data = source.read_bytes()
+        except OSError:
+            return
+        if hashlib.sha256(data).hexdigest() != digest:
+            return
+        with receipts.atomic_path(dest) as pending:
+            pending.write_bytes(data)
+        _stamp_memo(dest, solver, digest)
+
+
 def _seed_tree(e: env.Environment, target: Path, *, with_tests: bool = True) -> str:
     """Seed this tree with matching memo copies and optional verified test suites."""
     solver = _solver_identity()
     primary_fast = e.build_root / f"{env.MODEL_TREE}-fast"
     primary_source = e.build_root / f"{env.MODEL_TREE}-source"
+    shared_memos = _shared_memo_dir(e, solver)
     candidates = (e.build_dir, e.fast_build_dir, e.source_build_dir,
                   e.primary_build_dir, primary_fast, primary_source)
     seen: set[Path] = set()
@@ -988,8 +1086,11 @@ def _seed_tree(e: env.Environment, target: Path, *, with_tests: bool = True) -> 
         if directory != target and directory not in seen and directory.is_dir():
             seen.add(directory)
             donors.append(directory)
-    _seed_smt_cache(donors, target, solver, with_properties=with_tests,
-                    extra_memos=(e.typecheck_cache, e.primary_typecheck_cache))
+    _seed_smt_cache(
+        donors, target, solver, with_properties=with_tests,
+        extra_memos=(shared_memos / "sail_smt_cache", e.typecheck_cache, e.primary_typecheck_cache),
+        extra_property_memos=(shared_memos / PROPERTY_MEMO,),
+    )
     if with_tests:
         _seed_test_data(donors, target, e.model)
     return solver
@@ -997,7 +1098,8 @@ def _seed_tree(e: env.Environment, target: Path, *, with_tests: bool = True) -> 
 
 def _seed_smt_cache(donors: list[Path], target: Path, solver: str,
                     *, with_properties: bool = True,
-                    extra_memos: Iterable[Path] = ()) -> None:
+                    extra_memos: Iterable[Path] = (),
+                    extra_property_memos: Iterable[Path] = ()) -> None:
     """Seed `target`'s build and property SMT memo caches by copying from `donors`.
 
     Sail's `sail_smt_cache` is rewritten whole without locking on exit, so caches are
@@ -1006,8 +1108,9 @@ def _seed_smt_cache(donors: list[Path], target: Path, solver: str,
     build_memo = target / BUILD_MEMO
     _seed_cache_file([*(d / BUILD_MEMO for d in donors), *extra_memos], build_memo, solver)
     if with_properties:
-        _seed_cache_file([*(d / PROPERTY_MEMO_PATH for d in donors), build_memo],
-                         target / PROPERTY_MEMO_PATH, solver)
+        _seed_cache_file(
+            [*(d / PROPERTY_MEMO_PATH for d in donors), *extra_property_memos, build_memo],
+            target / PROPERTY_MEMO_PATH, solver)
 
 
 def _memo_sidecar(memo: Path) -> Path:
