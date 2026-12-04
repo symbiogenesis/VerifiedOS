@@ -110,3 +110,26 @@ target contract and replacement duties are accepted. M1.10 qualifies the
 resident closure after M8a. The contained CHERI-CompCert/Sail route supports
 the first-slice and copy-service evaluations during that work.
 [Native backend plan](https://github.com/symbiogenesis/VelaLang/blob/d781e97e8e7571f08ae4be7e80ac9689eaca19a3/PLAN.md#q25dd) · [VerifiedOS sequencing](../../../PLAN.md#sequencing)
+
+### VerifiedOS inputs for native IR review
+
+The native IR's scalar target is the frozen instruction profile and the
+composition's purecap ABI. At calls, the IR interpretation must account for
+the protected entry and return, tag-preserving argument and stack transfers,
+and capability grants. Q35p and Q35b supply the qualified memory bindings and
+canonical emitted term. Q25dh consumes those identities for instruction
+selection and linkage. Q25di joins contextual, leakage and cost preservation
+to the artifact-level certificate and source correspondence for the exact
+bytes. [Instruction profile](../../hardware/isa-profile.md) ·
+[Purecap calls and returns](../contracts/purecap-abi.md#4-calls-and-returns) ·
+[Canonical qualification](../../assurance/sail-memory-bindings.md#bound-and-remaining-acceptance) ·
+[Final-byte correspondence](../../spec.md#r-05-026)
+
+For the resident closure, Q25dj and Q25dk establish the distributable producer
+and reviewed self-build chain. M1.10 joins that chain to the on-device TAL and
+CIC verdicts and the measured bootstrap root. Any replacement of the required
+TCB or certifying Rust producers also needs a register decision covering their
+shared backend and lowering duties, with checked evidence for any moved
+consumer. [Resident qualification](#5-evidence-required-for-on-device-offline-self-build) ·
+[Required compiler duties](../../spec.md#r-18-014) ·
+[Replacement review](https://github.com/symbiogenesis/VelaLang/blob/d781e97e8e7571f08ae4be7e80ac9689eaca19a3/docs/assurance/compiler-route-contract.md#conditional-amendment-and-reviewer-requirements)
