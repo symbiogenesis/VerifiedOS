@@ -150,14 +150,19 @@ def main(argv: list[str] | None = None) -> int:
     copy = commands.add_parser("export-staged-copy", suggest_on_error=True,
                                help="reassemble a retained copy-service development product")
     copy.add_argument("archive", type=Path, help="native retained Q25bb archive directory")
-    code_object = copy.add_mutually_exclusive_group()
-    code_object.add_argument("--code-object", help="publish the exact raw development code object under out/")
-    code_object.add_argument("--check-code-object", help="check an existing raw development code object under out/")
-    code_object.add_argument("--check-composed", nargs=3, metavar=("RECIPE", "STORE", "ELF"),
-                             help="check retained copy-service code and ABI in a composed fixed-package ELF")
-    copy.add_argument("--configuration", help="check composed package placement against this target memory map")
     copy.add_argument("--check-placement", action="append", type=lambda value: int(value, 0),
                       help="check unchanged RX bytes and symbol offsets at a translated base (repeatable)")
+    qualified_copy = commands.add_parser("export-qualified-copy", suggest_on_error=True,
+                                         help="replay the retained Q39-qualified copy-service product")
+    qualified_copy.add_argument("prepared", type=Path, help="retained copy-package input directory")
+    qualified_copy.add_argument("target", type=Path, help="retained copy-package target directory")
+    for command in (copy, qualified_copy):
+        code_object = command.add_mutually_exclusive_group()
+        code_object.add_argument("--code-object", help="publish the exact raw development code object under out/")
+        code_object.add_argument("--check-code-object", help="check an existing raw development code object under out/")
+        code_object.add_argument("--check-composed", nargs=3, metavar=("RECIPE", "STORE", "ELF"),
+                                 help="check retained copy-service code and ABI in a composed fixed-package ELF")
+        command.add_argument("--configuration", help="check composed package placement against this target memory map")
     select = commands.add_parser("check-staged-boot-product", suggest_on_error=True, help="replay a retained product selection against actual bytes")
     select.add_argument("source")
     select.add_argument("--products", required=True)
@@ -215,14 +220,19 @@ def main(argv: list[str] | None = None) -> int:
                               "payload": record["payload"], "installed_mapping": record["installed_mapping"],
                               "production_admission": False, "final_target_acceptance": False}, indent=2))
             return 0
-        if args.command == "export-staged-copy":
+        if args.command in ("export-staged-copy", "export-qualified-copy"):
             if args.configuration is not None and args.check_composed is None:
                 raise production.CompositionError("--configuration requires --check-composed")
             composed = (None if args.check_composed is None else
                         composition_copy.ComposedImage(*args.check_composed, configuration=args.configuration))
-            record = composition_copy.export(root, args.archive, code_object=args.code_object,
-                                             check_code_object=args.check_code_object,
-                                             check_placements=args.check_placement or (), composed_image=composed)
+            if args.command == "export-qualified-copy":
+                record = composition_copy.export_qualified(
+                    root, args.prepared, args.target, code_object=args.code_object,
+                    check_code_object=args.check_code_object, composed_image=composed)
+            else:
+                record = composition_copy.export(root, args.archive, code_object=args.code_object,
+                                                 check_code_object=args.check_code_object,
+                                                 check_placements=args.check_placement or (), composed_image=composed)
             print(composer.canonical_bytes(record).decode(), end="")
             return 0
         if args.command == "check-staged-boot-product":

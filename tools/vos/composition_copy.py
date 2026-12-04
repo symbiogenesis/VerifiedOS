@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Reassemble the complete retained copy-service development product without its caller."""
+"""Reassemble complete retained copy-service products without their callers."""
 
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -7,7 +7,17 @@ from itertools import pairwise
 from pathlib import Path
 from typing import Any, Final, NotRequired, TypedDict
 
-from vos import asm, compiler_diff, copy_envelope, fixed_boot, fixed_composition, package_artifacts
+from vos import (
+    asm,
+    compiler_diff,
+    compiler_provenance,
+    copy_envelope,
+    copy_package,
+    dialect,
+    fixed_boot,
+    fixed_composition,
+    package_artifacts,
+)
 from vos import composition as production
 from vos.atomic import atomic_path
 from vos.copy_package_sources import ADAPTERS
@@ -16,6 +26,14 @@ RECEIPT: Final = (
     "docs/implementation/retained-evidence/holdfast-q25bb-standalone-assembly-20261125/report.json"
 )
 MANIFEST_SHA256: Final = "566158ee04d4b70fbd5a54928357a98d1f0945c16da5ffa1f3ba94b5b294d34b"
+QUALIFIED_ACTIVATION: Final = (
+    "docs/implementation/retained-evidence/m71a-qualified-copy-activation-20261204/report.json"
+)
+QUALIFIED_ACTIVATION_SHA256: Final = "a5c3798cc9ce8574e675077013b9047e0893bee880cdb2a3b2553ab04ed504de"
+COMPILER_QUALIFICATION: Final = (
+    "docs/implementation/retained-evidence/q39/validator-repair-qualification-20261203/report.json"
+)
+COMPILER_QUALIFICATION_SHA256: Final = "11c6b271505f330f6ab3576c557edc8acacf8e8ed222c32b1a9c259f9ef016e9"
 
 
 @dataclass(frozen=True)
@@ -52,9 +70,9 @@ class _CodeRegion(TypedDict):
 
 
 class _Layout(TypedDict):
-    comparison_base: int
+    comparison_base: NotRequired[int]
     regions: list[_CodeRegion]
-    members: dict[str, dict[str, int | str]]
+    members: NotRequired[dict[str, dict[str, int | str]]]
     public_entry_offsets: dict[str, int]
     checked_code_bases: NotRequired[list[int]]
 
@@ -86,25 +104,42 @@ def _assemble(stream: str, harness: copy_envelope.ElfImage,
         "public_entry_offsets": {name: address - start for address, name in entries.items()},
     }
     if check_placements:
-        bases = list(check_placements)
-        if (any(type(base) is not int or base < 0 or base % 4
-                or base + len(executable) > package_artifacts.ADDRESS_LIMIT for base in bases)
-                or len(set(bases)) != len(bases) or start in bases):
-            raise production.CompositionError(
-                "copy development placements must be distinct translated 32-bit instruction boundaries "
-                "inside the physical address range")
-        for base in bases:
-            translated = asm.Assembler(stream, "copy-service development placement", text_base=base,
-                                       data_base=harness.data_base)
-            (placed_text, placed_data), placed_symbols, _ = translated.assemble()
-            expected_placement = {name: (section, base + address - start)
-                                  for name, (section, address) in symbols.items()}
-            if (placed_text.data != executable or placed_data.data
-                    or placed_symbols != expected_placement):
-                raise production.CompositionError(
-                    f"copy development placement at {base:#x} changes RX bytes, sections or symbol offsets")
-        layout["checked_code_bases"] = bases
+        layout["checked_code_bases"] = _check_layouts(
+            stream, executable, symbols, start, harness.data_base, check_placements)
     return layout
+
+
+def _check_layouts(stream: str, code: bytes, symbols: dict[str, tuple[str, int]],
+                   start: int, data_base: int, check_placements: Sequence[int]) -> list[int]:
+    bases = list(check_placements)
+    if (any(type(base) is not int or base < 0 or base % 4
+            or base + len(code) > package_artifacts.ADDRESS_LIMIT for base in bases)
+            or len(set(bases)) != len(bases) or start in bases):
+        raise production.CompositionError(
+            "copy development placements must be distinct translated 32-bit instruction boundaries "
+            "inside the physical address range")
+    for base in bases:
+        translated = asm.Assembler(stream, "copy-service development placement", text_base=base,
+                                   data_base=data_base)
+        (placed_text, placed_data), placed_symbols, _ = translated.assemble()
+        expected_placement = {name: (section, base + address - start)
+                              for name, (section, address) in symbols.items()}
+        if placed_text.data != code or placed_data.data or placed_symbols != expected_placement:
+            raise production.CompositionError(
+                f"copy development placement at {base:#x} changes RX bytes, sections or symbol offsets")
+    return bases
+
+
+def _retained_report(root: Path, inputs: dict[Path, bytes], relative: str,
+                     manifest_sha: str) -> dict[str, Any]:
+    path = root / relative
+    manifest_path = path.with_name("manifest.json")
+    manifest = _object(manifest_path, _capture(inputs, manifest_path, manifest_sha))
+    reference = manifest["files"][path.name]
+    raw = _capture(inputs, path, reference["sha256"])
+    if reference["path"] != path.name or reference["bytes"] != len(raw):
+        raise production.CompositionError(f"copy development report differs from the retained manifest: {path}")
+    return _object(path, raw)
 
 
 def _stable(inputs: dict[Path, bytes]) -> None:
@@ -158,7 +193,9 @@ def _bind_composed(root: Path, composed: ComposedImage, layout: _Layout,
                    inputs: dict[Path, bytes]) -> dict[str, object]:
     region = layout["regions"][0]
     executable = bytes.fromhex(region["hex"])
-    permitted = {layout["comparison_base"], *layout.get("checked_code_bases", [])}
+    permitted = set(layout.get("checked_code_bases", []))
+    if "comparison_base" in layout:
+        permitted.add(layout["comparison_base"])
     member: dict[str, object] = {}
     static_storage: dict[str, object] = {}
     configuration = None
@@ -220,13 +257,7 @@ def export(root: Path, archive: Path, *, code_object: str | None = None,
     archive = archive.absolute()
     inputs: dict[Path, bytes] = {}
     report_path = root / RECEIPT
-    manifest_path = report_path.with_name("manifest.json")
-    manifest = _object(manifest_path, _capture(inputs, manifest_path, MANIFEST_SHA256))
-    report_ref = manifest["files"]["report.json"]
-    report_raw = _capture(inputs, report_path, report_ref["sha256"])
-    if report_ref["path"] != report_path.name or report_ref["bytes"] != len(report_raw):
-        raise production.CompositionError("copy development report differs from the retained manifest")
-    report = _object(report_path, report_raw)
+    report = _retained_report(root, inputs, RECEIPT, MANIFEST_SHA256)
     if (report["qualified_producer"] is not False or report["installed_entry"] is not None
             or report["production_admission"] is not False):
         raise production.CompositionError("copy development receipt has an unexpected acceptance claim")
@@ -256,7 +287,7 @@ def export(root: Path, archive: Path, *, code_object: str | None = None,
         "schema_version": 1,
         "kind": "retained-copy-development-export",
         "member": "copy-service",
-        "assembly_receipt": {"path": RECEIPT, "sha256": production.digest(report_raw)},
+        "assembly_receipt": {"path": RECEIPT, "sha256": production.digest(inputs[report_path])},
         "source_record_sha256": report["source_record_sha256"],
         "compiler_stream_sha256": production.digest(compiled_raw),
         "adapter_sha256": report["adapters"],
@@ -266,6 +297,12 @@ def export(root: Path, archive: Path, *, code_object: str | None = None,
         "qualified_producer": False,
         "production_admission": False,
     }
+    return _finish_export(root, inputs, layout, result, code_object, check_code_object, composed_image)
+
+
+def _finish_export(root: Path, inputs: dict[Path, bytes], layout: _Layout,
+                   result: dict[str, object], code_object: str | None, check_code_object: str | None,
+                   composed_image: ComposedImage | None) -> dict[str, object]:
     if composed_image is not None:
         result["composed_image"] = _bind_composed(root, composed_image, layout, inputs)
     relative = code_object if code_object is not None else check_code_object
@@ -282,3 +319,89 @@ def export(root: Path, archive: Path, *, code_object: str | None = None,
             raise production.CompositionError("copy development code object differs from retained RX bytes")
     result["code_object"] = {"path": relative, "bytes": region["length"], "sha256": region["sha256"]}
     return result
+
+
+def export_qualified(root: Path, prepared: Path, target: Path, *,
+                     code_object: str | None = None, check_code_object: str | None = None,
+                     composed_image: ComposedImage | None = None) -> dict[str, object]:
+    """Replay the qualified retained stream and bind its complete RX placement."""
+    if sum(item is not None for item in (code_object, check_code_object, composed_image)) > 1:
+        raise production.CompositionError("choose one copy product handoff")
+    root = root.resolve()
+    prepared, target = prepared.absolute(), target.absolute()
+    inputs: dict[Path, bytes] = {}
+    activation = _retained_report(root, inputs, QUALIFIED_ACTIVATION, QUALIFIED_ACTIVATION_SHA256)
+    qualification = _retained_report(root, inputs, COMPILER_QUALIFICATION, COMPILER_QUALIFICATION_SHA256)
+    artifacts = {Path(path).name: sha for path, sha in activation["inputs_sha256"].items()}
+    record_path = target / copy_package.TARGET_RECORD
+    record = _object(record_path, _capture(inputs, record_path, artifacts[record_path.name]))
+    raw = _capture(inputs, target / copy_package.TARGET_STREAM, artifacts[copy_package.TARGET_STREAM])
+    if (record["format"] != "verifiedos-copy-package-target-1" or record["member"] != "copy-service"
+            or record["assembly_sha256"] != production.digest(raw)
+            or record["installed_entry_set"] is not None or record["production_admission"] is not False):
+        raise production.CompositionError("qualified copy target record does not bind the standalone stream")
+    lock = root / compiler_provenance.LOCK
+    _capture(inputs, lock)
+    producer = compiler_provenance.portable(record["compiler_provenance"], lock)
+    if not any(item["passed"] is True and all(item[key] == producer[key] for key in (
+            "compiler_sha256", "revision", "source_count", "build_receipt"))
+            for item in qualification["compiler_provenance_read_verdict"].values()):
+        raise production.CompositionError("copy producer differs from the qualified Q39 compiler")
+
+    source_path = prepared / copy_package.RECORD
+    source = _object(source_path, _capture(inputs, source_path, record["source_record_sha256"]))
+    if set(source["sources"]) != set(copy_package.source_paths(root)):
+        raise production.CompositionError("qualified copy source population differs from the current recipe")
+    for relative, expected in source["sources"].items():
+        _capture(inputs, root / relative, expected)
+    adapters = [_capture(inputs, prepared / name, source["outputs"][name]) for name in ADAPTERS]
+    suffix = b"\n" + b"\n".join(adapters)
+    target_components = {"compiled_c": production.digest(raw[:-len(suffix)]),
+                         **{name: production.digest(data) for name, data in zip(ADAPTERS, adapters, strict=True)}}
+    if not raw.endswith(suffix) or target_components != record["components_sha256"]:
+        raise production.CompositionError("qualified copy stream differs from its complete compiler and adapter inputs")
+
+    table = root / dialect.TABLE_PATH
+    table_raw = _capture(inputs, table)
+    if dialect._load(root) != dialect.TABLE:
+        raise production.CompositionError("qualified copy assembler loaded a different dialect table")
+    stream = compiler_diff.normalize(raw.decode("utf-8"))
+    assembler = asm.Assembler(stream, "qualified copy-service export")
+    sections, symbols, _ = assembler.assemble()
+    text, data = sections
+    code = bytes(text.data)
+    entries = {name: address - text.addr for name, (section, address) in symbols.items()
+               if name in copy_envelope.PUBLIC_ENTRIES and section == ".text"}
+    observed = {
+        "dialect_table_sha256": production.digest(table_raw), "instructions": len(assembler.sites),
+        "public_entry_offsets": entries,
+        "sections": {section.name: {"address": section.addr, "bytes": len(section.data),
+                                    "sha256": production.digest(section.data)} for section in sections},
+    }
+    if (not code or data.data or set(entries) != set(copy_envelope.PUBLIC_ENTRIES)
+            or package_artifacts.canonical(observed) != package_artifacts.canonical(record["assembly_observation"])):
+        raise production.CompositionError("qualified copy reassembly differs from its recorded RX/ABI population")
+    bases = []
+    identity = production.digest(code)
+    for name in ("lower", "upper"):
+        run = activation["results"][name]
+        if run["htif_exit"] != 0 or run["code_sha256"] != identity or run["code_bytes"] != len(code):
+            raise production.CompositionError("qualified copy activation does not bind the reassembled code")
+        bases.append(int(run["copy_base"], 16))
+    layout: _Layout = {
+        "regions": [{"offset": 0, "length": len(code), "permissions": "rx", "sha256": identity, "hex": code.hex()}],
+        "public_entry_offsets": entries,
+        "checked_code_bases": _check_layouts(stream, code, symbols, text.addr, data.addr, bases),
+    }
+    result: dict[str, object] = {
+        "schema_version": 1, "kind": "retained-copy-qualified-export", "member": "copy-service",
+        "activation_receipt": {"path": QUALIFIED_ACTIVATION,
+                               "sha256": production.digest(inputs[root / QUALIFIED_ACTIVATION])},
+        "qualification_receipt": {"path": COMPILER_QUALIFICATION,
+                                  "sha256": production.digest(inputs[root / COMPILER_QUALIFICATION])},
+        "target_record_sha256": production.digest(inputs[record_path]),
+        "source_record_sha256": record["source_record_sha256"],
+        "assembly_sha256": record["assembly_sha256"], "compiler_provenance": producer,
+        **layout, "installed_entry": None, "qualified_producer": True, "production_admission": False,
+    }
+    return _finish_export(root, inputs, layout, result, code_object, check_code_object, composed_image)
