@@ -21,6 +21,8 @@ from vos.cli import composer as cli
 
 REPORT = "out/mmode-byte-export.json"
 
+INDEPENDENT_CASES = True
+
 
 def _export(root: Path, output: str = REPORT) -> dict[str, Any]:
     return cast("dict[str, Any]", composition_mmode.export_mmode(root, OUTPUT, CATALOG, output))

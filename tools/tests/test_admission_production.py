@@ -34,6 +34,8 @@ INSTALL_BLOCKERS = {
     "CicCheckerUnavailable": ("M7.1c", ["R-06-008", "R-06-010"]),
 }
 
+INDEPENDENT_CASES = True
+
 
 def _record(root: Path) -> dict[str, object]:
     return production.make_record(root, composition.EXAMPLE, PROJECTIONS, BUILD, IMAGE, GRAPH)

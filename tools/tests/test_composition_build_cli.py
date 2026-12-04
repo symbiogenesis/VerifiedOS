@@ -20,6 +20,8 @@ ARTIFACTS = "products/artifact-paths.json"
 GRAPH = "products/graph.json"
 IMAGE = "products/image.bin"
 
+INDEPENDENT_CASES = True
+
 
 @contextmanager
 def _products() -> Generator[Path]:

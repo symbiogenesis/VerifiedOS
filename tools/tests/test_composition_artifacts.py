@@ -22,6 +22,8 @@ from tests.test_composition_build_cli import (
 from vos import boot
 from vos import composition as c
 
+INDEPENDENT_CASES = True
+
 
 def _snapshot(root: Path) -> dict[Path, bytes]:
     return {path: path.read_bytes() for path in root.rglob("*") if path.is_file()}

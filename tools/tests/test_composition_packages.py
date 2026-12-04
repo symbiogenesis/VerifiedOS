@@ -20,6 +20,8 @@ from tests.test_composition_build_cli import PROJECT, _build, _check, _products
 from vos import boot, composer
 from vos import composition as c
 
+INDEPENDENT_CASES = True
+
 
 def _inventory(root: Path, raw: dict[str, Any], member: str = "supervisor") -> tuple[Path, dict[str, Any]]:
     declaration = next(item for item in raw["members"] if item["id"] == member)

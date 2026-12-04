@@ -19,6 +19,8 @@ from vos.cli import composer as cli
 CATALOG = "out/boot-products.json"
 MMODE = "firmware/chain/target/mmode.s"
 
+INDEPENDENT_CASES = True
+
 
 def _prepare(root: Path) -> None:
     staged.bind_boot_chain(root, c.EXAMPLE, OUTPUT)

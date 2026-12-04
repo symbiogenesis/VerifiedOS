@@ -3,15 +3,18 @@
 
 Lexical imports, including function and conditional imports, determine the closure
 under ``tools/``. Callers explicitly seed dynamic command targets and subprocess
-scripts, and bind their non-Python inputs separately. No filesystem or parse cache
-survives a call, so a changed import edge is read from the selected checkout.
+scripts, and bind their non-Python inputs separately. Filesystem containment and
+source bytes are always read live on every call, while pure syntactic import and
+binding extraction is memoized by content SHA-256 digest and byte length.
 """
 
 import ast
+import hashlib
 import stat
 from collections.abc import Iterable, Iterator
+from functools import lru_cache
 from pathlib import Path
-from typing import override
+from typing import Any, NamedTuple, cast, override
 
 
 def _iter_imports(tree: ast.Module) -> Iterator[ast.Import | ast.ImportFrom]:
@@ -130,8 +133,57 @@ class _RuntimeBindings(ast.NodeVisitor):
         self.names.add(node.name.id)
 
 
+class _ImportEdge(NamedTuple):
+    names: tuple[str, ...]
+
+
+class _ImportFromEdge(NamedTuple):
+    level: int
+    module: str | None
+    names: tuple[str, ...]
+
+
+type _Edges = tuple[_ImportEdge | _ImportFromEdge, ...]
+
+
+class _RawSource:
+    """Hashable cache key holding `(sha256, byte_length)` without retaining file bytes."""
+
+    __slots__ = ("digest", "length", "raw")
+
+    def __init__(self, digest: bytes, length: int, raw: bytes) -> None:
+        self.digest = digest
+        self.length = length
+        self.raw = raw
+
+    @override
+    def __hash__(self) -> int:
+        return hash((self.digest, self.length))
+
+    @override
+    def __eq__(self, other: object) -> bool:
+        return isinstance(other, _RawSource) and self.digest == other.digest and self.length == other.length
+
+
+@lru_cache(maxsize=2048)
+def _extract_cached(key: _RawSource) -> tuple[_Edges, frozenset[str]]:
+    """Extract immutable import edges and module runtime bindings from valid Python bytes."""
+    text = key.raw.decode("utf-8")
+    tree = ast.parse(text)
+    edges: list[_ImportEdge | _ImportFromEdge] = []
+    for node in _iter_imports(tree):
+        if isinstance(node, ast.Import):
+            edges.append(_ImportEdge(tuple(alias.name for alias in node.names)))
+        else:
+            edges.append(_ImportFromEdge(node.level, node.module, tuple(alias.name for alias in node.names)))
+    runtime = _RuntimeBindings()
+    runtime.visit(tree)
+    key.raw = b""
+    return tuple(edges), frozenset(runtime.names)
+
+
 def _sources(root: Path, entrypoints: Iterable[str], *,
-             parsed: dict[Path, tuple[ast.Module, frozenset[str]]] | None = None,
+             parsed: dict[Path, Any] | None = None,
              regular_cache: dict[Path, bool] | None = None,
              module_cache: dict[str, Path | None] | None = None) -> tuple[str, ...]:
     """Return sorted checkout-relative sources using caller-provided per-call caches."""
@@ -163,17 +215,23 @@ def _sources(root: Path, entrypoints: Iterable[str], *,
         regular_cache[path] = result
         return result
 
-    def read(path: Path) -> tuple[ast.Module, frozenset[str]]:
-        if path not in parsed:
-            text = path.read_text(encoding="utf-8")
+    def read(path: Path) -> tuple[_Edges, frozenset[str]]:
+        if (cached := parsed.get(path)) is not None:
+            return cast("tuple[_Edges, frozenset[str]]", cached)
+        raw = path.read_bytes()
+        key = _RawSource(hashlib.sha256(raw).digest(), len(raw), raw)
+        try:
+            extracted = _extract_cached(key)
+        except UnicodeDecodeError as error:
+            raise ValueError(f"invalid Python dependency: {path}: {error}") from error
+        except SyntaxError:
             try:
-                tree = ast.parse(text, filename=str(path))
+                ast.parse(raw.decode("utf-8"), filename=str(path))
             except SyntaxError as error:
                 raise ValueError(f"invalid Python dependency: {path}: {error}") from error
-            runtime = _RuntimeBindings()
-            runtime.visit(tree)
-            parsed[path] = tree, frozenset(runtime.names)
-        return parsed[path]
+            raise
+        parsed[path] = extracted
+        return extracted
 
     def module(name: str) -> Path | None:
         if name in module_cache:
@@ -220,7 +278,7 @@ def _sources(root: Path, entrypoints: Iterable[str], *,
         if path in found:
             continue
         found.add(path)
-        tree, _ = read(path)
+        edges, _ = read(path)
         relative = path.relative_to(tools)
         parts = (*relative.parts[:-1], path.stem)
         package = relative.parts[:-1]
@@ -228,32 +286,32 @@ def _sources(root: Path, entrypoints: Iterable[str], *,
             parts = package
         for length in range(1, len(parts)):
             add(".".join(parts[:length]), required=True)
-        for node in _iter_imports(tree):
-            if isinstance(node, ast.Import):
-                for alias in node.names:
-                    top = alias.name.split(".")[0]
-                    add(alias.name, required=top in local or module(top) is not None)
+        for edge in edges:
+            if isinstance(edge, _ImportEdge):
+                for alias_name in edge.names:
+                    top = alias_name.split(".")[0]
+                    add(alias_name, required=top in local or module(top) is not None)
             else:
-                if node.level:
-                    if node.level > len(package):
+                if edge.level:
+                    if edge.level > len(package):
                         raise ValueError(f"relative Python import escapes its package: {path}")
-                    anchor = package[:len(package) + 1 - node.level]
+                    anchor = package[:len(package) + 1 - edge.level]
                 else:
                     anchor = ()
-                name = ".".join((*anchor, *((node.module,) if node.module is not None else ())))
+                name = ".".join((*anchor, *((edge.module,) if edge.module is not None else ())))
                 top = name.split(".")[0]
-                imported = add(name, required=bool(node.level) or top in local
+                imported = add(name, required=bool(edge.level) or top in local
                                or module(top) is not None)
                 if imported is None:
                     continue
                 _, bound = read(imported)
-                for alias in node.names:
-                    if alias.name == "*":
+                for alias_name in edge.names:
+                    if alias_name == "*":
                         raise ValueError(f"wildcard local Python import is unsupported: {path}")
-                    member = f"{name}.{alias.name}"
+                    member = f"{name}.{alias_name}"
                     if module(member) is not None:
                         add(member, required=True)
-                    elif alias.name not in bound:
+                    elif alias_name not in bound:
                         raise ValueError(f"missing local Python dependency or export: {member}")
     return tuple(sorted(path.relative_to(boundary).as_posix() for path in found))
 
