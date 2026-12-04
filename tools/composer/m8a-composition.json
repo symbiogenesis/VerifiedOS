@@ -478,7 +478,7 @@
         },
         {
           "path": "model/model/sys/platform.sail",
-          "sha256": "8372e9b9e3d22d785084b75b45a0aa379ec02068fa961c8efe58a923a722e479"
+          "sha256": "6913de0d1505a02eae25a22a481b2827392d7a155373b519a21decbd21d51996"
         },
         {
           "path": "model/model/sys/rot.sail",
@@ -486,7 +486,7 @@
         },
         {
           "path": "tools/generated/sail_riscv_model.json",
-          "sha256": "bee963553cccb9e33eca462b439bf89402c8ff58ac5ada8bc3f65b84778be6e8"
+          "sha256": "def74f3934490762bd2227239e50a48fc00f9160ddb187f2a4166da6dd60af6a"
         },
         {
           "path": "tools/vos/__init__.py",
@@ -715,7 +715,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/copy-service.json",
-        "sha256": "6c6593143ff62574893f24994dc0985b48e010389bdfbbef4d667a30f933acae"
+        "sha256": "8501d937193f32032427d3195414dd0467be56ffe88171ab3bc1b031785865f6"
       },
       "artifact_slot": "copy-service-artifact",
       "entry": null,
