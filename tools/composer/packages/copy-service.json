@@ -52,7 +52,7 @@
     },
     {
       "path": "interfaces/device-registers.json",
-      "sha256": "91e42e624bd22bc74c1da784a762778272dbfad80c307519085b5209ed96f970"
+      "sha256": "1faf9e9c5c90bf9c20748090408a9e22800609b8f6c519bca4d679f95c338d31"
     },
     {
       "path": "interfaces/device-registers.schema.json",
@@ -68,7 +68,7 @@
     },
     {
       "path": "model/model/sys/block_device.sail",
-      "sha256": "99666d0de7983093d9ee33cef2d4a8e2ee74691f17a15ba675cc525e6ca223fc"
+      "sha256": "fcc61a0abf090af91d7a4ae2610fae01489c59564baf93fb5df836f1235c2d1e"
     },
     {
       "path": "model/model/sys/platform.sail",
@@ -80,7 +80,7 @@
     },
     {
       "path": "tools/generated/sail_riscv_model.json",
-      "sha256": "eec7c532e375dec80cc9ac80093c3964d90f9d098a6ab2138811b2c1adfe12cf"
+      "sha256": "bee963553cccb9e33eca462b439bf89402c8ff58ac5ada8bc3f65b84778be6e8"
     },
     {
       "path": "tools/vos/__init__.py",
@@ -140,7 +140,7 @@
     },
     {
       "path": "tools/vos/composition.py",
-      "sha256": "9306edc47cdd59310a2a3e81ce07ba8aa41070c8034763753a7777fcc14f268a"
+      "sha256": "4c65f88ce41d2e8559520c32527807b53da0e4470029f022f3f32350f4e7d552"
     },
     {
       "path": "tools/vos/config.py",
@@ -192,7 +192,7 @@
     },
     {
       "path": "tools/vos/env.py",
-      "sha256": "6b66dcdbf87004a762b090c53bb71d0a53285ff63672580767da1b53b06f517d"
+      "sha256": "d41645d14ad70979d692cc72c46781ffae67e0354b36ad2ce4414132e2e52eea"
     },
     {
       "path": "tools/vos/gallina.py",
@@ -228,7 +228,7 @@
     },
     {
       "path": "tools/vos/lifecycle_target.py",
-      "sha256": "76dc694beb1253d63d253bfc1b2f33add8fbc3de7170413cb8a1bba11824b348"
+      "sha256": "0e1efaae9e015a98723cf237b4e7ec8ec733028eb9a7afda161aba9265284cc2"
     },
     {
       "path": "tools/vos/model_build_receipt.py",
