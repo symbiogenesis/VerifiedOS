@@ -308,12 +308,11 @@ then emits the ordinary source-bound projections from that candidate.
 
 Only `rot-firmware` and `mmode-firmware` acquire the explicitly named
 `historical-boot-chain` producer, with their normal staged units bound into each
-member's source inputs. The command reports the recorded compiler's
-provenance status and `final_target_acceptance: false`; the current historical
-records lack Q39's locked qualification. The candidate preserves the roster's
-partial status and its unresolved handler, placement, derivation and storage
-slots. These retained firmware comparison products cannot stand in for the
-separate storage crypto compartment or authorize final target capture.
+member's source inputs. The command reports the staged manifest's compiler
+provenance status and sets `final_target_acceptance: false`. The candidate
+preserves the declared scalar handler graph, the roster's partial status and
+the unresolved placement, derivation and storage slots. The separate storage
+crypto compartment and final target capture require their own products.
 Original source and staging records remain unchanged. Missing, stale or
 cross-manifest substituted identities, publication-time drift and input/output
 aliases refuse before the candidate replaces a useful prior output. The

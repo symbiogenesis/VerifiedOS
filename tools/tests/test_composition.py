@@ -192,17 +192,23 @@ def _integer_input_boundary() -> None:
             _refused(lambda: c.projections(root), "composition schema")
     with _sandbox() as (root, raw):
         memory = boot.regions(root / raw["configuration"]["path"])[0]
+        document = json.loads(c.projections(root)["graph-input.json"])["payload"]["document"]
+        graph_size = len(composer.graph_bytes(composer.parse_document(document)))
         raw["members"][1]["placement"] = {
             "text_base": hex(memory.base), "text_bytes": 16,
             "data_base": hex(memory.base + 32), "data_bytes": 16}
-        raw["graph_placement"] = {"base": hex(memory.base + 64), "bytes": 16}
+        raw["graph_placement"] = {"base": hex(memory.base + 64), "bytes": graph_size}
         _write(root, raw)
         c.load(root)
+        raw["graph_placement"]["bytes"] = graph_size - 1
+        _write(root, raw)
+        _refused(lambda: c.load(root), "typed handler graph exceeds its reserved extent")
+        raw["graph_placement"]["bytes"] = graph_size
         raw["members"][1]["placement"]["text_bytes"] = 16.0
         _write(root, raw)
         _refused(lambda: c.projections(root), "composition schema")
         raw["members"][1]["placement"]["text_bytes"] = 16
-        raw["graph_placement"] = {"base": hex(memory.base + 64), "bytes": 16.0}
+        raw["graph_placement"]["bytes"] = float(graph_size)
         _write(root, raw)
         _refused(lambda: c.projections(root), "composition schema")
 

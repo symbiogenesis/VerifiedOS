@@ -158,6 +158,7 @@ def _publication_alias() -> None:
 
 def _cli_roundtrip() -> None:
     with _staged_sandbox() as root:
+        source = c.load(root, c.EXAMPLE)
         output = StringIO()
         with patch.object(cli.corpus, "find_root", return_value=root), redirect_stdout(output):
             code = cli.main(["bind-staged-boot-chain", c.EXAMPLE, "--output", OUTPUT])
@@ -165,7 +166,10 @@ def _cli_roundtrip() -> None:
         result = json.loads(output.getvalue())
         ensure(result["producer"] == "historical-boot-chain" and result["final_target_acceptance"] is False,
                "public adapter names historical inspection rather than target qualification")
-        ensure(c.load(root, OUTPUT)["graph"] is None, "candidate keeps unresolved handler vocabulary")
+        candidate = c.load(root, OUTPUT)
+        ensure(source["graph"] is not None and candidate["graph"] == source["graph"],
+               "candidate preserves the declared scalar handler graph")
+        ensure(candidate["graph_placement"] is None, "installed graph placement remains unresolved")
 
 
 def _historical_provenance_retained() -> None:
