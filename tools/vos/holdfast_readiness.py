@@ -145,12 +145,11 @@ def _verify_protected_entry_cases(report: Mapping[str, Any], expected_revision: 
 
 
 def _source_byte_span(value: object, label: str) -> tuple[int, int]:
-    if (
-        not isinstance(value, list) or len(value) != 2 or any(type(offset) is not int for offset in value)
-        or not 0 <= value[0] < value[1]
-    ):
-        raise ReadinessError(f"{label}: expected a nonempty half-open source byte span")
-    return value[0], value[1]
+    if isinstance(value, list) and len(value) == 2:
+        start, end = value
+        if type(start) is int and type(end) is int and 0 <= start < end:
+            return start, end
+    raise ReadinessError(f"{label}: expected a nonempty half-open source byte span")
 
 
 def _packet_header_event_span(
