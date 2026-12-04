@@ -115,10 +115,11 @@ the first-slice and copy-service evaluations during that work.
 ### VerifiedOS inputs for native IR review
 
 The `6b58087` Stage 0 replay binds the packet validator and copy-service sources,
-the lowering, and the Rocq module to the live Q25dd handoff. The report reproduces
-the previous replay byte for byte and binds the reviewed scalar profile, model
-configuration and purecap ABI. It checks both
-clients across nine IR rule families with zero unknown sites and byte-identical
+the lowering, and the Rocq module to the live Q25dd handoff. The binding covers
+the reviewed scalar profile, model configuration and purecap ABI. The report
+reproduces the previous replay byte for byte. [Stage 0 at `fed50ab`](../retained-evidence/holdfast-native-ir-fed50ab-20261204/manifest.json), SHA256 `1eb2a225f2d9dd3ca854fed5f9cc88c7e3a100a1cf053ddc481f97b4389ae3ad`.
+
+The replay checks both clients across nine IR rule families with zero unknown sites and byte-identical
 proof erasure. Rocq and `rocqchk` check eight theorems with zero axioms. All five
 controls refuse, covering an unknown operation, widened capability bounds, a
 capability spill to an integer slot, an unbounded loop, and a missing loan
