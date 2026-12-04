@@ -1,6 +1,6 @@
 # VerifiedOS
 
-VerifiedOS is an in-order CHERI-RISC-V SoC and seL4-inspired multikernel in development. The project prioritizes security over performance and compatibility and aims to connect the specification, source, machine code, Sail model and RTL by proof. [Implementation status](PLAN.md#current-summary)
+VerifiedOS is an in-order CHERI-RISC-V SoC and seL4-inspired multikernel in development. The project prioritizes security over performance and compatibility and aims to connect the specification, source, machine code, Sail model and RTL by proof. [Implementation status](PLAN.md#current-summary) The production laptop requires the software, hardware and workload evidence to identify the same configuration. [Production qualification](PLAN.md#production-security-qualification)
 
 The first release targets a general-purpose laptop. The browser, handset and server ensemble come later. The project favors open standards that preserve the verification and security requirements. [Release scope](docs/spec.md#r-18-004) · [Laptop requirements](docs/spec.md#r-18-004a) · [Open standards policy](docs/spec.md#r-04-001a) · [Compute and graphics compatibility](docs/implementation/compute-compatibility.md)
 
@@ -14,7 +14,7 @@ Each core runs a capability kernel with seL4-style endpoints and a static CHERI 
 
 ### Fixed-tier services and elastic desktop domains
 
-The fixed tier reserves time and memory for trusted services and deadlines. Desktop apps share composition-fixed time budgets and memory pools. An isolated app gets its own domain and label. [Fixed tier](docs/spec.md#r-07-037f) · [Elastic domains](docs/spec.md#r-07-037e) · [Pool placement](docs/spec.md#r-08-047a) · [Isolated apps](docs/spec.md#r-14-011c)
+The fixed tier reserves time and memory for trusted services and deadlines. Eligible public-data apps can share a desktop domain. A principal that can obtain protected data needs isolated resources before it acquires that authority. [Fixed tier](docs/spec.md#r-07-037f) · [Protected placement](docs/spec.md#r-14-011d)
 
 ### Fixed-latency on-die memory with end-to-end ECC
 
@@ -46,7 +46,7 @@ A scalar CHERI core handles measured boot, key custody and attestation. [Root of
 
 ### Holder-controlled generation signing
 
-The holder selects the public keys that authorize system generations and can remove the vendor's key. The ROM verifies the root-of-trust runtime, which verifies machine-mode firmware under the same lifecycle-specific ROM root. [Generation signing roots](docs/spec.md#r-09-036a) · [Boot signature bindings](docs/implementation/contracts/boot-handoff.md#5-measurement-and-the-operations-the-boot-image-calls)
+The holder controls the independent signers that authorize production generations and can remove vendor authority. The production ROM and firmware use a separate lifecycle-specific signing policy. The boot harness records its own narrower evidence. [Generation policy](docs/spec.md#r-09-036a) · [Boot contracts](docs/implementation/contracts/boot-handoff.md#5-measurement-and-the-operations-the-boot-image-calls)
 
 ### On-device builds and admission
 
@@ -54,7 +54,7 @@ The resident toolchain builds and proves software locally. Native builds execute
 
 ## 🧱 Bug-class inventory <a id="bug-classes-removed-by-construction"></a>
 
-The inventory covers the release design and its limits. Native guarantees apply to admitted binaries, including interpreter hosts. The Wasm interpreter must confine guests to their arenas and declared interfaces. Guest semantics govern object lifetimes and bounds inside linear memory. [Implementation status](PLAN.md#current-summary) · [Wasm guest guarantees](docs/spec.md#r-14-013a)
+The inventory covers the release design and its limits. Native guarantees apply to admitted binaries, including interpreter hosts. An ordinary Wasm guest is confined to its arena and interfaces. A guest receiving protected data additionally needs checked object bounds, lifetimes, initialization and import behavior for its exact artifact. [Implementation status](PLAN.md#current-summary) · [Protected guest admission](docs/spec.md#r-14-013i)
 
 [RISC-V and microarchitecture](#risc-v-and-microarchitectural-omissions) · [CHERI bounds](#cheri-capability-tags-bounds-and-monotonicity) · [Compartments and lifetime](#cheriot-lineage-compartments-sentries-and-lifetime) · [Time partitioning](#static-time-partitioning) · [Write-before-read](#mon-chéri-property-re-homed-without-a-second-tag-plane) · [Binary admission](#cheri-tal-and-binary-admission) · [OS and supply chain](#verified-os-io-storage-and-supply-chain-construction) · [Detected faults](#faults-the-machine-detects-rather-than-prevents) · [Transferred obligations](#obligations-discharged-elsewhere) · [Proof artifacts](#the-proof-artifacts-themselves) · [Limits](#what-this-inventory-does-not-claim)
 
@@ -85,7 +85,7 @@ The inventory covers the release design and its limits. Native guarantees apply 
 | Read-disturbance on the bulk class | Qualification measures capacitorless gain-cell disturb. Cell margin, ECC and fixed refresh cover measured faults without access-reactive counters. Uncorrectable faults stop the machine | **🔔&nbsp;Detected**<br>**🚩&nbsp;Residual** |
 | Access-dependent refresh timing from activation counters, alerts or back-off | First-class SRAM needs no refresh. Bulk gain cells refresh in slots fixed at composition. Supply-current leakage during bulk refresh remains a [physical residual](docs/spec.md#r-17-058e) | **🕳️&nbsp;Absent**<br>**🚩&nbsp;Residual** |
 | Memory-bus probing and DIMM or module interposition | On-die memory omits external buses, modules and die-to-die memory links. Ensemble links carry scheduled frames between complete machines and exclude loads and stores | **🕳️&nbsp;Absent** |
-| Cold-boot remanence | Both memory classes and key storage need construction-specific power-loss qualification. Completed zeroization and authority discharge do not establish erasure after abrupt loss; the [physical residuals](docs/spec.md#r-17-058) remain explicit | **🚩&nbsp;Residual** |
+| Cold-boot remanence | Production qualification covers the last recoverable protected copy after abrupt power loss, including registers, buffers, keys and derivation state. The physical bounds await measurements on the selected construction. [Power-loss rule](docs/spec.md#r-15-200a) | **🚩&nbsp;Residual** |
 | History-dependent prefetch channels | Prefetchers are absent | **🕳️&nbsp;Absent** |
 | Reactive DVFS and power-control channels | Composition fixes each partition's operating point. Switches select its assigned clock-divider ratio and rail set-point without consulting workload or temperature | **🕳️&nbsp;Absent** |
 | Interconnect and quality-of-service contention channels | The design requires a static time-division fabric schedule with no best-effort arbitration. The isolation model and proof remain open | **🕳️&nbsp;Absent**<br>**🚩&nbsp;Residual** |
@@ -136,7 +136,7 @@ The [microarchitectural absence contract](docs/hardware/absence-contract.md) lis
 | Kernel memory exhaustion and allocation-failure paths | Composition places every kernel object. The kernel omits post-boot allocation and its primitive | **🕳️&nbsp;Absent** |
 | Out-of-memory kills and cross-compartment memory pressure | Fixed-tier compartments exhaust only their own allotments; there is no shared kernel heap or reclaim policy. Desktop pool exhaustion follows a declared sequence within its domain, hibernating background apps and preserving the focused app. No global reserve, victim scan or kill daemon exists. Pressure between apps in one domain remains a residual | **🕳️&nbsp;Absent**<br>**🚩&nbsp;Residual** |
 | Permission-dialog spoofing and confused consent delegation | Only the trusted powerbox narrows and grants device authority. A root-of-trust latch lights the hardware indicator and reserves prompt rendering and touch for the trusted-path agent. Apps and the compositor cannot draw, overlay or authorize it | **🛡️&nbsp;Enforced**<br>**✅&nbsp;Proved** |
-| A declassification grant wider than the object it named | The non-interference theorem models powerbox grants as delimited releases bounded by CHERI to the object named in consent. The user owns object selection | **✅&nbsp;Proved**<br>**🛡️&nbsp;Enforced** |
+| A declassification grant wider than the object it named | A holder action bounds the particular release. Timing needs its own scoped authorization, and the observer's joint history must stay within its disclosure budget. [Release projections](docs/spec.md#r-05-156c) | **✅&nbsp;Proved**<br>**🛡️&nbsp;Enforced** |
 | A declassification an attacker can drive | For every compromised-component strategy, the decision to release, released data and recipient depend only on unforgeable consent and verified powerbox logic | **✅&nbsp;Proved** |
 | An inter-level edge that outlives the act that created it | First-class revocation bounds the grant's lifetime. An overlong edge violates revocation | **✅&nbsp;Proved**<br>**🛡️&nbsp;Enforced** |
 
@@ -223,7 +223,7 @@ CHERI-TAL checks Mon CHÉRI's **write-before-read** property at admission.
 | Protocol downgrade and negotiation confusion | Composition fixes one configuration, ciphersuite and version per protocol. An offer outside that configuration terminates the association without fallback | **🕳️&nbsp;Absent** |
 | Ensemble-link interposition, peer substitution, or frame replay | Composition fixes identities and configuration for mutually attested encrypted sessions. Keys stay in the crypto core and each machine runs its own generation. Failed or mismatched attestation refuses the link. Invalid or replayed frames stop it. The session model remains open | **✅&nbsp;Proved**<br>**🚩&nbsp;Residual** |
 | Link and radio state-machine flaws | A Lustre control plane refines a formal model of the standard's state machine, making unmodeled states, transitions, and timers unreachable | **✅&nbsp;Proved** |
-| Model unfaithfulness and composed session security | The sequencer provably runs the model curated from the protocol's machine-checked symbolic security analysis. Residuals include fidelity to the prose standard, symbolic abstractions of primitives and reliance on external analyses as evidence outside the trust base | **🚩&nbsp;Residual** |
+| Model unfaithfulness and composed session security | Production requires a checked session theorem connected to actual wire bytes and local effects for each enabled protected route. Faithfulness to a prose standard, independent peers and primitive assumptions remain separate limits. [Session qualification](docs/spec.md#r-12-032) | **✅&nbsp;Proved**<br>**🚩&nbsp;Residual** |
 | Firmware bugs in auxiliary processors, baseband to management engine | Attested host software drives fixed-function hardware. Programmable foreign processors are absent | **🕳️&nbsp;Absent** |
 
 ### Faults the machine detects rather than prevents
@@ -250,7 +250,7 @@ CHERI-TAL checks Mon CHÉRI's **write-before-read** property at admission.
 | --- | --- | --- |
 | Injection into app-supplied interpreters, including browser JavaScript | **Compartment author.** Manifest capabilities confine the engine to the app's authority. Browser JavaScript carries only the origin containment claim | **🤝&nbsp;Transferred** |
 | Upset rates beyond the die's correction coverage | **Deployment.** The platform supplies error correction. The deployment selects the radiation-hardening grade | **🤝&nbsp;Transferred** |
-| Granting the intended authority | **User.** The attested powerbox bounds the grant to the named object. Selecting that object remains the user's responsibility. Abuse resistance remains open | **🤝&nbsp;Transferred**<br>**🚩&nbsp;Residual** |
+| Granting the intended authority | **User.** Holder-initiated review and one-shot protected export bound what the system can deliver. Comprehension and coercion remain human limits measured separately from enforcement. [Consent contract](docs/spec.md#r-12-081c) | **🤝&nbsp;Transferred**<br>**🚩&nbsp;Residual** |
 
 ### The proof artifacts themselves
 

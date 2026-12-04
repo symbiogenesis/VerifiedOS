@@ -684,7 +684,7 @@ Each entry states one atomic obligation with criteria sufficient to decide it. R
 · Trace: CJ-REDUCTION, CJ-CRYPTO-SPEC
 
 **R-05-078** MUST NOT: Protocol-level composition (TLS 1.3, WireGuard, the cellular AKA composition) is not claimed by the crypto layers.
-· Accept: no crown-jewel theorem statement mentions a composed session-security property; the [§3](#3-threat-model) Defended/Residual split records the exclusion.
+· Accept: the primitive theorems terminate at their functional specification. R-12-032 supplies a separate session theorem and implementation connection for each enabled protected route. The threat model records the remaining peer, cryptographic and physical assumptions.
 · Trace: CJ-REDUCTION
 
 ### 5.11 Contained Rust and the verified HAL
@@ -3005,8 +3005,9 @@ Each entry states one atomic obligation with criteria sufficient to decide it. R
 · Accept: each compartment's attacker-facing wire parsing is held to the Narcissus discipline and its memory safety to the binary-level certificate.
 · Trace: CJ-FORMAT, CJ-TAL-SOUND
 
-**R-12-032** IS: For TLS 1.3 the trust-base-uniform target is a Rust-native hax-verified TLS in the Bertie lineage, with miTLS the more mature F\*/Z3 option; either way the protocol proof is *bonus* over the memory-safety floor and never trust base, and the crypto binds to the [§5](#5-languages--verification) verified core.
-· Accept: no protocol proof enters the trust base (R-05-010, R-05-078).
+**R-12-032** MUST: Each production laptop route promising authenticated or confidential transport has a session theorem for its exact enabled protocol, configuration and roles, checked by the admitted proof kernel and connected to the executing endpoints. This includes TLS 1.3 and the selected tunnel, application attestation where used, and any enabled radio security session within its actual protection endpoints. The ensemble and optional module owe the same evidence on first use. Upstream analyses and differential tests contribute evidence at their declared boundary.
+· Accept: bind the wire encoding, handshake and key schedule, authenticated identities and roles, actual traffic keys, replay state, record delivery, and the authorized local destination to the final images. State only the secrecy, authentication, forward-secrecy and compromise-recovery properties the chosen protocol provides. List the active adversary's concurrent sessions, key exposures and timing of compromise, computational reductions with concrete usage limits, and dependencies on honest peers, roots, entropy and time. Distinguish link protection and end-to-end application protection. Each advertised application effect requires its live local authorization at delivery.
+· Accept: exhibit a completed permitted session, and check peer/role confusion, concurrent transcript substitution, replay across restart, key compromise before and after acceptance, cancellation and late delivery after revocation. State which compromise destroys each guarantee and when re-establishment restores it under new keys. Bind the implementation to the reviewed model at its actual external byte and local effect boundaries. A mandatory service with missing evidence blocks production release. An optional service can be absent only when its endpoint and authority are absent from the composition. Independent peer semantics retain R-17-016b's boundary.
 · Trace: CJ-REDUCTION
 
 **R-12-032a** MUST: Every TLS peer the platform authenticates by certificate (the browser's hosted content, the resolver's DNS-over-TLS upstream, NTS key establishment and [§13](#13-packaging--supply-chain) fetches among them) is authenticated by X.509 chain validation held to the handshake's own two disciplines: the DER certificate and chain grammar is an R-05-042 wire format with its own Narcissus descriptor, and the validator is a contained compartment separate from the record layer whose start-from is Rust-native in the Verdict lineage, its Verus proofs bonus over the memory-safety floor and never trust base; the validation policy that validator is checked against, path construction, signature acceptance through the [§5](#5-languages--verification) verified core, validity against authenticated time, name constraints and host-name matching over a trust-anchor set, is a crown-jewel spec, because no one true specification of chain validity exists and a verified validator against the wrong policy is a correct proof of the wrong property.
@@ -3272,6 +3273,15 @@ Each entry states one atomic obligation with criteria sufficient to decide it. R
 **R-12-081a** IS: The grant-review service is a contained non-TCB compartment that renders the R-08-043c standing-grant projection and submits user-initiated retractions; it mints nothing, holds no standing cross-caller authority, and holds authority for no grant it displays.
 · Accept: it is the consent path's sibling of the rollback-manager service (R-12-021), trusted for neither the integrity nor the completeness of what it shows, because a compromised renderer reaches omission and denial of service and never a retention (R-08-043b), and the omission is caught by the trusted count rather than by trusting it (R-08-043d).
 · Trace: CJ-CERISE, CJ-NI
+
+**R-12-081b** MUST: Production laptop software can queue a request for consent but cannot open a trusted prompt. Only a fresh holder action on the trusted path selects and opens one pending request. The admitted composition bounds pending slots and service by principal, shared trust domain and device, coalesces identical requests, and reserves holder-only access to inspection, dismissal and retract-all independent of request traffic.
+· Accept: exercise saturation by colluding requesters, repeated duplicate requests, principal churn, restart and competing requests during holder review. Prove zero unsolicited trusted prompts, no starvation of holder controls within the declared powered/working-input service bound, and no authority from queueing, overflow, cancellation or a replayed confirmation. Saturation drops or coalesces requests before rendering and reveals only the requester's permitted outcome.
+· Fail-closed: a suppressed or stale request yields no grant and costs its caller the requested operation (R-17-030i).
+· Trace: CJ-NI, CJ-WCET, CJ-CERISE
+
+**R-12-081c** MUST: For a holder-authorized export of protected content across its confidentiality boundary the trusted act binds an immutable snapshot or an explicitly bounded live stream, authenticated recipient and destination, operation, rights, size/duration ceiling and generation/session epoch to one transfer. A changed tuple requires a fresh act. The final locally controlled handoff consumes its authorization at most once across cancellation, retry, crash and recipient replacement.
+· Accept: a permitted transfer completes once. Simultaneous submissions, changed bytes, substitute destination, stale epoch and late completion produce no second or altered local handoff. After an ambiguous external outcome, show that uncertainty and require fresh consent before a new export. Exercise text truncation, similar names and changed recipients on the actual trusted display. Before trials freeze the supported input/accessibility modes, threat tasks, minimum successful legitimate completion, maximum harmful approval, sample plan and confidence bounds. Each supported group must meet both thresholds on a production-equivalent device. Record residual misunderstanding and coercion. No behavioral score authorizes a grant.
+· Trace: CJ-NI, CJ-CERISE
 
 **R-12-082** IS: Rendering is software on V-class cores: graphics acceleration is the general-purpose RVV datapath, so the render and compositor servers are the whole of the graphics driver.
 · Accept: there is no GPU driver, no command-stream validator, and no shader-IR compiler in the display path.
@@ -3671,6 +3681,10 @@ Each entry states one atomic obligation with criteria sufficient to decide it. R
 **R-14-008j** MUST: Web application windows, subframes, workers and service-worker events execute within composition-declared origin, memory, storage, queue and scheduling budgets. Background work receives no extra tenant, slot, wakeup entitlement or authority merely because content is installed. The eviction and protected-state policy remains R-14-014, and only explicitly durable state survives a generation change (R-10-026).
 · Accept: the composition accounts for worker instances, event queues, caches, retained state and outstanding bridge calls. Qualification exercises full pools, all-protected origins, cache/queue exhaustion, worker termination, offline relaunch and reboot. Each case follows its declared bounded outcome without borrowing another tenant's resources. Push, background synchronization and device APIs are advertised only for an implemented, budgeted and tested profile; unsupported features return their declared web-visible outcome rather than silently acquiring background service.
 · Trace: CJ-MEMPLAN, CJ-WCET, CJ-NI
+
+**R-14-008k** MUST: A production browser, when offered, proves confinement across origin lifecycle transitions for the shipped engine and bridge. The security principal binds app/profile, origin and the current document or worker epoch. Every callback, cache or storage operation, delegated handle and pending output is checked at its effect boundary.
+· Accept: construct successful same-binding navigation and permitted durable reads. Drive a cross-origin redirect, worker restart, crash with a reply in flight, cache restoration and pool reuse with a malicious predecessor. Prove the successor sees only its authorized state and that a late completion cannot write, deliver or regain a grant there. Bind this proof to the admitted target and the Reusable barrier of R-14-009. Web conformance results and claims about a human's interpretation remain separate.
+· Trace: CJ-NI, CJ-CERISE, CJ-T
 
 **R-14-009** MUST: Origins come from a composition-fixed pool of *P* identical origin compartments (one manifest, one static memory plan) differing only in their app/profile and origin binding, because static composition admits no compartment minted at runtime. A binding separates browser-profile state from each installed app's private profile; all surfaces and workers consume that pool under R-14-008j, and no app profile expands a member's manifest ceiling.
 · Accept: opening a tab binds a free pool member and raises the [§11](#11-updates) population rung; closing one is an ordinary kernel-mediated session teardown whose authority is contained at R-08-006's barrier completion. Rebinding waits for the member's resource-specific Reusable predicate, including R-08-007a's quarantine gate, required zeroization and device completion; bitmap publication alone releases no member.
@@ -5734,14 +5748,20 @@ Each entry states one atomic obligation with criteria sufficient to decide it. R
 
 ### 16.4 Time-to-remediation
 
-**R-16-009** MUST: Time-to-remediation is a first-class property budgeted separately from time-to-full-fix: a live remote exploit is answered at detection latency, the sentinel triggering an attested transition that revokes the compromised compartment's capabilities, withdraws its rings, and fails its surface closed.
-· Accept: this needs no new proof, because narrowing authority is monotone and cannot violate a safety theorem; the [§6](#6-trusted-computing-base) checker still gates any replacement code.
+**R-16-009** MUST: On a covered detection the sentinel triggers an attested transition that revokes the affected compartment's capabilities, withdraws its rings and closes its surface. Budget detection latency and the subsequent containment transition separately.
+· Accept: replay a covered detector trigger on the admitted system. Check the last possible authorized effect at the revocation barrier. Containment uses a pre-admitted authority-narrowing transition and the existing checker gates replacement code.
 · Fail-closed: containment withdraws the compromised compartment's authority and runs the surface degraded until remediation (R-17-030d); the cost is that surface's duty cycle.
 · Trace: CJ-CERISE, CJ-NI
 
-**R-16-010** IS: Containment latency is therefore the [§8](#8-authority-model) bounded-revocation constant, budgeted like detection latency, while the full proof-carrying fix follows off the critical path.
-· Accept: the fast path degrades capability under proof and the slow path restores it with proof; neither ships unproven code.
+**R-16-010** IS: The containment bound starts at the covered detector verdict and ends at the R-08-006 barrier, including outstanding device and ring effects. Detection itself depends on the detector's specified coverage and latency.
+· Accept: record separate detector and containment timestamps and delayed-completion controls. An undetected compromise has no detection-latency guarantee.
 · Trace: CJ-CERISE
+
+**R-16-010a** MUST: The production laptop has a measured minimum safe service after containment and an incident-response contract through activation of a checked repair. Before qualification freeze the supported hardware, power, intact trust anchors and medium, reserved CPU/storage/energy, maximum offline interval assumed for delivery, supported lifecycle and numeric deadlines for acknowledged report, assessment, containment after a covered verdict, recovery readiness and activation after a valid fix is available. Publish a separate target and escalation owner for producing a verified fix.
+· Accept: time these milestones on the release configuration, including failure of the primary update channel, full ordinary storage, cold checker invalidation, power cuts at each durable transition, repeated incidents and rollback attempts. Reserve local trusted instructions, grant revocation, authenticated recovery of eligible data and verification of an offline successor within their bounds. Record the last effect under withdrawn authority and the first service under the checked successor. An unavailable authority or an invalid fix keeps the affected surface closed. The minimum service cannot depend on that surface.
+· Accept: freshness of update discovery is checked separately from signature validity and rollback of an installed generation. Exercise a primary channel that repeatedly supplies an authentic old checkpoint and an independently provisioned authenticated alternative. Only fresh evidence under the declared time or challenge policy supports a currentness claim. With both sources unavailable, display the last verified state and unknown currentness on the trusted recovery path. Power-off or time-unknown intervals cannot supply elapsed trusted wall time.
+· Accept: run the holder and maintainer drill end to end before release and after relevant agent, checker, recovery image or hardware changes. Record target breaches with their consequence and escalation. Separate elapsed offline or physically unpowered time and unbounded discovery or repair-authoring time from any device-enforced worst case.
+· Trace: CJ-CERISE, CJ-WCET, CJ-DEVTREE
 
 ### 16.5 Diagnosis by deterministic replay
 
@@ -5931,8 +5951,8 @@ Each entry states one atomic obligation with criteria sufficient to decide it. R
 · Accept: no claim elsewhere in the specification implies otherwise.
 · Trace: CJ-NI
 
-**R-17-013e** IS: Cost (3), the abuse-resistance half, open rather than irreducible: a correctly-rendered, genuinely-attested prompt can be issued often enough, or shaped well enough, that a competent user authorizes what they would refuse on reflection, and no mechanism in the design addresses it, the only rate-limiter guarding unlock attempts (R-09-018, R-12-017), never grants. It stays open because the candidate mechanisms (grant rate-limiting, consent-pattern anomaly detection, habituation heuristics) are policy oracles with no specification to prove them against, added to the one path [§6](#6-trusted-computing-base) keeps smallest, deciding by heuristic on the user's behalf what the design elsewhere refuses to decide without a theorem.
-· Accept: the ceiling's two halves carry distinct entries; no claim elsewhere in the specification cites the prompt's unspoofability as bounding this half; and no mechanism is claimed to close it.
+**R-17-013e** IS: A person may authorize a correctly rendered request they would refuse on reflection. R-12-081b bounds who can initiate a trusted prompt and the effects of request volume. R-12-081c limits protected exports to the chosen delivery and tests comprehension in the stated population. Deception inside genuine requests and coercion remain residual.
+· Accept: report proved request and delivery limits separately from measured comprehension and remaining abuse. A UI trial establishes its observed bounds only for its declared tasks and population.
 · Trace: CJ-NI
 
 **R-17-013a** IS: The autonomous-agent residual: the [§12](#12-system-servers) posture bounds what an agent may hold, and two costs remain that belong to the residual rather than to the mechanism.
@@ -5943,7 +5963,7 @@ Each entry states one atomic obligation with criteria sufficient to decide it. R
 · Accept: the claim recorded for agents is containment and legibility of the request, not correctness of the request.
 · Trace: CJ-NI
 
-**R-17-013c** IS: Cost (2): the abuse-resistance half of the consent ceiling (R-17-013e) is exercised at machine rate, the human adjudicator being the scarce resource; standing grants relieve the fatigue by widening and lengthening the hold, which is where the bound weakens.
+**R-17-013c** IS: An agent may generate requests at machine rate within its manifest. The R-12-081b queue bounds and holder-initiated review apply across colluding apps and agents. A standing grant increases exposure for the classes that permit one. Protected exports require R-12-081c's one-shot act.
 · Accept: no mechanism is claimed to decide the fatigue-versus-scope trade on the user's behalf.
 · Trace: CJ-NI
 
@@ -6089,8 +6109,8 @@ Each entry states one atomic obligation with criteria sufficient to decide it. R
 · Accept: booked as a countermeasure rather than a guarantee, and carried here because irreversibility is an availability cost the user pays without an adversary needing to be present.
 · Trace: CJ-CRYPTO-SPEC
 
-**R-17-030i** IS: Fail-closed seam **the untrusted compositor and driver ⋈ the consent path**: a compromised compositor's best play is premature revocation and a hostile touch driver's is to fight the ownership transition (R-12-076, R-17-010), so both reach denial of the prompt and neither reaches a forged or captured grant.
-· Accept: the bound is deliberate and identical in both cases, and it is still a denial, which is what makes an authority the user cannot obtain indistinguishable at the surface from one the platform refused.
+**R-17-030i** IS: Fail-closed seam **the untrusted compositor and driver ⋈ the consent path**: a compromised compositor's best play is premature revocation and a hostile touch driver's is to fight the ownership transition (R-12-076, R-17-010), so both reach denial of the prompt and neither reaches a forged or captured grant. R-12-081b also makes saturation, suppression and stale review cost the requesting operation. Holder controls have a separate reserved service path.
+· Accept: neither hostile traffic, a suppressed request nor a disrupted transition mints or broadens a grant. Check the holder-control service bound under queue saturation separately from physical input or display loss.
 · Trace: CJ-NI
 
 **R-17-030j** IS: Fail-closed seam **the radio stack crash ⋈ connectivity**: a crash costs connectivity until restart and never platform integrity, the stack being wholly non-TCB (R-16-002).
@@ -6295,7 +6315,7 @@ Each entry states one atomic obligation with criteria sufficient to decide it. R
 · Trace: CJ-SAIL, CJ-RTL-SAIL
 
 **R-17-049** IS: Reductions isolate premises but do not remove them: computational conjectures (MLWE, the MSIS and/or SelfTargetMSIS premises consumed by the selected game and reduction, ECDLP/CDH and the construction-specific symmetric/hash properties) remain assumptions, with the exact selected reduction determining which are consumed. The implementation ⋈ reduction seam joins at the primitive's functional specification, a crown-jewel spec neither side catches; idealized-model and concrete attack-estimate premises are separate ledger classes under R-05-162a.
-· Accept: hybrid PQ+classical key exchange is the standing hedge; protocol-level security is a further layer this guarantee does not reach, machine-checked upstream over the analyzed models for the four radio protocols (R-12-043e) with the R-12-043f remainder booked, and unnarrowed for TLS 1.3, WireGuard, and the ensemble link session (R-12-015d), which this design authors with no upstream analysis to curate from.
+· Accept: the hybrid key-exchange hedge covers its stated primitive assumptions. R-12-032 requires a separate composed-session result for the enabled configuration, including an implementation connection. Radio-model faithfulness (R-12-043f), unmodeled peer behavior and the ensemble's own protocol model (R-12-015d) remain distinct obligations.
 · Accept: the selected reduction names its exact algorithm edition, parameters, security game, classical or quantum adversary access, quantitative loss, computational premises and idealized models; a Kyber/Dilithium theorem is not attributed to ML-KEM-1024/ML-DSA-87 without the algorithm and parameter correspondence. No implementation-correctness theorem or failed attack establishes computational hardness.
 · Trace: CJ-REDUCTION
 
@@ -6322,7 +6342,7 @@ Each entry states one atomic obligation with criteria sufficient to decide it. R
 · Accept: closing it on those gadgets is a per-gadget obligation of the R-05-004a masked datapath rather than a consequence of the countermeasure class, entering that datapath's design-space exploration beside its area and randomness terms; no combined coverage is quoted over them until it checks on the artifact, R-17-058c's rule applying here unchanged.
 · Trace: CJ-LEAK, CJ-CRYPTO-SPEC
 
-**R-17-049d** IS: The ensemble link session is a construction this design authors: it has no upstream symbolic analysis in a prover to curate from as the four radio protocols have (R-12-043e), so its composed session security stands where R-17-049 leaves TLS 1.3's and WireGuard's, unnarrowed above the primitive reductions, carried by the reference model R-12-015d names once authored and by nothing until then, and it inherits the hybrid hedge and the hardness assumptions unchanged (R-17-049b).
+**R-17-049d** IS: The ensemble's locally authored session protocol requires its own model under R-12-015d and production session proof under R-12-032. The model, implementation correspondence and cryptographic assumptions remain open at their recorded standing. R-17-049b governs the hybrid hedge.
 · Accept: no requirement claims the link's session security from the primitive reductions alone or from the radio protocols' analyses; the model, its theorem, and the implementation connection are recorded open in the inventory row R-12-015c confers, as that entry requires; and the hedge's response to a broken assumption is a generation of every member and never a negotiation on the wire.
 · Trace: CJ-REDUCTION, CJ-ATTEST
 
