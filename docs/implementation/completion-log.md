@@ -4117,6 +4117,22 @@ Calibration: the prior M7.1a estimate was 18 h, range 12–24. Fixed composition
 
 Landed: Tier A.
 
+<a id="m71a-iii-qualify-the-staged-signed-fixture-handoff"></a>
+
+#### M7.1a-iii · Qualify the staged signed-fixture handoff
+
+**Archived estimate** · M7 · 2 h retained estimate, actual n/a · agent-parallel
+
+The [staged chain runner](../../tools/vos/boot_chain_target.py#joined_case) forwards the observed ROM capture, runtime window, handoff record and release response after checking each stage. The retained cold and recovery-latched runs at `332572e4` released R1 and passed R2 and R3 through the signed kernel-entry fixture. The kernel-digest control reproduced the cold R1 capture and R2 response and received the R3 refusal verdict 76. The entropy-halt and raw-lifecycle controls withheld the later stages. The runtime-only stall ended with a watchdog bite. These runs bind Q39's sealed compiler at `916797e3` and the source-matched Sail build. [Signed-chain reports](retained-evidence/m71a-current-model-signed-chain-20261204/manifest.json) · [Entropy refusal](retained-evidence/m71a-current-model-entropy-20261204/manifest.json) · [Lifecycle and watchdog controls](retained-evidence/m71a-qualified-rot-controls-20261204/manifest.json)
+
+The separate A/B replay at `ffdf86b9` uses the same compiler and model sources and a different Sail binary. With the fixed 160 ms tick period and a transient 30% CPU quota, it selected B after A exhausted its attempts, recorded one accepted watchdog pet and three skips, and passed all three stages. Unrestricted execution finished verification early, recorded four skips and withheld R2 and R3. This run qualifies observed-byte forwarding after the watchdog comparison succeeds. Platform timing qualification remains open. [A/B replay](retained-evidence/m71a-staged-revert-past-bound-20261204/manifest.json)
+
+At `9fc52e4f`, all 21 focused `test_boot_chain` controls passed, including stale intermediate capture refusals. The review verified retained report hashes and checked each recorded source and model inventory against its producing revision. M7.1a-ii retains the complete restaged campaign, installed authenticated roster, boot measurement, expected digests, replay and corpus verdict.
+
+Calibration. The 10–20 h range assigns 1–3 h of the authenticated target bring-up and observation work to exact fixture-stage transport with the qualified inputs. The remaining installed-roster range is 9–17 h. M3.5b retains its earlier campaign. Complete authoring intervals for the new transport and controls are unavailable.
+
+Landed: Tier A.
+
 <a id="m71b-i-qualify-the-generated-manifest-on-the-scalar-target"></a>
 
 #### M7.1b-i · Qualify the generated manifest on the scalar target
@@ -4195,6 +4211,20 @@ Retained evidence: [`/root/build/lane-bootcrypto-20260927/host-common-final/repo
   * Landed: Tier A. The integrator held the chain campaign's freeze against this item's staged manifest and read its main-die ML-DSA runs before recording the join. The landing revision follows the Host CI and Guest CI handoff; a pending guest verdict is not counted as passed.
 
 ## RTL track
+
+<a id="r2a-qualify-standalone-scalar-register-result-references"></a>
+
+#### R2a · Qualify standalone scalar register-result references
+
+**Archived estimate** · RTL · 2 h retained estimate, actual n/a · agent-parallel
+
+The [standalone RV64M reference](../assurance/rtl-cosimulation-harness.md#rv64m-register-result-candidates) passes 30 register assertions on pinned Verilator 5.054. Its seven independently compiled controls fail at the expected assertions. The [permutation and conditional-zero references](../assurance/rtl-cosimulation-harness.md#permutation-and-conditional-zero-register-result-candidates) agree with 1,052 Sail result writes over 263 operand pairs, covering `xperm4`, `xperm8`, `czero.eqz` and `czero.nez`. All five compiled controls fail at their expected assertions. [RV64M fixture and controls](retained-evidence/r2-rv64m-pinned-20261202/manifest.json) · [Permutation and conditional-zero fixture and controls](retained-evidence/r2-bit-results-20261130/manifest.json)
+
+Both Verilator campaigns replayed at `9fc52e4f` with the pinned binaries. The historical Sail simulator regenerated the same ELF, commit-trace digest and vector bytes. The profile and both exercised execute files match that simulator's recorded inputs. Other model sources differ. R2 retains formal front-end qualification, instruction selection, RVFI PC and writeback checks, the live-core corpus comparison and the bounded smoke.
+
+Calibration. The 22–32 h R2 range assigns 1–3 h to the standalone reference modules, vectors and compiled controls. The integrated harness and smoke retain 21–29 h. Complete authoring intervals are unavailable.
+
+Landed: Tier A.
 
 <a id="r1a-the-capability-formats-algebra-and-the-cross-check-that-decides-it"></a>
 
@@ -5404,6 +5434,16 @@ retains the authenticated two-instance recovery campaign.
 [Device reopen receipt](retained-evidence/root/build/lane-storage-20260927/persistence-20260927-final/results.json) · [Block-device acceptance cases](../../interfaces/block-device-contract.md#decisive-acceptance-cases)
 
 **Original landing tier** · unrecorded
+
+### Standalone storage crypto erasure
+
+**Archived completion**
+
+The core-bound adapter at `b3070c08` requires authority for the complete crypto-core object. At `9fc52e4f` its retained replay used the same Q39 compiler, source-matched Sail executable and model-build receipt. One-slot lock cleared exactly 384 bytes, all-slot erase cleared 1,536, and a representable containing capability cleared exactly the selected 384 bytes. All seven refusals left the core bytes and tags untouched, including a capability covering the slot array without its metadata. All ten cases reproduced the ELF identities and checked ordered byte stores, marker tags, guard bytes and HTIF verdicts. Raw trace hashes differed in the fresh output directory.
+
+The authorized extent and tested retirements are the intra-compartment fixture's. M5.3d-ii-b retains the installed caller and slot authority, protected entry, full C-core lowering, register and spill erasure, and authenticated two-instance recovery. The installed-work estimate already followed this standalone evidence. [Core-bound replay](retained-evidence/m53d-crypto-core-authority-20261204/manifest.json) · [Storage crypto development lowering](retained-evidence/m53d-storage-crypto-lowering-20261202/manifest.json)
+
+Landed: Tier A.
 
 ## Proof and specification proposals
 
