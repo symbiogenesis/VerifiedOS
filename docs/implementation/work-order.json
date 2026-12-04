@@ -6,7 +6,8 @@
       "M3.5b",
       "M4.4b-i",
       "M5.3d-i",
-      "M5.3d-ii",
+      "M5.3d-ii-a",
+      "M5.3d-ii-b",
       "Q44-i",
       "Q44-ii",
       "M6.1b-i",
@@ -309,7 +310,7 @@
       "unmet": [],
       "join": [
         {
-          "item": "M5.3d-ii",
+          "item": "M5.3d-ii-b",
           "output": "real authenticated storage owner and two-instance target trace"
         }
       ]
@@ -329,9 +330,23 @@
       "join": []
     },
     {
-      "item": "M5.3d-ii",
+      "item": "M5.3d-ii-a",
       "start": [
         "M5.3d-i"
+      ],
+      "artifacts": [
+        "interfaces/block-device-contract.md",
+        "docs/implementation/retained-evidence/m53d-ordered-target-pio-20261204/manifest.json"
+      ],
+      "unmet": [],
+      "join": []
+    },
+    {
+      "item": "M5.3d-ii-b",
+      "start": [
+        "M5.3d-i",
+        "M5.3d-ii-a",
+        "Q44-i"
       ],
       "artifacts": [
         "interfaces/block-device-contract.md",
@@ -400,7 +415,7 @@
           "output": "scalar kernel service and restart bindings"
         },
         {
-          "item": "M5.3d-ii",
+          "item": "M5.3d-ii-b",
           "output": "storage and separate crypto compartment"
         },
         {

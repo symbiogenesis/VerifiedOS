@@ -4622,6 +4622,20 @@ The completion evidence records no complete execution intervals.
 
 Landed: Tier A. Local C17 build, ASan/UBSan host tests, and mutant testing passed; hosted suites and target storage-media integration remain pending.
 
+<a id="m53d-ii-a-qualify-ordered-storage-pio-and-durable-reopen-on-sail"></a>
+
+### M5.3d-ii-a · Qualify ordered storage PIO and durable reopen on Sail
+
+**Archived estimate** · M5 · 1 h retained estimate, actual n/a · agent-parallel
+
+The Q39 compiler at `916797e3` lowered the typed C controller and the bounded assembly accesses linked it to the modeled device. At `1c0709ac`, the standalone write-and-flush and fresh-process readback both returned HTIF 0. Both probes refused wrong geometry and an out-of-range request before valid reads. The driver checked all 51 and 34 MMIO events respectively, including register address, width, value, tag, command order and surrounding fences. The complete persisted medium reproduced SHA-256 `89e0c9ec6c7fc0e2bc6f926e3339ac34fb9b95b8c623f387ed38cafc998d3d79`. [Modeled PIO client](../../components/storage/README.md#modeled-device-pio-client)
+
+The replay used the exact retained compiler, simulator and model build receipt. It matched the report and both device receipts after normalizing checkout and output paths. Both `test_storage_pio` cases passed in WSL for the native transport transcripts and direct register path. M5.3d-ii-b retains authenticated crash and corruption recovery across the installed two-instance composition, protected crypto, authority and refinement. [Retained ordered PIO campaign](retained-evidence/m53d-ordered-target-pio-20261204/manifest.json), SHA-256 `2567581d13e402813ae3c9823b805f961c2b00dfb580b8e2a5c4d555eea10820`.
+
+Calibration. The prior 3–5 h range assigns 0.5–1.5 h to the qualified standalone controller and reopen campaign and 2.5–3.5 h to installed storage acceptance. The earlier authoring and campaign intervals are unavailable.
+
+Landed: Tier A.
+
 <a id="m54-i-prove-binary-id-replay-and-path-local-reader-and-author-bounded-transactor-c"></a>
 
 ### M5.4-i · Prove binary-ID replay and path-local reader and author bounded transactor C
