@@ -40,6 +40,8 @@ class _Session:
     root_resolved: Path
     paths: dict[str, Path] = field(default_factory=dict)
     package_validator: Any = None
+    composition_validator: Any = None
+    bindings: source_bindings._Session | None = None
 
 
 _ACTIVE_SESSION: ContextVar[_Session | None] = ContextVar("_ACTIVE_SESSION", default=None)
@@ -266,15 +268,21 @@ def _graph(root: Path, raw: dict[str, Any], roster: boot.Roster) -> composer.Com
 def _load(root: Path, source: str) -> tuple[dict[str, Any], dict[str, str], boot.Roster, dict[str, str]]:
     """Validate declarations and retain their exact input byte identity."""
     with _session_scope(root), _checked_scope():
-        schema = _json(_path(root, SCHEMA))
-        if not isinstance(schema, dict):
-            raise CompositionError("composition schema must be an object")
+        session = _ACTIVE_SESSION.get()
+        validator = session.composition_validator if session is not None and session.root == root else None
+        if validator is None:
+            schema = _json(_path(root, SCHEMA))
+            if not isinstance(schema, dict):
+                raise CompositionError("composition schema must be an object")
+            validator = strict_integer_validator(schema)
+            if session is not None and session.root == root:
+                session.composition_validator = validator
         path = _path(root, source)
         data = path.read_bytes()
         raw = _decode_json(path, data)
         # JSON Schema accepts integral floats as integers. The typed graph and C
         # manifest require actual integer values, without coercing declared bytes.
-        errors = list(strict_integer_validator(schema).iter_errors(raw))
+        errors = list(validator.iter_errors(raw))
         if errors:
             raise CompositionError(f"composition schema: {errors[0].json_path}: {errors[0].message}")
         raw = cast("dict[str, Any]", raw)
@@ -375,8 +383,15 @@ def _binding(root: Path, raw: dict[str, Any], input_binding: dict[str, str],
             if package is not None:
                 packages.append({"member": member["id"], "descriptor": member["descriptor"],
                                  "sources": _package_sources(package)})
+        session = _ACTIVE_SESSION.get()
+        if session is not None and session.root == root:
+            if session.bindings is None:
+                session.bindings = source_bindings._new_session(root)
+            proj_refs = source_bindings._references(session.bindings, "projection")
+        else:
+            proj_refs = source_bindings.references(root, "projection")
         return {"input": input_binding, "roster": roster_binding,
-                "projection_producers": source_bindings.references(root, "projection"),
+                "projection_producers": proj_refs,
                 "member_producers": raw["producers"], "configuration": raw["configuration"],
                 "package_sources": packages}
 
@@ -451,13 +466,16 @@ def projections(root: Path, source: str = EXAMPLE) -> dict[str, bytes]:
 
 def emit(root: Path, source: str, output: str) -> dict[str, str]:
     """Write only the documented production projections or an ignored out/ directory."""
-    with _session_scope(root):
+    with _session_scope(root) as session:
         destination = _path(root, output)
         if output != GENERATED and not destination.is_relative_to((root / "out").resolve()):
             raise CompositionError("projection output belongs under out/ or tools/composer/generated")
         raw, input_binding, roster, roster_binding = _load(root, source)
         outputs = _projections(root, raw, input_binding, roster, roster_binding)
-        sources = {source, boot.CONTRACT, *source_bindings.sources("projection", root=root),
+        if session.bindings is None:
+            session.bindings = source_bindings._new_session(root)
+        proj_sources = source_bindings._sources("projection", session.bindings)
+        sources = {source, boot.CONTRACT, *proj_sources,
                    raw["configuration"]["path"]}
         for producer in raw["producers"]:
             sources.update(ref["path"] for ref in producer["sources"])
@@ -471,6 +489,7 @@ def emit(root: Path, source: str, output: str) -> dict[str, str]:
                     sources.update(ref["path"] for ref in _package_sources(package))
         protected = {_path(root, path) for path in sources}
     targets: dict[str, Path] = {}
+    protected_ids: set[tuple[int, int]] | None = None
     # Preflight every leaf before writing anything: a later collision must not
     # destroy an earlier useful projection or one of the consumed source files.
     for name in outputs:
@@ -480,9 +499,18 @@ def emit(root: Path, source: str, output: str) -> dict[str, str]:
             raise CompositionError(f"projection output escapes its directory: {name}") from error
         if not target.is_relative_to(destination):
             raise CompositionError(f"projection output escapes its directory: {name}")
-        if target in protected or (target.exists() and any(target.samefile(path) for path in protected)):
+        if target in protected:
             raise CompositionError(f"projection output would overwrite a composition source: {name}")
-        if target in targets.values() or (target.exists() and any(
+        try:
+            target_stat = target.stat()
+        except FileNotFoundError:
+            target_stat = None
+        if target_stat is not None:
+            if protected_ids is None:
+                protected_ids = {(s.st_dev, s.st_ino) for p in protected for s in (p.stat(),)}
+            if (target_stat.st_dev, target_stat.st_ino) in protected_ids:
+                raise CompositionError(f"projection output would overwrite a composition source: {name}")
+        if target in targets.values() or (target_stat is not None and any(
                 path.exists() and target.samefile(path) for path in targets.values())):
             raise CompositionError(f"projection outputs share a file: {name}")
         targets[name] = target

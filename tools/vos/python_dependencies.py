@@ -9,7 +9,6 @@ survives a call, so a changed import edge is read from the selected checkout.
 
 import ast
 import stat
-import symtable
 from collections.abc import Iterable, Iterator
 from pathlib import Path
 from typing import override
@@ -107,6 +106,29 @@ class _RuntimeBindings(ast.NodeVisitor):
             self.names.add(node.name)
         self.generic_visit(node)
 
+    @override
+    def visit_MatchMapping(self, node: ast.MatchMapping) -> None:
+        if node.rest is not None:
+            self.names.add(node.rest)
+        self.generic_visit(node)
+
+    @override
+    def visit_Import(self, node: ast.Import) -> None:
+        for alias in node.names:
+            self.names.add(alias.asname or alias.name.split(".")[0])
+
+    @override
+    def visit_ImportFrom(self, node: ast.ImportFrom) -> None:
+        if node.module == "__future__":
+            return
+        for alias in node.names:
+            if alias.name != "*":
+                self.names.add(alias.asname or alias.name)
+
+    @override
+    def visit_TypeAlias(self, node: ast.TypeAlias) -> None:
+        self.names.add(node.name.id)
+
 
 def _sources(root: Path, entrypoints: Iterable[str], *,
              parsed: dict[Path, tuple[ast.Module, frozenset[str]]] | None = None,
@@ -146,15 +168,11 @@ def _sources(root: Path, entrypoints: Iterable[str], *,
             text = path.read_text(encoding="utf-8")
             try:
                 tree = ast.parse(text, filename=str(path))
-                symbols = symtable.symtable(text, str(path), "exec")
             except SyntaxError as error:
                 raise ValueError(f"invalid Python dependency: {path}: {error}") from error
             runtime = _RuntimeBindings()
             runtime.visit(tree)
-            bound = frozenset(symbol.get_name() for symbol in symbols.get_symbols()
-                              if symbol.is_imported() or symbol.is_namespace()
-                              or (symbol.is_assigned() and symbol.get_name() in runtime.names))
-            parsed[path] = tree, bound
+            parsed[path] = tree, frozenset(runtime.names)
         return parsed[path]
 
     def module(name: str) -> Path | None:

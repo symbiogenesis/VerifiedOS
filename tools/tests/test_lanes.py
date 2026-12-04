@@ -216,6 +216,9 @@ def _source_binding_fixture(scratch: Path) -> list[str]:
     return []
 
 
+_PRODUCTION_COPIED: set[Path] = set()
+
+
 def _production_fixture(action: str, scratch: Path) -> list[str]:
     """Exercise host dispatch using bound declarations with unresolved target slots."""
     raw = json.loads((_ROOT / production.EXAMPLE).read_bytes())
@@ -232,8 +235,12 @@ def _production_fixture(action: str, scratch: Path) -> list[str]:
         paths.update(ref["path"] for ref in producer["sources"])
     for relative in paths:
         destination = scratch / relative
+        if relative != production.EXAMPLE and destination in _PRODUCTION_COPIED and destination.exists():
+            continue
         destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(_ROOT / relative, destination)
+        if relative != production.EXAMPLE:
+            _PRODUCTION_COPIED.add(destination)
     if action == "promote":
         return [production.EXAMPLE]
     if action == "check-project":
@@ -287,11 +294,17 @@ def _production_build_fixture(action: str, scratch: Path) -> list[str]:
 
 def _staged_production_fixture(scratch: Path) -> list[str]:
     _production_fixture("project", scratch)
-    shutil.copytree(_ROOT / "firmware", scratch / "firmware", dirs_exist_ok=True)
+    fw_marker = scratch / "firmware"
+    if fw_marker not in _PRODUCTION_COPIED or not fw_marker.exists():
+        shutil.copytree(_ROOT / "firmware", fw_marker, dirs_exist_ok=True)
+        _PRODUCTION_COPIED.add(fw_marker)
     for relative in composition_staged.INSPECTORS:
         destination = scratch / relative
+        if destination in _PRODUCTION_COPIED and destination.exists():
+            continue
         destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(_ROOT / relative, destination)
+        _PRODUCTION_COPIED.add(destination)
     return [production.EXAMPLE, "--output", "out/historical-composition.json"]
 
 
@@ -367,7 +380,7 @@ def _holdfast_pin_fixture(action: str, scratch: Path) -> list[str]:
     """Build a hermetic HoldFast pin owner, retained bundles, docs, and Git repo in scratch."""
     pin_dir = scratch / f"holdfast-pin-{action}"
     pin_dir.mkdir(parents=True, exist_ok=True)
-    hf_repo = pin_dir / "HoldFast"
+    hf_repo = scratch / "holdfast-shared-repo"
     if not (hf_repo / ".git").exists():
         hf_repo.mkdir(parents=True, exist_ok=True)
         subprocess.run(["git", "-C", str(hf_repo), "init", "-q"], check=True, timeout=30)

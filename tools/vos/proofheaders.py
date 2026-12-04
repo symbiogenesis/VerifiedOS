@@ -150,7 +150,9 @@ def main(argv: list[str] | None = None) -> int:
         print("FAIL proof headers: select a non-generated proof in this checkout"
               + (": " + ", ".join(invalid) if invalid else ""))
         return 1
-    reg = read_register(corpus_mod.load(root))
+    register_path = root / REGISTER
+    docs = [corpus_mod._read(register_path, REGISTER)] if register_path.is_file() else []
+    reg = read_register(corpus_mod.Corpus(root, docs, {}, [REGISTER] if docs else []))
     if args.show:
         try:
             print(show((root / args.show).read_bytes().decode("utf-8"), reg), end="")
