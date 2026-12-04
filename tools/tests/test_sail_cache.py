@@ -61,9 +61,11 @@ class _LaneTree:
         self.sail_share = sail_share
         self.z3_bin = z3_bin
         self.project = self.work_dir / "riscv.sail_project"
-        self.source = self.work_dir / "main.sail"
+        self.sub_dir = self.work_dir / "sub"
+        self.sub_dir.mkdir(parents=True)
+        self.source = self.sub_dir / "main.sail"
         self.config = self.build_dir / "config.json"
-        self.project.write_text("main.sail\n", encoding="utf-8")
+        self.project.write_text("sub/main.sail\n", encoding="utf-8")
         self.source.write_text("function f() -> int = 1\n", encoding="utf-8")
         self.config.write_text('{"x": 1}\n', encoding="utf-8")
         self.out_prefix = self.build_dir / "sail_riscv_model"
@@ -86,7 +88,7 @@ class _LaneTree:
             "--memo-z3-path", str(self.memo),
             "-o", str(self.out_prefix),
             "--output-schema", str(self.schema),
-            str(self.work_dir / "main.sail"),
+            str(self.project),
         ]
 
     def smt_argv(self, cache_dir: Path) -> list[str]:
@@ -105,7 +107,7 @@ class _LaneTree:
             "--smt",
             "-o", str(self.smt_prefix),
             "--config", str(self.config),
-            "main.sail",
+            str(self.project),
         ]
 
 
@@ -228,6 +230,14 @@ def _cross_worktree_smt2_cache_runs_z3_live() -> None:
         rc, _, _ = _run_quiet(smt_mod, lane_b.smt_argv(cache_dir))
         ensure(rc == 0 and calls["smt"] == 2 and calls["z3"] == 3,
                "config change must re-emit .smt2 and solve live")
+
+        # Preserved-mtime edit of a .sail file loaded via riscv.sail_project must invalidate .smt2.
+        st = lane_b.source.stat()
+        lane_b.source.write_text("function f() -> int = 2\n", encoding="utf-8")
+        os.utime(lane_b.source, ns=(st.st_atime_ns, st.st_mtime_ns))
+        rc, _, _ = _run_quiet(smt_mod, lane_b.smt_argv(cache_dir))
+        ensure(rc == 0 and calls["smt"] == 3 and calls["z3"] == 4,
+               "preserved-mtime project-member .sail change must invalidate .smt2 cache")
 
 
 def _vos_ccache_cross_worktree_depfile_and_cleanup() -> None:
