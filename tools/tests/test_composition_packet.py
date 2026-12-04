@@ -16,6 +16,7 @@ from vos.corpus import find_root
 INDEPENDENT_CASES = True
 ROOT = find_root()
 CONFIG_PATH = ROOT / "model" / "config" / "verifiedos.json"
+CALL_LAYOUT_PATH = ROOT / composition_packet.CALL_LAYOUT_REL
 REVISION = "5a1cc2b1ccf992a69953a3905a4323eb1b74c872"
 
 
@@ -158,11 +159,11 @@ def _dummy_package_inputs() -> dict[str, Any]:
             "target": h,
             "specification": h,
             "model": h,
-            "descriptor": h,
             "profile": h,
             "decoder": h,
             "dictionary": h,
         },
+        "call_layout_bytes": CALL_LAYOUT_PATH.read_bytes(),
         "source_closure_bytes": b"source-closure",
         "contract_bytes": b"packet-contract",
         "proofs": {
@@ -193,8 +194,46 @@ def _standalone_assembly_first_class_placement_and_export() -> None:
         ensure(receipt["production_admission"] is False, "production_admission must remain False")
         ensure(receipt["fixed_package"]["entry"] == 0, "entry offset must be 0")
         ensure(
+            receipt["fixed_package"]["context"]["descriptor"] == hashlib.sha256(CALL_LAYOUT_PATH.read_bytes()).hexdigest(),
+            "descriptor context must bind the exact call layout bytes",
+        )
+        ensure(
             receipt["fixed_package"]["exports"] == [{"name": composition_packet.EXPORT_NAME, "offset": 0}],
             "exports must only expose checked entry",
+        )
+
+
+def _refuses_call_layout_drift() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        pdir = _write_protected_dir(Path(tmp))
+        stream, report = composition_packet.extract_protected_stream(pdir, expected_revision=REVISION)
+        assembled = composition_packet.assemble_standalone(stream, configuration_path=CONFIG_PATH)
+        inputs = _dummy_package_inputs()
+        original = json.loads(inputs["call_layout_bytes"])
+        mutations = (
+            ("entry", "packet_checked_entry"),
+            ("object_alignment", 4),
+            ("arguments", original["arguments"][::-1]),
+            ("arguments", [*original["arguments"][:-1], {**original["arguments"][-1], "rights": "read-write"}]),
+            ("arguments", [*original["arguments"][:-1], {**original["arguments"][-1], "bytes": 32}]),
+            ("descriptor_fields", {**original["descriptor_fields"], "write_permission": {"offset": 28, "bytes": 4}}),
+            ("returned_view_descriptor_offset", 12),
+        )
+        for field, value in mutations:
+            changed = json.dumps({**original, field: value}).encode("utf-8")
+            _expect_packet_error(
+                f"{field} differs from the protected ABI",
+                lambda: composition_packet.export_fixed_package(
+                    assembled, report=report, **{**inputs, "call_layout_bytes": changed},
+                ),
+                field,
+            )
+
+        inputs["context"]["descriptor"] = hashlib.sha256(b"holdfast-packet-descriptor-40B").hexdigest()
+        _expect_packet_error(
+            "descriptor context differs from the call layout SHA-256",
+            lambda: composition_packet.export_fixed_package(assembled, report=report, **inputs),
+            "placeholder descriptor digest",
         )
 
 
@@ -362,6 +401,7 @@ def _compose_and_verify_real_package_roundtrip() -> None:
 def cases() -> list[Case]:
     return [
         Case("composition-packet-standalone-export", _standalone_assembly_first_class_placement_and_export),
+        Case("composition-packet-call-layout-drift-refused", _refuses_call_layout_drift),
         Case("composition-packet-raw-entry-refused", _refuses_raw_entry_export_or_raw_entrypoint),
         Case("composition-packet-mutated-guard-refused", _refuses_mutated_guard_or_bad_branch_target),
         Case("composition-packet-data-placement-admission-refused", _refuses_data_section_out_of_first_class_or_premature_admission),

@@ -132,6 +132,17 @@ The faulting partition experiment and comparison wrapper supply none of these
 missing installation decisions. Preparation alone cannot create a fixed artifact
 identity, admit the member or complete M7.1a/c/d.
 
+### Protected HoldFast packet call layout
+
+`run.py holdfast-pin packet-package` binds the exact [call layout declaration](../../../interfaces/holdfast-packet-call.json)
+to the fixed package's `context.descriptor` digest. The exporter checks the
+entry, scalar field layouts, alignment, and each argument's register, object
+extent and rights against the protected packet ABI. The descriptor fields occupy
+the first 36 bytes of each 40-byte descriptor, and the result's returned view
+uses that same field layout. The checked guard validates capabilities before the
+body can read the fields. Installed descriptor initialization, caller derivation,
+switcher wiring and production admission remain open. [Packet sequencing](../../../PLAN.md#sequencing)
+
 ## Composition without rewriting
 
 The first executable placement path translates one package-relative region

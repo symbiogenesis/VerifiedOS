@@ -632,10 +632,13 @@ def _holdfast_pin_fixture(action: str, scratch: Path) -> list[str]:
     if action == "sync":
         return ["--dry-run"]
     if action == "packet-package":
-        from tests.test_composition_packet import _write_protected_dir
+        from tests.test_composition_packet import CALL_LAYOUT_PATH, _write_protected_dir
 
         pdir = pin_dir / "protected-fixture"
         _write_protected_dir(pdir)
+        declaration = vos_root / CALL_LAYOUT_PATH.relative_to(_ROOT)
+        declaration.parent.mkdir(exist_ok=True)
+        shutil.copyfile(CALL_LAYOUT_PATH, declaration)
         return ["--protected-dir", str(pdir), "--compose-dir", "out/packet-pkg", "--json"]
     return []
 

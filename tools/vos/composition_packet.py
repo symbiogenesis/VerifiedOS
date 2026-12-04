@@ -22,6 +22,7 @@ from vos.jsonutil import unique_object
 SCHEMA: Final = "verifiedos-holdfast-packet-package/1"
 PACKAGE_ID: Final = "holdfast-packet-validator"
 EXPORT_NAME: Final = "holdfast_packet_checked_entry"
+CALL_LAYOUT_REL: Final = "interfaces/holdfast-packet-call.json"
 
 CHECKED_ENTRY_SYMBOL: Final = "__holdfast_packet_checked_entry"
 BOUND_CHECK_SYMBOL: Final = "__holdfast_packet_descriptor_bound_check"
@@ -50,13 +51,14 @@ _FORBIDDEN_EXPORT_NAMES: Final[frozenset[str]] = frozenset({
     "holdfast_packet_entry_refused",
 })
 
-# ABI argument checks: (cap_reg, expected_bytes, expected_perm, is_first, has_bound_check_label)
-_GUARD_SPECS: Final[tuple[tuple[int, int, int, bool, bool], ...]] = (
-    (10, 136, 6, True, False),
-    (11, 56, 6, False, False),
-    (12, 40, 6, False, False),
-    (13, 40, 2, False, True),
+# Each row gives the role, capability register, extent in bytes, and exact permissions.
+_GUARD_SPECS: Final[tuple[tuple[str, int, int, int], ...]] = (
+    ("arena", 10, 136, 6),
+    ("result", 11, 56, 6),
+    ("destination_descriptor", 12, 40, 6),
+    ("packet_descriptor", 13, 40, 2),
 )
+_OBJECT_ALIGNMENT: Final = 8
 
 _SOURCE_MARKER: Final = "# source-profile:"
 
@@ -67,6 +69,49 @@ class PacketPackageError(ValueError):
 
 def _sha256_bytes(raw: bytes) -> str:
     return hashlib.sha256(raw).hexdigest()
+
+
+def _call_layout_digest(raw: bytes) -> str:
+    """Bind the exact declaration after checking its layout against the protected ABI."""
+    expected = {
+        "schema": "vos.idl.holdfast-packet-call/1",
+        "entry": EXPORT_NAME,
+        "byte_order": "little",
+        "object_alignment": _OBJECT_ALIGNMENT,
+        "arguments": [
+            {
+                "role": role,
+                "register": register,
+                "bytes": size,
+                "rights": {2: "read-only", 6: "read-write"}[permissions],
+            }
+            for role, register, size, permissions in _GUARD_SPECS
+        ],
+        "descriptor_fields": {
+            "cursor": {"offset": 0, "bytes": 8},
+            "logical_base": {"offset": 8, "bytes": 8},
+            "length": {"offset": 16, "bytes": 8},
+            "tag": {"offset": 24, "bytes": 4},
+            "read_permission": {"offset": 28, "bytes": 4},
+            "write_permission": {"offset": 32, "bytes": 4},
+        },
+        "result_fields": {
+            "ok_flag": {"offset": 0, "bytes": 4},
+            "error_code": {"offset": 4, "bytes": 4},
+            "copied_bytes": {"offset": 8, "bytes": 8},
+        },
+        "returned_view_descriptor_offset": 16,
+    }
+    try:
+        layout = json.loads(raw.decode("utf-8"), object_pairs_hook=unique_object)
+        if not isinstance(layout, dict) or layout.keys() != expected.keys():
+            raise ValueError("expected the fields of vos.idl.holdfast-packet-call/1")
+        for field, value in expected.items():
+            if package_artifacts.canonical(layout[field]) != package_artifacts.canonical(value):
+                raise ValueError(f"{field} differs from the protected ABI")
+    except (UnicodeError, ValueError) as exc:
+        raise PacketPackageError(f"invalid packet call layout: {exc}") from exc
+    return _sha256_bytes(raw)
 
 
 def _load_json_object(path: Path) -> dict[str, Any]:
@@ -159,7 +204,7 @@ def _expected_guard_words(
 ) -> list[int]:
     insns: list[tuple[str, list[int]]] = []
     observed_bound_pc: int | None = None
-    for cap_reg, expected_bytes, expected_perm, is_first, has_bound_label in _GUARD_SPECS:
+    for index, (role, cap_reg, expected_bytes, expected_perm) in enumerate(_GUARD_SPECS):
         insns.extend([
             ("cgettag", [5, cap_reg]),
             ("beq", [5, 0, refusal_addr]),
@@ -168,12 +213,12 @@ def _expected_guard_words(
             ("cgetbase", [6, cap_reg]),
             ("cgetaddr", [5, cap_reg]),
             ("bne", [5, 6, refusal_addr]),
-            ("andi", [5, 6, 7]),
+            ("andi", [5, 6, _OBJECT_ALIGNMENT - 1]),
             ("bne", [5, 0, refusal_addr]),
             ("cgetlen", [5, cap_reg]),
             ("addiw", [7, 0, expected_bytes]),
         ])
-        if has_bound_label:
+        if role == "packet_descriptor":
             observed_bound_pc = text_base + 4 * len(insns)
         insns.extend([
             ("bne", [5, 7, refusal_addr]),
@@ -181,7 +226,7 @@ def _expected_guard_words(
             ("addiw", [7, 0, expected_perm]),
             ("bne", [5, 7, refusal_addr]),
         ])
-        if not is_first:
+        if index:
             insns.append(("bltu", [6, 28, refusal_addr]))
         insns.append(("addi", [28, 6, expected_bytes]))
 
@@ -399,6 +444,7 @@ def export_fixed_package(
     *,
     report: Mapping[str, Any],
     context: Mapping[str, str],
+    call_layout_bytes: bytes,
     source_closure_bytes: bytes,
     contract_bytes: bytes,
     proofs: Mapping[str, Any],
@@ -409,6 +455,10 @@ def export_fixed_package(
     """Build and schema-validate a fixed-package manifest excluding raw-entry exports."""
     if production_admission is not False:
         raise PacketPackageError("production_admission cannot be set True before installed wiring and admission")
+
+    layout_digest = _call_layout_digest(call_layout_bytes)
+    if context.get("descriptor", layout_digest) != layout_digest:
+        raise PacketPackageError("fixed-package descriptor context differs from the call layout SHA-256")
 
     offsets = cast(dict[str, int], assembled["offsets"])
     checked_offset = offsets[CHECKED_ENTRY_SYMBOL]
@@ -448,7 +498,7 @@ def export_fixed_package(
     fixed_package: dict[str, Any] = {
         "schema_version": 1,
         "package_id": PACKAGE_ID,
-        "context": dict(context),
+        "context": {**context, "descriptor": layout_digest},
         "source_closure": {"sha256": _sha256_bytes(source_closure_bytes), "bytes": len(source_closure_bytes)},
         "contract": {"sha256": _sha256_bytes(contract_bytes), "bytes": len(contract_bytes)},
         "span": rx_bytes,
@@ -501,6 +551,7 @@ def compose_and_verify_fixed_package(
     configuration_path: Path,
     compose_dir_rel: str,
     context: Mapping[str, str],
+    call_layout_bytes: bytes,
     source_closure_bytes: bytes,
     contract_bytes: bytes,
     proofs: Mapping[str, Any],
@@ -512,6 +563,7 @@ def compose_and_verify_fixed_package(
         assembled,
         report=report,
         context=context,
+        call_layout_bytes=call_layout_bytes,
         source_closure_bytes=source_closure_bytes,
         contract_bytes=contract_bytes,
         proofs=proofs,
