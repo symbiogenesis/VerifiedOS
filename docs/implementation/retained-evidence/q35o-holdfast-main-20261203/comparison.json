@@ -1,0 +1,38 @@
+{
+  "candidate": {
+    "declarations": 3546,
+    "frozen": {
+      "bytes": 169633722,
+      "sha256": "50a9691ff8019d1b567aacf8bab8c4fb87323c1a1bc556224499cc2358439bb9"
+    },
+    "print_targets": 3546
+  },
+  "differences": {
+    "added": [],
+    "changed": {},
+    "missing": []
+  },
+  "elapsed_seconds": 161.197,
+  "library_inputs_unchanged": true,
+  "object_sha256": {
+    "candidate": {
+      "riscv_extras.vo": "9bf85f1c68b970173bafd7859b4c12dec5d50465df868cee529c22cf9e062f27",
+      "rv64d.vo": "7756e2a29818b713527c57fd8ca30d1d08b9e4b3ad555d375ef1417a6a4c3371",
+      "rv64d_types.vo": "19af68986622f8411a99c4900ba8a4a89cf212ba3a43a71dc1cd5935eb4f890a"
+    },
+    "original": {
+      "riscv_extras.vo": "b41d72de214737dabbe0d7705278a83d07838aef91353dd6877fd46c9c9016fb",
+      "rv64d.vo": "5c6dea8fd3dde5f92e90b5fa8bf1591c3667a9d1d260cc80a1e2b0176124b6ff",
+      "rv64d_types.vo": "b2a34d5640686c539b739ca3c30e86418838f42cf2ebdc1b6a84002ccf47b189"
+    }
+  },
+  "original": {
+    "declarations": 3546,
+    "frozen": {
+      "bytes": 169633722,
+      "sha256": "50a9691ff8019d1b567aacf8bab8c4fb87323c1a1bc556224499cc2358439bb9"
+    },
+    "print_targets": 3546
+  },
+  "status": "identical"
+}

@@ -12,13 +12,19 @@ Hosted immutable-plugin qualification and production support carriage remain ope
 
 ## Retained evidence
 
-- [Refreshed canonical emission receipts](../implementation/retained-evidence/q35o-holdfast-refresh-20261125/manifest.json), SHA256 `7fc628e8bdd8774e8059faf0713f64e573d70b1b3aa7f46744c7e60a3c00d477`.
-  Stock and patched emission receipts for the updated model source identity,
+- [Current refreshed canonical emission receipts](../implementation/retained-evidence/q35o-holdfast-refresh-20261203/manifest.json), SHA256 `d65db5d9956cd99ad39861ffd707bf50077cdba27a83eeb02151b83dc183fabb`.
+  Stock and patched emission receipts and frozen comparison against current `model/` (`087f83a8`/`9695d0c8`, `rv64d.v` `ddd4aacc...` vs `f99c6e43...`, 3,546 declarations, 31 axioms).
+- [Current canonical main frozen comparison](../implementation/retained-evidence/q35o-holdfast-main-20261203/manifest.json), SHA256 `3e874a8a5807781a6e8777d4ddd1df49733aafe71d6e6e8a7b70fc753b27a6ba`.
+  Common dependency identities, compiler and query commands, stock diagnostics and matching per-declaration digests (`status: identical`, `library_inputs_unchanged: true`).
+- [Current canonical candidate replay](../implementation/retained-evidence/q35-holdfast-canonical-20261203/manifest.json), SHA256 `208e87d79636b939dd65d15015b7a7716b194a78ff49ab9ed25bb2dc759a57d1`.
+  Stock and candidate emission identities, strict zero-diagnostic compilation, recursive `rocqchk -o` closure (`36.58 s`), and named 31-axiom reconciliation.
+- [Historical refreshed canonical emission receipts](../implementation/retained-evidence/q35o-holdfast-refresh-20261125/manifest.json), SHA256 `7fc628e8bdd8774e8059faf0713f64e573d70b1b3aa7f46744c7e60a3c00d477`.
+  Stock and patched emission receipts for the prior `569951b7` model source identity,
   with exact output agreement against both historical receipts.
-- [Canonical main frozen comparison](../implementation/retained-evidence/q35o-holdfast-main-20261125/manifest.json), SHA256 `90c4da2f5d91dde4969e3d70757bf11c3ac3de502effde663aaaef85d634bc25`.
+- [Historical canonical main frozen comparison](../implementation/retained-evidence/q35o-holdfast-main-20261125/manifest.json), SHA256 `90c4da2f5d91dde4969e3d70757bf11c3ac3de502effde663aaaef85d634bc25`.
   Common dependency identities, compiler and query commands, stock diagnostics
   and matching per-declaration digests.
-- [Canonical candidate replay](../implementation/retained-evidence/q35-holdfast-canonical-20261124/manifest.json),
+- [Historical canonical candidate replay](../implementation/retained-evidence/q35-holdfast-canonical-20261124/manifest.json),
   SHA256 `7372aa91c69788edf57e531c9b333ad3ce820cf7432a6f543deca56ea5947188`.
   Stock and candidate emission identities, strict compilation, the native
   kernel context, named assumption reconciliation and focused controls.

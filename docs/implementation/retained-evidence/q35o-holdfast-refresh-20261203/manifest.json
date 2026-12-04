@@ -1,0 +1,22 @@
+{
+  "files": {
+    "candidate-generation.json": {
+      "bytes": 28129,
+      "encoding": "identity",
+      "path": "candidate-generation.json",
+      "sha256": "532ad37a3f918abd44936f0fc0b502b9559f7e07b25de0cc8ff93b98873ed210"
+    },
+    "comparison.json": {
+      "bytes": 1199,
+      "encoding": "identity",
+      "path": "comparison.json",
+      "sha256": "bd5e617fccaf2df1b66ceb2461586ca19b98c1f427b12f1df004a11dcd70e859"
+    },
+    "original-generation.json": {
+      "bytes": 28081,
+      "encoding": "identity",
+      "path": "original-generation.json",
+      "sha256": "63cca07a73aa4b7d5419de5174f9d8eafa271c4fb472c0467a3dd20c1b08978b"
+    }
+  }
+}
