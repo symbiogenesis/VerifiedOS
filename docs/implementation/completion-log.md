@@ -1610,6 +1610,18 @@ Retained evidence: [`/root/build/lane-solve-20261010-c/q35m/evidence/receipt.jso
 
 Landed: Tier A. The integrator read the frozen source/interface choices and licences, strict diagnostic refusals, separately scoped Iris and equality probes, explicit unavailable closure fields, preserved switch exports, runner and retained evidence, and the continuation against the permitted refusal endpoint. Focused retained-evidence tests, lint and both type-check platforms pass. Host CI and cold Guest CI supply the settled batch's validation handoff; the guest verdict remains pending until supplied externally.
 
+#### Q35n-i · Complete the bounded strict Sail support source trial
+
+**Archived estimate** · Q · 6 h retained estimate, actual n/a · agent-parallel
+
+The receipt at `52a10ade7` records all 29 selected support modules compiling under the locked strict settings with zero diagnostics. The comparison preserves 823 elaborated readings across 21 modules. The term and notation probes have empty kernel assumption contexts, and the Eqdep and Real controls report their expected contexts. The shared switch exports agree. [Source qualification and receipts](../../tools/opam/sail-compatibility.md#focused-strict-source-result) · [Retained trial](retained-evidence/q35n-20261013/manifest.json), SHA256 `ae642cb4d20b7d2d414f8f2f7617007b40ea7cd7aa75c5ae74b34c0357cd7db7`.
+
+The locked-prover trial reached its permitted refusal endpoint. The two cold attempts stopped on native declaration inventory before complete assumption queries or snapshot export. Q35q owns the full hosted native inventory and recursive audit. Q35n-ii owns cold snapshot portability, and Q35b requires the qualified canonical consumer before production carriage. [Hosted refusal and portability contract](../../tools/opam/sail-compatibility.md#standalone-hosted-source-campaign)
+
+The original 4–12 h range allocates 3–9 h to strict syntax, frozen readings, closure controls and review, and 1–3 h to cold export and independent re-import. Complete authoring and verification intervals are unavailable.
+
+Landed: Tier A. The retained manifest's stored and decoded identities, the strict-source and kernel-probe outcomes, and the bounded refusal were reviewed against the trial contract.
+
 <a id="q36-upgrade-the-proof-switch-to-rocq-930"></a>
 
 ### Q36 · Upgrade the proof switch to Rocq 9.3.0
@@ -2034,6 +2046,18 @@ Calibration: original estimate 9.5 h, range 7–12, class I; actual 4.8 h, agent
 
 Landed: Tier A. The route's contract is a new normative claim. The integrator's read covers the whole diff against the cell: the workflow and its guards, the plan, staging and join module, `bootstrap_instrument.py`, `instrument-ci` and their tests, K-75's sites and mutants, the route's contract and the restated guides and rows, both reviews' findings with their repairs' dispositions, the merges' resolutions, and every artifact of the seven runs against the receipts and `report.json`.
 
+### Q39-i · Qualify the locked compiler pair and target consumers
+
+**Archived estimate** · Q · 5.5 h retained estimate, actual n/a · agent-parallel
+
+On private compiler revision `916797e3`, two independently imported Rocq 9.3.0 and OCaml 4.14.4 switches produced sealed builds. Each complete kernel audit covered 215 roots with the same 171 classified axioms, including 62 admits, and no unsafe summary entries or `ec_public_first_order`. The frozen readings agree and 334 extracted files match across the builds and baseline. Both compiler provenance reads passed. [Sealed qualification](contained-compiler-port-decisions.md#qualification-and-reuse-verdict) · [Retained qualification](retained-evidence/q39/validator-repair-qualification-20261203/manifest.json), SHA256 `11c6b271505f330f6ab3576c557edc8acacf8e8ed222c32b1a9c259f9ef016e9`.
+
+The consumer handoff at `4cf8b837` passed the typed and untyped 270-argument control, the paired generated campaigns and their perturbations, purecap IPC, dual-checkout HELLO, and all 16 focused suites. Firmware restaging supplied the qualified identity and preserved all six signed images. Private commit `63819df` removes the extra axiom from `common/Events.v` and restores the stack-argument printer. Direct inspection of the qualified revision and both whole-environment audits confirm F-522's absence check. The printer inspection and replay close F-523. Q39-ii owns Host CI and cold Guest CI. The user retains F-521's private copy decision. [Consumer checks and image restaging](contained-compiler-port-decisions.md#consumer-qualification-and-restaging-verdict) · [Retained consumer report](retained-evidence/q39/consumer-qualification-20261203/manifest.json), SHA256 `40bb52c296d7b3f896d8f97680219fbac6c9ba5a0e2f93718596d28b2cc9c688`.
+
+The original 19 h allowance (11–27 h) predates the bounded port and audit replans. The subsequent 3–10 h range allocates 2.5–8.5 h to the local qualification and consumer work and 0.5–1.5 h to shared closure and hosted review. The complete qualification and integration intervals are unavailable.
+
+Landed: Tier A.
+
 <a id="q40-re-derive-the-fiat-crypto-field-headers-with-the-generator-checked-by-the-locked-kernel"></a>
 
 ### Q40 · Re-derive the Fiat-Crypto field headers with the generator checked by the locked kernel
@@ -2084,6 +2108,16 @@ Migration binds mutual appraisal, channel credentials, receiver roots and source
 Calibration: original estimate 12 h, range 8–16; retained estimate, actual n/a · agent-parallel. Discovery and complete author/review intervals are missing; the partial interval is not a full actual and is excluded from measured calibration.
 
 Landed: Tier A. The integrator read the whole contract against its requirement criteria, particularly export authority, consent-record freshness, authentication/schema zero-write outcomes, crash publication, trusted holder operations, mutual session binding and all three implementation predicates. Focused document and authored whitespace checks passed at handoff `3143a2c620fff3e60065ec95e0f9ca5138d35cf4`, based on `b238c3c5f8c216efa85ec0f413868e810a6aeeb8`; the settled hosted handoff is recorded by fanout. No backup implementation or physical/proof gate result is claimed by this contract landing.
+
+### Q43-i · Qualify complete-tier compiler reuse by default
+
+**Archived estimate** · Q · 0.75 h retained estimate, actual n/a · agent-parallel
+
+Two default `status` calls reported complete reuse and created no output directories. The default-index `build` used the sealed Q39-i basis and reported zero seconds of execution for compilation, queries, kernel checking and classification. The original timings and basis digest survived, and the prior compiler and receipts remained byte-identical. Focused controller and private validator controls exercised stale, poisoned or overlapping evidence, explicit cold bypass and interrupted-audit refusal. The complete hit and controls are bound to the [reuse contract and evidence](contracts/contained-compiler-reuse.md#complete-tier-default-reuse-checkpoint). Q43-ii owns the hosted verdicts.
+
+The original 5.5 h allowance (3–8 h) predates the integrated reuse implementation. The subsequent 1–2 h range allocates 0.5–1 h each to warm qualification and closeout review. Complete authoring and verification intervals are unavailable.
+
+Landed: Tier A.
 
 <a id="q46a-key-dictionary-placement-by-canonical-instruction-words"></a>
 
@@ -2166,6 +2200,18 @@ Landed: Tier A.
 `882d9280` shares immutable load bytes within each input snapshot and stages the independently validated final ELF once. A matched 262,832-byte fixture retained identical output and report and halved whole-file bytes read and written. Eighteen focused composition cases passed. The fixed-package replay at `ffc8c28d` reproduced four ELF files byte for byte, both successful Sail observation sets and the omission and substitution refusals. M7.1a-ii owns the authenticated production roster recipe. [Fixed-layout Sail replay](retained-evidence/q48-fixed-replay-20261130/manifest.json), SHA256 `082e5490fecdb9672a375c9e7652b2fcecd96cbd129f637fd3af854f26f5823c`.
 
 Original range 2–6 h. Complete authoring and integration intervals are unavailable.
+
+Landed: Tier A.
+
+### Q48e-i · Check intermediate proof workers with their transitive imports
+
+**Archived estimate** · Q · 2 h retained estimate, actual n/a · agent-parallel
+
+`fad15d0b` scopes each intermediate worker to its targets and their checked transitive imports. The final worker loads the complete roster, and serial recovery and receipt identity checks remain in the [proof runner](../../tools/vos/cli/proofs.py). On the candidate's 81-module graph, a matched nine-invocation schedule reduced the sum of local roots from 425 at `27ddcb2e` to 192. The final invocation still loaded all 81 roots.
+
+The recorded WSL candidate runs passed 23 proof-cache and 30 proof-audit cases with `--slow`. At base `db4b33f3`, the host rerun passed 18 proof-cache and 29 proof-audit cases, including diamond and independent roots, warm reuse, incomplete coverage and peer failure controls. Six guest or toolchain cases were skipped on the host. Q48e-ii retains matched full-roster receipts, elapsed time, resident memory and the hosted proof verdict. [Proof performance contract](../../tools/performance.md#parallel-kernel-execution)
+
+The original 2–6 h range allocates 1–3 h each to the scoped runner and its controls, and the hosted comparison and verdict review. Complete authoring and verification intervals are unavailable.
 
 Landed: Tier A.
 

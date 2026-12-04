@@ -146,7 +146,7 @@ binds all retained source-derived readings, probes, transcripts and identities.
 Large frozen readings use lossless gzip storage; the manifest preserves their
 original content hashes and byte counts alongside the stored identities.
 
-Q35n's 2026-10-13 private trial, at `07e2724f`, compiles all 29 selected
+Q35n-i's 2026-10-13 private trial, at the receipt revision `52a10ade7`, compiles all 29 selected
 `src-stdpp` modules without diagnostics under the consumer's strict settings.
 Its [receipt](../../docs/implementation/retained-evidence/q35n-20261013/receipt.json)
 records nine syntax candidates, exact frozen comparisons and the selected
@@ -191,7 +191,7 @@ also invoked the package's full `@runtest` locally by mistake. Its exit 0 is
 retained as a diagnostic observation with no acceptance credit; subsequent
 local work used builds and these selected controls only.
 
-This focused endpoint opens the separately required hosted cold package,
+Q35n-ii owns the separately required hosted cold package,
 controls, portable snapshot export and independent re-import campaign. It
 neither installs the library into the shared proof switch nor completes Q35b's
 actual term compile, exact closure or compiled size.
@@ -250,8 +250,8 @@ locked packages, source semantics, prover and project lock remain unchanged.
 Controls cover a valid owned declaration, a proven alias-only/zero-declaration
 case, and foreign, ambiguous, missing, duplicate and unproved-empty refusals.
 The qualified adapter must run on real hosted native inputs, audit every owned
-declaration's exact assumptions and join the recursive kernel check before Q35n
-resumes its independent cold export/import campaign. That support result still
+declaration's exact assumptions and join the recursive kernel check before Q35n-ii
+runs its independent cold export/import campaign. That support result still
 does not accept Q35b's canonical consumer.
 
 Stop after three candidate checks or twenty active minutes, retaining the first

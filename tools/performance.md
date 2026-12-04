@@ -350,12 +350,12 @@ The proof launcher partitions changed modules in topological `Require` order acr
 bounded `rocqchk` batches, isolating memory-heavy modules (`PROOF_KERNEL_MODULE_MIB`,
 currently `HmacDrbg`) into singleton batches and splitting contiguous ordinary
 segments by compile duration (falling back to `.vo` size when compile spans are
-unavailable). Each batch `i` checks its own targets recursively while admitting
-byte-validated `reused` roots and earlier batches `0..i-1`; the final batch loads
-every module in the proof set, so combined universe constraints and module identities
-are verified without a separate consistency pass. Freshness still belongs exclusively
-to source, object, gate and installed-library hashes. Unknown or unreadable-`Require`
-contexts use one checker process.
+unavailable). Each intermediate batch recursively checks its targets and admits
+only their byte-validated transitive local imports. The final batch loads the full
+proof set and admits byte-validated roots outside its targets, so it verifies
+combined universe constraints and module identities in the same pass. Freshness
+continues to depend on source, object, gate and installed-library hashes. Unknown
+or unreadable `Require` contexts use one checker process.
 
 Automatic worker sizing uses the guest's usable logical CPUs and available memory
 at each phase, with separate compile/audit and per-batch kernel budgets owned by
