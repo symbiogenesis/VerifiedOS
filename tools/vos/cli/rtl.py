@@ -382,6 +382,29 @@ def cmd_device_regs(_args: argparse.Namespace) -> int:
     return 0
 
 
+def _run_bench(root: Path, work: Path, sources: tuple[str, ...], *, top: str, name: str) -> int:
+    """Build and execute a standalone Verilator testbench and retain both logs."""
+    work.mkdir(parents=True, exist_ok=True)
+    out: list[str] = []
+    binary = _require_verilator(out)
+    if binary is None:
+        print("\n".join(out))
+        return 1
+    argv = [binary, "--binary", "--timescale", "1ns/1ps", "-Wall",
+            "-Wno-UNUSEDPARAM", "-Wno-UNUSEDSIGNAL", "--Mdir", str(work / "obj_dir"),
+            "-o", name, "--top-module", top, *(str(root / source) for source in sources)]
+    built = subprocess.run(argv, capture_output=True, text=True, check=False, cwd=work)
+    (work / "build.log").write_text(built.stdout + built.stderr, encoding="utf-8")
+    if built.returncode:
+        print(built.stdout + built.stderr)
+        return 1
+    checked = subprocess.run([str(work / "obj_dir" / name)], capture_output=True,
+                             text=True, check=False, cwd=work)
+    (work / "check.log").write_text(checked.stdout + checked.stderr, encoding="utf-8")
+    print(checked.stdout + checked.stderr)
+    return checked.returncode
+
+
 def cmd_devicescheck(_args: argparse.Namespace) -> int:
     """Check owner byte identity, then execute the standalone device harness."""
     root = find_root()
@@ -399,27 +422,8 @@ def cmd_devicescheck(_args: argparse.Namespace) -> int:
         print(f"FAIL device register generation: {error}")
         return 1
     work = _equiv_dir(env.load()) / "devices"
-    work.mkdir(parents=True, exist_ok=True)
-    out: list[str] = []
-    binary = _require_verilator(out)
-    if binary is None:
-        print("\n".join(out))
-        return 1
     sources = (*SOURCES, "tools/cheri-equiv/vos_devices_tb.sv")
-    argv = [binary, "--binary", "--timescale", "1ns/1ps", "-Wall",
-            "-Wno-UNUSEDPARAM", "-Wno-UNUSEDSIGNAL", "--Mdir", str(work / "obj_dir"),
-            "-o", "devicescheck", "--top-module", "vos_devices_tb",
-            *(str(root / source) for source in sources)]
-    built = subprocess.run(argv, capture_output=True, text=True, check=False, cwd=work)
-    (work / "build.log").write_text(built.stdout + built.stderr, encoding="utf-8")
-    if built.returncode:
-        print(built.stdout + built.stderr)
-        return 1
-    checked = subprocess.run([str(work / "obj_dir/devicescheck")], capture_output=True,
-                             text=True, check=False, cwd=work)
-    (work / "check.log").write_text(checked.stdout + checked.stderr, encoding="utf-8")
-    print(checked.stdout + checked.stderr)
-    return checked.returncode
+    return _run_bench(root, work, sources, top="vos_devices_tb", name="devicescheck")
 
 
 def cmd_block_image_check(_args: argparse.Namespace) -> int:
@@ -456,28 +460,9 @@ def cmd_widthcheck(_args: argparse.Namespace) -> int:
     """Execute the frozen transport-width and exhaustive store-lane bit checks."""
     root = find_root()
     work = _equiv_dir(env.load()) / "scalar-width"
-    work.mkdir(parents=True, exist_ok=True)
-    out: list[str] = []
-    binary = _require_verilator(out)
-    if binary is None:
-        print("\n".join(out))
-        return 1
     sources = (FORMAT_PACKAGE, WIDTH_PACKAGE, ADAPTER_PACKAGE,
                "tools/cheri-equiv/vos_scalar_width_tb.sv")
-    argv = [binary, "--binary", "--timescale", "1ns/1ps", "-Wall",
-            "-Wno-UNUSEDPARAM", "-Wno-UNUSEDSIGNAL", "--Mdir", str(work / "obj_dir"),
-            "-o", "widthcheck", "--top-module", "vos_scalar_width_tb",
-            *(str(root / source) for source in sources)]
-    built = subprocess.run(argv, capture_output=True, text=True, check=False, cwd=work)
-    (work / "build.log").write_text(built.stdout + built.stderr, encoding="utf-8")
-    if built.returncode:
-        print(built.stdout + built.stderr)
-        return 1
-    checked = subprocess.run([str(work / "obj_dir/widthcheck")], capture_output=True,
-                             text=True, check=False, cwd=work)
-    (work / "check.log").write_text(checked.stdout + checked.stderr, encoding="utf-8")
-    print(checked.stdout + checked.stderr)
-    return checked.returncode
+    return _run_bench(root, work, sources, top="vos_scalar_width_tb", name="widthcheck")
 
 
 def cmd_crosscheck(args: argparse.Namespace) -> int:

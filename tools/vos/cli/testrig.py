@@ -490,8 +490,8 @@ def _spread(positions: list[int], count: int) -> list[int]:
 def _seed_member(name: str, golden: list[str], retires: list[rtltrace.Retire],
                  elided: rvfi.Elided, sites: int, tally: _Carry) -> None:
     for seed in rtltrace.SEEDS:
-        witnesses = [at for at in range(len(retires))
-                     if rtltrace.seed(retires, at, seed.name) is not None]
+        witnesses = [at for at, retire in enumerate(retires)
+                     if rtltrace.seed_replacement(retire, seed.name) is not None]
         if not witnesses:
             tally.silent[seed.name] = tally.silent.get(seed.name, 0) + 1
             continue
@@ -570,20 +570,13 @@ _V2_EFFECT_FIELDS = {
 }
 
 
-def _change_v2_effect(row: str, field: str, position: int) -> str | None:
+def _change_v2_effect(row: str, field: str, position: int) -> str:
     parts = row.split(" ")
-    kind = parts[3]
-    if kind in ("R", "W"):
-        if field == "width":
-            if parts[6] == "1":
-                return None
-            parts[5] = str(int(parts[5]) + 1)
-            parts[7] += "00"
-            return " ".join(parts)
-        if field == "tag" and parts[5] != "8":
-            return None
     original = parts[position]
-    if field in ("register", "tag", "interrupt", "cause"):
+    if field == "width":
+        parts[position] = str(int(original) + 1)
+        parts[7] += "00"
+    elif field in ("register", "tag", "interrupt", "cause"):
         parts[position] = str(int(original) ^ 1)
     else:
         parts[position] = original[:-1] + ("1" if original.endswith("0") else "0")
@@ -592,17 +585,22 @@ def _change_v2_effect(row: str, field: str, position: int) -> str | None:
 
 def _seed_v2_member(name: str, golden: list[str], frame: bytes, sites: int, tally: _Carry) -> None:
     rows = frame.decode("ascii").splitlines()
-    witnesses: dict[str, dict[int, str]] = {}
+    witnesses: dict[tuple[str, str, int], list[int]] = {}
     for index, row in enumerate(rows):
         if not row.startswith("D "):
             continue
-        kind = row.split(" ", 4)[3]
+        parts = row.split(" ", 7)
+        kind = parts[3]
         for position, effect_field in enumerate(_V2_EFFECT_FIELDS[kind], start=4):
-            if (changed := _change_v2_effect(row, effect_field, position)) is not None:
-                witnesses.setdefault(f"{kind}.{effect_field}", {})[index] = changed
-    for seed_name, changes in witnesses.items():
-        for index in _spread(list(changes), sites):
-            seeded = "\n".join([*rows[:index], changes[index], *rows[index + 1:], ""])
+            if kind in ("R", "W") and ((effect_field == "width" and parts[6] == "1")
+                                       or (effect_field == "tag" and parts[5] != "8")):
+                continue
+            witnesses.setdefault((kind, effect_field, position), []).append(index)
+    for (kind, effect_field, position), indices in witnesses.items():
+        seed_name = f"{kind}.{effect_field}"
+        for index in _spread(indices, sites):
+            changed = _change_v2_effect(rows[index], effect_field, position)
+            seeded = "\n".join([*rows[:index], changed, *rows[index + 1:], ""])
             try:
                 result = rtltrace.compare(golden, seeded)
             except rtltrace.FrameError as exc:

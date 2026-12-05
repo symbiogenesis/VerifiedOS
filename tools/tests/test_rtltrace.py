@@ -21,6 +21,7 @@ from contextlib import redirect_stderr, redirect_stdout
 from dataclasses import replace
 from pathlib import Path
 from typing import Final
+from unittest.mock import patch
 
 from tests.harness import TOOLS, Case, ensure
 from vos import dialect, rtltrace, rvfi, trace
@@ -180,6 +181,23 @@ def _every_seed_is_reported() -> None:
             ensure(not result.complete,
                    f"seed `{seed.name}` at retirement {at} ({seed.what}) must be "
                    f"reported, got {result.line()}")
+
+
+def _only_sampled_traces_are_built() -> None:
+    golden, elided = rtltrace.view(_GOLDEN)
+    with patch.object(rtltrace, "seed", wraps=rtltrace.seed) as build:
+        testrig._seed_member("fixture", golden, _retires(), elided, 2, testrig._Carry())
+    built: dict[str, list[int]] = {}
+    for call in build.call_args_list:
+        _, at, name = call.args
+        built.setdefault(name, []).append(at)
+    expected = {
+        "pc": [0, 6], "insn": [0, 6], "lost": [0, 6],
+        "rd-value": [0, 5], "rd-tag": [0, 5], "rd-register": [0, 5],
+        "read-value": [3, 4], "write-value": [2, 4], "access-tag": [2, 4],
+        "cause": [6], "trap-flag": [6],
+    }
+    ensure(built == expected, f"unexpected mutation builds: {built}")
 
 
 def _seeds_need_a_witness() -> None:
@@ -535,7 +553,8 @@ def _v2_carry_checks_seeded_effects() -> None:
 
     tally = testrig._Carry(members=1)
     out = io.StringIO()
-    with redirect_stdout(out):
+    with redirect_stdout(out), patch.object(testrig, "_change_v2_effect",
+                                           wraps=testrig._change_v2_effect) as change:
         testrig._carry_v2_member("fixture", golden, tally, 1)
         status = testrig._report_carry_v2(tally)
     expected = {
@@ -544,6 +563,7 @@ def _v2_carry_checks_seeded_effects() -> None:
         "T.interrupt", "T.cause",
     }
     ensure(tally.killed == dict.fromkeys(expected, 1), out.getvalue())
+    ensure(change.call_count == len(expected), "only the sampled effect fields are changed")
     ensure(status == 0 and tally.whole_records == 15 and "TOTAL v2 1 of 1" in out.getvalue(),
            out.getvalue())
 
@@ -750,6 +770,7 @@ def cases() -> list[Case]:
         Case("trap-cause-is-compared", _trap_cause_is_compared),
         Case("seeded-divergence-is-caught", _seeded_divergence_is_caught),
         Case("every-seed-is-reported", _every_seed_is_reported),
+        Case("only-sampled-traces-are-built", _only_sampled_traces_are_built),
         Case("seeds-need-a-witness", _seeds_need_a_witness),
         Case("incomplete-is-not-green", _incomplete_is_not_green),
         Case("protocol-refusals", _protocol_refusals),
