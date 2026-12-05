@@ -705,12 +705,12 @@ def _cli_missing_input_evidence() -> None:
             paths["expected_identity"].write_bytes(_blob({**expected, "capture_sha256": _hash(capture_blob)}))
             reads = 0
 
-            def snapshot_read(path: Path) -> bytes:
+            def snapshot_read(path: Path, first_blob: bytes = first) -> bytes:
                 nonlocal reads
                 if path == paths["declaration"]:
                     reads += 1
                     if reads == 1:
-                        return first
+                        return first_blob
                 return read_bytes(path)
 
             output = StringIO()

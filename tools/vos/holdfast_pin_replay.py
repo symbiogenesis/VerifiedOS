@@ -1228,7 +1228,7 @@ def _git_is_ancestor(repo: Path, base_rev: str, target_rev: str) -> bool:
 
 def _git_oids(repo: Path, revision: str, paths: Iterable[str]) -> dict[str, str | None]:
     """Read literal tree entries, including directories and uninitialized gitlinks."""
-    oids: dict[str, str | None] = dict.fromkeys(paths)
+    oids: dict[str, str | None] = {path: None for path in paths}
     batch: list[str] = []
     size = 0
 

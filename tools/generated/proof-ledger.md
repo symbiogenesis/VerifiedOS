@@ -118,12 +118,12 @@ being a finding of the rules that read them rather than a row of this table.
 | R-05-004a | proofs/ProbingModel.v | the_two_order_conventions_are_not_the_same_number | claimed |
 | R-05-004a | proofs/ProbingModel.v | d_share_experiment_probing_secure | claimed |
 | R-05-004a | proofs/ProbingModel.v | adaptive_d_share_hides_secret | claimed |
-| R-05-004a | proofs/ProbingModel.v | linear_gadget_is_pini | claimed |
 | R-05-004a | proofs/ProbingModel.v | pini_seq_compose | claimed |
 | R-05-004a | proofs/ProbingModel.v | sni_ni_compose | claimed |
 | R-05-004a | proofs/ProbingModel.v | ni_sni_compose | claimed |
 | R-05-004a | proofs/ProbingModel.v | pini_par_compose | claimed |
 | R-05-004a | proofs/ProbingModel.v | strong_pini_implies_pini | claimed |
+| R-05-004a | proofs/ProbingModel.v | linear_gadget_is_pini | claimed |
 | R-05-004a | proofs/RomVerifier.v | n/a | cited |
 | R-05-004a | proofs/Sha256.v | n/a | cited |
 | R-05-022 | proofs/Keccak.v | n/a | cited |
@@ -1989,12 +1989,12 @@ being a finding of the rules that read them rather than a row of this table.
 | R-15-053a | proofs/ProbingModel.v | d_share_experiment_probing_secure | claimed |
 | R-15-053a | proofs/ProbingModel.v | adaptive_d_share_hides_secret | claimed |
 | R-15-053a | proofs/ProbingModel.v | diff_only_misses_register_reuse_that_pair_catches | claimed |
-| R-15-053a | proofs/ProbingModel.v | linear_gadget_is_pini | claimed |
 | R-15-053a | proofs/ProbingModel.v | pini_seq_compose | claimed |
 | R-15-053a | proofs/ProbingModel.v | sni_ni_compose | claimed |
 | R-15-053a | proofs/ProbingModel.v | ni_sni_compose | claimed |
 | R-15-053a | proofs/ProbingModel.v | pini_par_compose | claimed |
 | R-15-053a | proofs/ProbingModel.v | strong_pini_implies_pini | claimed |
+| R-15-053a | proofs/ProbingModel.v | linear_gadget_is_pini | claimed |
 | R-15-055 | proofs/Sha256.v | n/a | cited |
 | R-15-056 | proofs/Keccak.v | n/a | cited |
 | R-15-056a | proofs/Keccak.v | the_short_form_is_the_last_rounds_and_not_the_first | claimed |
