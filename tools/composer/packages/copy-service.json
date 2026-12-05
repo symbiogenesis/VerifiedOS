@@ -232,7 +232,7 @@
     },
     {
       "path": "tools/vos/lifecycle_target.py",
-      "sha256": "e21c74dd96ea5bc871675e6eedb1b3773e472fbc278cd54bc6161bbfcb7089e3"
+      "sha256": "c510e5be2717453fa0b5df13a0ce564bb9ae3b7042fa5792f451a159e031abd8"
     },
     {
       "path": "tools/vos/model_build_receipt.py",

@@ -211,6 +211,22 @@ wrapper controls. Final M7.1b acceptance still requires authenticated manifest
 admission and boot handoff and observed start/fault order through the full real
 [boot roster](../../docs/implementation/contracts/boot-roster.md).
 
+### Read-only manifest in the target image
+
+`python tools/run.py supervisor target --image-manifest` uses the same compiler
+and simulator arguments. It places the checked three-unit manifest in its own
+read-only ELF load. The kernel initializes its effect state from that load, and
+the installed supervisor entry receives a bounded read-only capability to the
+same address. The observer checks the loaded policy bytes and padding, reads by
+both consumers, and every traced write overlapping the reservation from reset.
+
+The Q39-compiled lifecycle completed on Sail. The separate store control
+trapped at the supervisor's manifest-write instruction and left the reservation
+intact. Both cases use the component harness's reset authority. M7.1b-ii still
+requires the authenticated boot handoff and full-roster lifecycle run.
+[Supervisor image-manifest target evidence](../../docs/implementation/retained-evidence/m71b-physical-manifest-20261204/manifest.json),
+SHA256 `abb1c16791b9b031d881b4a7b097abb32ab9e8635166572d7979b5abdc560085`.
+
 ### Joined scalar manifest consumer
 
 `python tools/run.py copy-service join --generated-manifest` prepares the scalar

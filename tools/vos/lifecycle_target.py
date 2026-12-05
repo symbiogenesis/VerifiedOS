@@ -39,6 +39,8 @@ DATA_BASE = 0x80008000
 SLOT = 200000
 STACK = 16384
 MANIFEST_SLOT = 512
+IMAGE_MANIFEST_BASE = DATA_BASE - MANIFEST_SLOT
+IMAGE_MANIFEST_SECTION = ".supervisor_manifest"
 GRANTS_PER_GENERATION = 3
 INPUTS = ("components/supervisor/include", "components/supervisor/src", "components/supervisor/test/context_join.c",
           "kernel/include", "kernel/src", "tools/vos/lifecycle_target.py",
@@ -60,14 +62,19 @@ _MANIFEST_LOAD_FORMS: dict[int, tuple[dialect.Row, ...]] = {
 class ManifestTrace:
     """Bind initialized bytes and scalar loads during each supervisor reaction."""
 
-    def __init__(self, symbols: dict[str, int], expected: bytes) -> None:
+    def __init__(self, symbols: dict[str, int], expected: bytes, loaded: bytes | None = None) -> None:
         self.address = symbols["supervisor_manifest"]
         self.entry_pc = symbols["supervisor_entry"]
         self.text_base = symbols["supervisor_text_base"]
         self.text_end = symbols["supervisor_text_end"]
         self.expected = expected
-        self.bytes = bytearray(len(expected))
-        self.written: set[int] = set()
+        self.bytes = bytearray(len(expected)) if loaded is None else bytearray(loaded)
+        self.written: set[int] = set() if loaded is None else set(range(len(loaded)))
+        self.from_image = loaded is not None
+        self.kernel_init = symbols.get("k_vos_kernel_effect_init")
+        self.kernel_checked = symbols.get("image_manifest_return")
+        self.in_kernel_check = False
+        self.kernel_read = False
         self.entries: list[bool] = []
         self.untagged = True
         self.unchanged = True
@@ -78,6 +85,10 @@ class ManifestTrace:
         self.load_word: int | None = None
 
     def instruction(self, pc: int, word: int) -> None:
+        if self.from_image and pc == self.kernel_init:
+            self.in_kernel_check = True
+        if pc == self.kernel_checked:
+            self.in_kernel_check = False
         self.in_supervisor_text = self.text_base <= pc < self.text_end
         if pc == self.entry_pc:
             self.entries.append(len(self.written) == len(self.expected) and self.untagged and
@@ -86,7 +97,7 @@ class ManifestTrace:
             self.reaction_open = True
         elif not self.in_supervisor_text:
             self.end_reaction()
-        self.load_word = word if self.reaction_open else None
+        self.load_word = word if self.reaction_open or self.in_kernel_check else None
 
     def end_reaction(self) -> None:
         self.load_word = None
@@ -96,7 +107,7 @@ class ManifestTrace:
         offset = address - self.address
         if offset + width <= 0 or offset >= MANIFEST_SLOT:
             return
-        if self.entries:
+        if self.from_image or self.entries:
             self.unchanged = False
             return
         for index in range(max(0, offset), min(len(self.bytes), offset + width)):
@@ -105,7 +116,7 @@ class ManifestTrace:
             self.untagged &= tag == 0
 
     def read(self, address: int, width: int, tag: int, value: int) -> None:
-        if not self.in_supervisor_text:
+        if not self.in_supervisor_text and not self.in_kernel_check:
             return
         word, self.load_word = self.load_word, None
         offset = address - self.address
@@ -116,16 +127,22 @@ class ManifestTrace:
                 or tag or not 0 <= offset < end <= len(self.expected)
                 or value != int.from_bytes(self.expected[offset:end], "little")):
             self.reads_match = False
+        elif self.in_kernel_check:
+            self.kernel_read = True
         else:
             self.reads[-1] = True
 
     def facts(self, *, require_reads: bool) -> dict[str, bool]:
-        return {
+        facts = {
             "exact_generated_manifest_in_target": bool(self.entries) and all(self.entries),
             "manifest_unchanged_after_entry": self.unchanged,
             "actual_supervisor_manifest_reads": self.reads_match and
                 (not require_reads or (bool(self.reads) and all(self.reads))),
         }
+        if self.from_image:
+            facts["kernel_reads_image_manifest"] = self.kernel_read
+            facts["no_writes_to_image_manifest"] = self.unchanged
+        return facts
 
 
 def manifest_bytes(payload: dict[str, Any]) -> bytes:
@@ -203,7 +220,7 @@ def source(kernel_stream: str, supervisor_stream: str,
            service_text: str = "", service_data: str = "", init_extra: str = "",
            after_ack: str = "", retire_extra: str = "", fault_handler: str = "",
            dispatch_handler: str = "", supervisor_publish_extra: str = "",
-           timer_extra: str = "", initial_empty: bool = False) -> str:
+           timer_extra: str = "", initial_empty: bool = False, image_manifest: bool = False) -> str:
     """Compose original compiled units with explicit authority and timer adapters.
 
     Offline service fragments own their labels and declared extents. The default
@@ -244,13 +261,20 @@ def source(kernel_stream: str, supervisor_stream: str,
         lines += _address(21, label)
         for i in range(GRANTS_PER_GENERATION):
             lines += [f"    li x5, {first_mask << (i + shift)}", f"    sd x5, {8 * i}(c21)"]
-    lines += _call("vos_join_manifest", ("supervisor_manifest",))
+    if image_manifest:
+        lines += [*_root(), *_address(10, "effects"),
+                  *_cap(11, "supervisor_manifest", MANIFEST_SLOT, 3),
+                  "    li x12, 0x100000001", "    call k_vos_kernel_effect_init",
+                  "image_manifest_return:", "    li x3, 1", "    beqz x10, lifecycle_fail"]
+    else:
+        lines += _call("vos_join_manifest", ("supervisor_manifest",))
     lines += _root()
     for reg, label in ((10, "effects"), (11, "lifecycle"), (12, "acknowledgment"),
                        (13, "old_roots"), (14, "old_masks")):
         lines += _address(reg, label)
     lines += _cap(17, "lifecycle_owned_span", owned_bytes, 7)
-    lines += ["    lc c15, 32(c31)", "    lc c16, 24(c31)", "    call k_vos_join_init",
+    bind = "k_vos_join_bind" if image_manifest else "k_vos_join_init"
+    lines += ["    lc c15, 32(c31)", "    lc c16, 24(c31)", f"    call {bind}",
               *_root(), "    li x3, 1", "    beqz x10, lifecycle_fail", init_extra]
     lines += _address(20, "lifecycle_owned_span")
     lines += [f"    li x6, {owned_bytes // 8}", "    li x7, 0x777", "seed_owned:",
@@ -451,7 +475,8 @@ def source(kernel_stream: str, supervisor_stream: str,
               ".align 12", "effects:", "    .space 8192", "lifecycle:", "    .space 512",
               ".align 14", "kernel_stack:", f"    .space {STACK}", ".align 16", "kernel_private_end:",
               ".align 9", "request:", "    .space 512", ".align 8", "acknowledgment:", "    .space 256",
-              ".align 9", "supervisor_manifest:", f"    .space {MANIFEST_SLOT}", ".align 14", "supervisor_stack:",
+              *([] if image_manifest else [".align 9", "supervisor_manifest:", f"    .space {MANIFEST_SLOT}"]),
+              ".align 14", "supervisor_stack:",
               f"    .space {STACK}",
               f".align {owned_bytes.bit_length() - 1}", "lifecycle_owned_span:", f"    .space {owned_bytes}",
               service_data]
@@ -585,7 +610,8 @@ def reaction_path(counts: dict[str, int], *, backoff_count: int = 1) -> dict[str
 
 def observations(log: Path, symbols: dict[str, int], windows: tuple[int, int],
                  bitmap: tuple[int, int], bound: dict[str, object],
-                 defect: str = "none", expected_manifest: bytes | None = None) -> dict[str, object]:
+                 defect: str = "none", expected_manifest: bytes | None = None,
+                 loaded_manifest: bytes | None = None) -> dict[str, object]:
     """Stream actual retire/effect records; do not infer success from HTIF alone."""
     work_bound = bound["longest_path_steps"]
     if not isinstance(work_bound, int) or work_bound <= 0:
@@ -595,7 +621,7 @@ def observations(log: Path, symbols: dict[str, int], windows: tuple[int, int],
     request_buf = bytearray(512)
     ack_buf = bytearray(256)
     owned_buf = bytearray(64)
-    manifest = ManifestTrace(symbols, expected_manifest) if expected_manifest is not None else None
+    manifest = ManifestTrace(symbols, expected_manifest, loaded_manifest) if expected_manifest is not None else None
     saved_slot: dict[int, tuple[int, int]] = {}
     restore_slot: dict[int, tuple[int, int]] = {}
     requests, acknowledgments, entries, releases, traps = [], [], [], [], []
@@ -845,9 +871,19 @@ def observations(log: Path, symbols: dict[str, int], windows: tuple[int, int],
             "retire_order": retire_order}
 
 
+def loaded_manifest(blob: bytes, expected: bytes) -> bytes:
+    """Check the complete physical reservation reached by the read-only capability."""
+    section = image.read_only_section(blob, IMAGE_MANIFEST_SECTION)
+    if (section.addr != IMAGE_MANIFEST_BASE or not 0 < len(expected) <= MANIFEST_SLOT
+            or bytes(section.data) != expected.ljust(MANIFEST_SLOT, b"\0")):
+        raise ValueError("physical supervisor manifest differs from the checked projection or placement")
+    return bytes(section.data[:len(expected)])
+
+
 def run(root: Path, ccomp: Path, config: Path, simulator: Path,
         build_receipt: Path, out: Path, timeout: int = 180, *,
-        generated_manifest: bool = False) -> dict[str, object]:
+        generated_manifest: bool = False, image_manifest: bool = False) -> dict[str, object]:
+    generated_manifest = generated_manifest or image_manifest
     root, ccomp, config, simulator, build_receipt, out = (
         p.resolve() for p in (root, ccomp, config, simulator, build_receipt, out))
     out.mkdir(parents=True, exist_ok=True)
@@ -874,7 +910,10 @@ def run(root: Path, ccomp: Path, config: Path, simulator: Path,
     if generated_manifest:
         source_path, snapshot, expected_manifest = manifest_unit(root, out)
     unit_bytes = source_path.read_bytes() if generated_manifest else b""
-    kernel = compiler_diff.compile_c([*args, "-DVOS_JOIN_KERNEL"], source_path, out / "kernel")
+    kernel_flags = ["-DVOS_JOIN_KERNEL"]
+    if image_manifest:
+        kernel_flags.append("-DVOS_JOIN_IMAGE_MANIFEST")
+    kernel = compiler_diff.compile_c([*args, *kernel_flags], source_path, out / "kernel")
     supervisor_component = compiler_diff.compile_c(args, root / "components/supervisor/test/context_join.c", out / "supervisor")
     if generated_manifest:
         manifest_unchanged(root, out, snapshot)
@@ -890,9 +929,10 @@ def run(root: Path, ccomp: Path, config: Path, simulator: Path,
     if not isinstance(boundary_steps, int):
         raise TypeError("the finite composition account did not return an integer boundary")
     windows = boot_handoff.timer_windows(root)
+    imported = {"supervisor_manifest": IMAGE_MANIFEST_BASE} if image_manifest else {}
     assembly = source(kernel.stream, supervisor_component.stream, windows, (0, 1), boundary_steps,
-                      initial_empty=generated_manifest)
-    probe = asm.Assembler(assembly, "layout", text_base=TEXT_BASE, data_base=DATA_BASE)
+                      initial_empty=generated_manifest, image_manifest=image_manifest)
+    probe = asm.Assembler(assembly, "layout", text_base=TEXT_BASE, data_base=DATA_BASE, externals=imported)
     probe.assemble()
     bitmap = kernel_target.revocation_window(root, probe.symbols["grant_slots"])
     if bitmap[1] != 1:
@@ -910,21 +950,33 @@ def run(root: Path, ccomp: Path, config: Path, simulator: Path,
         # This composition's 1-step initial delay is already expired at its next
         # fixed slot. Waiting-phase fault evidence belongs to the comparison run.
         controls = (*(name for name in controls if name != "fault-backoff"), "manifest-write")
+    if image_manifest:
+        controls = ("none", "manifest-write")
     prepared: list[tuple[str, Path, Path, dict[str, int]]] = []
     for defect in controls:
         text = source(kernel.stream, supervisor_component.stream, windows, bitmap,
-                      boundary_steps, defect=defect, initial_empty=generated_manifest)
+                      boundary_steps, defect=defect, initial_empty=generated_manifest, image_manifest=image_manifest)
         emitted = out / f"{defect}.s"
         emitted.write_text(text, encoding="utf-8", newline="\n")
-        assembler = asm.Assembler(text, defect, text_base=TEXT_BASE, data_base=DATA_BASE)
+        assembler = asm.Assembler(text, defect, text_base=TEXT_BASE, data_base=DATA_BASE, externals=imported)
         sections, symbols, entry = assembler.assemble()
+        if image_manifest and expected_manifest is not None:
+            sections.append(image.Section(IMAGE_MANIFEST_SECTION, IMAGE_MANIFEST_BASE,
+                                          bytearray(expected_manifest.ljust(MANIFEST_SLOT, b"\0"))))
+            symbols["supervisor_manifest"] = IMAGE_MANIFEST_SECTION, IMAGE_MANIFEST_BASE
         elf = out / f"{defect}.elf"
         image.write_elf(elf, sections, symbols, entry)
-        prepared.append((defect, emitted, elf, assembler.symbols))
+        prepared.append((defect, emitted, elf, assembler.symbols | imported))
 
     def _run_control(item: tuple[str, Path, Path, dict[str, int]]) -> tuple[str, dict[str, object]]:
         defect, emitted, elf, run_symbols = item
         log_path = out / f"{defect}.trace"
+        initial = None
+        image_digest = receipts.digest(elf)
+        if image_manifest and expected_manifest is not None:
+            blob = elf.read_bytes()
+            image_digest = hashlib.sha256(blob).hexdigest()
+            initial = loaded_manifest(blob, expected_manifest)
         with log_path.open("w", encoding="utf-8", buffering=1024 * 1024) as log:
             done = subprocess.run([str(simulator), "--config", str(profile_path), "--trace-commit",
                                    "--inst-limit", "20000000", str(elf)], cwd=out,
@@ -933,11 +985,12 @@ def run(root: Path, ccomp: Path, config: Path, simulator: Path,
             log.seek(max(0, log_path.stat().st_size - 8192))
             tail = log.read().decode("utf-8", errors="replace")
         verdict, code, detail = compiler_diff.htif_verdict(tail, done.returncode)
-        observed = observations(log_path, run_symbols, windows, bitmap, bound, defect,
-                                expected_manifest)
+        observed = observations(log_path, run_symbols, windows, bitmap, bound, defect, expected_manifest, initial)
+        if receipts.digest(elf) != image_digest:
+            raise ValueError("supervisor image changed during the target run")
         return verdict, {"name": defect, "htif": verdict, "code": code, "detail": detail,
                          "ok": verdict == "pass" and bool(observed["ok"]),
-                         "elf_sha256": receipts.digest(elf), "source_sha256": receipts.digest(emitted),
+                         "elf_sha256": image_digest, "source_sha256": receipts.digest(emitted),
                          "trace_sha256": receipts.digest(log_path), "observations": observed}
 
     with ThreadPoolExecutor(max_workers=max(1, len(prepared))) as pool:
@@ -973,5 +1026,8 @@ def run(root: Path, ccomp: Path, config: Path, simulator: Path,
               "expected_manifest_sha256": hashlib.sha256(expected_manifest).hexdigest() if bool(expected_manifest) else None,
               "inputs_unchanged": unchanged, "ok": unchanged and len(cases) == len(controls) and
               all(case["ok"] for case in cases), "limits": limits}
+    if image_manifest:
+        report["manifest_load"] = {"section": IMAGE_MANIFEST_SECTION, "base": hex(IMAGE_MANIFEST_BASE),
+                                   "bytes": MANIFEST_SLOT, "permissions": "r", "authenticated_boot": False}
     receipts.write(out / "report.json", report)
     return report
