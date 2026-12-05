@@ -638,7 +638,7 @@ def _copy_live_id_law_transition() -> None:
             "caught": True, "expected_exit": code, "observed_o0": code, "observed_o2": code,
         }
     check = holdfast_pin_replay._check_copy_live_id_laws
-    sha = binding["laws_sha256"]
+    sha = cast(str, binding["laws_sha256"])
     check(before, after, prior, new, sha)
     check(after, "0" * 40, new, new, sha)
     for change in ("law", "binding", "control", "source"):

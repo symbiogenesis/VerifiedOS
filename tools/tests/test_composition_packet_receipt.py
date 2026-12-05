@@ -6,10 +6,10 @@ import copy
 import io
 import json
 import tempfile
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager, redirect_stdout
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from tests.harness import Case, ensure
 from tests.test_composition_packet import (
@@ -27,7 +27,7 @@ INDEPENDENT_CASES = True
 
 
 @contextmanager
-def _package() -> Iterator[tuple[Path, dict[str, Any], dict[str, Any], dict[str, Any]]]:
+def _package() -> Generator[tuple[Path, dict[str, Any], dict[str, Any], dict[str, Any]]]:
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp).resolve()
         configuration = root / "model/config/verifiedos.json"
@@ -92,8 +92,8 @@ def _refuses_metadata_drift() -> None:
         ):
             changed = {**receipt, field: value}
             _expect_packet_error("packet receipt package differs",
-                                 lambda: composition_packet_receipt._compare_payload(
-                                     root, changed, assembled, **inputs), field)
+                                 lambda candidate=changed: composition_packet_receipt._compare_payload(
+                                     root, candidate, assembled, **inputs), field)
         changed = copy.deepcopy(receipt)
         changed["fixed_package"]["context"]["descriptor"] = "a" * 64
         # Even a recomputed package identity cannot replace the checked descriptor.
@@ -176,7 +176,7 @@ def _retained_metadata() -> None:
         ensure(verified["exact_elf_cas_replayed"] is False, "metadata-only validator claimed byte replay")
         ensure(verified["production_admission"] is False, "metadata-only validator claimed production admission")
         changed = copy.deepcopy(result)
-        changed["cas_objects"].pop(receipt["rx_sha256"])
+        cast(dict[str, Any], changed["cas_objects"]).pop(receipt["rx_sha256"])
         _expect_packet_error("retained verification differs", lambda: compare(changed), "incomplete CAS inventory")
         changed = copy.deepcopy(result)
         changed["protected_entry_replay"] = {"scope": "different-replay"}

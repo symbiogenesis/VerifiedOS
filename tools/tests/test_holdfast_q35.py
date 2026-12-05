@@ -64,7 +64,7 @@ def _fixture(root: Path, pin: dict[str, Any]) -> Path:
         )),
     ):
         _copy(root, relative)
-    active = evidence / pin["replays"]["q35"]["path"]
+    active = evidence / str(pin["replays"]["q35"]["path"])
     previous = next(item for item in pin["historical_replays"]
                     if item["kind"] == "q35" and item["revision"] == pin["previous_revision"])
     for relative in (active.parent, (evidence / previous["path"]).parent):

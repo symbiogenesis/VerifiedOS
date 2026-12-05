@@ -5,7 +5,7 @@ import json
 from collections.abc import Mapping
 from dataclasses import asdict
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from vos import (
     composition_packet,
@@ -206,7 +206,7 @@ def _bases(receipt: Mapping[str, Any]) -> list[int]:
     if (not isinstance(bases, list) or len(bases) < 2
             or any(type(base) is not int for base in bases)):
         raise composition_packet.PacketPackageError("packet receipt requires primary and translated placements")
-    return bases
+    return cast(list[int], bases)
 
 
 def verify_active(root: Path, receipt_path: Path, protected_directory: Path) -> dict[str, object]:

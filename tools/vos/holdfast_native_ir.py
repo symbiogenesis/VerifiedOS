@@ -92,14 +92,12 @@ def _require(condition: bool, message: str) -> None:
 
 
 def _obj(value: object, label: str) -> dict[str, Any]:
-    if not isinstance(value, dict):
-        raise ValueError(f"{label}: expected JSON object")
+    _require(isinstance(value, dict), f"{label}: expected JSON object")
     return cast(dict[str, Any], value)
 
 
 def _array(value: object, label: str) -> list[Any]:
-    if not isinstance(value, list):
-        raise ValueError(f"{label}: expected JSON array")
+    _require(isinstance(value, list), f"{label}: expected JSON array")
     return cast(list[Any], value)
 
 
@@ -347,11 +345,10 @@ def verify_active(
     evidence = (root / holdfast_pin.EVIDENCE_REL).resolve()
     q25ba_entry = _obj(_obj(pin.get("replays"), "replays").get("q25ba"), "Q25ba pin")
     qpath, qsha = q25ba_entry.get("path"), q25ba_entry.get("sha256")
-    if not isinstance(qpath, str) or not isinstance(qsha, str):
-        raise ValueError("invalid active Q25ba bundle identity")
-    qmanifest = (evidence / qpath).resolve()
+    _require(isinstance(qpath, str) and isinstance(qsha, str), "invalid active Q25ba bundle identity")
+    qmanifest = (evidence / cast(str, qpath)).resolve()
     _require(qmanifest.is_relative_to(evidence), "Q25ba manifest escapes evidence root")
-    qfiles = _manifest(qmanifest, qsha)
+    qfiles = _manifest(qmanifest, cast(str, qsha))
     handoff = _json(_member(qmanifest, qfiles, "verifiedos-handoff.json.gz", compressed=True), "handoff")
     receipt = _json(_member(qmanifest, qfiles, "handoff-verify.json"), "handoff verification")
     handoff_digest = _sha(_canonical({k: v for k, v in handoff.items() if k != "manifest_sha256"}))
