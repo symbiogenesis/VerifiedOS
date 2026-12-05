@@ -7,7 +7,7 @@ import subprocess
 import tempfile
 from io import StringIO
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 from unittest.mock import patch
 
 from tests.harness import TOOLS, Case, ensure
@@ -75,7 +75,7 @@ def _batched_object_ids() -> None:
         after = subprocess.check_output([*git, "mktree", "-z"], input=entries, timeout=30).decode().strip()
         paths = ["LICENSES", "LICENSES/Apache-2.0.txt", "REUSE.toml", special, "dep", "absent"]
         for rev, missing in ((before, {special, "dep", "absent"}), (after, {"REUSE.toml", "absent"})):
-            expected: dict[str, str | None] = {path: None for path in paths}
+            expected: dict[str, str | None] = dict.fromkeys(paths, cast(str | None, None))
             for path in paths:
                 if path not in missing:
                     expected[path] = subprocess.check_output(
