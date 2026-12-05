@@ -297,9 +297,20 @@ source-matched Sail emulator. One process writes and flushes a block. A fresh
 process reopens the persistent medium and reads both blocks. Both refuse mismatched
 geometry and an out-of-range block. The replay checks the complete medium, every device register
 address, access width, tag, value and order, and the fences around every access.
-The installed storage source closure, protected crypto calls and two-volume
-target acceptance remain open.
 [Qualified ordered PIO target replay](../../docs/implementation/retained-evidence/m53d-ordered-target-pio-20261204/manifest.json), SHA256 `2567581d13e402813ae3c9823b805f961c2b00dfb580b8e2a5c4d555eea10820`.
+
+The two-volume replay uses an 8 KiB device with 64 blocks of 128 bytes.
+The native typed publisher supplies ordered writes and flushes. The Q39-compiled
+controller executes them on Sail, with a process boundary after an interrupted
+system-volume delete. Each writer leaves the other volume byte-identical.
+A fresh target process reads both volumes. Native storage recovers the acknowledged
+generation in each from the bytes observed in the target caller's buffer.
+Equal payloads have distinct keyed digests. Changing one system ciphertext byte
+preserves both output arguments on refusal, and the user-volume read still succeeds.
+The storage and crypto code in this replay executes on the host. The installed
+purecap storage and protected crypto call path, stack placement and refinement
+remain open.
+[Two-volume publication and recovery replay](../../docs/implementation/retained-evidence/m53d-two-volume-pio-20261204/manifest.json), SHA256 `c96c7866633c9cba3b7a0510e1868944e3b683a3b5acbed1d8f091dfc8462a26`.
 
 ### Typed device persistence entry
 

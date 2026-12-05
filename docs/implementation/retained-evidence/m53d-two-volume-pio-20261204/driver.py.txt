@@ -1,0 +1,209 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Replay typed-storage block writes on Sail and recover its returned caller bytes."""
+import hashlib
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+root = Path.cwd().resolve()
+sys.path.insert(0, str(root / "tools"))
+from tests.test_storage_typed_device import SOURCES
+from vos import asm, block_authority, block_persistence, compiler_diff, compiler_provenance, image, jsonc, model_build_receipt, receipts, trace
+
+work, compiler, simulator, model_receipt = map(Path, sys.argv[1:])
+work.mkdir(parents=True, exist_ok=False)
+if not __debug__:
+    raise ValueError("replay requires assertions enabled")
+storage = root / "components/storage"
+fixture = block_authority.fixture(root)
+width, count = 128, 64
+header = b"VOSBLK01" + width.to_bytes(8, "little") + count.to_bytes(8, "little") + bytes(8)
+base_config = root / block_authority.CONFIG
+config = work / "two-volumes.json"
+settings = jsonc.load(base_config)
+settings["platform"]["blkdev"].update(block_bytes=width, block_count=count, backing=[0] * (width * count))
+config.write_text(json.dumps(settings, separators=(",", ":")) + "\n")
+controller = storage / "src/storage_pio.c"
+adapter = storage / "src/storage_pio_target.s"
+harness = storage / "host/typed_device.c"
+sources = [*(storage / "src" / name for name in SOURCES), harness]
+bindings = [*sources, *sorted((storage / "include").glob("*.h")), adapter, base_config,
+            root / "tools/tests/test_storage_typed_device.py"]
+before = {str(p.relative_to(root)): receipts.digest(p) for p in bindings}
+lock = root / "tools/opam/contained-compiler.lock"
+provenance = compiler_provenance.read(compiler, lock)
+model_binding = model_build_receipt.bind(model_receipt, receipts.digest(simulator), receipts.inputs(root, "model"))
+
+
+def run(args, **kwargs):
+    return subprocess.run(args, cwd=work, timeout=180, check=True, **kwargs)
+
+
+native = work / "typed-native"
+native_args = ["cc", "-std=c17", "-O2", "-Wall", "-Wextra", "-Werror", "-Wstrict-prototypes",
+               "-pedantic", f"-I{storage / 'include'}", *sources, "-o", native]
+run(native_args)
+run([native, "publish"])
+stages = work / "stages.s"
+run([compiler, "-Werror", "-fverifiedos-typed", "-DVOS_STORAGE_TARGET", f"-I{storage / 'include'}",
+     "-S", controller, "-o", stages])
+
+# W carries its absolute block index and all staged data. F carries no address.
+expected = bytearray((work / "initial.bin").read_bytes())
+assert len(expected) == width * count
+medium = work / "medium.img"
+medium.write_bytes(header + expected)
+events = []
+cut = None
+with (work / "publication.bin").open("rb") as src:
+    while kind := src.read(1):
+        if kind == b"B":
+            assert cut is None
+            cut = len(events)
+        elif kind == b"F":
+            events.append(("flush", 0, b""))
+        else:
+            assert kind == b"W"
+            block, = src.read(1)
+            data = src.read(width)
+            assert block < count and len(data) == width
+            events.append(("write", block, data))
+            expected[block * width:(block + 1) * width] = data
+assert any(k == "flush" for k, _, _ in events)
+assert all(any(k == "write" and b // 32 == volume for k, b, _ in events) for volume in (0, 1))
+
+
+def program(name, operations):
+    lines = [".text", "main:", "cmove c5, c2", "cincoffsetimm c2, c2, -16",
+             "sc c1, 0(c2)", "sc c5, 8(c2)"]
+    data = [".data", ".align 6", "device:", ".space 64", "aperture:", ".space 16",
+            ".align 7", "result:", ".space 128"]
+
+    def cap(reg, label, length, permissions=0xdf):
+        lines.extend([f"li x31, {label}", f"csetaddr c{reg}, c4, x31", f"li x31, {length}",
+                      f"csetbounds c{reg}, c{reg}, x31", f"li x31, {permissions}",
+                      f"candperm c{reg}, c{reg}, x31"])
+
+    def checked(operation, serial):
+        lines.extend([f"call vos_storage_pio_{operation}", f"beqz x10, ok_{serial}",
+                      "j done", f"ok_{serial}:"])
+
+    cap(5, "aperture", 16)
+    cap(6, fixture.base, fixture.size, 7)
+    lines.extend(["sc c6, 0(c5)", f"li x7, {fixture.size // 8}", "sd x7, 8(c5)"])
+    cap(10, "device", 64)
+    cap(11, "aperture", 16)
+    lines.extend([f"li x12, {width}", f"li x13, {count}", "li x14, 128"])
+    checked("bind_mmio", "bind")
+    for serial, (operation, block, payload) in enumerate(operations):
+        cap(10, "device", 64)
+        if operation != "flush":
+            label = "result"
+            if operation == "write":
+                label = f"payload_{serial}"
+                data.extend([".align 7", f"{label}:"])
+                data.extend(f".dword {int.from_bytes(payload[o:o+8], 'little')}" for o in range(0, width, 8))
+            cap(12, label, width)
+            lines.extend([f"li x11, {block}", f"li x13, {width}"])
+        checked(operation, serial)
+        if operation == "read":
+            lines.append("call observe")
+    lines.extend(["li x10, 0", "done:", "lc c1, 0(c2)", "lc c2, 8(c2)", "ret", "observe:"])
+    cap(5, "result", width, 3)
+    lines.extend([f"li x7, {width // 8}", "observe_word:", "ld x6, 0(c5)",
+                  "cincoffsetimm c5, c5, 8", "addi x7, x7, -1", "bnez x7, observe_word", "ret"])
+    stream = "\n".join(lines + data) + "\n" + adapter.read_text() + stages.read_text()
+    source = compiler_diff.compose(stream)
+    elf = work / f"{name}.elf"
+    sections, symbols, entry = asm.Assembler(source, name).assemble()
+    image.write_elf(elf, sections, symbols, entry)
+    return elf, symbols
+
+
+def replay(name, elf, symbols, operations, observe=False):
+    receipt = work / f"{name}.jsonl"
+    log = work / f"{name}.log"
+    start = receipts.digest(medium)
+    args = [simulator, "--config", config, "--inst-limit", "2000000", "--blkdev-image", medium,
+            "--blkdev-receipt", receipt]
+    if observe:
+        args.append("--trace-commit")
+    with log.open("w") as out:
+        status = subprocess.run([*args, elf], cwd=work, stdout=out, stderr=subprocess.STDOUT, timeout=180)
+    with log.open() as lines:
+        verdict = "".join(line for line in lines if line.startswith(("SUCCESS", "FAILURE:")))
+    assert block_persistence.htif_verdict(verdict, status.returncode, None), name
+    records = block_persistence.read_receipt(receipt)
+    assert records[0]["sha256"] == start and records[-1]["sha256"] == receipts.digest(medium)
+    observed = [(r["kind"], r["offset"], r["length"]) for r in records if r["event"] == "persist"]
+    assert observed == [(k, b * width if k == "write" else 0, width if k == "write" else 0)
+                        for k, b, _ in operations], name
+    submitted = [(r["address"], r["data"]) for r in records if r["event"] == "input"
+                 and r["kind"] == "store" and (r["address"] in (fixture.base + 40, fixture.base + 48)
+                 or fixture.base + 256 <= r["address"] < fixture.base + 256 + width)]
+    requests = []
+    for kind, block, payload in operations:
+        if kind != "flush":
+            requests.append((fixture.base + 40, block))
+        if kind == "write":
+            requests.extend((fixture.base + 256 + o, int.from_bytes(payload[o:o+8], "little"))
+                            for o in range(0, width, 8))
+        requests.append((fixture.base + 48, {"read": 1, "write": 2, "flush": 3}[kind]))
+    assert submitted == requests, name
+    record = {"htif_exit": status.returncode, "operations": len(operations),
+              "elf_sha256": receipts.digest(elf), "receipt_sha256": receipts.digest(receipt),
+              "opened_sha256": start, "closed_sha256": receipts.digest(medium)}
+    if observe:
+        returned = bytearray()
+        with log.open() as lines:
+            for group in trace.instruction_groups(trace.iter_commit(lines)):
+                if int(group[0].split()[1], 16) == symbols["observe_word"][1]:
+                    read, = [row.split() for row in group[1:] if row.startswith("R ")]
+                    assert int(read[1], 16) == symbols["result"][1] + len(returned) % width
+                    assert read[2:4] == ["8", "0"]
+                    returned.extend(int(read[4], 16).to_bytes(8, "little"))
+        assert len(returned) == width * count and header + returned == medium.read_bytes()
+        (work / "readback.bin").write_bytes(returned)
+        record["returned_bytes"] = len(returned)
+        record["returned_sha256"] = hashlib.sha256(returned).hexdigest()
+    return record
+
+
+assert cut is not None and 0 < cut < len(events)
+results = {}
+for part, batch in enumerate((events[:cut], events[cut:])):
+    name = ("system-cut", "user-publish")[part]
+    peer = slice(32 + width * 32, None) if part == 0 else slice(32, 32 + width * 32)
+    previous_peer = medium.read_bytes()[peer]
+    assert all(k == "flush" or b // 32 == part for k, b, _ in batch)
+    writer, ws = program(name, batch)
+    results[name] = replay(name, writer, ws, batch)
+    assert medium.read_bytes()[peer] == previous_peer
+assert medium.read_bytes() == header + expected
+reads = [("read", block, b"") for block in range(count)]
+reader, rs = program("reader", reads)
+results["reopen"] = replay("reopen", reader, rs, reads, True)
+run([native, "recover"])
+# Flip one byte of the system ciphertext, then use the same target reader and
+# native recovery executable. The peer still has its acknowledged bytes.
+expected[31 * width] ^= 1
+medium.write_bytes(header + expected)
+results["corrupt"] = replay("corrupt", reader, rs, reads, True)
+run([native, "recover-corrupt"])
+assert before == {str(p.relative_to(root)): receipts.digest(p) for p in bindings}
+assert provenance == compiler_provenance.read(compiler, lock)
+assert model_binding == model_build_receipt.bind(model_receipt, receipts.digest(simulator), receipts.inputs(root, "model"))
+report = {"scope": "Native typed publication and recovery, target ordered PIO over two durable volumes",
+          "source_hashes": before, "two_volume_config_sha256": receipts.digest(config), "driver_sha256": receipts.digest(Path(__file__)),
+          "compiler_provenance": provenance, "compiled_c_sha256": receipts.digest(stages),
+          "simulator_sha256": receipts.digest(simulator), "model_receipt_sha256": model_binding,
+          "native_compiler": run(["cc", "--version"], capture_output=True, text=True).stdout.splitlines()[0],
+          "native_harness_sha256": receipts.digest(native), "initial_bytes_sha256": receipts.digest(work / "initial.bin"),
+          "publication_stream_sha256": receipts.digest(work / "publication.bin"),
+          "writes": sum(k == "write" for k, _, _ in events), "flushes": sum(k == "flush" for k, _, _ in events),
+          "recover": "acknowledged generation 2 in both domains, interrupted delete discarded, distinct digests",
+          "corrupt": "system extent refused with original outputs preserved, peer extent recovered",
+          "results": results, "passed": True}
+(work / "report.json").write_text(json.dumps(report, indent=2) + "\n")
+print(work / "report.json")
