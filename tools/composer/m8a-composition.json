@@ -295,7 +295,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/kernel.json",
-        "sha256": "0fc7a6a501338199ef032d1c60a312a72b7f8e50e99f10de233e838b94d6879a"
+        "sha256": "baa3bc262802274f29577b5216c8e8f690a55868816f936aeafc424e1de1af9b"
       },
       "artifact_slot": "kernel-artifact",
       "entry": null,
