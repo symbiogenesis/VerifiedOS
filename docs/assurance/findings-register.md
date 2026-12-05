@@ -3588,7 +3588,7 @@ A defect this repository's own work introduced and the same item closed is a `me
 
 **F-395** owed-act: M5.3d's cell owns storage's crypto without saying it lands as the separate crypto-core compartment R-10-022 requires, which the boot roster ranks before storage
 · Raised: M7.1, in prose
-· Disposition: open, M5.3d's cell states the compartment boundary
+· Disposition: closed for plan ownership. M5.3d-ii-b explicitly owns installing the separate crypto-core compartment and wiring protected calls from both storage instances. The [boot roster](../implementation/contracts/boot-roster.md) sets their order. Target installation and qualification remain open under M5.3d-ii-b.
 
 **F-396** owed-act: the composed boot's event log is reproducible on RTL only under the roster contract's trap convention, the golden model setting `rvfi_trap` for interrupts where standard RVFI sets `rvfi_intr`
 · Raised: M7.1, in prose
@@ -3596,11 +3596,11 @@ A defect this repository's own work introduced and the same item closed is a `me
 
 **F-397** owed-act: the M8a supervisor's manifest has no source while the plan's configuration generation waits on M5.4's deferred object system
 · Raised: M7.1, in prose
-· Disposition: open, owed by the supervisor's executable package
+· Disposition: closed for source and generation. M7.1d's [checked composition input](../implementation/contracts/boot-roster.md#production-composition-input-and-projections) generates the immutable supervisor manifest. M7.1b-ii still owns authentication, installation and full-roster lifecycle checks.
 
 **F-398** owed-act: the differential corpus calls an `I` record a retired instruction and `order` a count of retires, where the emulator writes one record per traced step, a trapping step and the interrupt-taking step included
 · Raised: M7.1, in prose
-· Disposition: open, the corpus contract's trace-record wording is repaired; the boot harness already counts `I` records rather than retirements
+· Disposition: closed in the [commit-trace schema](differential-corpus.md#4-the-commit-trace-schema-version-1). The Sail callback emits one `I` per traced step, including traps and interrupts, and increments the commit-stream order for each record. The boot harness already counts those records. R2's RTL interrupt comparison remains open under F-396.
 
 **F-718** owed-act: the boot signature campaign's receipts record no per-case timeout and the join's shared keys omit it, so a join would accept interfaces run under different timeouts
 · Raised: M7.1f
