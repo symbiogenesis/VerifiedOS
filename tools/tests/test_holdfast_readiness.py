@@ -337,6 +337,85 @@ def _reused_q25ba_q25bb_bundles_follow_reused_from() -> None:
         ensure(scorecard["primetime_ready"] is False, "reused primetime_ready must remain False")
 
 
+def _packet_entry_target_identities() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        bundle = Path(tmp)
+        _write_portable_bundle(bundle, revision=PRE_LENGTH_REVISION)
+        handoff_path = bundle / "handoff.json"
+        handoff = json.loads(handoff_path.read_bytes())
+        tools = handoff["verifiedos_tools"]
+        for role, record in tools.items():
+            record["path"] = f"/qualified/{role}"
+        live: dict[str, Any] = {
+            "ran": True, "accepted": True, "sail_executed": True, "ccomp_used": True, "target_tools": deepcopy(tools),
+        }
+        handoff.update(run_live_checks=True, local_producers={"Q25ap": {"live_check": live}})
+        report = json.loads((bundle / "protected/report.json").read_bytes())
+        report["producers"] = {"configuration": tools["profile"], "simulator": tools["simulator"], "ccomp": tools["ccomp"]}
+        qualification: dict[str, Any] = {"execution_inputs": {"compcert_available": True, "files": deepcopy(tools)}}
+
+        def write_member(path: str, doc: dict[str, Any]) -> str:
+            raw = json.dumps(doc).encode()
+            (bundle / path).write_bytes(raw)
+            return hashlib.sha256(raw).hexdigest()
+
+        def portable() -> dict[str, Any]:
+            handoff["protected_entry"]["report_sha256"] = write_member("protected/report.json", report)
+            handoff["packet_replay"]["receipt_sha256"] = write_member("packet/qualification.json", qualification)
+            handoff["manifest_sha256"] = holdfast_readiness.canonical_handoff_digest(handoff)
+            write_member("handoff.json", handoff)
+            return holdfast_readiness.verify_portable_bundle(bundle, expected_revision=PRE_LENGTH_REVISION)
+
+        ensure(portable()["packet_entry_tools"] == tools, "portable packet replays bind the three live target tools")
+        for role in tools:
+            live["target_tools"][role]["path"] += ".other"
+            _expect_readiness_error("live target tools differ", portable, f"alternate live {role} path")
+            live["target_tools"][role] = deepcopy(tools[role])
+        for field in ("ccomp_used", "sail_executed"):
+            live[field] = 1
+            _expect_readiness_error("live compiler and Sail execution", portable, f"non-Boolean live {field}")
+            live[field] = True
+        report["producers"]["ccomp"] = tools["simulator"]
+        _expect_readiness_error("protected report target tools", portable, "rehashed portable protected report")
+        report["producers"]["ccomp"] = tools["ccomp"]
+        qualification["execution_inputs"]["files"].pop("profile")
+        _expect_readiness_error("qualification target tools", portable, "rehashed packet qualification with missing profile")
+
+        successor = {**handoff, "git_revision": "f" * 40}
+        del live["target_tools"]
+        successor["manifest_sha256"] = holdfast_readiness.canonical_handoff_digest(successor)
+        _expect_readiness_error("live target tools differ", lambda: holdfast_readiness.verify_handoff_payload(successor),
+                                "entire live tool inventory omitted from a successor")
+
+        verified = {
+            "packet_entry_tools": tools, "manifest_sha256": "a" * 64, "packet_source_core": None, "packet_entry_bridge": None,
+        }
+        receipt = {"verifiedos_tools": deepcopy(tools), "manifest_sha256": verified["manifest_sha256"]}
+        audit: dict[str, Any] = {
+            "production_admission": False, "rocq_verified": True, "axioms": [], "sail_executed": True, "ccomp_used": True,
+            "sail_producers": {k: tools[k] for k in ("simulator", "profile")}, "ccomp_producer": deepcopy(tools["ccomp"]),
+            "raw_entry_exclusion": {"guard_binding": "STB_GLOBAL", "raw_binding": "STB_LOCAL"},
+            "cold_branch_control": {"scanner_refused": True, "sail_passing_trace_matches": True},
+        }
+
+        def retained() -> dict[str, Any] | None:
+            write_member("packet-entry-audit.json", audit)
+            return holdfast_readiness._verify_readiness_audits(
+                bundle, tools["simulator"]["sha256"], tools["profile"]["sha256"], {}, verified, receipt,
+            )
+
+        audits = retained()
+        ensure(audits is not None and audits["Q25ap_entry_audit"]["target_tools"] == tools, "retained identities must match")
+        audit["ccomp_used"] = False
+        _expect_readiness_error("requires compiler and Sail execution", retained, "audit without compiler execution")
+        audit["ccomp_used"] = True
+        audit["ccomp_producer"]["sha256"] = tools["profile"]["sha256"]
+        _expect_readiness_error("retained target tools", retained, "unrelated retained compiler")
+        audit["ccomp_producer"] = tools["ccomp"]
+        receipt["manifest_sha256"] = "b" * 64
+        _expect_readiness_error("verification receipt", retained, "different verified handoff")
+
+
 def _refuses_tampered_readiness_audit_receipts() -> None:
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp) / "VerifiedOS"
@@ -645,7 +724,7 @@ def _header_source_core_refusals() -> None:
 def _span_source_core_refusals() -> None:
     with tempfile.TemporaryDirectory() as tmp:
         bundle = Path(tmp)
-        revision = "a" * 40
+        revision = "94a5d8832267a9db640c1b575ca7a3315ab74b15"
         handoff = _source_core_handoff(bundle, revision=revision, producer_sha="e" * 64)
         coverage = handoff["local_producers"]["Q25at"]["live_check"]["packet_source_core"]
         core = coverage["core"]
@@ -1065,6 +1144,7 @@ def _copy_live_id_refusals() -> None:
 def cases() -> list[Case]:
     return [
         Case("holdfast-readiness-live-pin-passes", _live_pin_readiness_passes),
+        Case("holdfast-readiness-packet-entry-target-identities", _packet_entry_target_identities),
         Case("holdfast-readiness-copy-live-id-refusals", _copy_live_id_refusals),
         Case("holdfast-readiness-tampered-handoff-refused", _refuses_tampered_handoff_manifest_digest),
         Case("holdfast-readiness-cross-bundle-ccomp-mismatch-refused", _refuses_cross_bundle_compiler_mismatch),
