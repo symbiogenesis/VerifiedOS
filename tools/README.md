@@ -583,6 +583,7 @@ $ python tools/run.py testrig handshake          # the emulator, over RVFI-DII
 $ python tools/run.py testrig run --seeds 100 --defect none
 $ python tools/run.py testrig run --defect tag-dropped --shrink
 $ python tools/run.py testrig bridge             # both dialects, one run
+$ python tools/run.py testrig gpr-probe --controls  # framed writes from the staged scalar register file
 $ python tools/run.py oracle vectors --spec capformat
 $ python tools/run.py quickchick vectors         # the Gallina front's answers
 $ python tools/run.py quickchick freeze          # the freeze's model, stated twice

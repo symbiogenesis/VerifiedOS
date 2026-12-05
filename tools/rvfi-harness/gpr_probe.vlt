@@ -1,0 +1,11 @@
+`verilator_config
+// Upstream package and module names differ from the file names in the curated manifest.
+lint_off -rule DECLFILENAME -file "*/vos_cva6_cheri_pkg.sv"
+lint_off -rule DECLFILENAME -file "*/vos_c_class_config_pkg.sv"
+lint_off -rule DECLFILENAME -file "*/ariane_regfile_ff.sv"
+// The selected upstream config assigns two flags to AXI_USER_EN. Its register
+// decoder compares the 5-bit write address with a register index in 0..31.
+lint_off -rule WIDTHTRUNC -file "*/build_config_pkg.sv" -match "*ASSIGN expects 1 bits*"
+lint_off -rule WIDTHEXPAND -file "*/ariane_regfile_ff.sv" -match "*EQ expects 32 bits*"
+// The register file resets asynchronously and the frame writer samples reset.
+lint_off -rule SYNCASYNCNET -file "*/vos_rvfi_gpr_probe_tb.sv" -match "*rst_n*"
