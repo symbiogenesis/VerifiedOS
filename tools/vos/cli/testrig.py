@@ -1081,6 +1081,7 @@ def _framesim_v2(verilator: str, root: Path, work: Path, controls: bool) -> int:
         print("FAIL v2 wrong-order: the writer did not carry a detectable order error")
         failures += 1
     for name, marker in (
+        ("unattached-effect", "effect without an owning retirement"),
         ("extra-effect", "retirement exceeds its effect slot count"),
         ("overwidth", "memory effect exceeds writer bounds"),
         ("short-address", "memory effect exceeds writer bounds"),

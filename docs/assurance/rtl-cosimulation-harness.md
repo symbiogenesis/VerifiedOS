@@ -180,8 +180,10 @@ changes to carried fields. The [version-2 writer](../../tools/rvfi-harness/vos_r
 serializes the probe-supplied order, PCs and typed effects in port order. Its
 [scalar inputs](../../tools/rvfi-harness/vos_rvfi_frame_v2_pkg.sv) carry memory
 encodings for register writes and preserve per-access widths, addresses, tags and
-payloads. The writer checks its configured effect capacity and refuses widths or
-address padding that cannot represent the supplied memory effect. The decoder
+payloads. The writer requires a zero effect count on a port without a valid
+retirement or trap, so an observed effect cannot silently disappear on an idle
+port. It checks its configured effect capacity and refuses widths or address
+padding that cannot represent the supplied memory effect. The decoder
 checks wire grammar and per-hart continuity. `testrig framesim` compares the typed
 fixture with the expected commit effects and exercises malformed producer order and
 writer bounds under `--controls`. `testrig carry --frame-version 2` checks each
