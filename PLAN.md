@@ -413,20 +413,20 @@ These figures cover the priced reference-build, assessment and named hardening b
 <!-- estimate-summary:start -->
 | Measure | Value |
 | --- | --- |
-| Total estimate midpoint h | 5,064.9 |
-| Total estimate range h | 3,477.6–6,652.2 |
-| Completed scope h | 1,491.2 |
+| Total estimate midpoint h | 5,064.8 |
+| Total estimate range h | 3,477.6–6,652 |
+| Completed scope h | 1,491.4 |
 | Complete by estimate % | 29.4 |
-| Remaining h | 3,573.7 |
-| Committed remaining h | 2,081.2 |
+| Remaining h | 3,573.4 |
+| Committed remaining h | 2,080.9 |
 | Open class I h | 533.8 |
-| Open class X h | 3,039.9 |
+| Open class X h | 3,039.6 |
 | Retained completion estimate h | 888.2 |
 | Unmeasured completed items | 90 |
-| Calibrated total h | 6,186.9 |
+| Calibrated total h | 6,186.6 |
 | Committed M8a open h | 62.5 |
 | Committed M8b open h | 102 |
-| Other committed open h | 1,916.7 |
+| Other committed open h | 1,916.4 |
 | Conditional open h | 1,008.5 |
 | Unfunded option open h | 484 |
 | Committed M8a open class X h | 16 |
@@ -1281,7 +1281,7 @@ Gallina microkernel ([§5](#5-kernel-coq)), exercised through the existing host 
   * **Execute:** Author partition, restore and executive packages against one agreed ABI and the existing oracle while compiler/firmware work proceeds. Reuse the corpus driver and generated register inventory. Return handoff or compiler defects to their owners instead of repairing shared producer files concurrently.
   * **Remaining validation:** R2 checks instance disjointness and absence of shared mutable kernel data under R-07-003 and R-07-004. [The cyclic-executive model](proofs/CyclicExecutive.v) owns static slot-duration bounds under R-11-006 and R-11-009.
 
-**M4 subtotal:** 42.4 h · 1% · 39.5 h complete · open range 1.8–4 h.
+**M4 subtotal:** 42.3 h · 1% · 39.7 h complete · open range 1.6–3.6 h.
 
 ### M5 · Storage and objects
 
@@ -1744,8 +1744,8 @@ Calendar delivery depends on the accepted joins, especially M8a's.
 | attended | All | 63 | 323.9 | 238.4 | 0.74 |
 | agent-parallel | I | 42 | 381 | 130.6 | 0.34 |
 | agent-parallel | X-read | 11 | 107.5 | 36.9 | 0.34 |
-| agent-parallel | X-authored | 23 | 254.1 | 42.9 | 0.17 |
-| agent-parallel | All | 76 | 742.6 | 210.4 | 0.28 |
+| agent-parallel | X-authored | 24 | 254.4 | 43.1 | 0.17 |
+| agent-parallel | All | 77 | 742.9 | 210.6 | 0.28 |
 <!-- calibration-results:end -->
 
 ### Calibration record
