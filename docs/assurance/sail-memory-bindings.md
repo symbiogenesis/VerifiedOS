@@ -1,9 +1,10 @@
 # Sail memory and tag binding qualification
 
-Q35p remains open. The [tag-outcome contract](../implementation/contracts/canonical-tag-outcomes.md)
-has a bounded support construction and an actual emitted-caller bridge. Strict
-compilation and focused native checks pass; complete semantic, support and
-canonical-consumer acceptance remains owed.
+[Q35p-i](../implementation/completion-log.md#q35p-i-check-the-v1-tag-binding-and-caller-bridge-on-private-support)
+accepts the [tag-outcome contract's](../implementation/contracts/canonical-tag-outcomes.md)
+V1 source extension, executable interpretation and emitted-caller bridge on
+private support. Strict compilation and focused native checks pass. Q35p-ii
+retains the controls, identity checks and review on qualified support.
 
 ## Retained evidence
 

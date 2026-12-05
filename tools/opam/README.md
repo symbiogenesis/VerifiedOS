@@ -268,10 +268,10 @@ is marked `avoid-version`). The `rocq-sail-stdpp` 0.20.3 (`< 9.3~`),
 `coq-quickchick` 2.2.0 / `coq-simple-io` 1.11.0, and released lowering-package
 refusals above remain applicable.
 
-Q45 in [the plan](../../PLAN.md) owns remaining qualification. The user's
-local-commit-only instruction defers publication, Host CI, Guest CI and the
-instrument dispatch. Pending checks supply no passing evidence; production
-snapshots retain their previously qualified versions.
+[Q45-i](../../docs/implementation/completion-log.md#q45-i-separate-the-quickchick-candidate-recipe-from-the-qualified-lock)
+accepts candidate and qualified source separation. Q45-ii in [the plan](../../PLAN.md)
+owns native consumer checks, hosted qualification and lock adoption. Production
+snapshots retain their previously qualified versions until those checks pass.
 
 ## Merged checker and printer improvements
 

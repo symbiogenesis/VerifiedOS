@@ -1,6 +1,7 @@
 # Sail Rocq emission qualification
 
-Q35o remains open. The canonical target omits unused `Real`, and its generation
+[Q35o-i](../implementation/completion-log.md#q35o-i-check-the-canonical-rocq-syntax-candidate-on-private-support)
+accepts the local syntax candidate. The canonical target omits unused `Real`, and its generation
 identity binds the native plugins Sail selects. A private syntax candidate
 preserves the minimal and canonical types' elaborated declarations; the
 handwritten support and candidate types compile strictly without diagnostics.
@@ -8,7 +9,8 @@ The [canonical candidate replay](#canonical-candidate-replay) also compiles the
 untouched main with Q35p's [tag-outcome support](sail-memory-bindings.md) and
 reads its recursive kernel context. The [canonical main frozen comparison](#canonical-main-frozen-comparison)
 matches all native declarations between the installed and patched emitters.
-Hosted immutable-plugin qualification and production support carriage remain open.
+Q35o-ii owns the hosted immutable-plugin qualification and repeated full emission.
+Production support carriage remains with Q35q and Q35n-ii.
 
 ## Retained evidence
 
