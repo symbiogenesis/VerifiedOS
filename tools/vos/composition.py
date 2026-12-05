@@ -655,6 +655,77 @@ def validate_build_record(root: Path, source: str, record: object,
         raise CompositionError("build record: substituted binding or derivation reference")
 
 
+def inspect_installed_layout(root: Path, source: str, record: object,
+                             outputs: dict[str, bytes], graph: bytes,
+                             image: dict[str, str]) -> dict[str, object]:
+    """Inventory fully placed boot-image loads against the checked recipe's reservations.
+
+    This is the in-tree boot writer's one-load-per-region layout, not a check
+    that the producer files implement these loads or that the image is admitted.
+    """
+    validate_build_record(root, source, record, outputs, graph, image)
+    checked = cast("dict[str, Any]", record)
+    recipe = json.loads(outputs["recipe-members.json"])["payload"]
+    snapshot = _path(root, image["path"]).read_bytes()
+    if digest(snapshot) != image["sha256"]:
+        raise CompositionError(f"stale source binding: {image['path']}")
+    try:
+        loads = elf_image.read_fixed_loads(snapshot, allow_empty_loads=True)
+    except ValueError as error:
+        raise CompositionError(f"installed layout: {error}") from error
+
+    # Reservations are already disjoint and configuration-bounded by the
+    # checked projections. A nonempty load has exactly one reserved home.
+    reservations: dict[int, tuple[str, int, int, bool]] = {}
+    members: list[dict[str, Any]] = []
+    for member in recipe["members"]:
+        name = member["id"]
+        placement = member["placement"]
+        if placement is None or member["entry"] is None:
+            raise CompositionError(f"installed layout: unresolved {name} placement or entry")
+        entry = int(placement["text_base"], 16)
+        members.append({"member": name, "artifact": checked["artifacts"][member["artifact_slot"]],
+                        "declared_entry": entry})
+        for kind, flags in (("text", elf_image.PF_R | elf_image.PF_X),
+                            ("data", elf_image.PF_R | elf_image.PF_W)):
+            base = int(placement[f"{kind}_base"], 16)
+            reservations[base] = (f"{name} {kind}", placement[f"{kind}_bytes"], flags, kind == "text")
+    if recipe["tohost"] is None:
+        raise CompositionError("installed layout: unresolved tohost placement")
+    tohost = int(recipe["tohost"], 16)
+    graph_placement = recipe["graph_placement"]
+    graph_base = int(graph_placement["base"], 16)
+    reservations[tohost] = ("tohost", boot.HTIF_BYTES, elf_image.PF_R | elf_image.PF_W, True)
+    reservations[graph_base] = ("handler graph", graph_placement["bytes"], elf_image.PF_R, True)
+    if loads.entry != members[0]["declared_entry"]:
+        raise CompositionError("installed layout: ELF entry differs from the first member")
+
+    observed: dict[int, dict[str, object]] = {}
+    for segment in loads.segments:
+        if segment.address not in reservations:
+            raise CompositionError(f"installed layout: no reserved load start at {segment.address:#x}")
+        name, size, flags, _required = reservations[segment.address]
+        if segment.flags != flags or len(segment.data) > size:
+            raise CompositionError(f"installed layout: incompatible load extent or permissions for {name}")
+        if name == "tohost" and len(segment.data) != size:
+            raise CompositionError("installed layout: tohost does not cover its doubleword")
+        observed[segment.address] = {"bytes": len(segment.data), "sha256": digest(segment.data)}
+
+    inventory: list[dict[str, object]] = []
+    for base, (name, size, flags, required) in reservations.items():
+        if required and base not in observed:
+            raise CompositionError(f"installed layout: missing required load for {name}")
+        inventory.append({"name": name, "base": base, "reserved_bytes": size,
+                          "flags": flags, "loaded": observed.get(base)})
+    # Recheck that the physical snapshot and all build inputs remain bound when
+    # reporting the inventory, without changing the saved build record.
+    validate_build_record(root, source, record, outputs, graph, image)
+    return {"schema_version": 1, "kind": "installed-layout-observation",
+            "image": image, "build_record_sha256": digest(composer.canonical_bytes(record)),
+            "entry": loads.entry, "members": members, "reservations": inventory,
+            "production_admission": False, "final_target_acceptance": False}
+
+
 def require_production(root: Path, source: str = EXAMPLE) -> None:
     raw = load(root, source)
     blocked = boot.load_roster(root, boot.CONTRACT).blocking()

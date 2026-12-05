@@ -536,6 +536,24 @@ load and zero-fill extents, physical wraparound, and a valid containing load seg
 These fixtures establish the byte join and retain `production_admission: false`;
 they supply no real member descriptor, target-product or derivation verdict.
 
+Add `--installed-layout` to `check-build-record` for an observation of the
+fully placed in-tree boot writer's physical load layout. This requires resolved
+text and data reservations and entry declarations for all six image members,
+the graph reservation and the tohost doubleword. It reads disjoint, initialized
+physical ELF loads; each nonempty load must start at its reservation, fit within
+it and carry the reservation's permissions. Every text, graph and tohost load
+must appear, the tohost load must cover the full doubleword, and the actual ELF
+entry must name the first member's text base. Data reservations may be empty.
+The report binds the checked record and image, lists each member's independent
+artifact identity and declared entry, and records reserved and actually loaded
+bytes and each load's digest, including graph and tohost. It is a read-only
+layout observation, not an equality between each artifact and the corresponding
+installed bytes; actual producer correspondence, member entry symbols,
+initializer/authority wiring, authenticated boot and admission remain open.
+The ordinary `check-build-record` still supports incomplete development
+bindings. The focused `test --only test_composition_layout` exercises complete
+fixture inventory, unresolved placements and incompatible load layouts.
+
 `composer promote INPUT` refuses the roster's incomplete members and the absent
 production admission implementation. M7.1a placement/image construction, M7.1b
 manifest admission and target execution, real producer/descriptor adapters,
