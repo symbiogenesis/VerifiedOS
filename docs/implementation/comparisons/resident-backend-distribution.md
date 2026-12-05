@@ -126,19 +126,35 @@ the first-slice and copy-service evaluations during that work.
 
 ### VerifiedOS inputs for native IR review
 
-The Stage 0 replay at pilot pin `3969cf3` binds the packet validator and
-copy-service sources, the lowering, and the Rocq module to the verified live
-Q25dd handoff. The binding covers the reviewed scalar profile, model
-configuration and purecap ABI. The report reproduces the
-[comparison at `94a5d88`](../retained-evidence/holdfast-native-ir-94a5d88-20261204/manifest.json),
+The Stage 0 development replay at pilot pin `7281618` binds both authored
+clients, the lowering and the Rocq module to the exact Q25dd producer in the
+verified live Q25ba handoff. It also binds the reviewed scalar profile, model
+configuration and purecap ABI. The copy-service erased IR digest matches the
+previous replay; the packet digest changes with the authored guarded
+quantifier contracts and relocated source sites. Both client inventories
+and the producer's theorem and control inventories match the prior replay.
+[Prior replay at `3969cf3`](../retained-evidence/holdfast-native-ir-3969cf3-20261204/manifest.json),
+SHA256 `f5123c7367a199835d0697fc59ebaaccacd3c16d1dd41a30c77860bd950a8212`.
+The earlier [comparison at `94a5d88`](../retained-evidence/holdfast-native-ir-94a5d88-20261204/manifest.json),
 SHA256 `6567e627e0e917711f6e82221f1ce895d864b4443162cf3447bbfbafa2f36d35`,
-byte for byte.
+has the same report as `3969cf3`.
 
-The replay checks both clients across nine IR rule families with zero unknown sites and byte-identical
-proof erasure. Rocq and `rocqchk` check eight theorems with zero axioms. All five
-controls refuse, covering an unknown operation, widened capability bounds, a
-capability spill to an integer slot, an unbounded loop, and a missing loan
-restoration on error. [Pinned Q25dd Stage 0 replay at `3969cf3`](../retained-evidence/holdfast-native-ir-3969cf3-20261204/manifest.json), SHA256 `f5123c7367a199835d0697fc59ebaaccacd3c16d1dd41a30c77860bd950a8212`.
+The replay checks both clients across nine IR rule families with zero unknown
+sites and byte-identical proof erasure. Rocq and `rocqchk` check eight theorems
+with zero axioms. All five producer controls refuse. The
+[independent VerifiedOS reader](../../../tools/vos/holdfast_native_ir.py)
+recomputed the local pre-erasure and erased IR structural census, function and
+frame-slot inventories, ghost removal and canonical erased IR digest. Under
+the [external HoldFast containment](../../../THIRD-PARTY.md#used-by-the-build-not-conveyed),
+the emitted IR objects remain in native build storage; only the observed
+inventories and digests accompany the report. The offline reader checks these
+SHA-bound observations against the active Q25ba handoff and live reviewed
+target identities. It refuses stale pins, changed target inputs, inventory
+omissions and premature acceptance claims even in recomputed manifests.
+Raw IR rechecking requires the native objects; the recorded structural
+observations do not establish the meaning of the emitted terms, replay the
+proofs or qualify the resident compiler.
+[Pinned Q25dd Stage 0 replay at 7281618](../retained-evidence/holdfast-native-ir-7281618-20261205/manifest.json), SHA256 `61db18d1f4b55df817506c7ca8cb96b5b0eddaec81ed7891ad4336f19ff8a632`.
 
 The trial checks the abstract Rocq evaluator separately from the two clients'
 lowered IR. Q25dd still needs a checked interpretation of those emitted terms.
