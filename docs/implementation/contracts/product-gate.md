@@ -188,3 +188,57 @@ This is a logical example, not measurement evidence. The contained backend produ
 - **Register amendments:** the limits cite existing clauses, the transitions do not fix R-18-004d's demonstration set, and proposed parameters remain unratified. A required clause change must be reported as a register gap.
 - **Performance estimates:** this contract supplies no new speed or capacity evidence and changes no estimate.
 - **Product choice:** Q10 and the product owner decide whether the measured envelope supports the intended laptop or R-18-004a's fixed-capacity secure-appliance alternative. The proposed envelope supplies comparison values, not that decision.
+
+## 7. Bounded scalar dossier closure reader
+
+Q50a's first checkpoint is a structural, quarantined reader over a scalar
+composition fixture. This checkpoint tests a closed join, not proof execution,
+signature authentication, silicon qualification, measured laptop performance or
+promotion of a generation. The release packaging and admission instruments keep
+their existing separate decisions.
+
+The reader receives five independent byte inputs: a reviewed expectation
+and its independently supplied SHA-256, the candidate manifest, the named
+configuration artifacts, and the named evidence receipts. The expectation is
+not reconstructed from the candidate. All three JSON record kinds carry
+`schema_version: 1` and `scope: scalar-dossier-fixture`. Unknown, missing and
+duplicate fields are refused.
+
+- The expectation names the digest of each `configuration` artifact: profile,
+  roster, source closure, image, checker, schedule, policy, devicetree,
+  operating points, reservations, RTL, netlist, mask and lot. It enumerates the
+  closed `population` by member, core, endpoint, CPU path, DMA path, transition
+  and workload. Empty categories are explicit; the fixture requires at least
+  one member, core, endpoint, CPU path, transition and workload. The reviewed
+  fixture enables its protections.
+- The expectation's `claims` map names each evidence identity, its covered
+  subject (population category and identifier, or an auxiliary claim), exact
+  direct dependency names, exact assumption names and SHA-256 of the reviewed
+  receipt. Each population subject has exactly one claim; every auxiliary claim
+  is reached from a population claim by a finite acyclic dependency closure.
+- The candidate manifest repeats the exact configuration and population,
+  enables the protections, names the reviewed expectation's SHA-256 and
+  supplies the claim-to-receipt digest map. The actual configuration artifacts
+  and receipts must have exactly those named populations, and each digest is
+  computed from the supplied bytes.
+- Each receipt independently names its claim, exact configuration, enabled
+  protections, direct dependency names and their actual receipt digests,
+  exact assumptions, and the verdict `fixture-pass`. Every receipt must match
+  its independently reviewed digest. The fixture verdict is not authority to
+  accept a production proof or a measurement.
+
+**Check:** accept a nonempty, complete scalar fixture at structural research
+tier only. Independently refuse an omitted core, endpoint or reachable DMA
+path, changed checker or lot, a workload bound to another configuration,
+disabled protections, an extra assumption and a missing or substituted
+dependency. Refuse incoherent expectation, evidence or artifact populations,
+malformed records and cyclic or orphaned evidence. Altering a candidate
+manifest's digests to agree with changed receipt bytes does not establish
+independent review. A structural pass always has `production_release: false`.
+
+**Join:** a real Q50a release decision must separately authenticate the
+reviewed expectation and replay the actual admission, proof, physical,
+workload and extension witnesses. It still owes the R-18-004f quarantined
+trial, checked reuse on changed dependencies, independent review and power-safe
+promotion. The fixture reader is not imported by the default check or release
+loop and does not authorize enabling either decision.
