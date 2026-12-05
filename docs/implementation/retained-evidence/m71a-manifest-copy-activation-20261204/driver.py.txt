@@ -1,0 +1,122 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Replay the sealed copy package against both previously qualified activation layouts."""
+import json
+import runpy
+import subprocess
+import sys
+from pathlib import Path
+
+from vos import asm, compiler_diff, copy_package, fixed_boot, fixed_composition
+from vos import model_build_receipt, receipts, trace
+from vos import package_artifacts as cas
+
+ROOT = Path.cwd().resolve()
+EVIDENCE = ROOT / "docs/implementation/retained-evidence"
+PREVIOUS = EVIDENCE / "m71a-qualified-copy-activation-20261204/report.json"
+FIXTURE = EVIDENCE / "m71a-copy-activation-20261129/driver.py.txt"
+PACKAGER = EVIDENCE / "m71a-retained-copy-fixed-replay-20261129/driver.py.txt"
+PROFILE = "model/config/verifiedos.json"
+
+
+def require(predicate, why):
+    if not predicate:
+        raise ValueError(why)
+
+
+def main(prepared, target, simulator, build_receipt, prior_runs, native):
+    prior = json.loads(PREVIOUS.read_bytes())
+    require(receipts.digest(PREVIOUS) == "bd19efaafe70f247bcd8fe6cac9856bc054ee9152957bd765e99c24351c48873", "prior activation report changed")
+    prior_inputs = {Path(name).name: value for name, value in prior["inputs_sha256"].items()}
+    for path in (simulator, build_receipt, ROOT / PROFILE):
+        require(receipts.digest(path) == prior_inputs[path.name], f"changed input: {path}")
+    for path in (FIXTURE, PACKAGER):
+        require(any(k.endswith("/" + path.relative_to(ROOT).as_posix()) and v == receipts.digest(path)
+                    for k, v in prior["inputs_sha256"].items()), f"changed fixture: {path}")
+    model_build_receipt.bind(build_receipt, receipts.digest(simulator), receipts.inputs(ROOT, "model"))
+    copy_package.check(ROOT, prepared)
+    source = prepared / copy_package.RECORD
+    record = target / copy_package.TARGET_RECORD
+    stream = target / copy_package.TARGET_STREAM
+    product = json.loads(record.read_bytes())
+    require(receipts.digest(source) == product["source_record_sha256"], "source record drift")
+    require(receipts.digest(stream) == product["assembly_sha256"] == prior_inputs[stream.name], "stream drift")
+    old_target = EVIDENCE / "m71d-qualified-copy-20261204/target-record.json"
+    require(receipts.digest(old_target) == prior_inputs[record.name], "prior target record drift")
+    old_product = json.loads(old_target.read_bytes())
+    for field in ("compiler_provenance", "compiler_inputs_sha256", "assembly_observation", "components_sha256"):
+        require(product[field] == old_product[field], f"qualified product changed: {field}")
+    paths = (source, record, stream, PREVIOUS, old_target, simulator, build_receipt,
+             FIXTURE, PACKAGER, ROOT / PROFILE, Path(__file__).resolve())
+    hashes = {str(path): receipts.digest(path) for path in paths}
+    fixture = runpy.run_path(str(FIXTURE))
+    layout = runpy.run_path(str(PACKAGER))
+    text, data = asm.Assembler(compiler_diff.normalize(stream.read_text()), "qualified copy").assemble()[0]
+    code = bytes(text.data)
+    abi = product["assembly_observation"]["public_entry_offsets"]
+    require(not data.data and cas.digest(code) == product["assembly_observation"]["sections"][".text"]["sha256"],
+            "lowered copy object differs from reassembly")
+    output = Path("out/qualified-copy-activation")
+    (ROOT / output).mkdir(parents=True, exist_ok=True)
+    native.mkdir(parents=True, exist_ok=True)
+    context = {field: cas.digest(("copy-activation-development/" + field).encode())
+               for field in ("target", "specification", "model", "descriptor", "profile", "decoder", "dictionary")}
+    package = layout["package"]
+    member = package(ROOT, output, "copy-service", context, record.read_bytes(),
+                     [("text", "code", 0, 4, code)], abi[fixture["CALLS"][0]], abi)
+    results = {}
+    for case, base in layout["LAYOUTS"].items():
+        expected = prior["results"][case]
+        history = prior_runs / case / "replay/trace.log"
+        require(receipts.digest(history) == expected["trace_sha256"], f"{case}: prior trace changed")
+        hashes[str(history)] = receipts.digest(history)
+        src, sections, symbols, probes = fixture["controller"](ROOT, base, abi, case)
+        caller, data = [bytes(section.data) for section in sections]
+        tohost = symbols["tohost"][1]
+        identity = package(ROOT, output, "activation-caller", context, src.encode(),
+                           [("text", "code", 0, 4, caller), ("data", "initializer", fixture["DATA_OFFSET"], 8, data)],
+                           0, {"tohost": tohost - base})
+        code_base = base + fixture["COPY_OFFSET"]
+        recipe = output / f"{case}-composition.json"
+        image = output / f"{case}.elf"
+        store = (output / "store").as_posix()
+        recipe.write_bytes(cas.canonical({
+            "schema_version": 1, "context": context, "entry": identity,
+            "packages": [{"artifact": identity, "base": base}, {"artifact": member, "base": code_base}],
+            "memory": [{"base": 0x80000000, "size": 0x80000000, "memory_class": 0,
+                        "writable": True, "executable": True}],
+        }))
+        fixed_composition.compose(ROOT, recipe.as_posix(), store, image.as_posix())
+        require(receipts.digest(image) == expected["image_sha256"], f"{case}: fixed image changed")
+        observation = output / f"{case}-observation.json"
+        observation.write_bytes(cas.canonical({
+            "schema_version": 1, "name": case, "composition": recipe.as_posix(),
+            "store": store, "image": image.as_posix(), "configuration": PROFILE,
+            "inst_limit": 100000, "tohost": hex(tohost), "expected": None,
+        }))
+        for refresh, run_dir in ((True, native / case), (False, native / case / "replay")):
+            run = fixed_boot.run(ROOT, fixed_boot.load_recipe(ROOT, observation.as_posix()),
+                                 run_dir, simulator, timeout=30, refresh=refresh, keep_trace=True)
+            require(run["htif_exit"] == 0 and not run["findings"] and run["refreshed"] == refresh,
+                    f"{case}: fixed boot verdict: {run}")
+            current = run_dir / "trace.log"
+            observed = fixture["observe"](current, code, code_base, abi, caller, base, probes, symbols, case)
+            require(trace.normalize_commit(current.read_text().splitlines())
+                    == trace.normalize_commit(history.read_text().splitlines()), f"{case}: architectural trace drift")
+            result = {**observed, "copy_base": hex(code_base), "code_sha256": cas.digest(code),
+                      "code_bytes": len(code), "image_sha256": receipts.digest(image),
+                      "htif_exit": run["htif_exit"], "trace_digest": run["trace_digest"]}
+            require({k: v for k, v in result.items() if k != "trace_sha256"}
+                    == {k: v for k, v in expected.items() if k != "trace_sha256"}, f"{case}: activation drift")
+        results[case] = result
+    require(all(receipts.digest(Path(name)) == value for name, value in hashes.items()), "input changed")
+    report = {"scope": prior["scope"], "revision": subprocess.check_output(
+                  ["git", "rev-parse", "HEAD"], text=True).strip(),
+              "inputs_sha256": {str(p): hashes[str(p)] for p in (source, record, stream, simulator, build_receipt, ROOT / PROFILE)},
+              "replay_inputs_sha256": {k: v for k, v in hashes.items() if k not in {str(source), str(record), str(stream), str(simulator), str(build_receipt), str(ROOT / PROFILE)}}, "results": results, "production_admission": False,
+              "authenticated_handoff": False, "full_roster": False}
+    (native / "report.json").write_bytes(cas.canonical(report))
+    print("both fixed ELF placements, activation observations and complete architectural traces agree")
+
+
+if __name__ == "__main__":
+    main(*(Path(arg).resolve() for arg in sys.argv[1:]))

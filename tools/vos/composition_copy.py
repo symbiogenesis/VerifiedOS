@@ -28,9 +28,9 @@ RECEIPT: Final = (
 )
 MANIFEST_SHA256: Final = "566158ee04d4b70fbd5a54928357a98d1f0945c16da5ffa1f3ba94b5b294d34b"
 QUALIFIED_ACTIVATION: Final = (
-    "docs/implementation/retained-evidence/m71a-qualified-copy-activation-20261204/report.json"
+    "docs/implementation/retained-evidence/m71a-manifest-copy-activation-20261204/report.json"
 )
-QUALIFIED_ACTIVATION_SHA256: Final = "a5c3798cc9ce8574e675077013b9047e0893bee880cdb2a3b2553ab04ed504de"
+QUALIFIED_ACTIVATION_SHA256: Final = "83e23394eed0b3b9fd2a894d52eb7f93f934e8557dc3f54487e367c3b1420f9d"
 COMPILER_QUALIFICATION: Final = (
     "docs/implementation/retained-evidence/q39/validator-repair-qualification-20261203/report.json"
 )
