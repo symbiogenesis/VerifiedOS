@@ -405,7 +405,7 @@ def _refuses_tampered_readiness_audit_receipts() -> None:
         sc_raw = sc_path.read_bytes()
         _write_q25ba_json("packet-source-core.json", bad_sc)
         _expect_readiness_error(
-            "deployed_claims_closed False|SHA-256 differs from comparison receipt",
+            "deployed_claims_closed False|SHA-256 mismatch with receipt",
             lambda: holdfast_readiness.verify_active_pin(root),
             "tampered packet-source-core",
         )
@@ -458,6 +458,11 @@ def _source_core_coverage_matches_retained_reports() -> None:
 
         audits = holdfast_readiness.verify_active_pin(root)["readiness_audits"]
         ensure(audits["Q25at_source_core"]["handoff_bound"] is True, "source-core handoff must be bound")
+        ensure(
+            audits["Q25at_source_core"]["source_package"]
+            == {key: value for key, value in core["core"]["source_package"].items() if key.endswith("_sha256")},
+            "source package digests must match the retained first-slice qualification",
+        )
         has_header = "header_program" in core["core"]
         if has_header:
             ensure(audits["Q25at_source_core"]["header_sites"] == 4, "both header reads and comparisons are bound")
@@ -696,6 +701,19 @@ def _span_source_core_refusals() -> None:
             "binding_returned_view_reads_payload",
             "binding_rejected_returns_no_view",
         ])
+        package = core["source_package"]
+        package.update(syntax_sha256="1" * 64, elaboration_sha256="2" * 64, lowered_c_sha256="3" * 64)
+        receipt = {
+            "producer_revision": revision,
+            "source_sha256": package["source_sha256"],
+            "gallina_sha256": package["elaboration_sha256"],
+            "lowered_c_sha256": package["lowered_c_sha256"],
+        }
+        provenance = {key: value for key, value in receipt.items() if key.endswith("_sha256")}
+        provenance["syntax_sha256"] = package["syntax_sha256"]
+        receipt_raw = json.dumps({**receipt, "lowering_provenance": provenance}).encode("utf-8")
+        (bundle / "packet" / "qualification.json").write_bytes(receipt_raw)
+        handoff["packet_replay"]["receipt_sha256"] = hashlib.sha256(receipt_raw).hexdigest()
 
         def verify(candidate: dict[str, Any]) -> dict[str, Any]:
             candidate["manifest_sha256"] = holdfast_readiness.canonical_handoff_digest(candidate)
@@ -703,6 +721,7 @@ def _span_source_core_refusals() -> None:
             return holdfast_readiness.verify_portable_bundle(bundle, expected_revision=revision)
 
         verdict = verify(handoff)
+        ensure(verdict["source_core"]["source_package"] == package, "all four source package digests are bound")
         ensure(verdict["source_core"]["length_sites"] == 5, "all five length sites are verified")
         ensure(verdict["source_core"]["length_program"] == core["length_program"], "the checked length program is reported")
         ensure(verdict["source_core"]["framing_sites"] == 3, "all three framing sites are verified")
@@ -712,6 +731,15 @@ def _span_source_core_refusals() -> None:
         ensure(verdict["source_core"]["scrub_calls"] == core["scrub_calls"], "the checked scrub effect is reported")
         ensure(verdict["source_core"]["returned_view"] == core["returned_view"], "the checked returned view is reported")
         ensure(verdict["deployed_claims"]["Q25ba"]["returned_view_authority"] is False, "deployed authority remains open")
+
+        for field in ("syntax_sha256", "elaboration_sha256", "lowered_c_sha256"):
+            altered = deepcopy(handoff)
+            altered_package = altered["local_producers"]["Q25at"]["live_check"]["packet_source_core"]["core"]["source_package"]
+            altered_package[field] = package[field][:-1] + "0"
+            _expect_readiness_error(
+                f"{field} differs from first-slice qualification", lambda candidate=altered: verify(candidate),
+                f"substituted final digit of {field} with recomputed manifest digest",
+            )
 
         for message, label, mutate in (
             ("length program", "Boolean length-byte offset", lambda c, r: c["length_program"].update(byte_offset=True)),
