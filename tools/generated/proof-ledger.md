@@ -258,6 +258,9 @@ being a finding of the rules that read them rather than a row of this table.
 | R-05-156b | proofs/ApexTheorem.v | n/a | cited |
 | R-05-156b | proofs/SecurityPolicyModel.v | the_domain_admits_victim_shaped_sets | claimed |
 | R-05-156b | proofs/SecurityPolicyModel.v | observation_and_control_are_incomparable | claimed |
+| R-05-156c | proofs/NotificationCadence.v | n/a | cited |
+| R-05-156d | proofs/NotificationCadence.v | n/a | cited |
+| R-05-156e | proofs/NotificationCadence.v | n/a | cited |
 | R-05-157 | proofs/ComposedNonInterference.v | n/a | cited |
 | R-05-158 | proofs/ApexTheorem.v | n/a | cited |
 | R-05-159 | proofs/ApexTheorem.v | n/a | cited |
