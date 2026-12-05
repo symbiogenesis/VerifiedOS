@@ -360,7 +360,7 @@ def _refuses_tampered_readiness_audit_receipts() -> None:
             _recompute_pin_replay_sha(root, "q25ba", hashlib.sha256(manifest_path.read_bytes()).hexdigest())
 
         ea_path = q25ba_dir / "packet-entry-audit.json"
-        valid_ea = json.loads(ea_path.read_bytes()) if ea_path.is_file() else {
+        valid_ea: dict[str, Any] = json.loads(ea_path.read_bytes()) if ea_path.is_file() else {
             "production_admission": False,
             "rocq_verified": True,
             "axioms": [],

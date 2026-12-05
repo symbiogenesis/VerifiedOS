@@ -6,6 +6,7 @@ import hashlib
 import json
 import re
 from collections.abc import Mapping
+from itertools import pairwise
 from pathlib import Path
 from typing import Any, Final, cast
 
@@ -566,7 +567,8 @@ def _verify_packet_returned_view(core: Mapping[str, Any], rocq: Mapping[str, Any
 
 def _composed_packet_required(handoff: Mapping[str, Any], proof_path: str) -> bool:
     closure = handoff.get("source_closure")
-    return handoff.get("git_revision") == _PACKET_COMPOSED_REVISION or (
+    revision = handoff.get("git_revision")
+    return (isinstance(revision, str) and revision == _PACKET_COMPOSED_REVISION) or (
         isinstance(closure, dict) and proof_path in closure
     )
 
@@ -641,7 +643,7 @@ def _verify_packet_composed(
     bindings = rocq.get("binding_theorems")
     if not (
         required or "runtime_projection_sha256" in core or "unit_sha256" in rocq
-        or isinstance(bindings, list) and "binding_elaborated_execution" in bindings
+        or (isinstance(bindings, list) and "binding_elaborated_execution" in bindings)
     ):
         return
     if rocq.get("core_theorems") != list(_PACKET_CORE_INVENTORY) or bindings != list(_PACKET_BINDING_INVENTORY):
@@ -673,7 +675,7 @@ def _verify_packet_composed(
     if [step.get("step") for step in steps] != list(_PACKET_RUNTIME_STEPS):
         raise ReadinessError("packet source-core runtime step inventory differs")
     spans = [_source_byte_span(step.get("span"), "packet source-core runtime step") for step in steps]
-    if any(left[1] > right[0] for left, right in zip(spans, spans[1:])):
+    if any(left[1] > right[0] for left, right in pairwise(spans)):
         raise ReadinessError("packet source-core runtime step spans overlap or are out of order")
     neighbor = _as_dict(coverage.get("pure_inline_proof_neighbor"), "packet source-core pure inline proof neighbor")
     if (
@@ -692,7 +694,7 @@ def _verify_handoff_entry_bridge(handoff: Mapping[str, Any]) -> dict[str, Any] |
     producer = producers.get("Q25ap") if isinstance(producers, dict) else None
     live = producer.get("live_check") if isinstance(producer, dict) else None
     required = _composed_packet_required(handoff, _PACKET_ENTRY_BRIDGE_PROOF)
-    if not (required or isinstance(live, dict) and "entry_bridge" in live):
+    if not (required or (isinstance(live, dict) and "entry_bridge" in live)):
         return None
     live = _as_dict(live, "Q25ap entry bridge live check")
     if (
