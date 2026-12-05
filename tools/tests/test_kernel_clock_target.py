@@ -41,13 +41,11 @@ def _retained_bundle_positive() -> None:
             entry["bytes"] == len(raw) and entry["sha256"] == _sha256(raw),
             f"manifest mismatch for {name}",
         )
-    ensure(
-        (BUNDLE_DIR / "driver.py.txt").read_bytes()
-        == (REPO_ROOT / "tools/vos/kernel_clock_target.py").read_bytes(),
-        "retained driver.py.txt must match tools/vos/kernel_clock_target.py",
-    )
-
     report, controls = kct.validate_bundle_dir(BUNDLE_DIR)
+    ensure(
+        files["driver.py.txt"]["sha256"] == report["sources"]["tools/vos/kernel_clock_target.py"],
+        "the archived driver must match the source identity recorded by the replay",
+    )
     ensure(report["qualified_producer"] is False, f"unexpected qualified_producer: {report}")
     ensure(report["production_admission"] is False, f"unexpected production_admission: {report}")
     ensure(report["trial_acceptance"] is False, f"unexpected trial_acceptance: {report}")
