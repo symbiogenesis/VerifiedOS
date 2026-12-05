@@ -230,6 +230,46 @@ int main(void) {
             "milestone_acceptance": "open"})
 
 
+def image_manifest_binding() -> None:
+    snapshot = supervisor.checked_manifest(TOOLS.parent)
+    expected = target.manifest_bytes(json.loads(snapshot["manifest.json"])["payload"])
+    base = target.IMAGE_MANIFEST_BASE
+    reservation = expected.ljust(target.MANIFEST_SLOT, b"\0")
+    def elf(address: int, content: bytes, writable: bool = False) -> bytes:
+        section = target.image.Section(target.IMAGE_MANIFEST_SECTION, address, bytearray(content), writable)
+        return target.image.elf_bytes([section], {}, 0)
+
+    initial = target.loaded_manifest(elf(base, reservation), expected)
+    ensure(initial == expected, "checked ELF lost the projected manifest bytes")
+    for changed in (elf(base + 512, reservation), elf(base, reservation, writable=True),
+                    elf(base, reservation[:-1] + b"\x01"), elf(base, bytes(target.MANIFEST_SLOT))):
+        try:
+            target.loaded_manifest(changed, expected)
+        except ValueError:
+            continue
+        raise AssertionError("changed manifest bytes, padding, placement or permissions were accepted")
+
+    symbols = {"supervisor_manifest": base, "supervisor_entry": 100,
+               "supervisor_text_base": 100, "supervisor_text_end": 180,
+               "k_vos_kernel_effect_init": 20, "image_manifest_return": 40}
+    reader = target.ManifestTrace(symbols, expected, initial)
+    word = target.dialect.TABLE["lwu"].word
+    units = int.from_bytes(expected[:4], "little")
+    reader.instruction(20, word)
+    reader.read(base, 4, 0, units)
+    reader.instruction(40, 0)
+    reader.instruction(100, word)
+    reader.read(base, 4, 0, units)
+    ensure(all(reader.facts(require_reads=True).values()), "shared kernel/supervisor reads were refused")
+    reader = target.ManifestTrace(symbols, expected, initial)
+    reader.write(base + len(expected), 1, 0, 0)
+    reader.instruction(100, word)
+    reader.read(base, 4, 0, units)
+    facts = reader.facts(require_reads=True)
+    ensure(not facts["no_writes_to_image_manifest"] and not facts["kernel_reads_image_manifest"],
+           "an early padding store or missing kernel read was accepted")
+
+
 def cases() -> list[Case]:
     return [
         Case("lifecycle reports retain the complete locked compiler identity", report_retains_locked_tools),
@@ -237,6 +277,7 @@ def cases() -> list[Case]:
              lambda: report_retains_locked_tools(True)),
         Case("generated C, JSON and compilation-unit drift refuse", generated_snapshot_drift),
         Case("independent generated target layout and roster refusal", generated_layout),
+        Case("image manifest binds physical bytes and reads by both consumers", image_manifest_binding),
         Case("locked producer refusal is recorded before target compilation", locked_producer_refusal),
         Case("admitted backoff loops charge their actual count and refuse slot overflow", admitted_backoff_account),
         Case("native generated target wrapper and live policy mutation", native_generated_unit, lane="guest"),

@@ -39,16 +39,26 @@ void vos_join_manifest(struct vos_supervisor_manifest *out)
 #endif
 }
 
+#ifdef VOS_JOIN_IMAGE_MANIFEST
+int vos_join_bind(struct vos_kernel_effect_state *e,
+#else
 int vos_join_init(struct vos_kernel_effect_state *e,
+#endif
                   struct vos_kernel_lifecycle *l, uint8_t *ack,
                   const vos_cap_t *roots, const uint64_t *masks,
                   uint64_t *bitmap, uint64_t *clock, uint8_t *owned)
 {
+#ifdef VOS_JOIN_IMAGE_MANIFEST
+    if (sizeof(*e) > 8192 || sizeof(*l) > 512)
+        return 0;
+    return
+#else
     struct vos_supervisor_manifest m;
     vos_join_manifest(&m);
     if (sizeof(*e) > 8192 || sizeof(*l) > 512 || sizeof(m) > 512)
         return 0;
     return vos_kernel_effect_init(e, &m, VOS_JOIN_INITIAL_EPOCH) &&
+#endif
         vos_kernel_own(e, 2, owned, VOS_JOIN_OWNED_BYTES, 0, 0) &&
         vos_kernel_effect_bind(e, roots, masks, bitmap, clock, 1) &&
         vos_kernel_lifecycle_init(l, e, ack);

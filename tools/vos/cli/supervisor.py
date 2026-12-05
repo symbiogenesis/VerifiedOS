@@ -26,11 +26,12 @@ def cmd_check(args: argparse.Namespace) -> int:
 
 def cmd_target(args: argparse.Namespace) -> int:
     generated = args.generated_manifest
-    work = env.load().lane_root / ("supervisor-manifest-target" if generated else "supervisor-target")
+    work_name = "supervisor-manifest-target" if generated else "supervisor-target"
+    work = env.load().lane_root / ("supervisor-image-manifest" if args.image_manifest else work_name)
     with env.hold_lock(work, "a contained supervisor lifecycle target experiment"):
         report = lifecycle_target.run(find_root(), args.ccomp, args.compiler_config,
                                       args.simulator, args.build_receipt, work, args.timeout,
-                                      generated_manifest=generated)
+                                      generated_manifest=generated, image_manifest=args.image_manifest)
     print(f"report: {work / 'report.json'}")
     print("Bounded target transport; full roster acceptance remains open.")
     return 0 if report["ok"] else 1
@@ -46,8 +47,11 @@ def flags(name: str, parser: argparse.ArgumentParser) -> None:
         parser.add_argument("--simulator", type=Path, required=True)
         parser.add_argument("--build-receipt", type=Path, required=True)
         parser.add_argument("--timeout", type=int, default=180)
-        parser.add_argument("--generated-manifest", action="store_true",
-                            help="consume the checked production manifest in the bounded target component")
+        manifest = parser.add_mutually_exclusive_group()
+        manifest.add_argument("--generated-manifest", action="store_true",
+                              help="consume the checked production manifest in the bounded target component")
+        manifest.add_argument("--image-manifest", action="store_true",
+                              help="load the checked manifest in a read-only ELF segment for both consumers")
 
 
 COMMANDS: cli.Table = {
