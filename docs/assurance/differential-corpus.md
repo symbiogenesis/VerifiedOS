@@ -129,11 +129,14 @@ Because no upstream toolchain assembles this purecap dialect, the tools lane pro
 
 ## 4. The commit-trace schema, version 1
 
-One record per retired instruction and one per effect under it, the effects following the instruction that caused them. Every field is fixed-radix, so a record is comparable as a string and a diff names a behaviour rather than a rendering. Hexadecimal is uppercase and unprefixed; counts are decimal.
+The [Sail commit callback](../../model/c_emulator/riscv_callbacks_commit.cpp)
+emits one `I` record per traced step, followed by that step's effects. This
+includes steps that trap or take an interrupt. Waiting steps emit no record.
+Hexadecimal fields are uppercase and unprefixed. Counts are decimal.
 
 | Record | Fields | What it says |
 | --- | --- | --- |
-| `I` | order, pc, insn | an instruction retired at `pc`, with the 32-bit word it decoded |
+| `I` | order, pc, insn | the step's sequence number, starting PC and fetched opcode in a 32-bit field. The word is zero when no opcode is fetched. An interrupt-taking step has a `T 1` effect |
 | `X` | reg, tag, value | a write to one of the 32 registers of the merged file |
 | `S` | scr, tag, value | a write to one of the capability registers outside that file |
 | `C` | csr, value | a CSR write |
@@ -153,11 +156,16 @@ One record per retired instruction and one per effect under it, the effects foll
 1. **Instruction fetches.** They carry nothing the `I` record does not, they arrive in two 16-bit granules under this profile, and no `rvfi` port reports them, so an executor that fetched differently could not be compared on them anyway.
 2. **PCC.** Its address is the `I` record's `pc`; its bounds and permissions change only where a control transfer or a trap installs them, and a program that wants to see that reads PCC with `cspecialrw`, which produces an `X` record.
 3. **CSR reads.** A read is not an effect.
-4. **The `order` field, when comparing.** It counts retires from the start of a run, so two executors entering through different reset vectors disagree on it while agreeing on everything else. It is emitted, because it is what makes the stream readable, and dropped from the compared record.
+4. **The `order` field, when comparing.** The commit callback numbers its `I`
+   records from zero. The number identifies the step within its stream. The
+   comparison drops it because executors can enter the compared code at
+   different points in their runs.
 
 ## 5. The transport
 
-The trace **reuses the RVFI plumbing**, which is what the curation preserved it for. The generic callbacks already report every effect; RVFI's own callbacks class assembles them into a per-instruction packet; the commit trace is a second class in the same slot, assembling them into a per-instruction record group ([riscv_callbacks_commit.cpp](../../model/c_emulator/riscv_callbacks_commit.cpp)), emitted under `--trace-commit`.
+The trace reuses the RVFI callback interface. The RVFI callbacks assemble
+effects into a packet. The commit callbacks group effects by traced step and
+emit them under `--trace-commit`.
 
 Two halves of that reuse are worth stating, because they went in opposite directions.
 
@@ -233,7 +241,7 @@ Three further requirements are the protocol's rather than the packet's, and this
 
 | [§4](#4-the-commit-trace-schema-version-1) record | The packet's fields | Reading |
 | --- | --- | --- |
-| `I` | `rvfi_order`, `rvfi_pc_rdata`, `rvfi_insn` | one for one |
+| `I` | `rvfi_order`, `rvfi_pc_rdata`, `rvfi_insn` | The PC and opcode correspond for the same issued instruction. Sail's packet order uses its architectural retire counter. The commit stream numbers traced steps. |
 | `X` | `rvfi_rd_addr`, `rvfi_rd_wdata`, `rvfi_rd_tag` | one for one where `rd` is not `x0`. The tag is M0.12's bit, taken from the Integer extension's padding |
 | `R` | `rvfi_mem_addr`, `rvfi_mem_rdata`, `rvfi_mem_rmask` | the mask's low run of ones is the width in bytes and the bit above it is the access's tag |
 | `W` | the same three write fields | the same reading |
