@@ -81,10 +81,21 @@ def _dictionary(dictionary: dict[int, int] | None, width: int) -> dict[int, int]
             raise ValueError("dictionary key must be an unsigned 32-bit instruction word")
         if type(index) is not int or not 0 <= index < 1 << width:
             raise ValueError("dictionary index must be an unsigned integer fitting the slot width")
-    if len(set(dictionary.values())) != len(dictionary):
-        raise ValueError("dictionary indices must be distinct")
-    if set(dictionary.values()) != set(range(len(dictionary))):
-        raise ValueError("dictionary indices must be contiguous from zero")
+    count = len(dictionary)
+    seen = bytearray((count + 7) // 8)
+    for index in dictionary.values():
+        if index >= count:
+            # Only a refused sparse input needs the arbitrary-domain check:
+            # report duplicates before gaps, as in the original validator.
+            if len(set(dictionary.values())) != count:
+                raise ValueError("dictionary indices must be distinct")
+            raise ValueError("dictionary indices must be contiguous from zero")
+        byte, bit = divmod(index, 8)
+        mask = 1 << bit
+        if seen[byte] & mask:
+            raise ValueError("dictionary indices must be distinct")
+        seen[byte] |= mask
+    # count distinct indices within [0, count) occupy every index.
     return dict(dictionary)
 
 

@@ -18,7 +18,18 @@ Implementation starts after this contract is committed.
   contiguous from zero and representable at the selected slot width. Boolean,
   string, negative, oversized and ambiguous entries refuse before placement.
   The empty dictionary retains its all-escape behavior. No mnemonic-keyed
-  compatibility path remains.
+  compatibility path remains. After type and slot-width validation, the
+  host composer checks the dense index domain using a bitmap with exactly
+  `ceil(n/8)` payload bytes for `n` entries, independent of the slot width
+  or largest supplied index. A repeated index refuses; `n` distinct indices
+  in `[0,n)` cover the whole domain. A sparse input uses the arbitrary-domain
+  duplicate check only to preserve the duplicate-before-gap diagnostic and
+  always refuses. This realizes the bounded-domain alternative in the
+  [element-distinctness research handoff](../../performance/toolchain-residency.md#research-leads-for-bounded-resident-passes)
+  without changing the input map or its insertion order. Controls compare
+  against an independent finite pairwise/sorted oracle at small widths and
+  exercise bitmap, slot-width and sparse-index boundaries. The bitmap payload
+  bound is not a total host memory measurement, target WCET or speedup claim.
 - A repeated exact word takes its one entry at every site. Changing a register
   or immediate takes an escape unless that changed word has its own entry.
   Focused controls compare site words against independently specified machine
