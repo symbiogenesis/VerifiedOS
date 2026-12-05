@@ -562,7 +562,7 @@ def _cli_evidence() -> None:
                     ensure(report["milestone_acceptance"] == "open", "no target acceptance")
                     if exit_code != 2:
                         ensure(report["capture_sha256"] == _hash(capture_path.read_bytes()), "byte identity")
-                        ensure(len(report["sources_sha256"]) == 6
+                        ensure(len(report["sources_sha256"]) == 7
                                and "tools/vos/jsonutil.py" in report["sources_sha256"],
                                "source and contract identities")
         with redirect_stdout(StringIO()):
@@ -572,7 +572,8 @@ def _cli_evidence() -> None:
 
 def _cli_refusal_evidence() -> None:
     source_names = ("tools/vos/ring_measurement.py", "tools/vos/jsonutil.py",
-                    "tools/vos/cli/ring_measurement.py", "tools/vos/ring.py", "tools/vos/schema.py",
+                    "tools/vos/cli/ring_measurement.py", "tools/vos/roster_measurement.py",
+                    "tools/vos/ring.py", "tools/vos/schema.py",
                     "docs/implementation/contracts/roster-measurement.md")
     checkout = corpus.find_root()
     source_hashes = {name: _hash((checkout / name).read_bytes()) for name in source_names}
@@ -627,7 +628,8 @@ def _cli_refusal_evidence() -> None:
 def _cli_missing_input_evidence() -> None:
     checkout = corpus.find_root()
     source_names = ("tools/vos/ring_measurement.py", "tools/vos/jsonutil.py",
-                    "tools/vos/cli/ring_measurement.py", "tools/vos/ring.py", "tools/vos/schema.py",
+                    "tools/vos/cli/ring_measurement.py", "tools/vos/roster_measurement.py",
+                    "tools/vos/ring.py", "tools/vos/schema.py",
                     "docs/implementation/contracts/roster-measurement.md")
     sources = {name: (checkout / name).read_bytes() for name in source_names}
     capture, expected = _fixture()
@@ -687,6 +689,43 @@ def _cli_missing_input_evidence() -> None:
                         ensure(rendered.startswith("FAIL ring-measurement:")
                                and "  identity:" not in rendered and "queue " not in rendered,
                                "text refusal publishes no validated identity or partial measurements")
+
+        # A valid but different declaration must never replace the CLI snapshot.
+        for name, blob in blobs.items():
+            paths[name].write_bytes(blob)
+        read_bytes = Path.read_bytes
+        alternate = declaration_blob + b"\n"
+        for first, bound, reason, count in (
+                (declaration_blob, declaration_blob, None, 2),
+                (alternate, declaration_blob, "declaration_sha256 does not bind", 1),
+                (alternate, alternate, "ring declaration changed during analysis", 2)):
+            capture["declaration_sha256"] = _hash(bound)
+            capture_blob = _blob(capture)
+            paths["capture"].write_bytes(capture_blob)
+            paths["expected_identity"].write_bytes(_blob({**expected, "capture_sha256": _hash(capture_blob)}))
+            reads = 0
+
+            def snapshot_read(path: Path) -> bytes:
+                nonlocal reads
+                if path == paths["declaration"]:
+                    reads += 1
+                    if reads == 1:
+                        return first
+                return read_bytes(path)
+
+            output = StringIO()
+            with (patch.object(corpus, "find_root", return_value=root),
+                  patch.object(Path, "read_bytes", snapshot_read), redirect_stdout(output)):
+                code = cli.main([str(paths["capture"]), "--expected-identity",
+                                 str(paths["expected_identity"]), "--json"])
+            report = json.loads(output.getvalue())
+            ensure(reads == count and report["declaration_sha256"] == _hash(first),
+                   "one initial declaration snapshot and its unchanged-input check")
+            if reason is None:
+                ensure(code == 0 and report["verdict"] == "within_limits", "unchanged declaration accepted")
+            else:
+                ensure(code == 2 and reason in report["reason"] and "identity" not in report,
+                       "substituted declaration refuses without changing the observed identity")
 
 
 def _cli_escaped_identifiers() -> None:
@@ -784,7 +823,7 @@ def _cli_large_integer_refusal() -> None:
                            and report["capture_sha256"] == _hash(raw)
                            and report["expected_identity_sha256"] == _hash(_blob(expected))
                            and report["declaration_sha256"] == capture["declaration_sha256"]
-                           and len(report["sources_sha256"]) == 6
+                           and len(report["sources_sha256"]) == 7
                            and report["milestone_acceptance"] == "open",
                            "both outcomes preserve input and implementation identities")
                     if refused:
