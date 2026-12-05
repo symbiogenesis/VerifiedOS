@@ -171,6 +171,7 @@ struct device_fixture {
     uint8_t staging[BLOCK];
 };
 
+static FILE *publication_trace;
 static struct device_fixture fixture;
 static struct vos_storage_pio_device device;
 
@@ -215,6 +216,9 @@ static int issue_fixture_command(struct device_fixture *bus, uint64_t command)
     bus->result = 0u;
     bus->status = STATUS_DONE;
     if (command == COMMAND_FLUSH) {
+        if (publication_trace != NULL) {
+            REQUIRE(fputc('F', publication_trace) != EOF);
+        }
         ++capture->flushes;
         REQUIRE(observe_prefix(capture));
         if (capture->fail_flush) {
@@ -235,6 +239,11 @@ static int issue_fixture_command(struct device_fixture *bus, uint64_t command)
     }
     REQUIRE(command == COMMAND_WRITE && bus->staged_bytes == BLOCK);
     REQUIRE(memcmp(capture->durable + offset, bus->staging, BLOCK) != 0);
+    if (publication_trace != NULL) {
+        REQUIRE(fputc('W', publication_trace) != EOF &&
+                fputc((int)bus->block, publication_trace) != EOF &&
+                fwrite(bus->staging, 1u, BLOCK, publication_trace) == BLOCK);
+    }
     memcpy(capture->durable + offset, bus->staging, BLOCK);
     ++capture->changed_blocks;
     return observe_prefix(capture);
@@ -644,7 +653,77 @@ static int placed_extent_controls(void)
     return 1;
 }
 
-int main(void)
+/* Generate actual ordered publication writes and recover the volumes read
+ * back by the target controller. Both domains use rollbackable objects. */
+static int target_exchange(int produce, int damaged)
+{
+    const uint32_t slots[] = {VOS_CRYPTO_DOMAIN_SYSTEM, VOS_CRYPTO_DOMAIN_USER};
+    struct vos_storage_extent extents[VOS_STORAGE_TYPED_DEVICE_STORES];
+    FILE *image = fopen(produce ? "initial.bin" : "readback.bin", produce ? "wb" : "rb");
+    REQUIRE(image != NULL);
+    if (produce) {
+        publication_trace = fopen("publication.bin", "wb");
+        REQUIRE(publication_trace != NULL);
+    }
+    for (uint32_t index = 0u; index < VOS_STORAGE_TYPED_DEVICE_STORES; ++index) {
+        const uint64_t domain = profile.stores[index].domain_id;
+        struct capture *capture = &captures[index];
+        struct vos_storage_typed_store *store = &stores[index];
+        REQUIRE(format_and_open(&profile, index, slots[index], VOS_STORAGE_COMMIT_ROLLBACKABLE));
+        capture->key = (struct vos_storage_typed_key){.domain = domain, .object = 1u};
+        if (produce) {
+            REQUIRE(fwrite(capture->durable, 1u, VOLUME, image) == VOLUME);
+            struct vos_storage_typed_tx_spec tx = {
+                .op_kind = VOS_STORAGE_OP_INSERT,
+                .commit_mode = VOS_STORAGE_COMMIT_ROLLBACKABLE,
+                .key = capture->key
+            };
+            const struct vos_storage_typed_pio_payload input = {payload, sizeof(payload)};
+            uint64_t ack = 0u;
+            capture->newest = 2u;
+            REQUIRE(vos_storage_typed_reserve_pio(&capture->pio, store, domain, &tx, &input, 1u));
+            REQUIRE(vos_storage_typed_stage(store, domain));
+            REQUIRE(vos_storage_typed_publish(store, domain, VOS_STORAGE_CUT_NONE, &ack) && ack == 2u);
+            capture->acknowledged = ack;
+            if (index == 0u) {
+                /* Interrupt a subsequent delete before it can replace the acknowledged root. */
+                capture->newest = 3u;
+                tx.op_kind = VOS_STORAGE_OP_DELETE;
+                REQUIRE(vos_storage_typed_reserve(store, domain, &tx));
+                REQUIRE(vos_storage_typed_stage(store, domain));
+                REQUIRE(!vos_storage_typed_publish(store, domain, VOS_STORAGE_CUT_BEFORE_CHECKPOINT, &ack));
+                REQUIRE(fputc('B', publication_trace) != EOF);
+            }
+        } else {
+            REQUIRE(fread(capture->durable, 1u, VOLUME, image) == VOLUME);
+            REQUIRE(reset_and_bind(index) && reopen_pio(capture));
+            REQUIRE(store->committed_generation == 2u);
+            REQUIRE(vos_storage_typed_lookup(store, domain, &capture->key, &extents[index]) == VOS_TREE_FOUND);
+            uint8_t output[sizeof(payload)];
+            uint8_t sentinel[sizeof(payload)];
+            memset(sentinel, 0xa5, sizeof(sentinel));
+            memcpy(output, sentinel, sizeof(output));
+            size_t length = 999u;
+            const int released = vos_storage_typed_read_pio(
+                &capture->pio, store, domain, &capture->key, output, sizeof(output), &length);
+            if (damaged && index == 0u) {
+                REQUIRE(!released && length == 999u && memcmp(output, sentinel, sizeof(output)) == 0);
+            } else {
+                REQUIRE(released && length == sizeof(payload) && memcmp(output, payload, length) == 0);
+            }
+        }
+    }
+    if (produce) {
+        REQUIRE(fclose(publication_trace) == 0);
+        publication_trace = NULL;
+    } else {
+        REQUIRE(fgetc(image) == EOF && !ferror(image));
+        REQUIRE(memcmp(extents[0].content_digest, extents[1].content_digest, VOS_CRYPTO_DIGEST_BYTES) != 0);
+    }
+    return fclose(image) == 0;
+}
+
+int main(int argc, char **argv)
 {
     uint8_t master_key[32] = {0x57, 0x19, 0x0e};
     vos_crypto_core_init(&crypto, 16u);
@@ -652,8 +731,16 @@ int main(void)
         !vos_crypto_core_unlock_domain(&crypto, VOS_CRYPTO_DOMAIN_SYSTEM,
                                        profile.stores[0].domain_id, 1u, master_key, sizeof(master_key)) ||
         !vos_crypto_core_unlock_domain(&crypto, VOS_CRYPTO_DOMAIN_USER,
-                                       profile.stores[1].domain_id, 1u, master_key, sizeof(master_key)) ||
-        !exercise(0u, VOS_CRYPTO_DOMAIN_SYSTEM, VOS_STORAGE_COMMIT_ROLLBACKABLE) ||
+                                       profile.stores[1].domain_id, 1u, master_key, sizeof(master_key))) {
+        return 1;
+    }
+    if (argc == 2 && strcmp(argv[1], "publish") == 0) {
+        return target_exchange(1, 0) ? 0 : 1;
+    }
+    if (argc == 2 && (strcmp(argv[1], "recover") == 0 || strcmp(argv[1], "recover-corrupt") == 0)) {
+        return target_exchange(0, strcmp(argv[1], "recover-corrupt") == 0) ? 0 : 1;
+    }
+    if (argc != 1 || !exercise(0u, VOS_CRYPTO_DOMAIN_SYSTEM, VOS_STORAGE_COMMIT_ROLLBACKABLE) ||
         !exercise(1u, VOS_CRYPTO_DOMAIN_USER, VOS_STORAGE_COMMIT_FRESH) ||
         !refusal_controls()) {
         return 1;
