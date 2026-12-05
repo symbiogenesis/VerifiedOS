@@ -310,3 +310,139 @@ def analyze(raw: bytes, expected: ExpectedIdentity) -> dict[str, Json]:
         "totals": _measure(teardowns, end - start, tick_hz),
         "domains": domain_reports,
     }
+
+
+def _producer_fields(value: Json, keys: set[str], what: str) -> dict[str, Json]:
+    # The existing scalar case carries additional metadata, including real-valued
+    # wall time. Only the fields consumed by this projection are interpreted.
+    if not isinstance(value, dict) or not keys <= value.keys():
+        raise ValueError(f"{what} has missing fields")
+    return value
+
+
+def _span(base_value: Json, width_value: Json, what: str) -> tuple[int, int]:
+    base = _integer(base_value, f"{what} base")
+    width = _integer(width_value, f"{what} bytes", 1)
+    if base + width > 1 << 64:
+        raise ValueError(f"{what} wraps the 64-bit address space")
+    return base, base + width
+
+
+def project_scalar(descriptor: bytes, case_blob: bytes, ledger_blob: bytes) -> dict[str, Json]:
+    """Join one completed scalar retirement to independent allocator/sweep data.
+
+    The [projection contract](../../docs/implementation/contracts/roster-measurement.md#scalar-allocation-capture-projection)
+    does not let the private reset stand in for a retired grant or attest the
+    allocator/trace producer. Only a bounded, non-capture report is returned.
+    """
+    evidence = _object(_load(descriptor), {"schema_version", "case_sha256", "ledger_sha256"},
+                       "scalar projection evidence")
+    case_hash, ledger_hash = sha256(case_blob).hexdigest(), sha256(ledger_blob).hexdigest()
+    if (_integer(evidence["schema_version"], "evidence schema_version") != 1
+            or _digest(evidence["case_sha256"], "case_sha256") != case_hash
+            or _digest(evidence["ledger_sha256"], "ledger_sha256") != ledger_hash):
+        raise ValueError("scalar projection evidence version or byte binding differs")
+
+    case = _producer_fields(cast(Json, json.loads(case_blob.decode("utf-8"), object_pairs_hook=_pairs,
+                                                 parse_constant=_noninteger)),
+                            {"ok", "verdict", "code", "image_sha256", "trace_sha256",
+                             "boot_observation", "observations"}, "scalar case")
+    image_hash = _digest(case["image_sha256"], "case image_sha256")
+    trace_hash = _digest(case["trace_sha256"], "case trace_sha256")
+    boot = _producer_fields(case["boot_observation"], {"image_sha256", "returncode", "htif_exit",
+                                                        "emulator_verdict", "timed_out", "findings"},
+                            "scalar boot observation")
+    if (case["ok"] is not True or case["verdict"] != "pass" or _integer(case["code"], "case code") != 0
+            or _integer(boot["returncode"], "process returncode") != 0
+            or _integer(boot["htif_exit"], "HTIF exit") != 0 or boot["emulator_verdict"] != "SUCCESS"
+            or boot["timed_out"] is not False or boot["findings"] != []
+            or _digest(boot["image_sha256"], "boot image_sha256") != image_hash):
+        raise ValueError("scalar case lacks successful completed boot observation")
+    observed = _producer_fields(case["observations"], {"ok", "retirement_acknowledgments",
+                                                        "retirement_finding", "copy_reset"},
+                                "scalar observations")
+    retirements = _rows(observed["retirement_acknowledgments"], "retirement acknowledgments")
+    if observed["ok"] is not True or observed["retirement_finding"] is not None or len(retirements) != 1:
+        raise ValueError("scalar case lacks exactly one observed retirement")
+    binding_fields = ("sequence", "members", "request_epoch", "reported_epoch", "added_bitmap_mask")
+    order_fields = ("request_trace_order", "bitmap_before_trace_order", "bitmap_trace_order",
+                    "bitmap_readback_trace_order", "ack_trace_order")
+    bitmap_fields = ("previous_bitmap_word", "published_bitmap_word", "observed_bitmap_word")
+    retirement = _producer_fields(retirements[0], {*binding_fields, *order_fields, *bitmap_fields,
+                                                   "status"}, "retirement acknowledgment")
+    if retirement["status"] != "OK":
+        raise ValueError("scalar retirement acknowledgment is not successful")
+    binding = {field: _integer(retirement[field], field) for field in binding_fields}
+    request, before_order, published_order, readback, ack = (
+        _integer(retirement[field], field) for field in order_fields)
+    before, published, observed_word = (_integer(retirement[field], field) for field in bitmap_fields)
+    added = binding["added_bitmap_mask"]
+    if (not request < before_order < published_order < readback < ack
+            or not 0 < added < 1 << 64 or max(before, published, observed_word) >= 1 << 64
+            or before & added or published != before | added or published != observed_word
+            or not binding["members"] or binding["reported_epoch"] != binding["request_epoch"] + 1):
+        raise ValueError("scalar retirement lacks ordered bitmap and epoch evidence")
+    reset = _object(observed["copy_reset"], {"retirement_sequence", "span_base", "cleared_bytes",
+                                           "begin_trace_order", "end_trace_order", "finish_trace_order"},
+                    "private copy reset")
+    private_base, private_end = _span(reset["span_base"], reset["cleared_bytes"], "private reset")
+    begin, end, finish = (_integer(reset[field], field)
+                          for field in ("begin_trace_order", "end_trace_order", "finish_trace_order"))
+    if (_integer(reset["retirement_sequence"], "reset retirement sequence") != binding["sequence"]
+            or (private_end - private_base) % 8 or not readback < begin < end < finish < ack):
+        raise ValueError("private reset does not bind the observed retirement and completion")
+
+    ledger = _object(_load(ledger_blob), {"schema_version", "image_sha256", "trace_sha256", "window",
+                                        "domains", "allocation", "sweep_quanta"}, "allocator ledger")
+    if (_integer(ledger["schema_version"], "ledger schema_version") != 1
+            or _digest(ledger["image_sha256"], "ledger image_sha256") != image_hash
+            or _digest(ledger["trace_sha256"], "ledger trace_sha256") != trace_hash):
+        raise ValueError("allocator ledger version or case identity differs")
+    window = _object(ledger["window"], {"start_tick", "end_tick", "tick_hz"}, "window")
+    start = _integer(window["start_tick"], "start_tick")
+    stop = _integer(window["end_tick"], "end_tick")
+    _integer(window["tick_hz"], "tick_hz", 1)
+    if start >= stop:
+        raise ValueError("ledger observation window must have positive duration")
+    domains = _domains(ledger["domains"], start, stop)
+    domain_names = {row.name for row in domains}
+    teardown_fields = {"id", "domain", "retire_tick", "reuse_tick", "swept_capability_bytes",
+                       "quarantined_bytes"}
+    allocation = _object(ledger["allocation"], teardown_fields | {*binding_fields, "span_base", "barrier_tick"},
+                         "retired allocation")
+    if any(_integer(allocation[field], f"allocation/{field}") != value
+           for field, value in binding.items()):
+        raise ValueError("retired allocation does not bind the observed retirement identity")
+    retired_base, retired_end = _span(allocation["span_base"], allocation["quarantined_bytes"],
+                                      "retired allocation")
+    if retired_base < private_end and private_base < retired_end:
+        raise ValueError("retired allocation overlaps continuously owned private reset span")
+    row = {field: allocation[field] for field in sorted(teardown_fields)}
+    teardown, = _teardowns([row], start, stop, domain_names)
+    barrier = _integer(allocation["barrier_tick"], "barrier_tick")
+    if not teardown.retire_tick <= barrier <= teardown.reuse_tick:
+        raise ValueError("retired allocation barrier is outside its quarantine residence")
+    service = _quanta(ledger["sweep_quanta"], start, stop, domain_names)
+    if teardown.swept_capability_bytes and not any(
+        quantum.domain == teardown.domain
+        and max(quantum.start_tick, barrier) < min(quantum.end_tick, teardown.reuse_tick)
+        for quantum in service
+    ):
+        raise ValueError("positive attributed sweep bytes lack a recorded post-barrier quantum")
+    return {
+        "scope": "bounded scalar allocation projection",
+        "milestone_acceptance": "open",
+        "evidence_sha256": sha256(descriptor).hexdigest(),
+        "case_sha256": case_hash,
+        "ledger_sha256": ledger_hash,
+        "image_sha256": image_hash,
+        "trace_sha256": trace_hash,
+        "retirement": {field: retirement[field] for field in
+                       (*binding_fields, *order_fields, *bitmap_fields, "status")},
+        "private_copy_reset": reset,
+        "allocation": allocation,
+        "window": window,
+        "domains": ledger["domains"],
+        "teardowns": [row],
+        "sweep_quanta": ledger["sweep_quanta"],
+    }

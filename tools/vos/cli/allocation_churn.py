@@ -3,21 +3,46 @@
 
 import argparse
 import json
+import sys
 from hashlib import sha256
 from pathlib import Path
 
-from vos.allocation_churn import SCOPE, analyze, expected_identity
+from vos.allocation_churn import SCOPE, analyze, expected_identity, project_scalar
 from vos.jsonc import Json
 from vos.roster_measurement import read_inputs
 
 
+def _project_scalar(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(
+        suggest_on_error=True, prog="run.py allocation-churn --project-scalar",
+        description="Project a completed scalar retirement and independently supplied allocator/sweep observations.",
+    )
+    parser.add_argument("evidence", type=Path, help="independent expected case and ledger digests")
+    parser.add_argument("--case", type=Path, required=True, help="scalar target case JSON")
+    parser.add_argument("--ledger", type=Path, required=True, help="allocator and sweep observation ledger")
+    args = parser.parse_args(argv)
+    try:
+        report = project_scalar(args.evidence.read_bytes(), args.case.read_bytes(), args.ledger.read_bytes())
+        rendered = json.dumps(report, indent=2)
+    except (OSError, TypeError, ValueError, RecursionError) as error:
+        reason = str(error).encode("ascii", errors="backslashreplace").decode("ascii")
+        print(f"FAIL allocation-churn scalar projection: {reason}", file=sys.stderr)
+        return 2
+    print(rendered)
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(suggest_on_error=True, prog="run.py allocation-churn", description=__doc__)
+    args_list = sys.argv[1:] if argv is None else argv
+    if args_list[:1] == ["--project-scalar"]:
+        return _project_scalar(args_list[1:])
+    parser = argparse.ArgumentParser(suggest_on_error=True, prog="run.py allocation-churn", description=__doc__,
+                                     epilog="Use --project-scalar --help to project one bounded retirement.")
     parser.add_argument("capture", type=Path, help="complete observation capture JSON")
     parser.add_argument("--expected-identity", required=True, type=Path,
                         help="independently supplied roster, image, composition and capture identities")
     parser.add_argument("--json", action="store_true", help="emit exact measurements and identities")
-    args = parser.parse_args(argv)
+    args = parser.parse_args(args_list)
     root = Path(__file__).resolve().parents[3]
     report: dict[str, Json] = {"scope": SCOPE, "milestone_acceptance": "open"}
     try:
