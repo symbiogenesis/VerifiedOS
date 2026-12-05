@@ -54,19 +54,19 @@ def _copy_pin_checkout(dest_root: Path) -> None:
 
 
 def _protected_report_field_types() -> None:
+    cases: dict[str, dict[str, object]] = {
+        "short": {"guard_memory_events": 0, "outcome": "FramingShort"},
+        "overlap": {"guard_memory_events": 0, "outcome": "FramingShort"},
+        "truncated": {"guard_memory_events": 0, "refusal_pc": 0x80000000},
+    }
     report: dict[str, Any] = {
         "producer_revision": PRE_LENGTH_REVISION,
-        "cases": {
-            "short": {"guard_memory_events": 0, "outcome": "FramingShort"},
-            "overlap": {"guard_memory_events": 0, "outcome": "FramingShort"},
-            "truncated": {"guard_memory_events": 0, "refusal_pc": 0x80000000},
-        },
+        "cases": cases,
     }
 
     def verify() -> None:
         holdfast_readiness._verify_protected_entry_cases(report, PRE_LENGTH_REVISION, "protected")
 
-    cases = report["cases"]
     for value in (False, 0.0, 1):
         cases["short"]["guard_memory_events"] = value
         _expect_readiness_error("guard_memory_events", verify, repr(value))
