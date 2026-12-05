@@ -141,6 +141,13 @@ _PACKET_COMPOSED_REVISIONS: Final = frozenset({
     _COPY_LIVE_ID_REVISION,
     _PACKET_KERNEL_ERASURE_REVISION,
 })
+# Earlier pilot pins did not identify the compiler in the packet entry audit.
+_PRE_ENTRY_TOOLS: Final = _PRE_RETURNED_VIEW_REVISIONS | _PRE_KERNEL_ERASURE_COMPOSED | {
+    _PACKET_KERNEL_ERASURE_REVISION, "3ad4cb88de59b5bf0773cba2786f9d3c30974c18",
+    "5a1cc2b1ccf992a69953a3905a4323eb1b74c872", "6cb9e015187a61a3718d066ba51c12c1ba194923",
+    "930ab67026cf4a85d007f4108747585004e72dec", "d781e97e8e7571f08ae4be7e80ac9689eaca19a3",
+    "dce693784bc2afab6a9a3c957dff468d78ac76b3", "e7a33875740ca8d8513f5680f96761c8045e5515",
+}
 _COPY_LIVE_ID_PRODUCER: Final = "tools/toolchain/copy_live_id_binding.py"
 _COPY_SERVICE_LAWS: Final = (
     "occupancy_wrap_exact",
@@ -782,6 +789,27 @@ def _verify_packet_composed(
     _verify_packet_kernel_erasure(neighbor, package, revision=revision)
 
 
+def _verify_entry_tools(
+    handoff: Mapping[str, Any], selected: dict[str, Any], revision: str,
+) -> dict[str, Any] | None:
+    producers = handoff.get("local_producers")
+    entry = producers.get("Q25ap") if isinstance(producers, dict) else None
+    live = entry.get("live_check") if isinstance(entry, dict) else None
+    if revision in _PRE_ENTRY_TOOLS and not (isinstance(live, dict) and "target_tools" in live):
+        return None
+    live = _as_dict(live, "Q25ap live target tools")
+    if handoff.get("run_live_checks") is not True or any(
+        live.get(flag) is not True for flag in ("ran", "accepted", "ccomp_used", "sail_executed")
+    ):
+        raise ReadinessError("Q25ap target tools require live compiler and Sail execution")
+    if set(selected) != {"ccomp", "simulator", "profile"} or live.get("target_tools") != selected:
+        raise ReadinessError("Q25ap live target tools differ from the handoff selection")
+    for role, record in selected.items():
+        if set(record) != {"path", "sha256"} or not isinstance(record["path"], str) or not record["path"]:
+            raise ReadinessError(f"Q25ap {role} tool identity requires a path and SHA-256")
+    return selected
+
+
 def _verify_handoff_entry_bridge(handoff: Mapping[str, Any]) -> dict[str, Any] | None:
     producers = handoff.get("local_producers")
     producer = producers.get("Q25ap") if isinstance(producers, dict) else None
@@ -968,6 +996,7 @@ def verify_handoff_payload(
         "revision": revision,
         "manifest_sha256": claimed_digest,
         "verifiedos_tools": tools,
+        "packet_entry_tools": _verify_entry_tools(payload, tools_raw, revision),
         "deployed_claims": normalized_claims,
         "non_acceptance": dict.fromkeys(_NON_ACCEPTANCE_TOP_FLAGS, False),
         "packet_source_core": _verify_handoff_source_core(
@@ -998,14 +1027,14 @@ def verify_portable_bundle(
     )
     protected_dir = bundle_dir / "protected"
     report_path = protected_dir / "report.json"
-    actual_report_sha = _sha256_file(report_path)
-    if actual_report_sha != expected_report_sha:
-        raise ReadinessError(
-            f"portable protected/report.json SHA-256 mismatch: {actual_report_sha} != {expected_report_sha}"
-        )
-
-    report = _load_json_object(report_path)
+    report = _load_json_object(report_path, sha256=expected_report_sha)
     _verify_protected_entry_cases(report, revision, "portable.protected.report")
+    entry_tools = verified["packet_entry_tools"]
+    if entry_tools is not None:
+        expected = {"ccomp": entry_tools["ccomp"], "simulator": entry_tools["simulator"],
+                    "configuration": entry_tools["profile"]}
+        if report.get("producers") != expected:
+            raise ReadinessError("portable protected report target tools differ from the Q25ap live check")
 
     comp_sha = _require_sha256(report.get("component_sha256"), "portable.protected.component_sha256")
     pre_sha = _require_sha256(report.get("preprocessed_sha256"), "portable.protected.preprocessed_sha256")
@@ -1038,13 +1067,21 @@ def verify_portable_bundle(
         "bundle_dir": str(bundle_dir),
         "revision": revision,
         "manifest_sha256": verified["manifest_sha256"],
-        "protected_report_sha256": actual_report_sha,
+        "protected_report_sha256": expected_report_sha,
         "packet_receipt_sha256": actual_receipt_sha,
         "component_assembly_sha256": asm_sha,
         "deployed_claims": verified["deployed_claims"],
         "primetime_ready": False,
     }
     coverage = verified["packet_source_core"]
+    if entry_tools is not None:
+        qualification = _load_json_object(receipt_path, sha256=expected_receipt_sha)
+        execution = _as_dict(qualification.get("execution_inputs"), "portable packet qualification execution inputs")
+        files = _as_dict(execution.get("files"), "portable packet qualification execution files")
+        if (execution.get("compcert_available") is not True
+                or any(files.get(role) != record for role, record in entry_tools.items())):
+            raise ReadinessError("portable packet qualification target tools differ from the Q25ap live check")
+        result["packet_entry_tools"] = entry_tools
     if coverage is not None:
         core = coverage["core"]
         source_core: dict[str, Any] = {"source_package": _verify_packet_source_package(coverage, handoff, receipt_path)}
@@ -1131,12 +1168,14 @@ def _verify_readiness_audits(
     )
     coverage = verified_handoff["packet_source_core"]
     bridge = verified_handoff["packet_entry_bridge"]
-    if meta is None and not has_files and coverage is None and bridge is None:
+    entry_tools = verified_handoff["packet_entry_tools"]
+    if meta is None and not has_files and coverage is None and bridge is None and entry_tools is None:
         return None
     audits_out: dict[str, Any] = {}
 
     ea_path = q25ba_dir / "packet-entry-audit.json"
-    if ea_path.is_file() or (isinstance(meta, Mapping) and "Q25ap_entry_audit" in meta) or bridge is not None:
+    if (ea_path.is_file() or (isinstance(meta, Mapping) and "Q25ap_entry_audit" in meta)
+            or bridge is not None or entry_tools is not None):
         ea = _load_json_object(ea_path)
         if ea.get("production_admission") is not False:
             raise ReadinessError("q25ba/packet-entry-audit.json: production_admission must be False")
@@ -1153,6 +1192,16 @@ def _verify_readiness_audits(
         )
         if actual_sim != simulator_sha or actual_prof != profile_sha:
             raise ReadinessError("q25ba/packet-entry-audit.json Sail toolchain SHA-256 differs from handoff")
+        if entry_tools is not None:
+            if ea.get("sail_executed") is not True or ea.get("ccomp_used") is not True:
+                raise ReadinessError("Q25ap retained entry audit requires compiler and Sail execution")
+            if (set(sail_producers) != {"simulator", "profile"}
+                    or {"ccomp": ea.get("ccomp_producer"), **sail_producers} != entry_tools
+                    or handoff_verify.get("verifiedos_tools") != entry_tools
+                    or handoff_verify.get("manifest_sha256") != verified_handoff["manifest_sha256"]):
+                raise ReadinessError("Q25ap retained target tools or verification receipt differ from the live handoff")
+        elif "ccomp_producer" in ea:
+            raise ReadinessError("Q25ap recorded compiler identity lacks a live handoff binding")
         raw_excl = _as_dict(ea.get("raw_entry_exclusion"), "q25ba.packet-entry-audit.raw_entry_exclusion")
         if raw_excl.get("guard_binding") != "STB_GLOBAL" or raw_excl.get("raw_binding") != "STB_LOCAL":
             raise ReadinessError("q25ba/packet-entry-audit.json: unexpected raw-entry symtab bindings")
@@ -1164,6 +1213,8 @@ def _verify_readiness_audits(
             "theorems": len(cast(list[Any], ea.get("theorems", []))),
             "axioms": [],
         }
+        if entry_tools is not None:
+            audits_out["Q25ap_entry_audit"]["target_tools"] = entry_tools
         if bridge is not None:
             audit_bridge = _as_dict(ea.get("entry_bridge"), "q25ba.packet-entry-audit.entry_bridge")
             if _canonical_json(audit_bridge) != _canonical_json(bridge):
@@ -1387,6 +1438,8 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
     verified_handoff = verify_handoff_payload(
         handoff, expected_revision=q25ba_rev, require_packet_source_core="packet_source_core" in handoff_verify,
     )
+    if revision not in _PRE_ENTRY_TOOLS and verified_handoff["packet_entry_tools"] is None:
+        raise ReadinessError("q25ba: the active pin requires a replay with Q25ap live target tools")
     if revision in _PACKET_COMPOSED_REVISIONS and (
         verified_handoff["packet_entry_bridge"] is None
         or "runtime_projection_sha256" not in verified_handoff["packet_source_core"]["core"]
