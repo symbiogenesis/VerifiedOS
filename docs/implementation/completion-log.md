@@ -1638,6 +1638,34 @@ The original 4–12 h range allocates 3–9 h to strict syntax, frozen readings,
 
 Landed: Tier A. The retained manifest's stored and decoded identities, the strict-source and kernel-probe outcomes, and the bounded refusal were reviewed against the trial contract.
 
+<a id="q35o-i-check-the-canonical-rocq-syntax-candidate-on-private-support"></a>
+
+#### Q35o-i · Check the canonical Rocq syntax candidate on private support
+
+**Archived estimate** · Q · 1.5 h retained estimate, actual n/a · agent-parallel
+
+The paired Sail 0.20.3 candidate selects the canonical module set without `Real`. It emits explicit proof openings and strict record-update syntax while preserving the finite probe's four notation expansions. Both minimal candidate outputs repeat byte for byte, and both stock and candidate readings agree for all 347 probe declarations. Historical canonical-types readings agree for the exact emitted type-source bytes reproduced at `305c0750`. The refreshed main comparison at that revision matches all 3,569 declarations and print targets on common private support. Locked Rocq 9.3.0 compiles the refreshed candidate types, main and handwritten support with zero diagnostics. [Syntax and frozen readings](../assurance/sail-rocq-emission.md#immutable-syntax-trial-and-exact-stop) · [Main comparison](retained-evidence/q35o-holdfast-main-20261204/manifest.json), SHA-256 `3889781c0c4915ab855ffc328027a9161add68e949afff3350d711c2c206a4e3` · [Strict candidate replay](retained-evidence/q35-holdfast-canonical-20261204/manifest.json), SHA-256 `dab7d0d6ecc1a9045240f3c99ccbdf179cea1f6aa7273d9aeee1bc772d647158`.
+
+At `5387afb9`, nine focused emitter qualification controls and the live-input preflight passed. The recorded candidate resolves F-484's missing proof openings and implements F-777's omitted import. Q35o-ii owns the hosted immutable patch rebuild and repeated full canonical emission. Q35b-ii owns the final compile and closure on qualified support.
+
+The original 2–4 h range assigns 1–2 h each to local adaptation and comparison, and to independent qualification and review. Complete authoring and verification intervals are unavailable.
+
+Landed: Tier A.
+
+<a id="q35p-i-check-the-v1-tag-binding-and-caller-bridge-on-private-support"></a>
+
+#### Q35p-i · Check the V1 tag binding and caller bridge on private support
+
+**Archived estimate** · Q · 6 h retained estimate, actual n/a · agent-parallel
+
+The paired V1 support binds all seven emitted primitives. The executable interpretation reads and writes raw granule keys, frames other state and proves that tag-free callers preserve the old event order and refusals. Native witnesses check tag-before-data reads, ordered metadata clearing, wraparound, each write result and forwarding. The frozen V1 and 29-module comparisons identify the expected additions and preserve old branch meanings. The private canonical replay records 1,079 closed native assumption queries and two full recursive kernel checks with exactly the 31 classified floating-point axioms. The subsequent HoldFast handoff at `e7a3387` rechecked the historical private caller inputs before reusing those audits. [Tag-binding evidence](../assurance/sail-memory-bindings.md#canonical-caller-replay) · [Native closure](retained-evidence/q35p-canonical-tag-effects-20261127/manifest.json), SHA-256 `b1ec37b27b3c9a176bd49c19181ba9e22c768c3df78d2e98f1ac79a98fed0546`.
+
+At `5387afb9`, all twenty focused tag-outcome controls passed. Q35p-ii retains the final native controls and binding identities on qualified support, the sequential emulator comparison on matching inputs, and the independent semantic handoff. Q35q, Q35n-ii and Q35b-ii retain the production census, cold portability and final consumer acceptance.
+
+The original 6–16 h range assigns 3–9 h to the source extension, executable interpretation and caller agreement and 3–7 h to final distinguishing controls, identity and review. Complete authoring and verification intervals are unavailable.
+
+Landed: Tier A.
+
 <a id="q36-upgrade-the-proof-switch-to-rocq-930"></a>
 
 ### Q36 · Upgrade the proof switch to Rocq 9.3.0
@@ -2152,6 +2180,20 @@ Verified at `d60d7cd5`: `typecheck`, `test --only asm` (`11/11`), and `13/13` no
 Calibration: original estimate 2 h, range 1–3; retained estimate, actual n/a · agent-parallel. Implementation occurred across an earlier session whose full wall-clock timing is unavailable.
 
 Landed: Tier A. Completion rests on reading the assembler/composer implementation against the contract alongside `typecheck` and focused host controls.
+
+<a id="q45-i-separate-the-quickchick-candidate-recipe-from-the-qualified-lock"></a>
+
+### Q45-i · Separate the QuickChick candidate recipe from the qualified lock
+
+**Archived estimate** · Q · 2 h retained estimate, actual n/a · agent-parallel
+
+The qualified QuickChick lock and the candidate recipe select separate immutable QuickChick and simple-io sources. Candidate Dune and intrinsics selections live with the recipe. The dependency refresh ledger records the reviewed metadata and license identities. Its isolated Dune 3.25.0 trials at `1fee373b` strictly compile and check `ProofSupport.v` with zero axioms and report Sail 0.20.3 from the candidate Sail switch. [Refresh contract](../../tools/opam/README.md#rocq-dependency-refresh) · [Candidate ledger](evidence/rocq-dependency-refresh-20261127.json), SHA-256 `6d7657449fc78b8cf298d8c498e4576a87d84951cc28659a24d6444cf8881410`.
+
+At `5387afb9`, the focused Gallina, seed, seeded and provisioning host suites passed. The source controls accept the qualified and recipe pins in their own modes and refuse crossed sources before staging. Three guest-only cases were skipped. Q45-ii retains native consumer checks, the hosted verdicts and adoption of actual qualified exports.
+
+The original 2–6 h range assigns 1–3 h each to candidate source separation and controls, and to native qualification and adoption. Complete authoring and verification intervals are unavailable.
+
+Landed: Tier A.
 
 <a id="q46b-i-qualify-the-executive-clock-horizon-on-the-scalar-target"></a>
 
