@@ -157,7 +157,10 @@ def native_elastic_exec_and_mutant_controls() -> None:
     root = TOOLS.parent
     work = toolenv.environment(root, sys.platform).parent / "kernel-elastic-c-tests"
     work.mkdir(parents=True, exist_ok=True)
-    exec_src = (root / "kernel/src/elastic_exec.c").read_text(encoding="utf-8")
+    exec_src = "\n".join(
+        (root / "kernel/src" / name).read_text(encoding="utf-8")
+        for name in ("elastic_exec.c", "elastic_table.c")
+    )
     support_sources = (
         str(root / "kernel/src/context.c"),
         str(root / "kernel/src/executive.c"),
