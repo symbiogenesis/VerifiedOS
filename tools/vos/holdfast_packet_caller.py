@@ -10,7 +10,7 @@ _ADDRESS_LIMIT = 1 << 36
 
 
 def observe(lines: Iterable[str], name: str, guard: int, resume: int, result: int,
-            layout: dict[str, Any]) -> dict[str, object]:
+            layout: dict[str, Any]) -> dict[str, dict[str, int]]:
     """Check the caller's live cursors, initialized descriptors and represented backing spans."""
     registers: dict[int, tuple[int, int]] = {}
     memory: dict[int, int] = {}

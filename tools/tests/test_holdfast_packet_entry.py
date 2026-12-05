@@ -174,7 +174,6 @@ def _caller_trace_controls() -> None:
     observation = holdfast_packet_caller.observe(lines, "short", case["guard_pc"], case["resume_pc"],
                                                 case["result_address"], layout)
     bases = observation["object_bases"]
-    assert isinstance(bases, dict)
     write_permission = bases["packet_descriptor"] + layout["descriptor_fields"]["write_permission"]["offset"]
     store = f"W {write_permission:016X} 4 0 00000001"
     refuses([line for line in lines if line != store], "lacks a fresh scalar value")
