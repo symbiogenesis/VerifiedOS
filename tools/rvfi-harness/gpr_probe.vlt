@@ -1,4 +1,5 @@
 `verilator_config
+// SPDX-License-Identifier: Apache-2.0
 // Upstream package and module names differ from the file names in the curated manifest.
 lint_off -rule DECLFILENAME -file "*/vos_cva6_cheri_pkg.sv"
 lint_off -rule DECLFILENAME -file "*/vos_c_class_config_pkg.sv"
