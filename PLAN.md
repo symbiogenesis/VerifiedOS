@@ -414,20 +414,20 @@ These figures cover the priced reference-build, assessment and named hardening b
 | Measure | Value |
 | --- | --- |
 | Total estimate midpoint h | 5,064.9 |
-| Total estimate range h | 3,473.1–6,656.7 |
-| Completed scope h | 1,481.7 |
-| Complete by estimate % | 29.3 |
-| Remaining h | 3,583.2 |
-| Committed remaining h | 2,083.2 |
+| Total estimate range h | 3,477.6–6,652.2 |
+| Completed scope h | 1,491.2 |
+| Complete by estimate % | 29.4 |
+| Remaining h | 3,573.7 |
+| Committed remaining h | 2,081.2 |
 | Open class I h | 533.8 |
-| Open class X h | 3,049.4 |
-| Retained completion estimate h | 878.7 |
-| Unmeasured completed items | 87 |
-| Calibrated total h | 6,190.8 |
+| Open class X h | 3,039.9 |
+| Retained completion estimate h | 888.2 |
+| Unmeasured completed items | 90 |
+| Calibrated total h | 6,186.9 |
 | Committed M8a open h | 62.5 |
 | Committed M8b open h | 102 |
-| Other committed open h | 1,918.7 |
-| Conditional open h | 1,016 |
+| Other committed open h | 1,916.7 |
+| Conditional open h | 1,008.5 |
 | Unfunded option open h | 484 |
 | Committed M8a open class X h | 16 |
 | Committed M8a open range h | 39.5–85.5 |
@@ -1147,7 +1147,7 @@ No assessment completion automatically increases a performance estimate. For an 
   * [ ] **Q50k · Replay routed-layout equivalence for one security decision** · 32 h, range 16–48 · X
     * **Start:** [digital equivalence at tapeout](docs/spec.md#r-18-013a), Q50a/Q50d and a frozen library and routed block. **Owns:** first independently extracted digital netlist and replayable certificate for a stateful authority commit across RTL, synthesized gates and routed layout. **Check:** accept the correct block, detect a changed recipient or reset behavior and refuse an unmodeled cell or mismatched extraction. **Join:** all reachable production logic, characterized cells and physical assumptions, layout identity and separate fabrication qualification. Price full-chip extraction and proof engineering against the selected flow before dispatch.
 
-**Q subtotal:** 3,217.4 h · 64% · 617.1 h complete · open range 1,459.1–3,741.5 h.
+**Q subtotal:** 3,217.4 h · 64% · 626.6 h complete · open range 1,454.1–3,727.5 h.
 
 ### M0 · Hardware reference
 
