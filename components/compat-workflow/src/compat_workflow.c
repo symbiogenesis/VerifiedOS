@@ -443,10 +443,32 @@ enum vos_compat_status vos_compat_stage_edited_source(struct vos_compat_service 
 static int profiles_match(const struct vos_compat_profile *a,
                           const struct vos_compat_profile *b)
 {
+    /* Validation fixes each pool's kind by index and requires every declaration
+     * flag. Compare the values the composition can choose, field by field. */
+    for (uint32_t i = 0u; i < VOS_COMPAT_POOL_COUNT; ++i) {
+        const struct vos_compat_pool_decl *lhs = &a->pools[i];
+        const struct vos_compat_pool_decl *rhs = &b->pools[i];
+        if (lhs->max_capacity != rhs->max_capacity ||
+            lhs->low_threshold != rhs->low_threshold ||
+            lhs->exhausted_threshold != rhs->exhausted_threshold ||
+            lhs->release_bound_ticks != rhs->release_bound_ticks ||
+            lhs->recovery_reserve != rhs->recovery_reserve) {
+            return 0;
+        }
+    }
     return a->profile_id == b->profile_id &&
            a->toolchain_id == b->toolchain_id &&
            a->config_id == b->config_id &&
-           a->step_budget == b->step_budget;
+           a->step_budget == b->step_budget &&
+           a->max_source_edges == b->max_source_edges &&
+           a->max_source_depth == b->max_source_depth &&
+           a->max_chunk_bytes == b->max_chunk_bytes &&
+           a->max_partial_objects == b->max_partial_objects &&
+           a->epoch_limit == b->epoch_limit &&
+           a->max_diag_record_bytes == b->max_diag_record_bytes &&
+           a->max_diag_bytes == b->max_diag_bytes &&
+           a->max_checking_steps == b->max_checking_steps &&
+           a->max_result_bytes == b->max_result_bytes;
 }
 
 enum vos_compat_status vos_compat_submit_build(struct vos_compat_service *svc,

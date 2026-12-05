@@ -156,7 +156,7 @@ static int test_end_to_end_software_and_unit_flows(void)
     CHECK(vos_sc_register_tls_context(&vault, &reg_a, &h_a) == VOS_SC_OK, "reg ctx A");
     CHECK(vos_sc_register_tls_context(&vault, &reg_b, &h_b) == VOS_SC_OK, "reg ctx B");
 
-    /* Verify internal EXPORTER-Channel-Binding derivation matches RFC/Q22c HMAC-SHA256. */
+    /* Recompute the fixture binding from the registered key and exact input bytes. */
     uint8_t exp_a[VOS_ATLS_EXPORTER_BYTES];
     uint8_t exp_b[VOS_ATLS_EXPORTER_BYTES];
     CHECK(vos_sc_derive_exporter_for_test(&vault, &h_a, exp_a) == VOS_SC_OK, "exp A");
@@ -173,7 +173,7 @@ static int test_end_to_end_software_and_unit_flows(void)
                           expected_input, sizeof(expected_input), direct_hmac) == 1,
           "direct hmac");
     CHECK(memcmp(exp_a, direct_hmac, VOS_ATLS_EXPORTER_BYTES) == 0,
-          "derived exporter matches HMAC-SHA256(traffic_key, EXPORTER-Channel-Binding)");
+          "fixture binding must match the independently computed HMAC");
 
     const struct vos_atls_credential cred_a_spec =
         make_cred(1u, "service-client", "service.example",

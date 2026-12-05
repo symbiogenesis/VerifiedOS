@@ -4,24 +4,21 @@
  * [PartitionContext.v](../../proofs/PartitionContext.v), and the revocation join
  * of [KernelInstance.v](../../proofs/KernelInstance.v).
  *
- * `vos_switch_image` is the post-state R-07-015's total restore writes:
- * every one of the 32 merged registers, value and tag together; every CSR
- * the partition can name, restored or written to zero by the profile's own
- * disposition; and R-07-044's pending component on either arm. It is the
- * restore plan the switch text executes, not the instruction sequence: C
- * cannot place values into x1 to x31 or order a total restore. The separate
- * scalar emitter in [kernel_restore.py](../../tools/vos/kernel_restore.py)
- * owns `lc`, `fence.t` and `mret` for the C-class subset with an empty nameable
- * CSR roster. General
- * CSR restoration and `vmclear` remain unimplemented (kernel/README.md).
+ * `vos_switch_image` constructs R-07-015's post-switch image. It copies the
+ * value and tag of all 32 merged registers, restores or clears each nameable
+ * CSR as the profile directs, and installs R-07-044's pending state.
+ * The [scalar restore emitter](../../tools/vos/kernel_restore.py#emit)
+ * installs MEPCC, loads x1 through x31, executes `fence.t` and returns with
+ * `mret` for C-class cores with an empty nameable CSR roster.
  *
- * `vos_rotation_image` is R-07-037b's intra-slot step between members of one
- * same-label group: the same register swap and restorable-CSR restore, the
- * zeroized class left where the omitted pass leaves it (R-07-037d), and the
- * pending component swapped only on R-07-037c's arm. R-07-037g's elastic
- * step, which runs `vmclear` whenever the two members belong to different
- * applications, is not this function and is not implemented; nor does
- * PartitionContext.v's `Rotation` state that cross-application clear.
+ * `vos_rotation_image` models a [same-label rotation](../../proofs/PartitionContext.v#Rotation)
+ * within a slot (R-07-037b). It restores registers and restorable CSRs,
+ * preserves the pre-rotation values of CSRs marked for zeroization
+ * (R-07-037d), and swaps pending state only on R-07-037c's selected arm.
+ * For a cross-application step (R-07-037g), the [host elastic executive](elastic_exec.c)
+ * uses the full switch image to model the effect of `vmclear`. The
+ * [target restore obligations](../README.md#what-is-not-here-and-who-supplies-it)
+ * include V/M-class `vmclear` and general CSR installation.
  */
 #include "vos_kernel.h"
 
