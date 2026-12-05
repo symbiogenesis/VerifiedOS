@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from tests.harness import Case, ensure
+from tests.host_c import check_replacement_mutants, compile_support_objects
 from vos.proofs import strip_comments
 
 INDEPENDENT_CASES = True
@@ -495,17 +496,9 @@ def _native_c_and_mutation_controls() -> None:
         tmp = Path(td)
         compiler, flags = _select_sanitizer_compiler(tmp)
         binary = tmp / "test_backup"
-        cmd = [
-            compiler,
-            *flags,
-            f"-I{BACKUP_H.parent}",
-            f"-I{CRYPTO_INCLUDE}",
-            str(BACKUP_C),
-            str(CRYPTO_SOURCE),
-            str(BACKUP_TEST_C),
-            "-o",
-            str(binary),
-        ]
+        compile_args = [compiler, *flags, f"-I{BACKUP_H.parent}", f"-I{CRYPTO_INCLUDE}"]
+        support_objects = compile_support_objects(tmp, compile_args, (CRYPTO_SOURCE, BACKUP_TEST_C))
+        cmd = [*compile_args, str(BACKUP_C), *support_objects, "-o", str(binary)]
         built = subprocess.run(cmd, capture_output=True, text=True, check=False, timeout=60)
         ensure(built.returncode == 0, f"backup C build failed: {built.stderr}")
         ran = subprocess.run([str(binary)], capture_output=True, text=True, check=False, timeout=60)
@@ -657,23 +650,7 @@ def _native_c_and_mutation_controls() -> None:
         ]
 
         ensure(len(mutants) >= 10, "expected at least 10 behavioral mutants")
-        for label, target, replacement in mutants:
-            ensure(source.count(target) == 1, f"mutant target missing or non-unique: {label}")
-            mutant_c = tmp / f"mutant_{label}.c"
-            mutant_c.write_text(source.replace(target, replacement, 1), encoding="utf-8")
-            mutant_bin = tmp / f"mutant_{label}"
-            m_built = subprocess.run(
-                [
-                    compiler, *flags,
-                    f"-I{BACKUP_H.parent}", f"-I{CRYPTO_INCLUDE}",
-                    str(mutant_c), str(CRYPTO_SOURCE), str(BACKUP_TEST_C),
-                    "-o", str(mutant_bin),
-                ],
-                capture_output=True, text=True, check=False, timeout=60,
-            )
-            ensure(m_built.returncode == 0, f"stillborn mutant {label}: {m_built.stderr}")
-            m_ran = subprocess.run([str(mutant_bin)], capture_output=True, text=True, check=False, timeout=60)
-            ensure(m_ran.returncode != 0, f"mutant survived: {label}")
+        check_replacement_mutants(tmp, compile_args, support_objects, source, mutants)
 
 
 def cases() -> list[Case]:

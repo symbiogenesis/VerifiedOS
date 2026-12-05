@@ -5,13 +5,13 @@ import hashlib
 import hmac
 import re
 import shutil
-import subprocess
 import sys
 import tempfile
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from tests.harness import Case, ensure
+from tests.host_c import check_c17_baselines, check_replacement_mutants
 from vos.proofs import strip_comments
 
 INDEPENDENT_CASES = True
@@ -701,25 +701,6 @@ def _surface_and_proof_contract() -> None:
         )
 
 
-def _run_c_build_and_test(
-    compiler: str, flags: list[str], source_c: Path, out_bin: Path
-) -> subprocess.CompletedProcess[str]:
-    cmd = [
-        compiler,
-        *flags,
-        f"-I{SC_H.parent}",
-        f"-I{ATLS_INCLUDE}",
-        f"-I{CRYPTO_INCLUDE}",
-        str(source_c),
-        str(ATLS_SOURCE),
-        str(CRYPTO_SOURCE),
-        str(SC_TEST_C),
-        "-o",
-        str(out_bin),
-    ]
-    return subprocess.run(cmd, capture_output=True, text=True, check=False, timeout=60)
-
-
 def _native_c_and_mutation_controls() -> None:
     """Compile and run `session-custody` with Clang strict C17 + GCC ASan/UBSan and >= 10 mutants."""
     if sys.platform == "win32":
@@ -732,42 +713,13 @@ def _native_c_and_mutation_controls() -> None:
     if clang is None or gcc is None:
         return
 
-    clang_flags = ["-std=c17", "-O2", "-Wall", "-Wextra", "-Werror", "-Wstrict-prototypes", "-pedantic"]
-    gcc_flags = [
-        "-std=c17",
-        "-O2",
-        "-Wall",
-        "-Wextra",
-        "-Werror",
-        "-Wstrict-prototypes",
-        "-pedantic",
-        "-fsanitize=address,undefined",
-        "-fno-omit-frame-pointer",
-    ]
-
     with tempfile.TemporaryDirectory(prefix="vos-session-custody-c-") as td:
         tmp = Path(td)
 
-        clang_bin = tmp / "test_session_custody_clang"
-        clang_built = _run_c_build_and_test(clang, clang_flags, SC_C, clang_bin)
-        ensure(clang_built.returncode == 0, f"clang strict C17 build failed: {clang_built.stderr}")
-        clang_ran = subprocess.run(
-            [str(clang_bin)], capture_output=True, text=True, check=False, timeout=60
-        )
-        ensure(
-            clang_ran.returncode == 0 and "session_custody_test: ok" in clang_ran.stdout,
-            f"clang binary failed: {clang_ran.stderr or clang_ran.stdout}",
-        )
-
-        gcc_bin = tmp / "test_session_custody_gcc"
-        gcc_built = _run_c_build_and_test(gcc, gcc_flags, SC_C, gcc_bin)
-        ensure(gcc_built.returncode == 0, f"gcc ASan/UBSan build failed: {gcc_built.stderr}")
-        gcc_ran = subprocess.run(
-            [str(gcc_bin)], capture_output=True, text=True, check=False, timeout=60
-        )
-        ensure(
-            gcc_ran.returncode == 0 and "session_custody_test: ok" in gcc_ran.stdout,
-            f"gcc ASan/UBSan binary failed: {gcc_ran.stderr or gcc_ran.stdout}",
+        compile_args, support_objects = check_c17_baselines(
+            tmp, clang, gcc, source=SC_C, include_dirs=(SC_H.parent, ATLS_INCLUDE, CRYPTO_INCLUDE),
+            supporting_sources=(ATLS_SOURCE, CRYPTO_SOURCE, SC_TEST_C),
+            binaries=("test_session_custody_clang", "test_session_custody_gcc"), success="session_custody_test: ok",
         )
 
         source = SC_C.read_text(encoding="utf-8")
@@ -910,17 +862,7 @@ def _native_c_and_mutation_controls() -> None:
         ]
 
         ensure(len(mutants) >= 10, f"expected >= 10 mutants, got {len(mutants)}")
-        for label, target, replacement in mutants:
-            ensure(source.count(target) == 1, f"mutant target missing or non-unique: {label}")
-            mutant_c = tmp / f"mutant_{label}.c"
-            mutant_c.write_text(source.replace(target, replacement, 1), encoding="utf-8")
-            mutant_bin = tmp / f"mutant_{label}"
-            m_built = _run_c_build_and_test(gcc, gcc_flags, mutant_c, mutant_bin)
-            ensure(m_built.returncode == 0, f"stillborn mutant {label}: {m_built.stderr}")
-            m_ran = subprocess.run(
-                [str(mutant_bin)], capture_output=True, text=True, check=False, timeout=60
-            )
-            ensure(m_ran.returncode != 0, f"mutant survived: {label}")
+        check_replacement_mutants(tmp, compile_args, support_objects, source, mutants)
 
 
 def cases() -> list[Case]:
