@@ -140,8 +140,22 @@ entry, scalar field layouts, alignment, and each argument's register, object
 extent and rights against the protected packet ABI. The descriptor fields occupy
 the first 36 bytes of each 40-byte descriptor, and the result's returned view
 uses that same field layout. The checked guard validates capabilities before the
-body can read the fields. Installed descriptor initialization, caller derivation,
-switcher wiring and production admission remain open. [Packet sequencing](../../../PLAN.md#sequencing)
+body can read the fields.
+
+For the three development ELFs, the [caller trace reader](../../../tools/vos/holdfast_packet_caller.py)
+checks the stack-relative derivation, bounds-setting and permission mask for
+each IDL argument. It observes the sealed call to the checked entry, four
+disjoint objects and fresh stores to every descriptor field and represented
+backing byte. The short and overlap cases reach the body with 40-byte packet
+descriptors. The caller bounds the third packet descriptor to 32 bytes and
+the guard refuses it before a metadata load. Readiness repeats the caller
+checks on the report-bound retained traces. The exact package replay also
+checks the native ELFs and CAS. The installed import sentry, measured switcher
+and caller, and exact-image admission remain open. [Packet sequencing](../../../PLAN.md#sequencing)
+
+At `3476540` the native replay matched the same 3,248 executable bytes in
+all three development images and at all three package placements.
+[Q25ba-bound packet package](../retained-evidence/holdfast-packet-package-3476540-20261205/manifest.json), SHA256 `824aa70c1d95b241c27d0150024dc70bb7881798d44c22f290ad4d4f0675df3d`.
 
 ## Composition without rewriting
 

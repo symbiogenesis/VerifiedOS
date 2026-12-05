@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Controls for the independent reader of HoldFast's packet entry replay."""
 
+import gzip
 import hashlib
 import json
 import tempfile
@@ -8,7 +9,14 @@ from pathlib import Path
 from typing import Any
 
 from tests.harness import Case, ensure
-from vos import dialect, holdfast_packet_entry, image, trace
+from vos import (
+    composition_packet,
+    dialect,
+    holdfast_packet_caller,
+    holdfast_packet_entry,
+    image,
+    trace,
+)
 
 _REVISION = "a" * 40
 _BASE = 0x80000000
@@ -139,7 +147,46 @@ def _guard_path_omissions_refuse() -> None:
         _altered_trace_refuses(name, _trace(length, omitted=omitted), "incomplete or unexpected retired guard path")
 
 
+def _caller_trace_controls() -> None:
+    root = Path(__file__).resolve().parents[2]
+    bundle = root / "docs/implementation/retained-evidence/holdfast-q25ba-7281618-20261205"
+    layout = json.loads((root / composition_packet.CALL_LAYOUT_REL).read_bytes())
+    cases = json.loads((bundle / "protected-entry-report.json").read_bytes())["cases"]
+    for name, case in cases.items():
+        lines = gzip.decompress((bundle / f"{name}.sail.log.gz").read_bytes()).decode().splitlines()
+        coordinates = (case["guard_pc"], case["resume_pc"], case["result_address"])
+        observation = holdfast_packet_caller.observe(lines, name, *coordinates, layout)
+        ensure(observation["packet_span"] == ({"arena_offset": 68, "bytes": 8} if name == "overlap"
+                                              else {"arena_offset": 128, "bytes": 3}), name)
+
+    def refuses(lines: list[str], expected: str) -> None:
+        case = cases["short"]
+        try:
+            holdfast_packet_caller.observe(lines, "short", case["guard_pc"], case["resume_pc"],
+                                          case["result_address"], layout)
+        except ValueError as exc:
+            ensure(expected in str(exc), f"unexpected caller refusal: {exc}")
+        else:
+            raise AssertionError(f"caller trace accepted without {expected}")
+
+    lines = gzip.decompress((bundle / "short.sail.log.gz").read_bytes()).decode().splitlines()
+    case = cases["short"]
+    observation = holdfast_packet_caller.observe(lines, "short", case["guard_pc"], case["resume_pc"],
+                                                case["result_address"], layout)
+    bases = observation["object_bases"]
+    assert isinstance(bases, dict)
+    write_permission = bases["packet_descriptor"] + layout["descriptor_fields"]["write_permission"]["offset"]
+    store = f"W {write_permission:016X} 4 0 00000001"
+    refuses([line for line in lines if line != store], "lacks a fresh scalar value")
+    refuses([store[:-1] + "0" if line == store else line for line in lines], "does not represent")
+    seal = dialect.encode("csealentry", [14, 14], case["resume_pc"] - 8)
+    refuses([line.replace(f" {seal:08X}", f" {_NOP:08X}") for line in lines], "seal and call")
+    mask = dialect.encode("candperm", [13, 13, 5], 0)
+    refuses([line.replace(f" {mask:08X}", f" {_NOP:08X}") for line in lines], "derivation differs")
+
+
 def cases() -> list[Case]:
     return [Case("holdfast-packet-entry-replays-bound-elf-and-trace", _fixture_replays),
             Case("holdfast-packet-entry-refuses-guard-memory-effect", _guard_read_refuses),
-            Case("holdfast-packet-entry-refuses-omitted-guard-instructions", _guard_path_omissions_refuse)]
+            Case("holdfast-packet-entry-refuses-omitted-guard-instructions", _guard_path_omissions_refuse),
+            Case("holdfast-packet-caller-idl-and-initialization", _caller_trace_controls)]
