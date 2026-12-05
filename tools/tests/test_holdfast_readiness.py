@@ -485,6 +485,10 @@ def _source_core_coverage_matches_retained_reports() -> None:
             ensure(audits["Q25at_source_core"]["length_sites"] == 5, "all length sites are bound")
         if "framing_program" in core["core"]:
             ensure(audits["Q25at_source_core"]["framing_sites"] == 3, "both framing comparisons and disjointness are bound")
+        if "guard_headers" in core["core"]:
+            ensure(audits["Q25at_source_core"]["guard_predicates"] == 4, "all four authored guard predicates are bound")
+            ensure(audits["Q25at_source_core"]["predicate_syntax_theorems"] == ["binding_parses_authored_predicates"],
+                   "the byte parser equation must appear in the audited theorem inventory")
         if "copy_program" in core["core"]:
             ensure(audits["Q25at_source_core"]["copy_sites"] == 8, "header writes, call, slices and payload copy are bound")
             ensure(audits["Q25at_source_core"]["copy_program"] == core["core"]["copy_program"], "copy program is bound")
@@ -645,7 +649,7 @@ def _header_source_core_refusals() -> None:
 def _span_source_core_refusals() -> None:
     with tempfile.TemporaryDirectory() as tmp:
         bundle = Path(tmp)
-        revision = "a" * 40
+        revision = "94a5d8832267a9db640c1b575ca7a3315ab74b15"
         handoff = _source_core_handoff(bundle, revision=revision, producer_sha="e" * 64)
         coverage = handoff["local_producers"]["Q25at"]["live_check"]["packet_source_core"]
         core = coverage["core"]
@@ -1011,6 +1015,71 @@ def _kernel_erasure_receipt_controls() -> None:
     _expect_readiness_error("seven Rocq equalities", lambda: verify(handoff), "entire kernel erasure receipt stripped")
 
 
+def _authored_guard_predicate_controls() -> None:
+    evidence = ROOT / holdfast_pin.EVIDENCE_REL
+    member = "verifiedos-handoff.json.gz"
+    handoff = json.loads(gzip.decompress((evidence / "holdfast-q25ba-483efb3-20261205" / member).read_bytes()))
+    revision = handoff["git_revision"]
+
+    def verify(candidate: dict[str, Any]) -> dict[str, Any]:
+        candidate["manifest_sha256"] = holdfast_readiness.canonical_handoff_digest(candidate)
+        return holdfast_readiness.verify_handoff_payload(candidate, expected_revision=revision)
+
+    coverage = verify(handoff)["packet_source_core"]
+    ensure(len(coverage["core"]["guard_headers"]) == 4, "all four source predicates must be present")
+    prior = json.loads(gzip.decompress((evidence / "holdfast-q25ba-3476540-20261205" / member).read_bytes()))
+    prior_verified = holdfast_readiness.verify_handoff_payload(prior, expected_revision=prior["git_revision"])
+    ensure("guard_headers" not in prior_verified["packet_source_core"]["core"], "historical receipt predates guard parsing")
+
+    def substitute_binding(rocq: dict[str, Any]) -> None:
+        earlier = prior_verified["packet_source_core"]["rocq"]["binding_sha256"]
+        rocq["binding_sha256"] = earlier
+        rocq["unit_sha256"]["PacketAuthoredBinding.v"] = earlier
+
+    magic = coverage["core"]["guard_headers"][1]
+    left, right = magic["condition_span"]
+    for label, pattern, mutate in (
+        ("missing guard", "four authored headers", lambda c, r: c["guard_headers"].pop()),
+        ("swapped guards", "same authored branch", lambda c, r: c["guard_headers"].reverse()),
+        ("shortened predicate", "same authored branch", lambda c, r: c["guard_headers"][1].update(condition_span=[left, right - 1])),
+        ("changed comparison bytes", "frozen validator",
+         lambda c, r: c["guard_headers"][1].update(header_hex=magic["header_hex"].replace(b"0x56".hex(), b"0x57".hex()))),
+        ("changed checksum operand", "frozen validator",
+         lambda c, r: c["guard_headers"][3].update(predicate=["!=", "actualChecksum", "actualChecksum"])),
+        ("relocated checksum return", "same authored branch",
+         lambda c, r: c["return_paths"][3].update(span=c["return_paths"][1]["span"])),
+        ("unreported parser theorem", "parser equation", lambda c, r: r.pop("predicate_syntax_theorems")),
+        ("duplicate theorem", "parser equation",
+         lambda c, r: r["predicate_syntax_theorems"].extend(r["predicate_syntax_theorems"])),
+        ("older generated binding", "reviewed byte parser", lambda c, r: substitute_binding(r)),
+    ):
+        candidate = deepcopy(handoff)
+        audit = candidate["local_producers"]["Q25at"]["live_check"]["packet_source_core"]
+        mutate(audit["core"], audit["rocq"])
+        _expect_readiness_error(pattern, lambda item=candidate: verify(item), label)
+
+    changed_parser = deepcopy(handoff)
+    parser_path = "tools/rocq/packet_authored_core.v"
+    changed_parser["source_closure"][parser_path] = prior["source_closure"][parser_path]
+    changed_rocq = changed_parser["local_producers"]["Q25at"]["live_check"]["packet_source_core"]["rocq"]
+    changed_rocq["unit_sha256"]["packet_authored_core.v"] = prior["source_closure"][parser_path]
+    _expect_readiness_error("reviewed byte parser", lambda: verify(changed_parser), "older parser and matching closure")
+
+    source = b"abcdefgh"
+    core: dict[str, Any] = {"source_package": {"source_sha256": hashlib.sha256(source).hexdigest()}, "guard_headers": [
+        {"header_span": [i, i + 2], "header_hex": source[i:i + 2].hex()} for i in range(0, len(source), 2)
+    ]}
+    holdfast_readiness.verify_packet_guard_source(core, source)
+    _expect_readiness_error("source package", lambda: holdfast_readiness.verify_packet_guard_source(core, source[::-1]),
+                            "substituted source with unchanged spans")
+    core["guard_headers"][0]["header_hex"] = b"cd".hex()
+    _expect_readiness_error("committed source window", lambda: holdfast_readiness.verify_packet_guard_source(core, source),
+                            "same-length bytes from the wrong guard")
+    core["guard_headers"][0].update(header_span=[6, 9], header_hex=source[6:].hex())
+    _expect_readiness_error("committed source window", lambda: holdfast_readiness.verify_packet_guard_source(core, source),
+                            "source slice extends beyond end of file")
+
+
 def _copy_live_id_refusals() -> None:
     evidence = ROOT / holdfast_pin.EVIDENCE_REL
     q25ba = evidence / "holdfast-q25ba-7281618-20261205"
@@ -1077,5 +1146,6 @@ def cases() -> list[Case]:
         Case("holdfast-readiness-span-source-core-refusals", _span_source_core_refusals),
         Case("holdfast-readiness-composed-packet-metadata-refusals", _composed_packet_metadata_refusals),
         Case("holdfast-readiness-kernel-erasure-receipt-controls", _kernel_erasure_receipt_controls),
+        Case("holdfast-readiness-authored-guard-predicate-controls", _authored_guard_predicate_controls),
         Case("holdfast-readiness-portable-bundle-positive-and-refusals", _portable_bundle_positive_and_tamper_refusals),
     ]

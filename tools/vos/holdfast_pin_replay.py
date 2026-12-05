@@ -31,6 +31,7 @@ from vos import (
     holdfast_packet_entry,
     holdfast_pin,
     holdfast_q25ba,
+    holdfast_readiness,
     image,
     python_dependencies,
     receipts,
@@ -2255,6 +2256,10 @@ print(json.dumps({
         }
         source_core = cast(Mapping[str, Any], sc_doc["core"])
         checksum_sites = source_core.get("checksum_sites")
+        holdfast_readiness.verify_packet_guard_proof(source_core, sc_rocq, target_revision)
+        if "guard_headers" in source_core:
+            validator = _git(source, "show", f"{target_revision}:examples/first_slice.hf")
+            holdfast_readiness.verify_packet_guard_source(source_core, validator)
         checksum_program = _packet_checksum_program(source_core, sc_rocq)
         if effect_syntax or checksum_program is not None:
             _require(checksum_sites is not None, "packet checksum source projection missing")
