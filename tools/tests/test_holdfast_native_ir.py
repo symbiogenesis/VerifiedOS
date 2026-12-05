@@ -257,6 +257,86 @@ def _raw_reader_synthetic_controls() -> None:
             raise AssertionError(f"unexpectedly accepted {pattern}")
 
 
+def _call_frame_controls() -> None:
+    def slot(name: str, index: int, kind: str, rep: str) -> dict[str, Any]:
+        return {"name": name, "slot": index, "slot_kind": kind, "type": rep}
+
+    dst = slot("dst", 0, "cap", "Span")
+    src = slot("src", 1, "cap", "Span")
+    length = slot("length", 2, "int", "usize")
+    borrow = {"op": "cap_borrow", "mode": "ref", "expr": {"op": "var", "name": "dst"}}
+    call = {"op": "call_static", "callee": "Copy", "args": [borrow], "preserves_caller_frame": True}
+    spill = {"op": "cap_spill", "src": "src", "slot_kind": "cap", "slot": 1}
+    caller = {"name": "Caller", "parameters": [dst | {"mode": "ref"}],
+              "frame": {"spill_slots": [dst, src, length], "body": [spill, call]}}
+    callee = {"name": "Copy", "parameters": [dst | {"mode": "ref"}], "frame": {"spill_slots": [dst]}}
+    functions: list[dict[str, Any]] = [caller, callee]
+    measured = holdfast_native_ir._call_frames(functions)
+    ensure(measured["Caller"] == {"parameters": [{"mode": "ref", "slot_kind": "cap"}], "callees": {"Copy": 1},
+                                  "argument_modes": {"byval": 0, "in": 0, "ref": 1}},
+           "static call and formal slot are retained from the IR")
+    # Every mutation preserves the original number of call and frame nodes.
+    for error, mutate in (
+        ("unresolved static", lambda _f, _s, c: c.update(callee="Absent")),
+        ("caller-frame contract", lambda _f, _s, c: c.update(preserves_caller_frame=1)),
+        ("static call arity", lambda _f, _s, c: c.update(args=[])),
+        ("borrow mode", lambda _f, _s, c: c["args"][0].update(mode="in")),
+        ("read-only parameter", lambda f, _s, _c: f["parameters"][0].update(mode="in")),
+        ("slot or representation", lambda _f, _s, c: c["args"][0]["expr"].update(name="length")),
+        ("slot or representation", lambda _f, _s, c: c["args"][0]["expr"].update(name="absent")),
+        ("parameter frame binding", lambda f, _s, _c: f["parameters"][0].update(slot=1)),
+        ("frame slot representation", lambda f, _s, _c: f["frame"]["spill_slots"][0].update(slot_kind="int")),
+        ("named assignment or spill slot", lambda _f, s, _c: s.update(slot=0)),
+        ("named assignment or spill slot", lambda _f, s, _c: s.pop("slot")),
+        ("named assignment or spill slot", lambda _f, s, _c: s.update(slot=True)),
+    ):
+        changed = deepcopy(functions)
+        spill_node, call_node = changed[0]["frame"]["body"]
+        mutate(changed[0], spill_node, call_node)
+        try:
+            holdfast_native_ir._call_frames(changed)
+        except ValueError as exc:
+            ensure(error in str(exc), f"expected {error!r}, got {exc}")
+        else:
+            raise AssertionError(f"accepted altered call/frame input: {error}")
+
+
+def _call_frame_observations() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        manifest = _fixture(root)
+        with patch.object(holdfast_native_ir, "_LEGACY_REVISIONS", frozenset()):
+            _refuse(root, manifest, _NATIVE_SHA, "native observation schema")
+        bindings = _read(manifest.parent / "input-bindings.json")
+        obs = _read(manifest.parent / "native-observations.json")
+        frames: dict[str, dict[str, Any]] = {}
+        for client, info in obs["clients"].items():
+            names = info["function_names"]
+            frames[client] = {name: {"parameters": [{"mode": "byval", "slot_kind": "int"}], "callees": {},
+                                     "argument_modes": {"byval": 0, "in": 0, "ref": 0}} for name in names}
+            count = info["census"]["family_counts"]["call"]
+            frames[client][names[0]]["callees"] = {names[1]: count}
+            frames[client][names[0]]["argument_modes"]["byval"] = count
+        obs.update(schema=holdfast_native_ir._OBSERVATION_SCHEMA, call_frames=frames)
+
+        def retarget() -> str:
+            raw = json.dumps(obs).encode()
+            _retarget_member(manifest, "native-observations.json", raw)
+            bindings["observations_sha256"] = _sha(raw)
+            return _retarget_member(manifest, "input-bindings.json", json.dumps(bindings).encode())
+
+        checked: Any = holdfast_native_ir.verify_active(root, manifest, retarget())
+        ensure(checked["clients"]["copy_service"]["static_calls"] == 48, "offline call count agrees with call census")
+        frames["first_slice"]["WritePacket8"]["callees"] = {"PrepareSliceHeader": 1}
+        _refuse(root, manifest, retarget(), "observed static call argument modes")
+        frames["first_slice"]["WritePacket8"]["argument_modes"]["byval"] = 1
+        _refuse(root, manifest, retarget(), "observed static call census")
+        frames["first_slice"]["WritePacket8"]["callees"] = {"undeclared": 2}
+        _refuse(root, manifest, retarget(), "observed static call edge")
+        del frames["first_slice"]
+        _refuse(root, manifest, retarget(), "call frame client inventory")
+
+
 def cases() -> list[Case]:
     return [
         Case("holdfast-native-ir-exact-replay", _exact_replay),
@@ -265,4 +345,6 @@ def cases() -> list[Case]:
         Case("holdfast-native-ir-refuses-inventory-and-acceptance-overclaims", _summary_refusals),
         Case("holdfast-native-ir-refuses-consistent-but-invalid-observation-drift", _observation_refusals),
         Case("holdfast-native-ir-local-raw-reader-synthetic-controls", _raw_reader_synthetic_controls),
+        Case("holdfast-native-ir-static-call-and-frame-bindings", _call_frame_controls),
+        Case("holdfast-native-ir-required-call-frame-observations", _call_frame_observations),
     ]
