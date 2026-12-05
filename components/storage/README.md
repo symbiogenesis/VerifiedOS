@@ -454,6 +454,17 @@ reset and reopen.
 
 ### Target lowering preflight
 
+#### Fixed typed publication dispatch
+
+The installed storage source closure uses the same canonical typed node, key,
+extent and tree routines for both volumes. The preparation step removes the
+mutable typed-operation table and makes those calls direct, keeping the
+existing typed format and reopen entry points as the only public choices.
+Acceptance at this source boundary requires unchanged wire bytes, publication,
+reopen, compaction, lookup and crash-cut decisions in the existing native
+storage controls. The durability callback remains a separate seam: this step
+neither supplies its installed target binding nor a protected crypto entry,
+qualified purecap execution or C-to-Gallina refinement.
 [Authenticated publication](src/storage_publish.c) now writes fixed
 eight-byte labels as little-endian scalar words. Its checkpoint and frame
 writers share those labels with the typed device decoder. The qualified
