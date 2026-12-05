@@ -196,10 +196,35 @@ exercise the block, multiple-write, reclaim and trap paths.
 The full manifest passed version-2 carry on the restored Sail executable. The
 replay verified each golden digest and detected every sampled continuation-field
 change. The record binds the executable, profile, manifest, transport sources
-and emitted traces. The local fixture command stopped before compilation
-because the active guest lacked pinned Verilator 5.054. Pinned writer
-qualification, actual scalar probes and real-core comparison remain open.
+and emitted traces. On Verilator 5.054, `testrig framesim --controls`
+reproduced all 16 version-2 fixture records, refused the malformed inputs
+and detected all five compiled version-2 writer mutations.
 [Digest-checked version-2 corpus transport](../implementation/retained-evidence/r2-frame-v2-carry-20261129/manifest.json), SHA256 `c9473d7d944dcc4d7d26bee2f33f4157ae5cb84c9ac2b540436f8b923dc6d875`.
+
+#### 4.1.2 Scalar register-file write probe
+
+The [GPR probe](../../tools/rvfi-harness/vos_rvfi_gpr_probe.sv) binds to the
+staged scalar flip-flop register file. It samples write enable, destination and
+the complete capability register value at each write edge. The frozen format
+adapter supplies the memory encoding and tag. The probe reports every enabled
+write to a nonzero register, including a second write of the same value.
+Reset suppresses observation. The register file’s hardwired-zero parameter
+identifies the integer/capability file.
+
+With the pinned `upstream/cva6-cheri` checkout populated, run
+`python tools/run.py testrig gpr-probe --controls`. The
+[component bench](../../tools/rvfi-harness/vos_rvfi_gpr_probe_tb.sv) drives
+the actual staged module using the curated scalar configuration. It reads the
+addressed register back after every stimulus. The writer takes its X effects
+from the bound probe. The bench supplies the six retirement headers.
+Verilator 5.054 produced the ten expected records, including four writes.
+Truncating write data to XLEN changed the first tagged write. Ignoring write
+enable added a write at the disabled port. Both controls compiled and diverged
+at their expected effect.
+
+Attaching the retirement headers to the commit stage, observing the other
+effect classes and comparing programs fetched and retired by the full core
+remain open.
 
 ## 5. The corpus-green predicate
 

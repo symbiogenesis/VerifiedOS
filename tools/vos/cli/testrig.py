@@ -18,6 +18,7 @@ Subcommands:
   verify round-trip adjudication and seeded field-mutation kills.
 - `framesim`: build `[tools/rvfi-harness/](../../rvfi-harness)` under Verilator, qualify
   locked assertion policy controls, and verify synthetic, mutant-control, and corpus frames.
+- `gpr-probe`: compare writes at the staged scalar register file with their version-2 records.
 - `bmc`: print the bounded model-checking smoke plan and instruction scope (host-safe).
 """
 
@@ -30,7 +31,7 @@ from itertools import batched
 from pathlib import Path
 from typing import IO, cast
 
-from vos import bmc, dialect, differential, env, rtltrace, rvfi, trace, vengine
+from vos import bmc, dialect, differential, env, rtl_width, rtltrace, rvfi, trace, vengine
 from vos.cli import rtl
 
 type Command = Callable[[argparse.Namespace], int]
@@ -1222,6 +1223,85 @@ def cmd_framesim(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_gpr_probe(args: argparse.Namespace) -> int:
+    """Bind a probe to the imported flip-flop register file and compare its framed effects."""
+    e = env.load()
+    work = e.lane_root / "rvfi-gpr-probe"
+    work.mkdir(parents=True, exist_ok=True)
+    diagnostics: list[str] = []
+    verilator = rtl._require_verilator(diagnostics)
+    if verilator is None:
+        print("\n".join(diagnostics))
+        return 1
+    core = e.root / rtl_width.CORE
+    config = work / "config_pkg.sv"
+    harness = e.root / HARNESS_DIR
+    probe = harness / "vos_rvfi_gpr_probe.sv"
+    expected = [
+        "I 0 0000000080000000 00000013", "X 7 1 C8000000FFFF0400",
+        "I 1 0000000080000004 00000013", "X 7 1 C8000000FFFF0400",
+        "I 2 0000000080000008 00000013", "I 3 000000008000000C 00000013",
+        "I 4 0000000080000010 00000013", "X 7 0 C8000000FFFF0400",
+        "I 5 0000000080000014 00000013", "X 31 0 FEDCBA9876543210",
+    ]
+    lock = env.hold_lock(work / "probe.log", "a bound scalar GPR probe simulation")
+    try:
+        if not (core / ".git").exists():
+            print(f"FAIL populate the pinned scalar core at {core}")
+            return 1
+        pin, _, rows = rtl_width.load(e.root)
+        original = tuple(str(core / row.path) for row in rows)
+        staged = rtl_width.stage(e.root, original, work)
+        config.write_bytes(subprocess.run(
+            ["git", "-C", str(core), "show", f"{pin}:core/include/config_pkg.sv"],
+            capture_output=True, check=True).stdout)
+        files = {row.path: Path(path) for row, path in zip(rows, staged.lines, strict=True)}
+        sources = (harness / "gpr_probe.vlt", config, e.root / rtl.FORMAT_PACKAGE,
+                   e.root / rtl.ADAPTER_PACKAGE, e.root / "rtl/vos_c_class_config_pkg.sv",
+                   files["core/include/build_config_pkg.sv"], files["core/ariane_regfile_ff.sv"],
+                   *(e.root / name for name in HARNESS_V2_SOURCES[:2]))
+        candidates: dict[str, tuple[Path, tuple[str, str] | None]] = {"baseline": (probe, None)}
+        if args.controls:
+            source = probe.read_text(encoding="utf-8")
+            for name, old, new, divergence in (
+                ("truncated", "cap_reg_t'(wdata_i[p])", "cap_reg_t'(64'(wdata_i[p]))",
+                 ("X 7 1 C8000000FFFF0400", "X 7 0 08000000FFFF0400")),
+                ("write-disabled", "&& we_i[p] ", " ",
+                 ("I 000000008000000C 00000013", "X 7 0 37FFFFFF0000FBFF")),
+            ):
+                if source.count(old) != 1:
+                    print(f"UNSEEDED {name}: missing unique GPR probe anchor")
+                    return 1
+                destination = work / name / probe.name
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                destination.write_text(source.replace(old, new), encoding="utf-8", newline="\n")
+                candidates[name] = (destination, divergence)
+        for name, (candidate, divergence) in candidates.items():
+            here = work / name
+            here.mkdir(parents=True, exist_ok=True)
+            built = _verilate_sources(verilator, here, (*sources, candidate,
+                                      harness / "vos_rvfi_gpr_probe_tb.sv"), "vos_rvfi_gpr_probe_tb")
+            if built.returncode:
+                print(f"{'FAIL' if name == 'baseline' else 'STILLBORN'} {name}: {here / 'build.log'}")
+                return 1
+            done, frame = _run_frame_v2(here, "register-writes")
+            if done.returncode or not frame.is_file():
+                print(f"FAIL {name}: {here / 'register-writes.log'}")
+                return 1
+            result = rtltrace.compare_frame_file(expected, frame)
+            if (result.hart != 0 or result.retired != 6 or result.complete != (divergence is None)
+                    or result.verdict.divergence != divergence):
+                print(f"FAIL {name}: {result.line()}")
+                return 1
+            print(f"{'ok' if name == 'baseline' else 'killed'} {name}: {result.line()}")
+    except (OSError, ValueError, subprocess.CalledProcessError) as exc:
+        print(f"FAIL GPR probe: {exc}")
+        return 1
+    finally:
+        lock.close()
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(suggest_on_error=True, description=__doc__.splitlines()[0])
     sub = parser.add_subparsers(dest="command", required=True)
@@ -1289,6 +1369,10 @@ def main(argv: list[str] | None = None) -> int:
     framesim.add_argument("--timeout", type=int, default=120,
                           help="seconds one member may run on the emulator")
     framesim.set_defaults(run=cmd_framesim)
+
+    gpr = sub.add_parser("gpr-probe", help="compare staged scalar register-file write observations")
+    gpr.add_argument("--controls", action="store_true", help="compile and detect faulty probes")
+    gpr.set_defaults(run=cmd_gpr_probe)
 
     sub.add_parser("bmc", suggest_on_error=True, help="the bounded model-checking smoke this harness owes, as a "
                    "plan; runs nothing").set_defaults(run=cmd_bmc)
