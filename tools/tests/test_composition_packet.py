@@ -176,6 +176,22 @@ def _dummy_package_inputs() -> dict[str, Any]:
     }
 
 
+def _refuses_malformed_report() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        protected = _write_protected_dir(Path(tmp))
+        report = json.loads((protected / "report.json").read_bytes())
+
+        def extract() -> None:
+            composition_packet.extract_protected_stream(protected, report_bytes=json.dumps(report).encode())
+
+        for events in (0.0, False, 1):
+            report["cases"]["short"]["guard_memory_events"] = events
+            _expect_packet_error("guard_memory_events must be integer 0", extract, repr(events))
+        report["cases"]["short"]["guard_memory_events"] = 0
+        report["producer_revision"] = "z" * 40
+        _expect_packet_error("invalid producer_revision", extract, "nonhex revision")
+
+
 def _standalone_assembly_first_class_placement_and_export() -> None:
     with tempfile.TemporaryDirectory() as tmp:
         pdir = _write_protected_dir(Path(tmp))
@@ -417,6 +433,7 @@ def _compose_and_verify_real_package_roundtrip() -> None:
 
 def cases() -> list[Case]:
     return [
+        Case("composition-packet-malformed-report-refused", _refuses_malformed_report),
         Case("composition-packet-standalone-export", _standalone_assembly_first_class_placement_and_export),
         Case("composition-packet-call-layout-drift-refused", _refuses_call_layout_drift),
         Case("composition-packet-raw-entry-refused", _refuses_raw_entry_export_or_raw_entrypoint),

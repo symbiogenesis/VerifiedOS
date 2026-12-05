@@ -3,6 +3,7 @@
 
 import hashlib
 import json
+import re
 import struct
 from collections.abc import Mapping, Sequence
 from functools import cache
@@ -136,7 +137,7 @@ def extract_protected_stream(
     if not isinstance(report, dict):
         raise PacketPackageError(f"expected JSON object in {report_path}")
     rev = report.get("producer_revision")
-    if not isinstance(rev, str) or len(rev) != 40:
+    if not isinstance(rev, str) or not re.fullmatch(r"[0-9a-f]{40}", rev):
         raise PacketPackageError(f"invalid producer_revision in {protected_dir / 'report.json'}")
     if expected_revision is not None and rev != expected_revision:
         raise PacketPackageError(f"protected report revision {rev} differs from expected {expected_revision}")
@@ -148,9 +149,8 @@ def extract_protected_stream(
         case = cases.get(case_name)
         if not isinstance(case, dict):
             raise PacketPackageError(f"protected report missing case {case_name}")
-        if case.get("guard_memory_events") is not False and case.get("guard_memory_events") != 0:
-            raise PacketPackageError(f"protected case {case_name} recorded guard memory events")
-        if case.get("guard_memory_events") is False:
+        events = case.get("guard_memory_events")
+        if type(events) is not int or events != 0:
             raise PacketPackageError(f"protected case {case_name} guard_memory_events must be integer 0")
 
     inputs: dict[str, bytes] = {}
