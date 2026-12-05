@@ -85,6 +85,12 @@ Use `--config-override FILE` to override selected fields of the compiled-in
 default or the JSON selected by `--config`. Repeat the option to apply multiple
 override files.
 
+The loader places the device tree blob (DTB) at `memory.dtb_address` and
+checks that the whole blob fits its memory region without overlapping the
+boot-ROM aperture. At boot, `a1` holds the configured DTB address. The scalar
+configuration reserves the lower part of the ROM region for that blob.
+[Scalar memory map](config/verifiedos.json) · [Device-tree aperture](../docs/hardware/platform-device-contracts.md#unclaimed-io-and-the-attested-device-tree)
+
 ### Attaching a debugger
 
 See the [remote debugger setup](c_emulator/gdb/README.md) for connecting GDB

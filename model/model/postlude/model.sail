@@ -31,7 +31,7 @@ function init_model(config_filename : string) -> unit = {
 }
 
 // For compatibility with the de facto boot interface, set a0=mhartid, a1=&dtb.
-// The loader writes the DTB at memory.dtb_address after validating its extent.
+// The C++ code always places the DTB at the start of the ROM.
 //
 // See https://github.com/torvalds/linux/blob/master/Documentation/arch/riscv/boot.rst
 function init_boot_requirements() -> unit = {
