@@ -32,6 +32,8 @@ exercise model integration and individual components:
   exit status without initializing the Sail model.
 - `bf16_nan` checks all BF16 bit patterns against the vendored SoftFloat NaN
   classification macro.
+- `fast_ops` compares the emulator's inline helpers with reference arithmetic
+  for address ranges and capability bounds, and exercises the RAM fast path.
 
 `block_payload` and `block_reset` cover the finite modeled behavior in the
 [M5.3 prerequisite predicates](../../../docs/implementation/contracts/block-device-prerequisites.md).

@@ -132,8 +132,9 @@ Record ConcreteVault : Type := {
   cv_measured : AttestedSession.Measurement;
   cv_aliases : AttestedSession.UnitAliases;
   cv_spent_contexts : list nat;
-  (* Abstracted HMAC-SHA256 exporter derivation from traffic_key:
-     EXPORTER-Channel-Binding (empty context, 32 bytes). *)
+  (* The model reads the binding from the protected slot through this function.
+     The [custody fixture](../components/session-custody/README.md) uses HMAC
+     for that binding. Production TLS supplies the handshake exporter. *)
   cv_derive_exporter : nat -> nat;
   cv_ctx_mac : nat -> nat -> nat -> nat -> nat -> nat -> nat;
   cv_cred_mac : nat -> nat -> nat -> nat -> nat -> nat -> nat;

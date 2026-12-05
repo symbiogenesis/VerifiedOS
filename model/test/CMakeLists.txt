@@ -220,33 +220,10 @@ foreach(vlen IN ITEMS 64 128 256 512)
     setup_vector_test("${vlen}" 64)
 endforeach()
 
-# Download and add RISC-V tests.
-option(ENABLE_RISCV_TESTS "Enable riscv-tests" OFF)
-
-function(filter_riscv_tests test_elfs elfs_to_use_varname)
-    # `riscv-tests` is not a corpus this machine can run, and the ground is one
-    # sentence rather than a list of extensions: every program in it addresses
-    # memory with an *integer* base register, and on a purecap machine a base
-    # register holds a capability, so an integer written into one is an untagged
-    # capability that faults at the first load or store the program performs
-    # (R-15-001, R-15-001c, R-15-007h).  There is no default data capability to
-    # authorise the access instead, and there is no mode in which the base
-    # register is read as an integer.
-    #
-    # So the whole suite is excluded from registration rather than filtered
-    # family by family.  The ELFs are still downloaded and still useful: the
-    # profile sweep (`tools/model.py sweep`) runs them against the profile
-    # configuration and classifies what it refuses, which is a different
-    # question from whether the model is a correct implementation of what it
-    # implements.
-    #
-    # What answers *that* question now is the model's own `$[test]` harness
-    # (`model/unit_tests/`), until the purecap programs of M0.12 exist.
-    list(FILTER test_elfs EXCLUDE REGEX ".*")
-
-    set(${elfs_to_use_varname} "${test_elfs}" PARENT_SCOPE)
-endfunction()
-
+# The profile sweep runs these stock binaries to classify refusals. Their
+# integer memory operands carry no capability tag on the purecap machine.
+# CTest runs the model's own tests and native harnesses.
+option(ENABLE_RISCV_TESTS "Download riscv-tests for the profile sweep" OFF)
 if(ENABLE_RISCV_TESTS)
     set(TARBALL_NAME "riscv-tests")
     set(DOWNLOAD_PATH "${CMAKE_CURRENT_BINARY_DIR}/${TEST_DOWNLOAD_VERSION}")
@@ -257,29 +234,6 @@ if(ENABLE_RISCV_TESTS)
         "${TARBALL_NAME}"
         "${DOWNLOAD_URL}"
     )
-
-    # RV64 only: RV32 is not a configuration of this model
-    # (model/core/xlen.sail), so the `rv32*` half of the corpus has no
-    # machine to run on and is not registered.
-    file(GLOB elf_list CONFIGURE_DEPENDS LIST_DIRECTORIES false
-       "${DOWNLOAD_PATH}/${TARBALL_NAME}/rv64*"
-    )
-
-    # Drop the tests for deleted profile surface.
-    filter_riscv_tests("${elf_list}" elf_list)
-
-    foreach(elf IN LISTS elf_list)
-        file(RELATIVE_PATH elf_name "${CMAKE_CURRENT_BINARY_DIR}" ${elf})
-        add_test(
-            # `elf_name` includes xlen so we don't need to add any details.
-            NAME "${elf_name}"
-            COMMAND
-                $<TARGET_FILE:sail_riscv_sim>
-                # These tests don't use vector so ELEN doesn't actually matter.
-                --config "${CMAKE_BINARY_DIR}/config/rv64d_v256_e64.json"
-                ${elf}
-        )
-    endforeach()
 endif()
 
 # Download and add RISC-V arch tests.
@@ -361,23 +315,5 @@ if(ENABLE_RISCV_ARCH_TESTS)
         )
     endforeach()
 endif()
-
-# There is no `first_party` directory and no `FIRST_PARTY_TESTS` option, and the
-# ground is the one that retired `riscv-tests` above rather than a second one.
-# Every program in that set was an ordinary RV64 program: `crt0.S` opened by
-# writing integer zero over all thirty-one registers, `c1` among them, and then
-# addressed its own stack, global pointer and HTIF exit door through integer base
-# registers.  On a purecap machine an integer written into a register is an
-# untagged capability, so that prologue destroys the store-side root it was handed
-# at reset and then faults at its first store, before `main` (R-15-001, R-15-001c,
-# R-15-007h, R-15-007p; model/core/addr_checks.sail).  No `-march` string and no
-# curated subset reaches past that: what the set needs is the purecap toolchain,
-# whose `la` derives a capability off PCC rather than materializing an integer,
-# and that is the in-tree assembler M1.4-prime extended to the backend's mix.
-#
-# What answers the question the set was asked is this repository's own pair, the
-# model's `$[test]` harness (model/unit_tests/) and the differential corpus
-# (corpus/), both of which are purecap programs against this machine rather than
-# stock RISC-V programs against a machine it no longer is.
 
 add_subdirectory("unit_tests")
