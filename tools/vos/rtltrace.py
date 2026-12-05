@@ -674,9 +674,8 @@ SEEDS: Final = (
 )
 
 
-def seed(retires: list[Retire], at: int, name: str) -> list[Retire] | None:
-    """Apply mutation `name` at `retires[at]`, or return `None` if `retires[at]` is not a witness for `name`."""
-    retire = retires[at]
+def seed_replacement(retire: Retire, name: str) -> tuple[Retire, ...] | None:
+    """Return the replacement for this retirement, empty for deletion or None if ineligible."""
     packet = retire.packet
     changed: Retire | None = None
     read = rvfi.mask_access(packet.mem_rmask)
@@ -708,10 +707,18 @@ def seed(retires: list[Retire], at: int, name: str) -> list[Retire] | None:
     elif name == "trap-flag" and packet.trap:
         changed = replace(retire, packet=replace(packet, trap=0), cause=0)
     elif name == "lost":
-        rest = retires[:at] + retires[at + 1:]
-        return [replace(r, packet=replace(r.packet, order=i)) for i, r in enumerate(rest)]
+        return ()
     elif name not in {s.name for s in SEEDS}:
         raise ValueError(f"no seed {name!r}; there are {', '.join(s.name for s in SEEDS)}")
-    if changed is None:
+    return None if changed is None else (changed,)
+
+
+def seed(retires: list[Retire], at: int, name: str) -> list[Retire] | None:
+    """Apply a single mutation, renumbering retirements after a deletion."""
+    replacement = seed_replacement(retires[at], name)
+    if replacement is None:
         return None
-    return [*retires[:at], changed, *retires[at + 1:]]
+    result = [*retires[:at], *replacement, *retires[at + 1:]]
+    if not replacement:
+        return [replace(r, packet=replace(r.packet, order=i)) for i, r in enumerate(result)]
+    return result
