@@ -959,9 +959,61 @@ def _composed_packet_metadata_refusals() -> None:
     ensure("checksum_program" in older_verified["packet_source_core"]["core"], "historical checksum evidence remains readable")
 
 
+def _copy_live_id_refusals() -> None:
+    evidence = ROOT / holdfast_pin.EVIDENCE_REL
+    q25ba = evidence / "holdfast-q25ba-7281618-20261205"
+    q25bb = evidence / "holdfast-q25bb-pin-7281618-20261205"
+    handoff = json.loads(gzip.decompress((q25ba / "verifiedos-handoff.json.gz").read_bytes()))
+    qual = json.loads((q25bb / "holdfast-qualification.json").read_bytes())
+    comparison = json.loads((q25bb / "comparison.json").read_bytes())
+
+    def verify(
+        source_handoff: dict[str, Any], qualification: dict[str, Any], comp: dict[str, Any],
+    ) -> dict[str, Any] | None:
+        # Recompute the enclosing qualification digest: inventory checks must be
+        # independent of a self-consistent rewritten comparison.
+        sha = hashlib.sha256(json.dumps(qualification, sort_keys=True).encode("utf-8")).hexdigest()
+        summary = comp["holdfast_local_qualification"]
+        summary["receipt_sha256"] = sha
+        summary["live_id_binding"] = qualification["source_example"].get("live_id_binding")
+        return holdfast_readiness._verify_copy_live_id(source_handoff, qualification, comp, sha, required=True)
+
+    valid = verify(handoff, qual, deepcopy(comparison))
+    ensure(valid is not None and valid["laws"] == 15 and valid["footprint_controls"] == 7,
+           "checked live-ID source binding missing")
+    for label, match, mutate in (
+        ("omitted law", "proof inventory", lambda q: q["rocq_laws_theorems"].pop(2)),
+        ("new axiom", "proof inventory", lambda q: q.update(rocq_laws_axioms=["unexpected"])),
+        ("wrong source", "source binding", lambda q: q["source_example"].update(source_sha256="f" * 64)),
+        ("missing binding", "copy live-ID binding", lambda q: q["source_example"].pop("live_id_binding")),
+        ("wrong binding theorem", "proof inventory", lambda q: q["source_example"]["live_id_binding"]["theorems"].pop()),
+        ("substituted binding digest", "generated proof digest",
+         lambda q: q["source_example"]["live_id_binding"].update(binding_sha256="f" * 64)),
+        ("wrong law closure", "source binding",
+         lambda q: q["source_example"]["live_id_binding"].update(laws_sha256="f" * 64)),
+        ("omitted footprint control", "control inventory",
+         lambda q: q["revised_adapter_target_replay"]["footprint_controls"]["negative_controls"].pop(
+             "scan_only_oldest_live_id")),
+        ("invalid refusal result", "did not catch",
+         lambda q: q["revised_adapter_target_replay"]["footprint_controls"]["negative_controls"][
+             "scan_all_physical_slots"].update(observed_o2=0)),
+        ("installed claim", "control inventory",
+         lambda q: q["revised_adapter_target_replay"].update(installed_admission_claimed=True)),
+    ):
+        bad = deepcopy(qual)
+        mutate(bad)
+        _expect_readiness_error(match, lambda candidate=bad: verify(handoff, candidate, deepcopy(comparison)), label)
+
+    omitted = deepcopy(handoff)
+    omitted["source_closure"].pop("tools/toolchain/copy_live_id_binding.py")
+    _expect_readiness_error("copy live-ID producer", lambda: verify(omitted, qual, deepcopy(comparison)),
+                            "omitted producer from committed source closure")
+
+
 def cases() -> list[Case]:
     return [
         Case("holdfast-readiness-live-pin-passes", _live_pin_readiness_passes),
+        Case("holdfast-readiness-copy-live-id-refusals", _copy_live_id_refusals),
         Case("holdfast-readiness-tampered-handoff-refused", _refuses_tampered_handoff_manifest_digest),
         Case("holdfast-readiness-cross-bundle-ccomp-mismatch-refused", _refuses_cross_bundle_compiler_mismatch),
         Case("holdfast-readiness-live-profile-drift-refused", _refuses_live_profile_drift),
