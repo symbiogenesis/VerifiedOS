@@ -22,7 +22,7 @@ def _placed_manifest(blob: bytes, *, address: int, size: int, expected: bytes) -
     loads = image.read_fixed_loads(blob, allow_empty_loads=True)
     for segment in loads.segments:
         offset = address - segment.address
-        if 0 <= offset and offset + size <= len(segment.data):
+        if offset >= 0 and offset + size <= len(segment.data):
             if segment.flags != image.PF_R:
                 raise ValueError("supervisor manifest reservation is not read-only and non-executable")
             data = segment.data[offset:offset + size]
