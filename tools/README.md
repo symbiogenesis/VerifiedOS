@@ -1221,7 +1221,19 @@ host-wave member runs once in each unpartitioned CI job, outside semantic-rule
 mutation replay. K-39 retains the separate check for pipe-led text with no table
 separator, which a standard Markdown table rule does not recognize.
 
-Because `ty` discovers configuration upward from its working directory and the repository root has no `ty.toml`, open `tools/` as a workspace folder in VS Code and select the checkout's managed interpreter (`out/venv-win32/Scripts/python.exe` on Windows or `<lane_root>/venv-linux/bin/python` in WSL) so editor diagnostics match the gate. `run.py typecheck` runs `ty` twice—once with `--python-platform linux` and once with `--python-platform win32`—so platform-guarded branches on both OSes are typechecked. Because typeshed stubs OS-specific standard-library modules (such as `fcntl` and `msvcrt`) on all platforms, `ruff.toml`'s `banned-module-level-imports` (`TID253`) and `typecheck`'s AST guard ban all imports of OS-specific standard-library modules outside function bodies; [tests/test_typecheck.py](tests/test_typecheck.py) verifies that ban list against the running interpreter's importable standard library on both Windows and Linux. OS-specific modules must be imported inside the functions that use them, behind a `sys.platform` check.
+In VS Code, open `tools/` as a workspace folder so ty finds its
+configuration. Select the checkout's managed Python interpreter. On Windows
+it is `Scripts/python.exe` under the environment directory. On Linux and WSL
+it is `bin/python`. The directory depends on where the checkout lives.
+[Environment locations](#where-a-file-lives-and-which-lane-touches-it)
+
+The editor uses the Linux platform configured in [ty.toml](ty.toml).
+`run.py typecheck` checks both Linux and Windows so it also reaches
+Windows-only branches. Import platform-specific modules such as `fcntl` and
+`msvcrt` inside the functions that use them, behind a `sys.platform` check.
+Ruff and the AST check enforce the module-level import ban. The tests compare
+the ban list with the standard library available on each platform.
+[Ruff configuration](ruff.toml) · [Typecheck tests](tests/test_typecheck.py)
 
 The local `redundant-cast` suppression in [vos/config.py](vos/config.py)
 addresses ty's recursive-JSON narrowing behavior, not
