@@ -5193,6 +5193,55 @@ measured product comparison remain open. [Local artifact disposition](static-mem
 
 **Change-aware CI selection.** Hosted checks and local fan-out use one classifier for prose, executable Markdown, model, RTL, proof and mixed changes. Focused selection, override and resumption controls and static analysis passed. Full-source Host CI passed at `6ddfd5dc8ab739f6271912f90d32fd7a40862c9d`, and every Guest lane was dispatched for that revision. `ci-scope-20261101-final` recorded the prose-only hosted control. [Host CI](https://github.com/symbiogenesis/VerifiedOS/actions/runs/41316405666) · [Guest dispatch](https://github.com/symbiogenesis/VerifiedOS/actions/runs/41317609248) · [Selection contract](../../tools/ci/README.md#change-selection) · [Local handoff contract](../../tools/fanout.md)
 
+### Repeated validation work
+
+**Archived completion**
+
+On 4 December 2026 the local batch `pure-wins-20261204` preserves the existing
+checks while removing repeated work:
+
+- `2829573b` shares unchanged C translation units and mutation execution in
+  five native suites. The source inventory gives 139 redundant compilations
+  removed per combined run, with all 57 mutants compiled and detected in the
+  focused WSL runs (20 cases). The Windows harness passed six cases.
+- `4ea3c117` selects the original RVFI carry samples without constructing
+  discarded complete traces or continuation changes. All 31 RTL trace cases
+  passed, and 224 sampled mutation inputs and verdicts matched the predecessor
+  over four site budgets. `a1bc7936` shares Verilator build and run mechanics.
+  Seven fixture comparisons matched commands, logs, output and exit status.
+  The pinned native Verilator was unavailable for the width check.
+- `65e05f88` batches the HoldFast Git object maps in all three replay scopes.
+  Both 38-entry sides of the retained Q35 comparison match the local Git
+  database with one inventory invocation per side. Seventeen HoldFast cases
+  passed, including missing and unusual paths, object types and batching.
+  `6fb3636a` binds the archived kernel-clock driver to its producing report;
+  its two focused cases passed.
+- `0183eb74` moves the existing uniform-domain proof into ProbingModel and
+  derives the weaker theorem. Both affected modules and their local
+  dependencies compiled at the base and candidate on locked Rocq 9.3.0.
+  The 824 existing elaborated declarations agree. The comparison names only
+  the added `ProbingModel.share_domain_separated_is_strong_pini`.
+  The new theorem and its ordinary PINI corollary are closed under the global
+  context. Focused reading SHA-256 values are
+  `a4a1124e4883e311ddd79bfb90461e9bf9bf6b26a9dfed9c60580db83083a368`
+  (base) and `fdfb381e7296b1d71cb1b18049b456669d128322a2a6fb26ad4aacd97d057172`
+  (candidate).
+- `ce6373b1` shares measurement input reads and passes the fingerprinted
+  declaration snapshot to ring analysis. Sixteen allocation and sixteen ring
+  measurement cases passed, including changed declaration and read failure
+  controls. The shared capture contract calls for one installed workload run
+  when both observation windows coincide, with independent report identities
+  and verdicts. The real M7.1 roster and its captures remain due.
+
+Hosted Host CI, cold Guest CI, full elaborated reading comparison and paired
+hosted performance evidence remain pending. No elapsed-time saving or revised
+estimate is inferred from the source counts.
+[Proof structure contract](contracts/proof-structure.md#share-domain-proof-reuse)
+· [Roster measurement contract](contracts/roster-measurement.md#shared-capture-boundary)
+· [Tool performance contract](../../tools/performance.md)
+
+Landed: Tier A.
+
 ### Placement export coverage
 
 **Archived completion**
