@@ -5,6 +5,7 @@ import hashlib
 import json
 import subprocess
 import tempfile
+from copy import deepcopy
 from io import StringIO
 from pathlib import Path
 from typing import Any, cast
@@ -596,6 +597,71 @@ def _effect_syntax_replay_refuses_substitutions() -> None:
             raise AssertionError("unreviewed source provenance was accepted")
 
 
+def _guarded_quantifier_transition_refuses_substitutions() -> None:
+    before, after = holdfast_pin_replay._GUARDED_QUANTIFIER_REVISIONS
+    pairs = holdfast_pin_replay._GUARDED_QUANTIFIER_DIGESTS
+    old = {key: pair[0] for key, pair in pairs.items()}
+    new = {key: pair[1] for key, pair in pairs.items()}
+    compare = holdfast_pin_replay._check_effect_syntax_digests
+    ensure(len(compare(before, after, old, new)) == len(pairs), "reviewed transition refused")
+    for key in pairs:
+        try:
+            compare(before, after, old, new | {key: old[key]})
+        except ValueError as error:
+            ensure(key in str(error), str(error))
+        else:
+            raise AssertionError(f"stale {key} accepted")
+    try:
+        compare(before, "0" * 40, old, new)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("unreviewed syntax change accepted")
+
+
+def _copy_live_id_law_transition() -> None:
+    before, after = holdfast_pin_replay._GUARDED_QUANTIFIER_REVISIONS
+    retained = _ROOT / holdfast_pin.EVIDENCE_REL / "holdfast-q25bb-pin-3969cf3-20261204"
+    prior = json.loads((retained / "holdfast-qualification.json").read_text(encoding="utf-8"))
+    new = deepcopy(prior)
+    binding = deepcopy(holdfast_pin_replay._LIVE_ID_BINDING)
+    new["source_example"]["live_id_binding"] = binding
+    new["rocq_laws_theorems"][2:2] = holdfast_pin_replay._LIVE_ID_LAWS
+    fp = new["revised_adapter_target_replay"]["footprint_controls"]
+    fp["positive"]["checks"] += [
+        "wrapped_duplicate_refused_without_caller_reads_or_ring_changes",
+        "retired_id_reused_with_stale_metadata_outside_live_interval",
+    ]
+    fp["positive"]["footprint_c_sha256"] = "bf1f627e0c8109a44c9f1a431c348208a2166d00e2b954e2de6784e4f69aad90"
+    for name, code in (("scan_only_oldest_live_id", 27), ("scan_all_physical_slots", 28)):
+        fp["negative_controls"][name] = {
+            "caught": True, "expected_exit": code, "observed_o0": code, "observed_o2": code,
+        }
+    check = holdfast_pin_replay._check_copy_live_id_laws
+    sha = binding["laws_sha256"]
+    check(before, after, prior, new, sha)
+    check(after, "0" * 40, new, new, sha)
+    for change in ("law", "binding", "control", "source"):
+        candidate = deepcopy(new)
+        candidate_sha = sha
+        if change == "law":
+            candidate["rocq_laws_theorems"].pop(2)
+        elif change == "binding":
+            candidate["source_example"]["live_id_binding"]["rocq_replayed"] = False
+        elif change == "control":
+            candidate["revised_adapter_target_replay"]["footprint_controls"]["negative_controls"].pop(
+                "scan_only_oldest_live_id"
+            )
+        else:
+            candidate_sha = "0" * 64
+        try:
+            check(before, after, prior, candidate, candidate_sha)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError(f"copy live-ID {change} substitution accepted")
+
+
 def _packet_checksum_requires_checked_program_and_claims() -> None:
     program = {"seed": 90, "start": 0, "limit": 4, "payload_offset": 4}
     claims = {
@@ -708,6 +774,8 @@ def cases() -> list[Case]:
         Case("holdfast-pin-reused-bundles-checked-and-refused", _reused_bundles_checked_and_refused_on_tamper_or_chain),
         Case("holdfast-pin-cli-forwards-fresh-flag", _cli_forwards_fresh_flag),
         Case("holdfast-pin-effect-syntax-refuses-substitutions", _effect_syntax_replay_refuses_substitutions),
+        Case("holdfast-pin-guarded-quantifier-transition", _guarded_quantifier_transition_refuses_substitutions),
+        Case("holdfast-pin-copy-live-id-law-transition", _copy_live_id_law_transition),
         Case("holdfast-pin-packet-checksum-requires-checked-program-and-claims",
              _packet_checksum_requires_checked_program_and_claims),
         Case("holdfast-pin-packet-package-binds-active-q25ba-report", _packet_package_binds_active_q25ba_report),
