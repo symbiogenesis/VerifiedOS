@@ -4,19 +4,15 @@
 
 Usage: peak.py <label> [--cwd DIR] [--stdin FILE] -- <argv...>
 
-Predicate: `ru_maxrss` from `os.wait4` on the child this invocation forked, which is
-the kernel's high-water mark of that child's resident set and of any descendant the
-child itself reaped, reported in kibibytes on Linux and multiplied by 1024 here. It is
-deliberately not `/usr/bin/time -v`, whose figure is the running maximum over every
-child the timed process has ever waited for, so a driver that forks a preprocessor and
-an assembler reports the largest of the three under that instrument and the compiler
-proper under this one. An act whose driver does fork is measured by forking nothing:
-the caller preprocesses first and hands this script the single process it means.
+On Linux, os.wait4 reports ru_maxrss in KiB for the child, including peak
+usage inherited from descendants it reaped. Convert it to bytes for the record.
+To measure the compiler alone, run preprocessing separately and pass the
+compiler a preprocessed unit with -S so it stops before invoking the assembler.
 
-`wall_s` is `time.monotonic` around the fork and the wait, so it carries whatever load
-and power state the machine was under; those two conditions are the caller's to stamp
-beside the record, and no field here corrects for either. `user_s` and `sys_s` are the
-same rusage's CPU times, which are load-independent in a way `wall_s` is not.
+wall_s measures elapsed time from fork through wait. user_s and sys_s are
+CPU times from the same wait. The JSON exit field records the child's result,
+including a negative signal number. A successful wrapper exit means it emitted
+the record.
 """
 import json
 import os
@@ -38,13 +34,17 @@ def main(argv: list[str]) -> int:
     cwd, stdin_path = None, None
     while options:
         flag = options.pop(0)
-        if flag == "--cwd":
-            cwd = options.pop(0)
-        elif flag == "--stdin":
-            stdin_path = options.pop(0)
-        else:
+        if flag not in {"--cwd", "--stdin"}:
             print(f"unknown option: {flag}", file=sys.stderr)
             return 2
+        if not options:
+            print(f"{flag} requires a path", file=sys.stderr)
+            return 2
+        path = options.pop(0)
+        if flag == "--cwd":
+            cwd = path
+        else:
+            stdin_path = path
 
     started = time.monotonic()
     pid = os.fork()
