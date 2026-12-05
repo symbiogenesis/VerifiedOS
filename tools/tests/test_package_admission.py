@@ -9,6 +9,7 @@ import hashlib
 import tempfile
 from collections.abc import Callable
 from dataclasses import asdict, replace
+from itertools import product
 from pathlib import Path
 from typing import cast
 from unittest.mock import Mock, patch
@@ -267,6 +268,50 @@ def _unanchored_and_forged_state_refuses() -> None:
                  "exact byte population")
 
 
+def _canonical_checked_set_order() -> None:
+    # Independent fixed-width wire fixtures; the first two share an artifact
+    # identity but have distinct checking contexts. Include both byte extrema.
+    keys = (bytes(64), bytes(32) + bytes([255]) * 32, bytes([128]) * 64, bytes([255]) * 64)
+    observed = 0
+    with patch.object(admission, "_encode", side_effect=AssertionError("restore re-encoded the checked set")):
+        for length in range(5):
+            for records in product(keys, repeat=length):
+                snapshot = b"VOSPKG1\0" + length.to_bytes(4, "little") + b"".join(records)
+                current = _Current(_sha(snapshot))
+                # The reference sorts independently encoded artifact/context pairs
+                # and removes repetitions, as the original decoder did.
+                entries = tuple((entry[:32].hex(), entry[32:].hex()) for entry in records)
+                if entries == tuple(sorted(set(entries))):
+                    restored = admission.restore(snapshot, current)
+                    ensure(restored.snapshot == snapshot and restored.root == current.root
+                           and restored._entries == frozenset(entries),
+                           "ordered scan changed bytes, root or exact membership")
+                    observed += 1
+                else:
+                    _refused(lambda: admission.restore(snapshot, current), "unique and canonically ordered")
+    ensure(observed == 16, "canonical corpus did not cover every subset")
+
+
+def _checked_set_count_boundaries() -> None:
+    # Retain the exact wire bound, not a reduced substitute in a fixture.
+    count = 65536
+    payload = b"".join(index.to_bytes(64, "big") for index in range(count))
+    snapshot = b"VOSPKG1\0" + count.to_bytes(4, "little") + payload
+    with patch.object(admission, "_encode", side_effect=AssertionError("restore re-encoded the checked set")):
+        restored = admission.restore(snapshot, _Current(_sha(snapshot)))
+        ensure(restored.snapshot == snapshot and len(restored._entries) == count
+               and ("0" * 64, "0" * 64) in restored._entries
+               and ("0" * 64, "0" * 60 + "ffff") in restored._entries,
+               "maximum checked population lost its exact members")
+        for malformed, phrase in (
+                (b"VOSPKG1\0" + (count - 1).to_bytes(4, "little") + payload, "exact byte population"),
+                (b"VOSPKG1\0" + count.to_bytes(4, "little") + payload[:-1], "exact byte population"),
+                (b"VOSPKG1\0" + (count + 1).to_bytes(4, "little"), "exact byte population"),
+                (b"VOSPKG1\0" + (count + 1).to_bytes(4, "little") + payload + count.to_bytes(64, "big"),
+                 "malformed or over-limit")):
+            _refused(lambda: admission.restore(malformed, _Current(_sha(malformed))), phrase)
+
+
 def _fresh_failures_do_not_publish() -> None:
     with tempfile.TemporaryDirectory(prefix="vos-package-proof-failures-") as directory:
         root = Path(directory)
@@ -506,6 +551,8 @@ def cases() -> list[Case]:
             Case("every artifact and proof object change invalidates reuse", _artifact_changes_invalidate),
             Case("trusted current context controls every reuse dimension", _current_context_controls_reuse),
             Case("unanchored corrupt and fabricated checked states refuse", _unanchored_and_forged_state_refuses),
+            Case("checked-set strict ordering agrees with independent finite canonicalisation", _canonical_checked_set_order),
+            Case("checked-set count and exact byte capacity boundaries", _checked_set_count_boundaries),
             Case("fresh checks refusals and interruption cannot publish state", _fresh_failures_do_not_publish),
             Case("physical image and live input drift refuse", _image_and_input_drift_refuses),
             Case("trusted adapters cannot change TAL bindings before or after checking", _adapter_input_drift_refuses),
