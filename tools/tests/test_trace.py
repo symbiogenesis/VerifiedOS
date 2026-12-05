@@ -1,11 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """Both trace dialects: recognition, normalization, alignment, adjudication.
 
-`COMMIT_RE` is coupled byte-for-byte to the emulator's emitter and to the
-schema docs/assurance/differential-corpus.md versions, and every recorded digest stands
-on the normalization here: a record shape that silently stops matching drops
-records from the stream and moves every digest at once. The fixture lines are
-the ones the module's own docstrings carry.
+The recognizer, normalizer and parser consume the same
+[commit-trace records](../../docs/assurance/differential-corpus.md#4-the-commit-trace-schema-version-1).
+The digest fixture checks the exact bytes retained by normalization.
 """
 
 import hashlib
@@ -70,12 +68,17 @@ def _commit_shapes() -> None:
     for line in _ACCEPTS:
         ensure(trace.COMMIT_RE.match(line) is not None,
                f"COMMIT_RE must accept the documented record {line!r}")
+        parsed = trace.parse_commit_line(line)
+        ensure(parsed is not None and parsed[3] == trace.normalize_record(line),
+               f"parser and normalizer disagree for {line!r}")
 
 
 def _commit_near_misses() -> None:
     for line in _REJECTS:
         ensure(trace.COMMIT_RE.match(line) is None,
                f"COMMIT_RE must reject the near-miss {line!r}")
+        ensure(trace.parse_commit_line(line) is None and trace.normalize_record(line) is None,
+               f"parser or normalizer accepted {line!r}")
 
 
 def _normalize_commit_stream() -> None:
