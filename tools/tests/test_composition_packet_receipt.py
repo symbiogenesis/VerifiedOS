@@ -1,0 +1,196 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Focused controls for the read-only active packet package receipt verifier."""
+
+import argparse
+import copy
+import io
+import json
+import tempfile
+from collections.abc import Iterator
+from contextlib import contextmanager, redirect_stdout
+from pathlib import Path
+from typing import Any
+
+from tests.harness import Case, ensure
+from tests.test_composition_packet import (
+    CALL_LAYOUT_PATH,
+    CONFIG_PATH,
+    REVISION,
+    ROOT,
+    _expect_packet_error,
+    _write_protected_dir,
+)
+from vos import composition_packet, composition_packet_receipt, holdfast_pin, package_artifacts
+from vos.cli.holdfast_pin import _cmd_packet_package
+
+INDEPENDENT_CASES = True
+
+
+@contextmanager
+def _package() -> Iterator[tuple[Path, dict[str, Any], dict[str, Any], dict[str, Any]]]:
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp).resolve()
+        configuration = root / "model/config/verifiedos.json"
+        configuration.parent.mkdir(parents=True)
+        configuration.write_bytes(CONFIG_PATH.read_bytes())
+        layout = root / composition_packet.CALL_LAYOUT_REL
+        layout.parent.mkdir(parents=True)
+        layout.write_bytes(CALL_LAYOUT_PATH.read_bytes())
+        protected = _write_protected_dir(root / "protected")
+        stream, report = composition_packet.extract_protected_stream(protected, expected_revision=REVISION)
+        assembled = composition_packet.assemble_standalone(
+            stream, check_placements=(0x80100000, 0x80400000), configuration_path=configuration)
+        report["producers"] = {"configuration": {"sha256": package_artifacts.digest(configuration.read_bytes())}}
+        report["cases"]["short"]["symbols"] = {
+            name: assembled["base"] + assembled["offsets"][name] for name in (
+                composition_packet.RAW_ENTRY_SYMBOL, composition_packet.CHECKED_ENTRY_SYMBOL)
+        }
+        (protected / "report.json").write_bytes(package_artifacts.canonical(report))
+        args = argparse.Namespace(protected_dir="protected", configuration="model/config/verifiedos.json",
+                                  expected_revision=REVISION, active_q25ba=False, base="0x80000000",
+                                  check_base=["0x80100000", "0x80400000"], compose_dir="out/package", json=True)
+        out = io.StringIO()
+        with redirect_stdout(out):
+            ensure(_cmd_packet_package(root, args) == 0, "synthetic protected package export failed")
+        receipt = json.loads(out.getvalue())
+        receipt["q25ba_pin_revision"] = REVISION
+        inputs = {
+            "revision": REVISION, "pin_revision": REVISION,
+            "report_bytes": (protected / "report.json").read_bytes(),
+            "component": (protected / "packet_component.c").read_bytes(),
+            "preprocessed": (protected / "compiler/packet_component.i").read_bytes(),
+            "assembly": (protected / "compiler/packet_component.s").read_bytes(),
+            "configuration": configuration.read_bytes(), "call_layout": layout.read_bytes(),
+        }
+        yield root, receipt, assembled, inputs
+
+
+def _matched() -> None:
+    with _package() as (root, receipt, assembled, inputs):
+        verified = composition_packet_receipt._compare_payload(root, receipt, assembled, **inputs)
+        ensure(verified["status"] == "matched", "exact package receipt not matched")
+        ensure(verified["artifact"] == receipt["fixed_package_sha256"], "artifact differs")
+        ensure(verified["production_admission"] is False, "development checks cannot confer admission")
+        ensure(verified["installed_wiring"] == "pending-import-sentry-and-caller-derivation",
+               "installed wiring cannot follow from package checks")
+        # Rechecking is repeatable and does not alter the observed image.
+        image = root / receipt["composed_image"]["image"]["path"]
+        before = image.read_bytes()
+        ensure(composition_packet_receipt._compare_payload(root, receipt, assembled, **inputs) == verified,
+               "recheck changed the verdict")
+        ensure(image.read_bytes() == before, "read-only check changed its image")
+
+
+def _refuses_metadata_drift() -> None:
+    with _package() as (root, receipt, assembled, inputs):
+        for field, value in (
+            ("q25ba_pin_revision", "a" * 40),
+            ("protected_report_sha256", "a" * 64),
+            ("production_admission", True),
+            ("raw_entry_excluded_from_exports", False),
+            ("rx_sha256", "a" * 64),
+        ):
+            changed = {**receipt, field: value}
+            _expect_packet_error("packet receipt package differs",
+                                 lambda: composition_packet_receipt._compare_payload(
+                                     root, changed, assembled, **inputs), field)
+        changed = copy.deepcopy(receipt)
+        changed["fixed_package"]["context"]["descriptor"] = "a" * 64
+        # Even a recomputed package identity cannot replace the checked descriptor.
+        changed["fixed_package_sha256"] = package_artifacts.digest(
+            package_artifacts.canonical(changed["fixed_package"]))
+        _expect_packet_error("packet receipt package differs",
+                             lambda: composition_packet_receipt._compare_payload(
+                                 root, changed, assembled, **inputs), "rebound descriptor")
+        changed = copy.deepcopy(receipt)
+        changed["composed_image"]["static_storage"]["loaded_bytes_by_memory_class"]["FirstClass"]["code"] += 4
+        _expect_packet_error("composed image differs",
+                             lambda: composition_packet_receipt._compare_payload(
+                                 root, changed, assembled, **inputs), "changed storage summary")
+
+
+def _refuses_substituted_recipe() -> None:
+    with _package() as (root, receipt, assembled, inputs):
+        changed = copy.deepcopy(receipt)
+        path = root / changed["composed_image"]["recipe"]
+        recipe = json.loads(path.read_bytes())
+        recipe["memory"] = list(reversed(recipe["memory"]))
+        # A semantically equivalent order still isn't the configuration-owned recipe bytes.
+        raw = package_artifacts.canonical(recipe)
+        path.write_bytes(raw)
+        changed["composed_image"]["recipe_sha256"] = package_artifacts.digest(raw)
+        _expect_packet_error("packet receipt recipe differs",
+                             lambda: composition_packet_receipt._compare_payload(
+                                 root, changed, assembled, **inputs), "rebound recipe")
+
+
+def _refuses_changed_payload() -> None:
+    with _package() as (root, receipt, assembled, inputs):
+        image = root / receipt["composed_image"]["image"]["path"]
+        original = image.read_bytes()
+        image.write_bytes(original[:-1])
+        try:
+            composition_packet_receipt._compare_payload(root, receipt, assembled, **inputs)
+        except package_artifacts.PackageError:
+            pass
+        else:
+            raise AssertionError("truncated local ELF accepted")
+        image.write_bytes(original)
+        object_path = root / receipt["composed_image"]["store"] / "objects" / f"{receipt['rx_sha256']}.bin"
+        object_path.write_bytes(b"changed")
+        try:
+            composition_packet_receipt._compare_payload(root, receipt, assembled, **inputs)
+        except package_artifacts.PackageError:
+            pass
+        else:
+            raise AssertionError("changed stored object accepted")
+
+
+def _refuses_wrong_active_pin() -> None:
+    pin = holdfast_pin.load_pin(ROOT)
+    other = "0" * 40 if pin["revision"] != "0" * 40 else "1" * 40
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        path = root / "receipt.json"
+        path.write_text(json.dumps({"q25ba_pin_revision": other}), encoding="utf-8")
+        _expect_packet_error("packet receipt active pin differs",
+                             lambda: composition_packet_receipt.verify_active(ROOT, path, root), "stale pin")
+
+
+def _retained_metadata() -> None:
+    with _package() as (root, receipt, assembled, inputs):
+        result = composition_packet_receipt._compare_payload(root, receipt, assembled, **inputs)
+        raw = package_artifacts.canonical(receipt)
+        # This fixture tests metadata comparisons, not real trace execution.
+        observations = {"scope": "synthetic-replay-fixture"}
+        result.update({"receipt_sha256": package_artifacts.digest(raw), "protected_entry_replay": observations})
+        recipe = (root / receipt["composed_image"]["recipe"]).read_bytes()
+
+        def compare(verification: dict[str, Any], recipe_bytes: bytes = recipe) -> dict[str, object]:
+            return composition_packet_receipt._compare_retained_metadata(
+                receipt, raw, verification, recipe_bytes, inputs["call_layout"],
+                root / "model/config/verifiedos.json", inputs["configuration"],
+                REVISION, REVISION, inputs["report_bytes"], observations, "a" * 64)
+
+        verified = compare(result)
+        ensure(verified["exact_elf_cas_replayed"] is False, "metadata-only validator claimed byte replay")
+        ensure(verified["production_admission"] is False, "metadata-only validator claimed production admission")
+        changed = copy.deepcopy(result)
+        changed["cas_objects"].pop(receipt["rx_sha256"])
+        _expect_packet_error("retained verification differs", lambda: compare(changed), "incomplete CAS inventory")
+        changed = copy.deepcopy(result)
+        changed["protected_entry_replay"] = {"scope": "different-replay"}
+        _expect_packet_error("retained verification differs", lambda: compare(changed), "different retained replay")
+        _expect_packet_error("retained recipe differs", lambda: compare(result, recipe + b"\n"),
+                             "changed recipe bytes")
+
+
+def cases() -> list[Case]:
+    return [
+        Case("composition-packet-receipt-matched", _matched),
+        Case("composition-packet-receipt-metadata-refusals", _refuses_metadata_drift),
+        Case("composition-packet-receipt-recipe-refused", _refuses_substituted_recipe),
+        Case("composition-packet-receipt-payload-refused", _refuses_changed_payload),
+        Case("composition-packet-receipt-stale-pin-refused", _refuses_wrong_active_pin),
+        Case("composition-packet-receipt-retained-metadata", _retained_metadata),
+    ]
