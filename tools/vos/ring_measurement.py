@@ -245,7 +245,8 @@ def _ring(value: Json, worlds: dict[str, ring_owner.World], window: Window,
                        window.end_tick - activations[-1].tick, activations)
 
 
-def analyze(capture_blob: bytes, expected_blob: bytes, root: Path) -> Analysis:
+def analyze(capture_blob: bytes, expected_blob: bytes, root: Path, *,
+            declaration_blob: bytes | None = None) -> Analysis:
     """Refuse malformed bindings; return finite-capture bound findings and exact rates."""
     expected = _object(_decode(expected_blob), IDENTITY_FIELDS | {"capture_sha256"}, "expected identity")
     capture = _object(_decode(capture_blob), {"schema_version", "complete", "identity", "window",
@@ -267,7 +268,8 @@ def analyze(capture_blob: bytes, expected_blob: bytes, root: Path) -> Analysis:
     capture_hash = hashlib.sha256(capture_blob).hexdigest()
     if _digest(expected["capture_sha256"], "expected/capture_sha256") != capture_hash:
         raise ValueError("capture_sha256 does not bind the supplied capture bytes")
-    declaration_blob = (root / ring_owner.DECLARATION).read_bytes()
+    if declaration_blob is None:
+        declaration_blob = (root / ring_owner.DECLARATION).read_bytes()
     declaration_hash = hashlib.sha256(declaration_blob).hexdigest()
     if _digest(capture["declaration_sha256"], "declaration_sha256") != declaration_hash:
         raise ValueError("declaration_sha256 does not bind the current ring declaration")

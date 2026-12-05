@@ -413,7 +413,8 @@ def _source_hashes() -> dict[str, str]:
     return {
         name: sha256((checkout / name).read_bytes()).hexdigest()
         for name in ("tools/vos/allocation_churn.py", "tools/vos/cli/allocation_churn.py",
-                     "tools/vos/jsonutil.py", "docs/implementation/contracts/roster-measurement.md")
+                     "tools/vos/jsonutil.py", "tools/vos/roster_measurement.py",
+                     "docs/implementation/contracts/roster-measurement.md")
     }
 
 

@@ -3531,69 +3531,6 @@ Proof.
   destruct H as [->|H]; [exact Epy | exact (IH H)].
 Qed.
 
-(*| discharges: R-05-004a, R-15-053a |*)
-Theorem linear_gadget_is_pini :
-  forall (g : Gadget) (dom : nat -> nat) (E : Expansion) (d : nat),
-    well_formed (gd_circuit g) = true ->
-    ShareDomainSeparated g dom ->
-    LocalExpansion E ->
-    PINI g E d.
-Proof.
-  intros g dom E d Hwf Hsds Hloc ps B Hw _.
-  set (doms := map_over (fun p => dom (p_wire p)) ps).
-  exists (fun _ k => mem_nat k doms). split.
-  - intros j _. unfold card_in.
-    apply Nat.leb_le.
-    pose proof (card_in_le_list g doms j) as Hle.
-    assert (Hlen : count_of doms = count_of ps).
-    { unfold doms. clear. induction ps as [|p r IH]; simpl; [reflexivity | f_equal; exact IH]. }
-    lia.
-  - intros a b Hagree.
-    apply identical_views_are_identically_distributed. intros tape.
-    unfold split_view. f_equal.
-    + unfold internal_view, probe_set.
-      apply support_map_ext. intros o Ho.
-      apply member_flat_map_over_inv in Ho. destruct Ho as [p [Hp Ho]].
-      assert (Hpw : p_wire p < wire_count (gd_circuit g)).
-      { clear -Hw Hp. unfold wires_exist in Hw.
-        induction ps as [|q r IH]; simpl in *; [contradiction|].
-        apply andb_prop in Hw. destruct Hw as [Hq Hr].
-        destruct Hp as [->|Hp]; [apply Nat.ltb_lt; exact Hq | apply IH; assumption]. }
-      destruct (le_domain E Hloc (gd_circuit g) dom p o Hwf Hpw (sds_gate g dom Hsds) Ho) as [How Hdomo].
-      assert (Hdom_in : mem_nat (dom (obs_wire o)) doms = true).
-      { rewrite Hdomo. unfold doms. clear -Hp.
-        induction ps as [|q r IH]; simpl in *; [contradiction|].
-        destruct Hp as [->|Hp]; simpl; [rewrite eqb_refl_nat; reflexivity|].
-        rewrite (IH Hp). destruct (Nat.eqb (dom (p_wire p)) (dom (p_wire q))); reflexivity. }
-      assert (Hag_o : forall j, j < gd_inputs g -> a j (dom (obs_wire o)) = b j (dom (obs_wire o))).
-      { intros j Hj. apply Hagree; [apply Nat.ltb_lt; exact Hj | |].
-        - apply Nat.ltb_lt. exact (sds_bound g dom Hsds (obs_wire o) How).
-        - unfold union_shares. rewrite Hdom_in. reflexivity. }
-      destruct o as [w t | w t]; simpl in *.
-      * apply (sds_value_depends_only_on_domain g dom a b tape t w Hwf Hsds How Hag_o).
-      * f_equal; apply (sds_value_depends_only_on_domain g dom a b tape _ w Hwf Hsds How Hag_o).
-    + unfold output_view, selected_outputs.
-      apply support_map_ext. intros k Hk.
-      pose proof (support_filter_true B (upto (gd_shares g)) k Hk) as HBk.
-      apply support_filter_member in Hk.
-      assert (Hk_lt : k < gd_shares g).
-      { revert Hk. generalize (gd_shares g) as n. intros n Hk.
-        unfold upto in *.
-        induction n as [|n IH]; simpl in *; [contradiction|].
-        assert (Happ : forall l1 l2 : list nat,
-          ProofSupport.Member k (app l1 l2) ->
-          ProofSupport.Member k l1 \/ ProofSupport.Member k l2).
-        { clear. induction l1 as [|x r1 IH1]; intros l2 H; simpl in *; [right; exact H|].
-          destruct H as [->|H]; [left; left; reflexivity|].
-          destruct (IH1 l2 H); [left; right; assumption | right; assumption]. }
-        destruct (Happ _ _ Hk) as [H1|[->|[]]]; [specialize (IH H1); lia | lia]. }
-      apply (sds_value_depends_only_on_domain g dom a b tape (gd_read g) (gd_out g k)
-               Hwf Hsds (sds_out_wire g dom Hsds k Hk_lt)).
-      intros j Hj. rewrite (sds_out g dom Hsds k Hk_lt).
-      apply Hagree; [apply Nat.ltb_lt; exact Hj | apply Nat.ltb_lt; exact Hk_lt |].
-      unfold union_shares. rewrite HBk. destruct (mem_nat k doms); reflexivity.
-Qed.
-
 (* =========================================================================
    Counting product measures and general sequential/parallel PINI, NI, and
    SNI composition theorems (R-05-004a, R-15-053a).
@@ -4866,6 +4803,80 @@ Proof.
   destruct (Hs ps B Hw Hord) as [I_dom [Hcnt Hsim]].
   exists (fun _ k => I_dom k). split; [|exact Hsim].
   intros j _. exact Hcnt.
+Qed.
+
+Lemma share_domain_separated_is_strong_pini :
+  forall (g : Gadget) (dom : nat -> nat) (E : Expansion) (d : nat),
+    well_formed (gd_circuit g) = true ->
+    ShareDomainSeparated g dom ->
+    LocalExpansion E ->
+    StrongPINI g E d.
+Proof.
+  intros g dom E d Hwf Hsds Hloc ps B Hw _.
+  set (doms := map_over (fun p => dom (p_wire p)) ps).
+  exists (fun k => mem_nat k doms). split.
+  - apply Nat.leb_le.
+    pose proof (card_in_le_list g doms 0) as Hle.
+    unfold card_in in Hle.
+    assert (Hlen : count_of doms = count_of ps).
+    { unfold doms. clear. induction ps as [|p r IH]; simpl; [reflexivity | f_equal; exact IH]. }
+    lia.
+  - intros a b Hagree.
+    apply identical_views_are_identically_distributed. intros tape.
+    unfold split_view. f_equal.
+    + unfold internal_view, probe_set.
+      apply support_map_ext. intros o Ho.
+      apply member_flat_map_over_inv in Ho. destruct Ho as [p [Hp Ho]].
+      assert (Hpw : p_wire p < wire_count (gd_circuit g)).
+      { clear -Hw Hp. unfold wires_exist in Hw.
+        induction ps as [|q r IH]; simpl in *; [contradiction|].
+        apply andb_prop in Hw. destruct Hw as [Hq Hr].
+        destruct Hp as [->|Hp]; [apply Nat.ltb_lt; exact Hq | apply IH; assumption]. }
+      destruct (le_domain E Hloc (gd_circuit g) dom p o Hwf Hpw (sds_gate g dom Hsds) Ho) as [How Hdomo].
+      assert (Hdom_in : mem_nat (dom (obs_wire o)) doms = true).
+      { rewrite Hdomo. unfold doms. clear -Hp.
+        induction ps as [|q r IH]; simpl in *; [contradiction|].
+        destruct Hp as [->|Hp]; simpl; [rewrite eqb_refl_nat; reflexivity|].
+        rewrite (IH Hp). destruct (Nat.eqb (dom (p_wire p)) (dom (p_wire q))); reflexivity. }
+      assert (Hag_o : forall j, j < gd_inputs g -> a j (dom (obs_wire o)) = b j (dom (obs_wire o))).
+      { intros j Hj. apply Hagree; [apply Nat.ltb_lt; exact Hj | |].
+        - apply Nat.ltb_lt. exact (sds_bound g dom Hsds (obs_wire o) How).
+        - unfold union_shares. rewrite Hdom_in. reflexivity. }
+      destruct o as [w t | w t]; simpl in *.
+      * apply (sds_value_depends_only_on_domain g dom a b tape t w Hwf Hsds How Hag_o).
+      * f_equal; apply (sds_value_depends_only_on_domain g dom a b tape _ w Hwf Hsds How Hag_o).
+    + unfold output_view, selected_outputs.
+      apply support_map_ext. intros k Hk.
+      pose proof (support_filter_true B (upto (gd_shares g)) k Hk) as HBk.
+      apply support_filter_member in Hk.
+      assert (Hk_lt : k < gd_shares g).
+      { revert Hk. generalize (gd_shares g) as n. intros n Hk.
+        unfold upto in *. induction n as [|n IH]; simpl in *; [contradiction|].
+        assert (Happ : forall l1 l2 : list nat,
+          ProofSupport.Member k (app l1 l2) ->
+          ProofSupport.Member k l1 \/ ProofSupport.Member k l2).
+        { clear. induction l1 as [|x r1 IH1]; intros l2 H; simpl in *; [right; exact H|].
+          destruct H as [->|H]; [left; left; reflexivity|].
+          destruct (IH1 l2 H); [left; right; assumption | right; assumption]. }
+        destruct (Happ _ _ Hk) as [H1|[->|[]]]; [specialize (IH H1); lia | lia]. }
+      apply (sds_value_depends_only_on_domain g dom a b tape (gd_read g) (gd_out g k)
+               Hwf Hsds (sds_out_wire g dom Hsds k Hk_lt)).
+      intros j Hj. rewrite (sds_out g dom Hsds k Hk_lt).
+      apply Hagree; [apply Nat.ltb_lt; exact Hj | apply Nat.ltb_lt; exact Hk_lt |].
+      unfold union_shares. rewrite HBk. destruct (mem_nat k doms); reflexivity.
+Qed.
+
+(*| discharges: R-05-004a, R-15-053a |*)
+Theorem linear_gadget_is_pini :
+  forall (g : Gadget) (dom : nat -> nat) (E : Expansion) (d : nat),
+    well_formed (gd_circuit g) = true ->
+    ShareDomainSeparated g dom ->
+    LocalExpansion E ->
+    PINI g E d.
+Proof.
+  intros g dom E d Hwf Hsds Hloc.
+  apply strong_pini_implies_pini.
+  exact (share_domain_separated_is_strong_pini g dom E d Hwf Hsds Hloc).
 Qed.
 
 

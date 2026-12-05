@@ -8,6 +8,13 @@ establish that a producer observed the machine completely or truthfully.
 
 ## Shared capture boundary
 
+When the M7.2 and M7.3 workload and observation interval coincide, collect
+their required producer observations in one execution of the accepted installed
+image. Project each capture from that execution and bind its own bytes and
+identity independently. Incomplete observations or distinct workload boundaries
+still require their own complete capture. Each instrument retains its own
+accounting and verdict.
+
 Each instrument reads a JSON capture and a separately supplied expected-identity
 JSON object. The latter contains `roster_revision`, `image_sha256`,
 `composition_sha256` and `capture_sha256`. The revision is a full Git object ID;

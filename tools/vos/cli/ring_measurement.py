@@ -11,6 +11,7 @@ from pathlib import Path
 from vos import corpus
 from vos import ring as ring_owner
 from vos.ring_measurement import SCOPE, analyze, project_scalar
+from vos.roster_measurement import read_inputs
 
 
 def _display(value: str) -> str:
@@ -64,29 +65,15 @@ def main(argv: list[str] | None = None) -> int:
     try:
         sources = {name: hashlib.sha256((root / name).read_bytes()).hexdigest()
                    for name in ("tools/vos/ring_measurement.py", "tools/vos/jsonutil.py",
-                                "tools/vos/cli/ring_measurement.py",
+                                "tools/vos/cli/ring_measurement.py", "tools/vos/roster_measurement.py",
                                 "tools/vos/ring.py", "tools/vos/schema.py", "docs/implementation/contracts/roster-measurement.md")}
         report["sources_sha256"] = sources
-        inputs: dict[str, bytes] = {}
-        read_errors: list[OSError] = []
-        for field, path in (("capture", args.capture), ("expected_identity", args.expected_identity),
-                            ("declaration", root / ring_owner.DECLARATION)):
-            try:
-                blob = path.read_bytes()
-            except OSError as error:
-                read_errors.append(error)
-            else:
-                inputs[field] = blob
-                report[f"{field}_sha256"] = hashlib.sha256(blob).hexdigest()
-        # A missing input cannot hide the fingerprints of other readable inputs.
-        # Keep the first read error in the same deterministic input order.
-        if read_errors:
-            raise read_errors[0]
-        capture_blob = inputs["capture"]
-        expected_blob = inputs["expected_identity"]
+        inputs = read_inputs((("capture", args.capture), ("expected_identity", args.expected_identity),
+                              ("declaration", root / ring_owner.DECLARATION)), report.__setitem__)
         # Preserve available byte identities even when analysis refuses. Roster,
         # image and composition identities are published only after validation.
-        result = analyze(capture_blob, expected_blob, root)
+        result = analyze(inputs["capture"], inputs["expected_identity"], root,
+                         declaration_blob=inputs["declaration"])
         report.update({"identity": result.identity, "capture_sha256": result.capture_sha256,
                        "expected_identity_sha256": result.expected_identity_sha256,
                        "declaration_sha256": result.declaration_sha256, "sources_sha256": sources})

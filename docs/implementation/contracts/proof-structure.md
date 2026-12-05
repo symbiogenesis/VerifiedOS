@@ -131,6 +131,18 @@ do not infer a speedup from shorter scripts. A measured regression requires
 investigation and correction before claiming performance acceptance. Pending
 hosted measurements remain pending evidence under the no-wait Guest CI handoff.
 
+## Share-domain proof reuse
+
+ProbingModel owns the uniform-domain result for share-separated gadgets. Move
+the existing stronger proof from BooleanComposition into ProbingModel and
+derive its ordinary PINI theorem through the existing implication. Keep
+BooleanComposition's exported lemma as an opaque compatibility theorem.
+Preserve the definitions, theorem types, requirement annotations, assumptions
+and distinguishing instances under the preservation boundary above. The hosted
+cold proof gate and reading comparison against the pre-change revision must
+confirm the existing declarations; the one new shared theorem is an expected
+inventory addition.
+
 ## Validation handoff
 
 Focused native comparison tools and extraction campaigns that stage one of the

@@ -8,6 +8,7 @@ from pathlib import Path
 
 from vos.allocation_churn import SCOPE, analyze, expected_identity
 from vos.jsonc import Json
+from vos.roster_measurement import read_inputs
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -23,22 +24,11 @@ def main(argv: list[str] | None = None) -> int:
         report["sources_sha256"] = {
             name: sha256((root / name).read_bytes()).hexdigest()
             for name in ("tools/vos/allocation_churn.py", "tools/vos/cli/allocation_churn.py",
-                         "tools/vos/jsonutil.py",
+                         "tools/vos/jsonutil.py", "tools/vos/roster_measurement.py",
                          "docs/implementation/contracts/roster-measurement.md")
         }
-        inputs: dict[str, bytes] = {}
-        read_errors: list[OSError] = []
-        for name, path in (("capture", args.capture), ("expected_identity", args.expected_identity)):
-            try:
-                inputs[name] = path.read_bytes()
-            except OSError as err:
-                read_errors.append(err)
-            else:
-                report[f"{name}_sha256"] = sha256(inputs[name]).hexdigest()
-        # Retain every readable input's actual byte identity even if the other
-        # read fails. The first error gives a deterministic refusal diagnostic.
-        if read_errors:
-            raise read_errors[0]
+        inputs = read_inputs((("capture", args.capture), ("expected_identity", args.expected_identity)),
+                             report.__setitem__)
         expected = expected_identity(inputs["expected_identity"])
         measured = analyze(inputs["capture"], expected)
         # A decoded expectation is not yet a matched capture identity. Publish

@@ -2220,6 +2220,17 @@ execution, pinned RTL device and persistence runs, and paired timing and peak
 memory checks as pending. Q2b records the selected comparison path and the
 missing source transport and machine-law inputs in its own cell.
 
+### Repeated validation work
+
+Five native C mutation suites share the support-object builder and mutation
+execution loop. RVFI carry selects witnesses before constructing the sampled
+mutations, and the width and device checks share the Verilator execution path.
+HoldFast reads exact Git object maps in bounded batches. Historical kernel-clock
+evidence binds its producing driver, and both roster measurement commands share
+ordered input snapshots. Paired hosted timing, memory and native RTL acceptance
+remain pending under the [performance contract](tools/performance.md).
+[Local evidence](docs/implementation/completion-log.md#repeated-validation-work)
+
 ### Gallina oracle failure reporting and walk completeness
 
 The [Gallina oracle maintenance](docs/implementation/completion-log.md#gallina-oracle-diagnostics-and-walk-completeness)
@@ -2233,6 +2244,13 @@ The [proof structure contract](docs/implementation/contracts/proof-structure.md)
 The contract's [further proof interfaces](docs/implementation/contracts/proof-structure.md#further-proof-interfaces) commission B-tree cases, named service/seeding conditions, codec composition, finite-roster completeness, compositional equality, support-local probability, crypto permutation laws, ordered admission verdicts, remaining shared laws and named service updates. Implemented clients use these interfaces. Source review preserves types, assumptions, behavior and refusals; native compilation, elaborated-reading comparison and proof-cost measurements remain pending. Dispatch cold Guest CI with the named base and finish without waiting. Source comparison establishes neither proof acceptance nor performance.
 
 Candidate corrections for the [failed Guest CI proof lane](https://github.com/symbiogenesis/VerifiedOS/actions/runs/41165278678) address collection-alias unfolding, an explicit induction argument, geometry reduction, the last-event binder and standard-library list lifting. Butterfly proofs use scripts from the [passing revision](https://github.com/symbiogenesis/VerifiedOS/actions/runs/41012232758). Source comparison preserves everything outside opaque bodies. Host CI, cold Guest CI and elaborated-reading comparison remain outstanding.
+
+The [share-domain proof reuse](docs/implementation/contracts/proof-structure.md#share-domain-proof-reuse)
+retains one stronger proof and the ordinary PINI corollary. Both affected modules
+compile in the locked local prover. Their existing elaborated readings agree,
+with one new shared lemma closed under the global context. Cold hosted proof
+acceptance, full reading comparison and cost measurements remain due.
+[Local evidence](docs/implementation/completion-log.md#repeated-validation-work)
 
 ## Model build assurance
 
