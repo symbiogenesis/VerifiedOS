@@ -431,9 +431,18 @@ gaps. Run-time peak storage and per-case cycles require separate observations.
 ### Qualified copy-service bytes
 
 `composer export-qualified-copy PREPARED TARGET` takes the retained
-`copy-package-input` and `copy-package-target` directories from the
-[qualified activation run](../../docs/implementation/retained-evidence/m71a-qualified-copy-activation-20261204/manifest.json).
-It checks the exact source closure and adapter bytes, joins the compiler
+`copy-package-input` and `copy-package-target` directories from the current
+qualified activation run. The sealed compiler rebuilt the package with the
+supervisor's physical-manifest reader in its source closure. Both fixed ELF
+images and every normalized retirement and effect matched the previous
+activation at the same placements.
+[Copy activation with the physical manifest producer](../../docs/implementation/retained-evidence/m71a-manifest-copy-activation-20261204/manifest.json), SHA256 `83e23394eed0b3b9fd2a894d52eb7f93f934e8557dc3f54487e367c3b1420f9d`.
+
+The [earlier qualification](../../docs/implementation/retained-evidence/m71a-qualified-copy-activation-20261204/manifest.json),
+SHA256 `a5c3798cc9ce8574e675077013b9047e0893bee880cdb2a3b2553ab04ed504de`,
+binds the two reference traces for this replay.
+
+The exporter checks the exact source closure and adapter bytes, joins the compiler
 provenance to the [Q39 qualification](../../docs/implementation/retained-evidence/q39/validator-repair-qualification-20261203/manifest.json),
 then reassembles the complete target stream. The RX bytes, empty initializer,
 instruction count and public ABI must agree with the lowering receipt. Both
