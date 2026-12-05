@@ -446,49 +446,6 @@ struct vos_storage_typed_attempt {
     struct vos_storage_typed_journal_frame frames[VOS_STORAGE_TYPED_MAX_JOURNAL_FRAMES];
 };
 
-struct vos_storage_typed_ops {
-    int (*node_encode)(const struct vos_node_geometry *geometry,
-                       const struct vos_typed_node *node,
-                       uint8_t *output, size_t length);
-    int (*node_decode)(const struct vos_node_geometry *geometry,
-                       uint64_t expected_id, uint64_t expected_generation,
-                       const uint8_t *bytes, size_t length,
-                       struct vos_typed_node *output);
-    int (*lookup)(const struct vos_tree_image *image,
-                  const struct vos_tree_limits *limits,
-                  uint64_t root, const struct vos_storage_typed_key *key,
-                  struct vos_storage_extent *output);
-    int (*lookup_path)(const struct vos_tree_image *image,
-                       const struct vos_tree_limits *limits,
-                       uint64_t root, const struct vos_storage_typed_key *key,
-                       struct vos_storage_extent *output);
-    int (*insert)(const struct vos_tree_arena *arena,
-                  const struct vos_tree_limits *limits,
-                  uint64_t root, uint64_t generation,
-                  const struct vos_storage_typed_key *key,
-                  const struct vos_storage_extent *extent,
-                  struct vos_tree_update_result *output);
-    int (*insert_batch)(const struct vos_tree_arena *arena,
-                        const struct vos_tree_limits *limits,
-                        uint64_t root, uint64_t generation,
-                        const struct vos_typed_tree_entry *entries,
-                        size_t entry_count,
-                        struct vos_tree_update_result *output);
-    int (*del)(const struct vos_tree_arena *arena,
-               const struct vos_tree_limits *limits,
-               uint64_t root, uint64_t generation,
-               const struct vos_storage_typed_key *key,
-               struct vos_tree_update_result *output);
-    int (*compact)(const struct vos_tree_arena *arena,
-                   const struct vos_tree_limits *limits,
-                   uint64_t root, uint64_t generation,
-                   struct vos_tree_update_result *output);
-    int (*key_encode)(const struct vos_storage_typed_key *key,
-                      uint8_t *bytes, size_t length);
-    int (*extent_encode)(const struct vos_storage_extent *extent,
-                         uint8_t *bytes, size_t length);
-};
-
 struct vos_storage_typed_store {
     uint32_t open;
     uint32_t crypto_slot;
@@ -502,7 +459,6 @@ struct vos_storage_typed_store {
     struct vos_crypto_core *crypto;
     vos_storage_typed_persistor persist;
     void *persistence;
-    struct vos_storage_typed_ops ops;
     uint8_t plain_arena[VOS_STORAGE_TYPED_MAX_ARENA_NODES * VOS_STORAGE_TYPED_MAX_BLOCK_BYTES];
     uint64_t plain_generations[VOS_STORAGE_TYPED_MAX_ARENA_NODES];
     uint8_t compact_scratch[2u * VOS_STORAGE_TYPED_MAX_ARENA_NODES * VOS_STORAGE_TYPED_MAX_BLOCK_BYTES];
@@ -518,7 +474,7 @@ struct vos_storage_typed_store {
     uint8_t active_limits_bytes[sizeof(struct vos_tree_limits)];
 };
 
-int vos_storage_typed_format_ops(struct vos_storage_typed_medium *medium,
+int vos_storage_typed_format(struct vos_storage_typed_medium *medium,
                                  struct vos_storage_typed_store *store,
                                  struct vos_crypto_core *crypto,
                                  uint32_t crypto_slot,
@@ -527,8 +483,7 @@ int vos_storage_typed_format_ops(struct vos_storage_typed_medium *medium,
                                  const struct vos_node_geometry *geometry,
                                  const struct vos_tree_limits *limits,
                                  uint64_t initial_generation,
-                                 uint64_t max_generation,
-                                 const struct vos_storage_typed_ops *ops);
+                                 uint64_t max_generation);
 
 int vos_storage_typed_attach_persistence(struct vos_storage_typed_store *store,
                                            vos_storage_typed_persistor persist,
@@ -546,12 +501,11 @@ int vos_storage_typed_publish(struct vos_storage_typed_store *store,
                                 uint32_t cut_point,
                                 uint64_t *acknowledged_generation);
 
-int vos_storage_typed_reopen_ops(struct vos_storage_typed_medium *medium,
+int vos_storage_typed_reopen(struct vos_storage_typed_medium *medium,
                                  struct vos_storage_typed_store *store,
                                  struct vos_crypto_core *crypto,
                                  uint32_t crypto_slot,
-                                 uint64_t expected_domain_id,
-                                 const struct vos_storage_typed_ops *ops);
+                                 uint64_t expected_domain_id);
 
 int vos_storage_typed_lookup(const struct vos_storage_typed_store *store,
                                uint64_t caller_domain,
@@ -603,60 +557,5 @@ int vos_storage_typed_read_device_extent(
     const struct vos_storage_typed_store *store, const struct vos_storage_typed_key *key,
     const uint8_t *bytes, size_t length,
     uint8_t *plaintext_out, size_t plaintext_capacity, size_t *length_out);
-
-static inline void vos_storage_typed_init_default_ops(struct vos_storage_typed_ops *ops)
-{
-    ops->node_encode = vos_typed_node_encode;
-    ops->node_decode = vos_typed_node_decode;
-    ops->lookup = vos_typed_tree_lookup;
-    ops->lookup_path = vos_typed_tree_lookup_path;
-    ops->insert = vos_typed_tree_insert;
-    ops->insert_batch = vos_typed_tree_insert_batch;
-    ops->del = vos_typed_tree_delete;
-    ops->compact = vos_typed_tree_compact;
-    ops->key_encode = vos_storage_typed_key_encode;
-    ops->extent_encode = vos_storage_extent_encode;
-}
-
-#ifndef VOS_STORAGE_TARGET
-static inline struct vos_storage_typed_ops vos_storage_typed_default_ops(void)
-{
-    struct vos_storage_typed_ops ops;
-    vos_storage_typed_init_default_ops(&ops);
-    return ops;
-}
-#endif
-
-static inline int vos_storage_typed_format(
-    struct vos_storage_typed_medium *medium,
-    struct vos_storage_typed_store *store,
-    struct vos_crypto_core *crypto,
-    uint32_t crypto_slot,
-    uint64_t domain_id,
-    uint64_t key_epoch,
-    const struct vos_node_geometry *geometry,
-    const struct vos_tree_limits *limits,
-    uint64_t initial_generation,
-    uint64_t max_generation)
-{
-    struct vos_storage_typed_ops ops;
-    vos_storage_typed_init_default_ops(&ops);
-    return vos_storage_typed_format_ops(medium, store, crypto, crypto_slot,
-                                        domain_id, key_epoch, geometry, limits,
-                                        initial_generation, max_generation, &ops);
-}
-
-static inline int vos_storage_typed_reopen(
-    struct vos_storage_typed_medium *medium,
-    struct vos_storage_typed_store *store,
-    struct vos_crypto_core *crypto,
-    uint32_t crypto_slot,
-    uint64_t expected_domain_id)
-{
-    struct vos_storage_typed_ops ops;
-    vos_storage_typed_init_default_ops(&ops);
-    return vos_storage_typed_reopen_ops(medium, store, crypto, crypto_slot,
-                                        expected_domain_id, &ops);
-}
 
 #endif

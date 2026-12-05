@@ -465,6 +465,7 @@ reopen, compaction, lookup and crash-cut decisions in the existing native
 storage controls. The durability callback remains a separate seam: this step
 neither supplies its installed target binding nor a protected crypto entry,
 qualified purecap execution or C-to-Gallina refinement.
+
 [Authenticated publication](src/storage_publish.c) now writes fixed
 eight-byte labels as little-endian scalar words. Its checkpoint and frame
 writers share those labels with the typed device decoder. The qualified
@@ -563,7 +564,8 @@ MMIO path under the qualified compiler.
 [Direct PIO development lowering](../../docs/implementation/retained-evidence/m53d-direct-pio-20261130/manifest.json),
 SHA256 `c5e84b0808fef66731e144252bdaae8d9b6944aa6df95118f0012d6c0c318263`.
 
-PIO reopen installs the canonical typed operation table and directly calls
+The earlier PIO reopen preflight installed the canonical typed operation table
+and directly called
 [the canonical decoder](src/typed_tree.c#vos_typed_node_decode) when reconstructing
 the protected extent boundary. The matched development compiler replay
 reproduces the old indirect-target refusal. The direct-call unit reaches the
@@ -573,10 +575,9 @@ zero. The target source closure still needs to supply the external
 implementations and composition-bound code authority.
 [Typed PIO decoder lowering replay](../../docs/implementation/retained-evidence/m53d-typed-pio-decoder-20261129/manifest.json), SHA256 `dabf41c50846edff4b19df5598f8954b05e213bed231026bbc2dfd59ca2b385d`.
 
-Installed sizing needs the exact targets and frames for the
-[typed publication operation table](include/vos_storage_publish.h) and the
-[persistence callback installed by PIO](src/storage_typed_pio.c). It also
-needs the separate crypto boundary, switcher and interrupt paths, and an
+Installed sizing needs the exact frames for the canonical typed publication
+routines and the [persistence callback installed by PIO](src/storage_typed_pio.c).
+It also needs the separate crypto boundary, switcher and interrupt paths, and an
 exactly representable stack capability for each installed storage instance.
 The [M8a composition](../../tools/composer/m8a-composition.json) still has no
 storage producer, entry, placement or imports.

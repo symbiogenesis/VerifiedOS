@@ -54,6 +54,7 @@ def scalar_resident_controls() -> None:
     source = (root / SOURCE).read_text(encoding="utf-8")
     dependencies = ("components/storage/src/node_image.c", "components/storage/src/tree_image.c",
                     "components/storage/src/tree_update.c", "components/storage/src/crypto_core.c",
+                    "components/storage/src/typed_entry.c", "components/storage/src/typed_tree.c",
                     "components/storage/src/storage_publish.c", "components/storage/src/resident_reads.c",
                     "kernel/src/effects.c", "kernel/src/context.c",
                     "components/supervisor/src/supervisor.c", "components/supervisor/src/effects.c",
