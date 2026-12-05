@@ -1,0 +1,68 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Replay the pinned Q25dd producer and independently observe both native IR exports."""
+
+import json
+import shutil
+import tempfile
+from pathlib import Path
+
+from vos import env, holdfast_native_ir, holdfast_pin, receipts, retained_evidence
+from vos import holdfast_pin_replay as replay
+
+
+def emit(holdfast_repo: Path, revision: str, menhir_revision: str, work: Path) -> None:
+    """Keep the external source and intermediate representations in the native lane."""
+    source, build = replay.prepare_holdfast_clone(
+        holdfast_repo, revision, work, replay.DEFAULT_MENHIR_CACHE, menhir_revision,
+    )
+    variables = replay._holdfast_env(work, build_root=build)
+    run = replay._run_holdfast_cli(source, ["holdfast-parser", "check-native-ir"], env=variables)
+    if run.returncode:
+        raise ValueError(f"HoldFast native IR replay failed ({run.returncode}):\n{run.stdout}\n{run.stderr}")
+    report = json.loads(run.stdout)
+    replay._write_json(work / "native-stage0-ir.json", report)
+    for name in ("first_slice", "copy_service"):
+        client = replay._run_holdfast_probe(
+            source,
+            "import json, sys\nfrom pathlib import Path\n"
+            "from toolchain.native_stage0_ir import lower_source_to_stage0_ir\n"
+            "print(json.dumps(lower_source_to_stage0_ir(Path.cwd(), Path(sys.argv[1]))))",
+            [f"examples/{name}.hf"], env=variables,
+        )
+        (work / f"{name}-ir.json").write_bytes(holdfast_native_ir._canonical(client) + b"\n")
+
+
+def stage(root: Path, holdfast_repo: Path) -> dict[str, object]:
+    """Export only the checked report, observations and bindings to the checkout."""
+    pin = holdfast_pin.load_pin(root)
+    inputs = holdfast_native_ir.active_inputs(root)
+    if inputs["holdfast_revision"] != pin["revision"]:
+        raise ValueError("active HoldFast revision changed before native replay")
+    lane = env.lane_root(env.lane_of(root)) / "native-ir"
+    lane.mkdir(parents=True, exist_ok=True)
+    work = Path(tempfile.mkdtemp(prefix=f"{pin['revision'][:7]}-", dir=lane))
+    emit(holdfast_repo, pin["revision"], pin["menhir_fork_revision"], work)
+    for path, digest in inputs["sources_sha256"].items():
+        if receipts.digest(work / "source" / path) != digest:
+            raise ValueError(f"native producer input differs from the verified Q25ba handoff: {path}")
+    report = work / "native-stage0-ir.json"
+    clients = {name: (work / f"{name}-ir.json").read_bytes() for name in ("first_slice", "copy_service")}
+    observed = holdfast_native_ir.observe_documents(report.read_bytes(), clients)
+    observation = work / "native-observations.json"
+    replay._write_json(observation, observed)
+    bindings = work / "input-bindings.json"
+    replay._write_json(bindings, {
+        **inputs, "report_sha256": receipts.digest(report), "observations_sha256": receipts.digest(observation),
+        "client_ir_sha256": observed["client_ir_sha256"],
+    })
+    members = [retained_evidence.Member(path, path.name) for path in (report, observation, bindings)]
+    bundle = retained_evidence.produce(work, "native-ir", members, note=Path("native-ir.md"))
+    checked = holdfast_native_ir.verify_active(root, bundle.manifest, bundle.sha256, ir_dir=work)
+    staging = root / "out" / "holdfast-native-ir"
+    staging.mkdir(parents=True, exist_ok=True)
+    export = Path(tempfile.mkdtemp(prefix=f"{pin['revision'][:7]}-", dir=staging))
+    target = export / "bundle"
+    pending = export / "pending"
+    shutil.copytree(bundle.manifest.parent, pending)
+    pending.rename(target)
+    return {"staging_manifest": str(target / "manifest.json"), "native_work": str(work), "verification": checked}
