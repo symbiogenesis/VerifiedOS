@@ -197,7 +197,7 @@ signature authentication, silicon qualification, measured laptop performance or
 promotion of a generation. The release packaging and admission instruments keep
 their existing separate decisions.
 
-The reader receives five independent byte inputs: a reviewed expectation
+The reader receives five independent inputs: a reviewed expectation
 and its independently supplied SHA-256, the candidate manifest, the named
 configuration artifacts, and the named evidence receipts. The expectation is
 not reconstructed from the candidate. All three JSON record kinds carry
@@ -240,5 +240,6 @@ independent review. A structural pass always has `production_release: false`.
 reviewed expectation and replay the actual admission, proof, physical,
 workload and extension witnesses. It still owes the R-18-004f quarantined
 trial, checked reuse on changed dependencies, independent review and power-safe
-promotion. The fixture reader is not imported by the default check or release
-loop and does not authorize enabling either decision.
+promotion. The [fixture reader](../../../tools/quarantine/release_dossier.py)
+is not imported by the default check or release loop and does not authorize
+enabling either decision.
