@@ -288,7 +288,8 @@ def _canonical_checked_set_order() -> None:
                            "ordered scan changed bytes, root or exact membership")
                     observed += 1
                 else:
-                    _refused(lambda: admission.restore(snapshot, current), "unique and canonically ordered")
+                    _refused(lambda snapshot=snapshot, current=current: admission.restore(snapshot, current),
+                             "unique and canonically ordered")
     ensure(observed == 16, "canonical corpus did not cover every subset")
 
 
@@ -309,7 +310,7 @@ def _checked_set_count_boundaries() -> None:
                 (b"VOSPKG1\0" + (count + 1).to_bytes(4, "little"), "exact byte population"),
                 (b"VOSPKG1\0" + (count + 1).to_bytes(4, "little") + payload + count.to_bytes(64, "big"),
                  "malformed or over-limit")):
-            _refused(lambda: admission.restore(malformed, _Current(_sha(malformed))), phrase)
+            _refused(lambda malformed=malformed: admission.restore(malformed, _Current(_sha(malformed))), phrase)
 
 
 def _fresh_failures_do_not_publish() -> None:
