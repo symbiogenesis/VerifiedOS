@@ -1,0 +1,63 @@
+{
+  "source_revision": "be59cb1291c4e58a6b724342cc8ce6f6e93288cd",
+  "source_sha256": {
+    "kernel/test/elastic_table_target.c": "a9ccaf1b8781fec599310042e2e68938c75e41ff474d0185646e28aa15661347",
+    "kernel/src/elastic_table.c": "4390388ee38656d813123dfc5d61c1211a1aeec5833ccd0d4f48a021cec57df0",
+    "kernel/src/executive.c": "18468b18d37b35e1ec6c2c8163946dec44f24c588579f902e0146703fc091403",
+    "kernel/include/vos_elastic_exec.h": "67358ae3feaf455c9b873f2bef391df836633ae8379024865efe6e41d44b76c6",
+    "kernel/include/vos_kernel.h": "ed1c0d71d198d501501340b6c9f38e3f5e5b1e59c2384abe5d20621fd474d908",
+    "kernel/include/vos_platform.h": "23eeb34f4c6c239391dbec8a304a9eb0af0aa4b55153b633b523478bfcbaf2b0"
+  },
+  "profile_sha256": "7ff6f9dec6fbe0c164d52eea4862cc2cd29fd5d73fe59f498ca6011a1b6f88c2",
+  "compiler_config_sha256": "e0efcb8f02d749b406ed243e21408307f2189af136ae562a48b0d2044581550f",
+  "model_receipt_sha256": "75921002c06f2483b19a16bf326745aafc86ce36897ba3fd891d52d8571592c7",
+  "validated_model": {
+    "schema": 1,
+    "validator": "vos.kernel_restore.require_build",
+    "bundled_model_tests": "passed",
+    "full_model_acceptance": "passed",
+    "environment_note": "exact schema 1 receipt"
+  },
+  "image_sha256": "ad6490d464f7b33b66dcb217808916868e8207a5a5005594f5be3573a8ca226e",
+  "controls": [
+    {
+      "name": "accept-changed-geometry",
+      "change": [
+        "a->width != b->width || a->offset != b->offset ||",
+        "a->offset != b->offset ||"
+      ],
+      "exit": 4,
+      "trace_records": 28280,
+      "trace_sha256_prefix": "bd193847b3bcb333",
+      "elf_sha256": "db7a430788927b6e9c069864f2cb995d3cb91a90d3c891ba2f77452d3018d528",
+      "image_bytes": 30560,
+      "assembly_sha256": "c0de87c277e92ca8bf7e9ca7c0b7e66fbc228711ada583dfa144b840996c37d7"
+    },
+    {
+      "name": "install-before-frame-wrap",
+      "change": [
+        "te->exec.cursor == 0u && te->has_pending_swap",
+        "te->has_pending_swap"
+      ],
+      "exit": 6,
+      "trace_records": 30741,
+      "trace_sha256_prefix": "dea3aff92533cabd",
+      "elf_sha256": "dc5a0b275282e0d4b4f8751300b53457ea013b8cebe16802918b5919fcc4976d",
+      "image_bytes": 30568,
+      "assembly_sha256": "d4687637d784da2b64cdc29b33c862ff84beff8cbf90e01af71355c18dff9ceb"
+    },
+    {
+      "name": "publish-on-clock-exhaustion",
+      "change": [
+        "if (!vos_exec_advance(&te->active_frame, &te->exec)) {",
+        "if (!vos_exec_advance(&te->active_frame, &te->exec) && !te->has_pending_swap) {"
+      ],
+      "exit": 9,
+      "trace_records": 37900,
+      "trace_sha256_prefix": "4fb164bdb3e8f798",
+      "elf_sha256": "b1268811d78203bdc63d32e00b058be8f5f3b909edfee86f02c36d7759bdf47d",
+      "image_bytes": 30656,
+      "assembly_sha256": "cf3a71391caf0af53ea8436f54cf5e15ccb9a2d7c97399715d8e20ce4139056b"
+    }
+  ]
+}

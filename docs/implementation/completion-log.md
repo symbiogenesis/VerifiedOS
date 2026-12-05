@@ -4680,6 +4680,18 @@ Calibration: recorded 0.1 h actual (`agent-parallel`; ~4.5 min measured worker d
 
 Landed: Tier A. Local host compilation, ASan/UBSan EEVDF oracle checks, and mutant testing passed; on-target hardware scheduling and trap integration remain under `M4.4b-ii-b`.
 
+<a id="m44b-ii-c-qualify-elastic-schedule-table-operations-on-purecap"></a>
+
+### M4.4b-ii-c · Qualify elastic schedule-table operations on purecap
+
+**Archived estimate** · M4 · 0.2 h actual · agent-parallel
+
+The [table implementation](../../kernel/src/elastic_table.c) is independently compilable from the context restore code. At `be59cb12`, the sealed Q39 compiler lowered the [three-slot driver](../../kernel/test/elastic_table_target.c), and Sail returned HTIF 0 after 39,370 commit records. The complete retained M8a simulator receipt matches the 769 model input hashes and simulator bytes. The driver preserves the reserved tenant and slot geometry, refuses changed geometry, reserved occupancy, tenant multiplicity and table order, and preserves the staged selection through refusals. It holds the active table through the frame, installs the staged table and rung together on wrap, exercises a distinct pre-admitted rung, and preserves both selections on clock exhaustion. The three compiled mutants fail at the geometry, early install and clock-exhaustion checks. All three focused host cases passed, including native sanitizer and mutation controls. [Purecap schedule-table replay](retained-evidence/m44b-elastic-table-20261204/manifest.json), SHA256 `83b6dfcf0594c2196635922fb7da62d67b07a294eb4fa92f42c56d80847ce20e`.
+
+The accepted boundary is the standalone table state transition. M4.4b-ii-b retains installed dispatch, group rotation, hardware restore and `vmclear` execution, and the Q34 desktop joins. The original table allocation was 0.3 h, range 0.2–0.4, within M4.4b-ii-b's former 0.6–1.2 h range.
+
+Landed: Tier A. Reviewed the original control scope, exact input bindings, target checks and their refusal results.
+
 <a id="m53d-i-realize-authenticated-typed-storage-publication-and-two-instance-separation-in-c"></a>
 
 ### M5.3d-i · Realize authenticated typed storage publication and two-instance separation in C
