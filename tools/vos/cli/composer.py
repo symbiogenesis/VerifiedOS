@@ -82,6 +82,11 @@ def _build_record(root: Path, args: argparse.Namespace) -> None:
 
     if checking:
         record = production._decode_json(root / transport, snapshots[transport])
+        if args.installed_layout:
+            layout = production.inspect_installed_layout(root, args.source, record, outputs, graph, image)
+            recheck_transport()
+            print(composer.canonical_bytes(layout).decode(), end="")
+            return
         production.validate_build_record(root, args.source, record, outputs, graph, image)
         recheck_transport()
         print("ok composer: production build record binds current bytes; admission remains open")
@@ -188,6 +193,8 @@ def main(argv: list[str] | None = None) -> int:
             build.add_argument("--output", required=True)
         else:
             build.add_argument("--record", required=True)
+            build.add_argument("--installed-layout", action="store_true",
+                               help="inventory all physical loads against a fully placed boot recipe")
     promote = commands.add_parser("promote", suggest_on_error=True, help="check production admission readiness (currently refused)")
     promote.add_argument("source")
     commands.add_parser("compare", suggest_on_error=True, help="compare the executable filter with source predicate readings")
