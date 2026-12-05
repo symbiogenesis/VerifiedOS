@@ -273,6 +273,44 @@ campaign above supplies M4.4a's boot and dispatch evidence.
 - **A pointer result that is null on one path and an address on another is refused.** A static function with an `if (...) { return 0; } return p;` shape fails at LTL with *use of undefined, overlapping or inconsistent location*, and comparing such a result with a live address fails at Clight with *comparison requires one retained source allocation or null*. `partition.c` therefore returns a partition index rather than an optional extent pointer.
 - **A `void *` slot holding a stack object's capability is refused** with *missing or incompatible retained object origin*, although the source-value contract admits an object pointer through `void *` and back. `void *` is the one C type that can hold any saved capability, so the smoke names a typed slot through `VOS_TARGET_SLOT` and the kernel's own slot type stays `void *`.
 
+The [elastic image verifier](src/elastic_exec.c#vos_elastic_verify_restore)
+compares each saved register's exact value and validity tag on the host. Its
+target branch requires `cseqx`, the model's full-capability equality operation,
+not ordinary source pointer equality or cursor equality. The host controls
+change each value and each tag separately with the complete receipt unchanged.
+Neither the comparison nor the receipt observes an executed hardware restore.
+
+The Q39 `qual-v2-1` compiler (SHA256
+`72f7895dafb721732fbc31c8cd48fd0ac9d900dadc4f704405a5bd5d133cce7a`)
+with `compcert.ini` SHA256
+`e0efcb8f02d749b406ed243e21408307f2189af136ae562a48b0d2044581550f`,
+[the profile](../model/config/verifiedos.json) SHA256
+`7ff6f9dec6fbe0c164d52eea4862cc2cd29fd5d73fe59f498ca6011a1b6f88c2`
+and the `{"target_hart":0}` composition rejected an isolated call with
+`typed scalar refusal [Clight]: external call has no admitted implementation`.
+The probe used `-fverifiedos-typed`, `-fverifiedos-profile`,
+`-fverifiedos-composition` and `-S`:
+
+```c
+extern unsigned long cseqx(const void *, const void *);
+int main(void) {
+  long a = 1;
+  long b = 2;
+  if (cseqx(&a, &a) != 1) return 1;
+  if (cseqx(&a, &b) != 0) return 2;
+  return 0;
+}
+```
+
+The full source, with `-fstruct-passing`, now reaches
+`typed scalar refusal [Clight]: variadic/unprototyped/aggregate convention`
+instead of accessing host-only capability fields. These are compilation
+refusals, not target execution or qualified lowering. The typed compiler still
+needs an admitted exact comparison and supported calling convention; the
+hardware restore path must also observe the actual merged-register and CSR
+state, including any non-null untagged values not expressible as scalar source
+pointers. M4.4b-ii-b remains open.
+
 ## Private bounded copy loans
 
 [copy_loan.c](src/copy_loan.c) and [the target helpers](../tools/vos/copy_loan.py)

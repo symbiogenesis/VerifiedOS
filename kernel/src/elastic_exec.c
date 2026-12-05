@@ -185,6 +185,24 @@ static void record_full_restore(const struct vos_machine *m, const struct vos_co
   }
 }
 
+/* Exact equality of the saved image, not source-level pointer equality:
+ * [scalar source-value contract](../../docs/implementation/contracts/compiler-source-values.md#3-pointer-arithmetic-and-comparison).
+ * The target must lower the named full-capability equality primitive;
+ * without an admitted implementation the contained compiler refuses the call.
+ * This checks C image records, not actual restored hardware state. */
+#if !defined(VOS_HOST_MODEL)
+extern unsigned long cseqx(const void *left, const void *right);
+#endif
+
+static int saved_register_equal(vos_cap_t left, vos_cap_t right)
+{
+#if defined(VOS_HOST_MODEL)
+  return left.value == right.value && left.tag == right.tag;
+#else
+  return cseqx(left, right) == 1u;
+#endif
+}
+
 enum vos_elastic_status vos_elastic_verify_restore(const struct vos_machine *m,
                                                    const struct vos_context *succ,
                                                    const struct vos_context *pre,
@@ -201,7 +219,7 @@ enum vos_elastic_status vos_elastic_verify_restore(const struct vos_machine *m,
     return VOS_ELASTIC_ERR_INCOMPLETE_RESTORE;
   }
   for (uint32_t r = 0u; r < VOS_REGISTER_COUNT; ++r) {
-    if (post->reg[r].value != succ->reg[r].value || post->reg[r].tag != succ->reg[r].tag) {
+    if (!saved_register_equal(post->reg[r], succ->reg[r])) {
       return VOS_ELASTIC_ERR_INCOMPLETE_RESTORE;
     }
   }
