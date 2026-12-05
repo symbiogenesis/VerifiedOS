@@ -126,16 +126,19 @@ the first-slice and copy-service evaluations during that work.
 
 ### VerifiedOS inputs for native IR review
 
-The Stage 0 replay at the pilot pin binds the packet validator and copy-service sources,
-the lowering, and the Rocq module to the live Q25dd handoff. The binding covers
-the reviewed scalar profile, model configuration and purecap ABI. The report
-reproduces `e7a3387` byte for byte.
+The Stage 0 replay at pilot pin `3969cf3` binds the packet validator and
+copy-service sources, the lowering, and the Rocq module to the verified live
+Q25dd handoff. The binding covers the reviewed scalar profile, model
+configuration and purecap ABI. The report reproduces the
+[comparison at `94a5d88`](../retained-evidence/holdfast-native-ir-94a5d88-20261204/manifest.json),
+SHA256 `6567e627e0e917711f6e82221f1ce895d864b4443162cf3447bbfbafa2f36d35`,
+byte for byte.
 
 The replay checks both clients across nine IR rule families with zero unknown sites and byte-identical
 proof erasure. Rocq and `rocqchk` check eight theorems with zero axioms. All five
 controls refuse, covering an unknown operation, widened capability bounds, a
 capability spill to an integer slot, an unbounded loop, and a missing loan
-restoration on error. [Pinned Q25dd Stage 0 replay at `94a5d88`](../retained-evidence/holdfast-native-ir-94a5d88-20261204/manifest.json), SHA256 `6567e627e0e917711f6e82221f1ce895d864b4443162cf3447bbfbafa2f36d35`.
+restoration on error. [Pinned Q25dd Stage 0 replay at `3969cf3`](../retained-evidence/holdfast-native-ir-3969cf3-20261204/manifest.json), SHA256 `f5123c7367a199835d0697fc59ebaaccacd3c16d1dd41a30c77860bd950a8212`.
 
 The trial checks the abstract Rocq evaluator separately from the two clients'
 lowered IR. Q25dd still needs a checked interpretation of those emitted terms.
