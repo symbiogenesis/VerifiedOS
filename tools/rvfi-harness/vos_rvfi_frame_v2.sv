@@ -91,6 +91,9 @@ module vos_rvfi_frame_v2 #(
       automatic logic [63:0] next_retired = retired;
       automatic logic [63:0] next_effects = effects;
       for (int port = 0; port < int'(NRET); port++) begin
+        if (!valid_i[port] && !trap_i[port] && effect_count_i[port] != 0) begin
+          $fatal(1, "version 2 effect without an owning retirement");
+        end
         if (valid_i[port] || trap_i[port]) begin
           automatic string order_text = $sformatf("%h", order_i[port]);
           automatic string fetch = $sformatf("%h %h %h", pc_i[port], next_pc_i[port],

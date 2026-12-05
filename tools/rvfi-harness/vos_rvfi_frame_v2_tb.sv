@@ -43,6 +43,7 @@ module vos_rvfi_frame_v2_tb;
     tick();
     rst_n = 1'b1;
     valid = '0;
+    if ($test$plusargs("unattached-effect")) effect_count[0] = 1;
     tick();
 
     valid[0] = 1'b1;
@@ -91,7 +92,7 @@ module vos_rvfi_frame_v2_tb;
     order[1] = 64'd3;
     pc[1] = 64'h80000104;
     next_pc[1] = 64'h80000108;
-    effect_count[1] = '0;
+    effect_count = '0;
     finish = 1'b1;
     tick();
     tick();
