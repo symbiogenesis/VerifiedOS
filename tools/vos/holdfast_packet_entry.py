@@ -6,9 +6,17 @@ import json
 import re
 import struct
 from pathlib import Path
-from typing import cast
+from typing import Any, cast
 
-from vos import boot, dialect, image, package_artifacts, trace
+from vos import (
+    boot,
+    composition_packet,
+    dialect,
+    holdfast_packet_caller,
+    image,
+    package_artifacts,
+    trace,
+)
 from vos.jsonutil import unique_object
 
 _SCOPE = "compiled-development-protected-packet-entry"
@@ -122,7 +130,8 @@ def _observe_result(
         raise ValueError("raw validator did not store a fresh FramingShort result")
 
 
-def _replay_case(directory: Path, name: str, case: dict[str, object]) -> dict[str, object]:
+def _replay_case(directory: Path, name: str, case: dict[str, object],
+                 layout: dict[str, Any] | None) -> dict[str, object]:
     symbols = _object(case.get("symbols"), f"{name}.symbols")
     addresses = {role: _address(symbols.get(symbol), symbol) for symbol, role in _ENTRIES.items()}
     entries = {pc: role for role, pc in addresses.items()}
@@ -175,11 +184,14 @@ def _replay_case(directory: Path, name: str, case: dict[str, object]) -> dict[st
     if case.get("packet_capability_length") != packet_length:
         raise ValueError(f"{name}: report disagrees with the expected packet capability length")
     _observe_result(lines, addresses, executable, symbols, result, outcome, packet_length)
+    if layout is not None:
+        holdfast_packet_caller.observe(lines, name, addresses["guard"], addresses["resume"], result, layout)
     return {"outcome": outcome, "packet_capability_length": packet_length, "retired": projection.retired,
             "trace_digest": projection.trace_digest}
 
 
-def replay(report: Path, expected_sha256: str, producer_revision: str) -> dict[str, object]:
+def replay(report: Path, expected_sha256: str, producer_revision: str, *,
+           call_layout: bytes | None = None) -> dict[str, object]:
     """Verify a selected development report and replay all three exact image observations."""
     raw = _read_bound(report, expected_sha256)
     record = _object(json.loads(raw, object_pairs_hook=unique_object), "report")
@@ -194,9 +206,13 @@ def replay(report: Path, expected_sha256: str, producer_revision: str) -> dict[s
     cases = _object(record.get("cases"), "cases")
     if cases.keys() != _OUTCOMES.keys():
         raise ValueError("packet entry report requires short, overlap and truncated cases")
+    layout = None
+    if call_layout is not None:
+        composition_packet._call_layout_digest(call_layout)
+        layout = json.loads(call_layout, object_pairs_hook=unique_object)
     return {
         "scope": _SCOPE,
         "producer_revision": producer_revision,
         "report_sha256": expected_sha256,
-        "cases": {name: _replay_case(report.parent, name, _object(cases[name], name)) for name in _OUTCOMES},
+        "cases": {name: _replay_case(report.parent, name, _object(cases[name], name), layout) for name in _OUTCOMES},
     }

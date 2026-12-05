@@ -11,6 +11,7 @@ from vos import (
     composition_packet,
     fixed_boot,
     fixed_composition,
+    holdfast_packet_caller,
     holdfast_packet_entry,
     holdfast_pin,
     holdfast_pin_replay,
@@ -185,7 +186,7 @@ def _compare_payload(
     }
 
 
-def _active_inputs(root: Path) -> tuple[str, str, bytes, dict[str, Any]]:
+def _active_inputs(root: Path) -> tuple[str, str, bytes, dict[str, Any], Path, dict[str, Any]]:
     pin = holdfast_pin.load_pin(root)
     revision, manifest_path, manifest, _, _, _ = holdfast_pin_replay._resolve_baseline_bundle(
         root / holdfast_pin.EVIDENCE_REL, pin, "q25ba")
@@ -198,7 +199,7 @@ def _active_inputs(root: Path) -> tuple[str, str, bytes, dict[str, Any]]:
     _equal(protected.get("report_sha256"), digest, "active protected report")
     replay = holdfast_pin_replay._bundle_member_json(
         manifest_path.parent, manifest, "protected-entry-replay.json")
-    return pin["revision"], revision, active_report, replay
+    return pin["revision"], revision, active_report, replay, manifest_path.parent, manifest
 
 
 def _bases(receipt: Mapping[str, Any]) -> list[int]:
@@ -211,7 +212,7 @@ def _bases(receipt: Mapping[str, Any]) -> list[int]:
 
 def verify_active(root: Path, receipt_path: Path, protected_directory: Path) -> dict[str, object]:
     """Check an existing composed package against the active pin and local protected replay bytes."""
-    pin_revision, revision, active_report, recorded_replay = _active_inputs(root)
+    pin_revision, revision, active_report, recorded_replay, _, _ = _active_inputs(root)
     digest = package_artifacts.digest(active_report)
     raw = receipt_path.read_bytes()
     receipt = _object(json.loads(raw, object_pairs_hook=unique_object), "receipt")
@@ -219,14 +220,14 @@ def verify_active(root: Path, receipt_path: Path, protected_directory: Path) -> 
     _equal(receipt.get("producer_revision"), revision, "producer revision")
     _equal(receipt.get("protected_report_sha256"), digest, "protected report")
     bases = _bases(receipt)
-    replay = holdfast_packet_entry.replay(protected_directory / "report.json", digest, revision)
+    layout = (root / composition_packet.CALL_LAYOUT_REL).read_bytes()
+    replay = holdfast_packet_entry.replay(protected_directory / "report.json", digest, revision, call_layout=layout)
     _equal(replay, recorded_replay, "protected entry replay")
     stream, report = composition_packet.extract_protected_stream(
         protected_directory, expected_revision=revision, report_bytes=active_report)
     configuration_path = root / "model/config/verifiedos.json"
     configuration = configuration_path.read_bytes()
     _equal(package_artifacts.digest(configuration), report["producers"]["configuration"]["sha256"], "configuration")
-    layout = (root / composition_packet.CALL_LAYOUT_REL).read_bytes()
     assembled = composition_packet.assemble_standalone(
         stream, base=bases[0], check_placements=bases[1:], configuration_path=configuration_path,
         elf_checks=[(protected_directory / f"{case}.elf", detail["guard_pc"])
@@ -253,8 +254,8 @@ def verify_active(root: Path, receipt_path: Path, protected_directory: Path) -> 
 
 
 def verify_retained(root: Path, manifest_path: Path, expected_manifest_sha256: str) -> dict[str, object]:
-    """Check active, manifest-bound metadata only; exact ELF/CAS replay requires native payloads."""
-    pin_revision, revision, active_report, recorded_replay = _active_inputs(root)
+    """Verify package metadata and retained caller traces. ELF/CAS replay requires native payloads."""
+    pin_revision, revision, active_report, recorded_replay, q25ba_dir, q25ba_manifest = _active_inputs(root)
     manifest_path = manifest_path.absolute()
     if (not manifest_path.is_relative_to(root.resolve() / holdfast_pin.EVIDENCE_REL)
             or manifest_path.name != "manifest.json" or manifest_path.resolve() != manifest_path):
@@ -287,9 +288,19 @@ def verify_retained(root: Path, manifest_path: Path, expected_manifest_sha256: s
     configuration_path = root / "model/config/verifiedos.json"
     configuration = configuration_path.read_bytes()
     recipe = read(manifest_path.parent, manifest, "recipe.json")
-    return _compare_retained_metadata(
+    result = _compare_retained_metadata(
         receipt, receipt_raw, verification, recipe, layout, configuration_path, configuration,
         pin_revision, revision, active_report, recorded_replay, expected_manifest_sha256)
+    cases = json.loads(active_report, object_pairs_hook=unique_object)["cases"]
+    _equal(sorted(cases), ["overlap", "short", "truncated"], "retained caller cases")
+    idl = json.loads(layout, object_pairs_hook=unique_object)
+    callers = {}
+    for name, case in cases.items():
+        raw = read(q25ba_dir, q25ba_manifest, f"{name}.sail.log.gz")
+        _equal(package_artifacts.digest(raw), case["log_sha256"], f"{name} caller trace")
+        callers[name] = holdfast_packet_caller.observe(
+            raw.decode("utf-8").splitlines(), name, case["guard_pc"], case["resume_pc"], case["result_address"], idl)
+    return {**result, "development_caller_traces": callers}
 
 
 def _compare_retained_metadata(

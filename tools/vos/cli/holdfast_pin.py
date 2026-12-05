@@ -173,7 +173,7 @@ def _cmd_packet_package(root: Path, args: argparse.Namespace) -> int:
             raise ValueError("expected revision differs from the active Q25ba protected-entry producer")
         if report_sha != expected_sha:
             raise ValueError("local protected-entry report SHA-256 differs from the active Q25ba replay")
-        holdfast_packet_entry.replay(report_path, expected_sha, producer_revision)
+        holdfast_packet_entry.replay(report_path, expected_sha, producer_revision, call_layout=call_layout_bytes)
         expected_revision = producer_revision
 
     stream, report = composition_packet.extract_protected_stream(
