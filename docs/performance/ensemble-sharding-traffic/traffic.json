@@ -1,5 +1,5 @@
 {
- "predicate": "the per-step link traffic of one decode step of a dense model sharded over the members named, derived from the geometry of the named static-<quant>.json (hidden width token_embd.ne[0], layer count n_layers, matrix bytes block_bytes less the per-layer f32 norms, head bytes token_embd.weight read whole because the head is tied, FFN width from layer 0's ffn_gate.weight bytes at q4_K's 144 bytes per 256 elements over the hidden width) at this report's declared activation width, frame payload, topology and collective algorithm, at R-18-004a(vii)'s five tokens per second and 8,192-token context; the KV bytes per token are derived from n_head_kv 8 and n_embd_head 128, which the static file does not carry and which are read from inference-demand section 3, that section being their owner, and agree by arithmetic with inference-demand section 5's 147,456 bytes at f16 and 78,336 at q8_0; every byte is a target byte for the partition and no figure is a device measurement or a host time",
+ "predicate": "the per-step link traffic of one decode step of a dense model sharded over the members named, derived from the geometry of the named static-<quant>.json (hidden width token_embd.ne[0], layer count n_layers, matrix bytes block_bytes less the per-layer f32 norms, head bytes token_embd.weight read whole because the head is tied, FFN width from layer 0's ffn_gate.weight bytes at q4_K's 144 bytes per 256 elements over the hidden width) at this report's declared activation width, frame payload, topology and collective algorithm, at five tokens per second and an 8,192-token context; the KV bytes per token are derived from n_head_kv 8 and n_embd_head 128, which the static file does not carry and which are read from inference-demand section 3, that section being their owner, and agree by arithmetic with inference-demand section 5's 147,456 bytes at f16 and 78,336 at q8_0; every byte is a target byte for the partition and no figure is a device measurement or a host time",
  "revision": "59ac376af64fe0fe0fd70c61d3836f52fcc03f0f",
  "source": {
   "static_file": "static-Q4_K_M.json",
@@ -68,7 +68,7 @@
   "context_tokens": 8192,
   "m_class_grant_bytes_per_s": 8000000000,
   "aggregate_bytes_per_s": 20000000000,
-  "owner": "R-18-004a(vii) for the rate and the context, R-18-004b for both bandwidth floors, decimal gigabytes on inference-demand section 8's declared convention"
+  "owner": "retired R-18-004a(vii) benchmark for the rate and context, R-18-004b for both bandwidth floors, decimal gigabytes on inference-demand section 8's declared convention"
  },
  "one_machine_reference": {
   "weight_bytes_per_token": 2491326004,

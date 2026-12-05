@@ -14,7 +14,7 @@ records, over the register's rate and over this report's declared parameters.
 Predicate: the geometry is `n_layers` and `token_embd.ne` of the named static file, whose
 own predicate is the sum of the size field over every gguf_ex_read_1 tensor line llama-gguf
 prints; the traffic is the exchange arithmetic of the sharding shape the `shapes` block
-declares, at the declared parameters, at R-18-004a(vii)'s five tokens per second; and the
+declares, at the declared parameters, at the reference rate of five tokens per second; and the
 revision is the argument the invocation supplies, which is the revision the figure is taken
 at under R-17-008a.
 
@@ -24,10 +24,10 @@ carried across from a host reading of a file; no host time enters any figure.
 import json
 import sys
 
-# R-18-004a(vii): at least five tokens per second sustained over a declared context of at
-# least 8,192 tokens. The floor's rate and the floor's context, not this report's.
-FLOOR_TOKEN_RATE = 5
-FLOOR_CONTEXT = 8192
+# The [declared parameters](../ensemble-sharding-traffic.md#2-the-declared-parameters)
+# retain the retired dense-inference workload as a reference case.
+REFERENCE_TOKEN_RATE = 5
+REFERENCE_CONTEXT = 8192
 
 # R-18-004b: at least 8 GB/s of sustained second-class read granted to the M-class island,
 # and at least 20 GB/s of sustained aggregate read plus write across all islands. Decimal
@@ -72,7 +72,7 @@ PREDICATE = (
     "norms, head bytes token_embd.weight read whole because the head is tied, FFN width from "
     "layer 0's ffn_gate.weight bytes at q4_K's 144 bytes per 256 elements over the hidden "
     "width) at this report's declared activation width, frame payload, topology and "
-    "collective algorithm, at R-18-004a(vii)'s five tokens per second and 8,192-token "
+    "collective algorithm, at five tokens per second and an 8,192-token "
     "context; the KV bytes per token are derived from n_head_kv 8 and n_embd_head 128, which "
     "the static file does not carry and which are read from inference-demand section 3, that "
     "section being their owner, and agree by arithmetic with inference-demand section 5's "
@@ -272,9 +272,9 @@ def fully_connected(geom: dict[str, int], members: int, act: int,
         "serial_exchanges_per_step_formula": "2L, one serial position per all-reduce",
         "bytes_per_exchange": s,
         "bytes_per_link_per_direction_per_step": all_reduces * s,
-        "admissible_slot_plus_guard_s": 1 / (FLOOR_TOKEN_RATE * all_reduces),
+        "admissible_slot_plus_guard_s": 1 / (REFERENCE_TOKEN_RATE * all_reduces),
         "crypto_operations_per_member_per_step": ops,
-        "crypto_operations_per_member_per_s": ops * FLOOR_TOKEN_RATE,
+        "crypto_operations_per_member_per_s": ops * REFERENCE_TOKEN_RATE,
         "is_the_declared_cycle": members == 2,
     }
 
@@ -313,11 +313,11 @@ def residency(geom: dict[str, int], shape: str, members: int) -> list[dict[str, 
     kv_per_token = kv_bytes_per_token(geom["layers"])
     for r in rows:
         w = int(r["weight_bytes_per_token"])
-        r["weight_stream_bytes_per_s"] = w * FLOOR_TOKEN_RATE
+        r["weight_stream_bytes_per_s"] = w * REFERENCE_TOKEN_RATE
         for fmt, kv in kv_per_token.items():
-            k = int(round(kv * float(r["kv_share"]))) * FLOOR_CONTEXT
+            k = int(round(kv * float(r["kv_share"]))) * REFERENCE_CONTEXT
             r[f"kv_bytes_per_token_{fmt}"] = k
-            d = (w + k) * FLOOR_TOKEN_RATE
+            d = (w + k) * REFERENCE_TOKEN_RATE
             r[f"demand_bytes_per_s_{fmt}"] = d
             r[f"grant_floors_{fmt}"] = round(d / GRANT_FLOOR_BYTES_PER_S, 3)
             r[f"aggregate_share_{fmt}"] = round(d / AGGREGATE_FLOOR_BYTES_PER_S, 4)
@@ -375,12 +375,12 @@ def main(static_path: str, revision: str) -> None:
                 t["activation_width_bytes"] = act
                 exch = int(t["bytes_per_exchange"])
                 serial = int(t["serial_exchanges_per_step"])
-                t["serial_exchanges_per_s"] = serial * FLOOR_TOKEN_RATE
+                t["serial_exchanges_per_s"] = serial * REFERENCE_TOKEN_RATE
                 # R-11-017a gives a chain across a link its slot period plus its guard band
                 # as the per-hop term. The serial exchanges of one step must fit the decode
                 # period, so this is the largest slot period plus guard band the shape
-                # admits at the floor's rate, before any compute is charged into the period.
-                t["admissible_slot_plus_guard_s"] = 1 / (FLOOR_TOKEN_RATE * serial)
+                # admits at the reference rate, before any compute is charged into the period.
+                t["admissible_slot_plus_guard_s"] = 1 / (REFERENCE_TOKEN_RATE * serial)
                 t["frames"] = {}
                 for p in FRAME_PAYLOADS:
                     per_exch = ceil_div(exch, p)
@@ -400,8 +400,8 @@ def main(static_path: str, revision: str) -> None:
                         "frames_per_exchange": per_exch,
                         "frames_per_link_per_direction_per_step": per_link_dir,
                         "crypto_operations_per_member_per_step": ops,
-                        "crypto_operations_per_member_per_s": ops * FLOOR_TOKEN_RATE,
-                        "link_frames_per_s_per_direction": per_link_dir * FLOOR_TOKEN_RATE,
+                        "crypto_operations_per_member_per_s": ops * REFERENCE_TOKEN_RATE,
+                        "link_frames_per_s_per_direction": per_link_dir * REFERENCE_TOKEN_RATE,
                     }
                 t["per_member_second_class_read"] = residency(geom, shape, m)
                 shapes.append(t)
@@ -442,19 +442,19 @@ def main(static_path: str, revision: str) -> None:
             },
         },
         "floors": {
-            "token_rate_per_s": FLOOR_TOKEN_RATE,
-            "context_tokens": FLOOR_CONTEXT,
+            "token_rate_per_s": REFERENCE_TOKEN_RATE,
+            "context_tokens": REFERENCE_CONTEXT,
             "m_class_grant_bytes_per_s": GRANT_FLOOR_BYTES_PER_S,
             "aggregate_bytes_per_s": AGGREGATE_FLOOR_BYTES_PER_S,
-            "owner": "R-18-004a(vii) for the rate and the context, R-18-004b for both "
+            "owner": "retired R-18-004a(vii) benchmark for the rate and context, R-18-004b for both "
                      "bandwidth floors, decimal gigabytes on inference-demand section 8's "
                      "declared convention",
         },
         "one_machine_reference": {
             "weight_bytes_per_token": st["weight_bytes_read_per_token"],
-            "weight_stream_bytes_per_s": st["weight_bytes_read_per_token"] * FLOOR_TOKEN_RATE,
+            "weight_stream_bytes_per_s": st["weight_bytes_read_per_token"] * REFERENCE_TOKEN_RATE,
             "grant_floors": round(
-                st["weight_bytes_read_per_token"] * FLOOR_TOKEN_RATE
+                st["weight_bytes_read_per_token"] * REFERENCE_TOKEN_RATE
                 / GRANT_FLOOR_BYTES_PER_S, 3),
             "owner": "inference-demand section 8, restated here as the comparison the "
                      "sharded rows are read against and not as a new figure",

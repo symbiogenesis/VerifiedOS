@@ -8,7 +8,7 @@ Every figure is taken on [traffic.json](ensemble-sharding-traffic/traffic.json),
 
 ## 1. What is derived here, and what is not
 
-Derived: the partition of the declared model over members, the bytes one decode step exchanges per link in each direction, the serial exchanges that step contains, the frames those exchanges cost at a declared frame payload, the crypto-core operations they charge each member, the slot period and guard band the floor's rate leaves for them, and each member's second-class read against R-18-004b's grant floor.
+Derived: the partition of the declared model over members, the bytes one decode step exchanges per link in each direction, the serial exchanges that step contains, the frames those exchanges cost at a declared frame payload, the crypto-core operations they charge each member, the slot period and guard band the reference rate leaves for them, and each member's second-class read against R-18-004b's grant floor.
 
 Not derived, each because no artifact in this tree states it, and each recorded as a term of the arithmetic rather than filled in:
 
@@ -42,7 +42,7 @@ The calculation applies the historical benchmark rate to each sharding shape. Th
 
 ## 3. The model, its geometry and its partition
 
-The declared model is the one [the inference demand report](inference-demand.md) measures, and its section 3 states why it is a four-billion-parameter file and not the floor's three-billion-parameter one. The geometry the traffic depends on is its hidden width of 2,560 and its 36 layers, read from `token_embd.ne[0]` and `n_layers` of the tracked [static-Q4_K_M.json](inference-demand/static-Q4_K_M.json), whose own predicate is the sum of the `size` field over every `gguf_ex_read_1` tensor line `llama-gguf` prints.
+The declared model is the one [the inference demand report](inference-demand.md) measures, and its section 3 states why it is a four-billion-parameter file and not the former three-billion-parameter benchmark. The geometry the traffic depends on is its hidden width of 2,560 and its 36 layers, read from `token_embd.ne[0]` and `n_layers` of the tracked [static-Q4_K_M.json](inference-demand/static-Q4_K_M.json), whose own predicate is the sum of the `size` field over every `gguf_ex_read_1` tensor line `llama-gguf` prints.
 
 **The head is tied and that is a term of the partition rather than a detail.** The file carries no `output.weight`, so `token_embd.weight` is the language-model head read whole once per token as well as the input lookup's matrix. Under a layer-wise split it sits on one member, which therefore reads 319,065,600 more bytes per token than any other, and that asymmetry is what decides the two-member verdict in section 8. Under a tensor-wise split it is column-sharded by vocabulary and the asymmetry disappears, the rows below charging each member one column slice of `head_bytes / M` per token. Its residency is the other half of that placement and is deliberately not tabulated here: a replicated 319,065,600-byte embedding is a per-member capacity charge R-15-171a's per-member fit would see, and this report costs the per-token read and never the residency.
 
@@ -69,7 +69,7 @@ The declared model is the one [the inference demand report](inference-demand.md)
 | Tensor-wise | 4 | 4 | 2 | 432 | 2,560 | 1,105,920 | 1,105,920 | 4,423,680 |
 | Tensor-wise | 8 | 8 | 2 | 1,008 | 1,280 | 1,290,240 | 1,290,240 | 10,321,920 |
 
-At the floor's five tokens per second the busiest row is 6.45 MB/s per link per direction and the quietest is 51.2 kB/s. **Under a layer-wise split the per-link bytes are the activation vector and nothing else**, whatever the member count and whatever the model's depth, because each link carries one exchange per step; what grows with the member count is the exchange count, not the bytes. Under a tensor-wise split the per-link bytes barely move with the member count either, the ring's `2(M-1)/M` factor rising from 1 to 1.75 across the range while the chunk shrinks in step.
+At the reference rate of five tokens per second the busiest row is 6.45 MB/s per link per direction and the quietest is 51.2 kB/s. **Under a layer-wise split the per-link bytes are the activation vector and nothing else**, whatever the member count and whatever the model's depth, because each link carries one exchange per step; what grows with the member count is the exchange count, not the bytes. Under a tensor-wise split the per-link bytes barely move with the member count either, the ring's `2(M-1)/M` factor rising from 1 to 1.75 across the range while the chunk shrinks in step.
 
 ## 6. Frames per step, at the frame payload Q23b fixes
 
@@ -90,7 +90,7 @@ One exchange of `E` bytes costs `ceil(E / P)` frames at a payload of `P`, each f
 
 ## 7. What one decode step leaves for a slot
 
-R-11-017a gives a chain across a link its slot period plus its guard band as the per-hop term. The serial exchanges of one step must fit inside the decode period, so at the floor's rate:
+R-11-017a gives a chain across a link its slot period plus its guard band as the per-hop term. The serial exchanges of one step must fit inside the decode period, so at the reference rate:
 
 > `E · (slot period + guard band) + compute per step  ≤  1 / r`
 
@@ -109,11 +109,11 @@ The two columns are the same measurement read two ways, and the second is the on
 
 **What the link's latency bound is made of is a reading of this report and not a quotation.** R-02-003a and R-15-196a call the quantities *the link's latency constants*, measured on a two-member pair at qualification and entered in the attested devicetree beside the skew bound, and Q23g owns that measurement; R-15-228e separately makes the encode and the decode one entry each in the endpoint's device row. This report reads those two constants as what the link's latency bound is over, because they are the only fixed per-frame latencies on the path, and says so rather than attributing the identification to an entry. On that reading, at 198 us the guard band, the skew bound and the endpoint's two constants have to fit inside a fifth of a millisecond, and none of the four has a magnitude yet.
 
-## 8. What a two-member ensemble admits at the floor's rate, and what it refuses
+## 8. What a two-member ensemble admits at the reference rate, and what it refuses <a id="8-what-a-two-member-ensemble-admits-at-the-floors-rate-and-what-it-refuses"></a>
 
 The three terms of the answer are each stated against its own floor, and the two that can be decided are decided.
 
-**On the bank grant, two members put both shapes near the floor and one of them across it.** Each member's second-class read per token is its own weight bytes plus its share of the cache, at the floor's rate and its declared 8,192-token context, against R-18-004b's *at least 8 GB/s granted to the M-class island*. The comparison baseline is the one machine's 12.46 GB/s weight stream that [the inference demand report](inference-demand.md)'s section 8 states for this file, which is 1.56 of that floor.
+**On the bank grant, two members put both shapes near the floor and one of them across it.** Each member's second-class read per token is its own weight bytes plus its share of the cache, at the reference rate and its declared 8,192-token context, against R-18-004b's *at least 8 GB/s granted to the M-class island*. The comparison baseline is the one machine's 12.46 GB/s weight stream that [the inference demand report](inference-demand.md)'s section 8 states for this file, which is 1.56 of that floor.
 
 | Shape | Members | Member | Weight stream, in grant floors | With a `q8_0` cache | With an f16 cache |
 | --- | --- | --- | --- | --- | --- |
@@ -127,7 +127,7 @@ The three terms of the answer are each stated against its own floor, and the two
 
 **Two members bring the weight stream inside the grant floor under both shapes**, which is what the split buys on the member, and with a `q8_0` cache added tensor-wise fits at 0.98 while layer-wise does not, at 1.08 on the member holding the tied head and 0.88 on the other. The 319,065,600 bytes of that head are the whole of the difference, so the asymmetry is a placement question and not a property of layer-wise sharding. **Which member holds the tied head is the composition's act under R-15-171a**, whose rule is that every shard is resident on the member the composition names; where the object then sits on that member is R-08-012a's whole-program memory plan, which colours one machine's islands and decides a class rather than a member. At four members and above every row is inside the floor under both shapes with either cache format. R-15-171a's rule that no single session's rate rises above what one member's grants fix stands unmoved by any of it, and what the split buys **on this term** is grant headroom: section 9's first term is `min over members of G / (W + K)`, whose value rises as the shard shrinks, so at a fixed grant sharding raises that ceiling. Whether the headroom becomes rate is decided by the two terms under it, neither of which this tree can evaluate.
 
-**On the crypto core's share, the two shapes differ by a factor of 72 and that is the deciding term.** At equal frames per exchange a tensor-wise two-member ensemble charges each member's crypto core 72 times the operations a layer-wise one does, 3,600 per second against 50 at a 2,048-byte payload, and the ratio is `2L`, the all-reduce count, at every payload where both shapes take the same frames per exchange. Since no artifact declares the crypto core's authenticated-encryption throughput, the verdict is an inequality over declared operands and not an assertion. Writing `t_aead` for the crypto core's per-frame authenticated-encryption time at the declared frame size, `t_enc` and `t_dec` for the endpoint's encode and decode constants, and `phi` for the fraction of a member's slot allocation its crypto core grants the link server, a shape is admitted at the floor's rate only where
+**On the crypto core's share, the two shapes differ by a factor of 72 and that is the deciding term.** At equal frames per exchange a tensor-wise two-member ensemble charges each member's crypto core 72 times the operations a layer-wise one does, 3,600 per second against 50 at a 2,048-byte payload, and the ratio is `2L`, the all-reduce count, at every payload where both shapes take the same frames per exchange. Since no artifact declares the crypto core's authenticated-encryption throughput, the verdict is an inequality over declared operands and not an assertion. Writing `t_aead` for the crypto core's per-frame authenticated-encryption time at the declared frame size, `t_enc` and `t_dec` for the endpoint's encode and decode constants, and `phi` for the fraction of a member's slot allocation its crypto core grants the link server, a shape is admitted at the reference rate only where
 
 > `2 · F · r · t_aead  ≤  phi`   and   `E · (slot period + guard band) + compute  ≤  1 / r`
 
