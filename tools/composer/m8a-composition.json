@@ -359,7 +359,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/crypto-core.json",
-        "sha256": "aaca89498c268e4218903eb5b6db32ede0baf0397cbf28cffaa714100e3abdf5"
+        "sha256": "509c5f2538043fd7bc326c55772256167cfa627b579207b8058413d2eed0e5b6"
       },
       "artifact_slot": "crypto-core-artifact",
       "entry": null,
@@ -391,7 +391,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/storage.json",
-        "sha256": "1a9f27668e26a83d3f5dea426e71a5b4f6a83e8fe1c9574b6a50d46f13e215ff"
+        "sha256": "1135cdb601c67f71ef474be5fb47a9ebbda21dcba009abd3a95111be79ef071a"
       },
       "artifact_slot": "storage-artifact",
       "entry": null,
@@ -858,7 +858,7 @@
         },
         {
           "path": "tools/vos/composition_copy.py",
-          "sha256": "810ff51f51b664c99559528903671ddee53dbd65e6df19f24695183a829807ad"
+          "sha256": "5bea653fd8c9b95616b374384685e15db26a0a9b5b4a88e4d49059bdb6c06961"
         },
         {
           "path": "tools/vos/composition_mmode.py",
@@ -1023,7 +1023,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/composer.json",
-        "sha256": "8b7f82c5b1e369460eed3e74a98667a6774dbf6b8465b0640bc2d1ab00603a45"
+        "sha256": "3a3e168e5e1eb2978fdb9ee3eda994d07ad5ce38e3280daf591e7320b59f3545"
       },
       "artifact_slot": "composer-artifact",
       "entry": null,
