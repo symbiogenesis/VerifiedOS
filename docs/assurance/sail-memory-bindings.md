@@ -323,6 +323,19 @@ The native handoff at `7281618` matches the 9 HoldFast producer contracts' Owner
 SHA256 `7a62f93d4234aaf6a7455935a31699139223275d765bfa4fbdfc84443ad311ee`.
 <!-- holdfast-pin:q35-bindings:end -->
 
+The [offline Q35 receipt reader](../../tools/vos/holdfast_q35.py) binds the active
+handoff to its predecessor and the immutable private caller and paired
+emulator records. It rereads the named caller source and lock identities, the
+current emitter preflight, the historical assumption and recursive-kernel
+inventories, the producer clauses, and the two focused check logs. The
+historical prerequisite strings predate the F-480 review act: the named
+floating-point classification is now landed under [R-06-011](../requirements-register.md#6-trusted-computing-base)
+and [R-05-164](../spec.md#r-05-164),
+solely for the emitted canonical Sail term. That disposition is not a hosted
+qualification verdict. An offline matching receipt does not replay the native
+tools or establish the qualified production term; Q35o-ii, Q35q, Q35n-ii,
+Q35p-ii and Q35b-ii remain due.
+
 HoldFast's packet layout proof derives framing and field readability from
 abstract entry premises. The deployed caller must establish those premises,
 including live capabilities and initialized fields before the first metadata
