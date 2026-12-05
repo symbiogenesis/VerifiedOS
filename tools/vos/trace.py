@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """Normalize and adjudicate commit traces (`--trace-commit`) and verbose oracle traces (`-v`).
 
-Commit-trace schema and corpus digests are defined in
-[docs/assurance/differential-corpus.md](../../docs/assurance/differential-corpus.md).
+The [commit-trace schema](../../docs/assurance/differential-corpus.md#4-the-commit-trace-schema-version-1)
+defines the records. The [corpus manifest](../../corpus/manifest.json) records the measured digests.
 """
 
 import hashlib
@@ -11,7 +11,7 @@ from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass
 from typing import Final
 
-# Commit-trace record formats emitted by `model/c_emulator/riscv_callbacks_commit.cpp`:
+# Records from the [commit-trace emitter](../../model/c_emulator/riscv_callbacks_commit.cpp).
 #   I <order> <pc> <insn>            retired instruction
 #   X <reg> <tag> <value>            merged register write
 #   S <scr> <tag> <value>            special capability register write
@@ -19,30 +19,23 @@ from typing import Final
 #   R <addr> <width> <tag> <value>   memory read
 #   W <addr> <width> <tag> <value>   memory write
 #   T <interrupt> <cause>            trap
-COMMIT_RE = re.compile(r"^(?:I \d+ [0-9A-F]{16} [0-9A-F]{8}"
-                       r"|X \d+ [01] [0-9A-F]{16}"
-                       r"|S \d+ [01] [0-9A-F]{16}"
-                       r"|C [0-9A-F]{3} [0-9A-F]{16}"
-                       r"|[RW] [0-9A-F]+ \d+ [01] [0-9A-F]+"
-                       r"|T [01] \d+)$")
-
-_RE_BY_KIND: Final[dict[str, re.Pattern[str]]] = {
-    "I": re.compile(r"^I \d+ [0-9A-F]{16} [0-9A-F]{8}$"),
-    "X": re.compile(r"^X \d+ [01] [0-9A-F]{16}$"),
-    "S": re.compile(r"^S \d+ [01] [0-9A-F]{16}$"),
-    "C": re.compile(r"^C [0-9A-F]{3} [0-9A-F]{16}$"),
-    "R": re.compile(r"^R [0-9A-F]+ \d+ [01] [0-9A-F]+$"),
-    "W": re.compile(r"^W [0-9A-F]+) \d+ [01] [0-9A-F]+$".replace(")", "")),
-    "T": re.compile(r"^T [01] \d+$"),
+_REGISTER_FIELDS: Final = (r"\d+", "[01]", "[0-9A-F]{16}")
+_MEMORY_FIELDS: Final = ("[0-9A-F]+", r"\d+", "[01]", "[0-9A-F]+")
+_FIELDS: Final = {
+    "I": (r"\d+", "[0-9A-F]{16}", "[0-9A-F]{8}"),
+    "X": _REGISTER_FIELDS,
+    "S": _REGISTER_FIELDS,
+    "C": ("[0-9A-F]{3}", "[0-9A-F]{16}"),
+    "R": _MEMORY_FIELDS,
+    "W": _MEMORY_FIELDS,
+    "T": ("[01]", r"\d+"),
 }
-_PARSE_BY_KIND: Final[dict[str, re.Pattern[str]]] = {
-    "I": re.compile(r"^I (\d+) ([0-9A-F]{16}) ([0-9A-F]{8})$"),
-    "X": re.compile(r"^X (\d+) ([01]) ([0-9A-F]{16})$"),
-    "S": re.compile(r"^S (\d+) ([01]) ([0-9A-F]{16})$"),
-    "C": re.compile(r"^C ([0-9A-F]{3}) ([0-9A-F]{16})$"),
-    "R": re.compile(r"^R ([0-9A-F]+) (\d+) ([01]) ([0-9A-F]+)$"),
-    "W": re.compile(r"^W ([0-9A-F]+) (\d+) ([01]) ([0-9A-F]+)$"),
-    "T": re.compile(r"^T ([01]) (\d+)$"),
+_RECORDS: Final = {kind: " ".join((kind, *fields)) for kind, fields in _FIELDS.items()}
+COMMIT_RE = re.compile(r"^(?:" + "|".join(_RECORDS.values()) + r")$")
+_RE_BY_KIND: Final = {kind: re.compile(f"^{record}$") for kind, record in _RECORDS.items()}
+_PARSE_BY_KIND: Final = {
+    kind: re.compile(f"^{kind} " + " ".join(f"({field})" for field in fields) + "$")
+    for kind, fields in _FIELDS.items()
 }
 _FLUSH_BATCH: Final = 4096
 

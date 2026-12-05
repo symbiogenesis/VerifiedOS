@@ -366,16 +366,16 @@ def _verify_protected_entry_cases(report: Mapping[str, Any], expected_revision: 
     cases = _as_dict(report.get("cases"), f"{label}.cases")
     for case_name in ("overlap", "short", "truncated"):
         case = _as_dict(cases.get(case_name), f"{label}.cases.{case_name}")
-        if case.get("guard_memory_events") is not False and case.get("guard_memory_events") != 0:
-            raise ReadinessError(f"{label}.cases.{case_name}: expected guard_memory_events == 0")
-        if case.get("guard_memory_events") is False:
+        events = case.get("guard_memory_events")
+        if type(events) is not int or events != 0:
             raise ReadinessError(f"{label}.cases.{case_name}: guard_memory_events must be integer 0")
         if case_name in ("overlap", "short"):
             if case.get("outcome") != "FramingShort":
                 raise ReadinessError(f"{label}.cases.{case_name}: expected outcome FramingShort")
         else:
-            if case.get("refusal_pc") is None or isinstance(case.get("refusal_pc"), bool):
-                raise ReadinessError(f"{label}.cases.truncated: expected non-null refusal_pc")
+            pc = case.get("refusal_pc")
+            if type(pc) is not int or not 0 <= pc < 1 << 36 or pc % 4:
+                raise ReadinessError(f"{label}.cases.truncated: expected an aligned physical refusal_pc")
 
 
 def _source_byte_span(value: object, label: str) -> tuple[int, int]:

@@ -53,6 +53,29 @@ def _copy_pin_checkout(dest_root: Path) -> None:
         shutil.copytree(src_dir, dst_dir)
 
 
+def _protected_report_field_types() -> None:
+    report: dict[str, Any] = {
+        "producer_revision": PRE_LENGTH_REVISION,
+        "cases": {
+            "short": {"guard_memory_events": 0, "outcome": "FramingShort"},
+            "overlap": {"guard_memory_events": 0, "outcome": "FramingShort"},
+            "truncated": {"guard_memory_events": 0, "refusal_pc": 0x80000000},
+        },
+    }
+
+    def verify() -> None:
+        holdfast_readiness._verify_protected_entry_cases(report, PRE_LENGTH_REVISION, "protected")
+
+    cases = report["cases"]
+    for value in (False, 0.0, 1):
+        cases["short"]["guard_memory_events"] = value
+        _expect_readiness_error("guard_memory_events", verify, repr(value))
+    cases["short"]["guard_memory_events"] = 0
+    for pc in (False, "0x80000000", 0.0, -4, 2, 1 << 36):
+        cases["truncated"]["refusal_pc"] = pc
+        _expect_readiness_error("refusal_pc", verify, repr(pc))
+
+
 def _refresh_manifest_member(bundle_dir: Path, member_rel: str) -> str:
     manifest_path = bundle_dir / "manifest.json"
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
@@ -1212,6 +1235,7 @@ def _copy_live_id_refusals() -> None:
 
 def cases() -> list[Case]:
     return [
+        Case("holdfast-readiness-protected-report-field-types", _protected_report_field_types),
         Case("holdfast-readiness-live-pin-passes", _live_pin_readiness_passes),
         Case("holdfast-readiness-packet-entry-target-identities", _packet_entry_target_identities),
         Case("holdfast-readiness-copy-live-id-refusals", _copy_live_id_refusals),

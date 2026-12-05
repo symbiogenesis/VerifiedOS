@@ -306,7 +306,7 @@ class _OracleWorkflow:
             return "MISSING_CLOSURE", None
         if not comp_ep_ok:
             return "COMP_SERVICE", None
-        if not profile.is_valid() or profile.profile_id != self.profile.profile_id:
+        if not profile.is_valid() or profile != self.profile:
             return "INVALID_PROFILE", None
         if (
             closure_objs > profile.pools[0].max_capacity
@@ -573,7 +573,16 @@ def _compat_workflow_oracle() -> None:
            "stage chunk 1 failed")
     ensure(all(not exe for _, _, exe in wf.staged), "staged object marked executable")
 
-    bst, handle = wf.submit_build(True, True, 4, 6, 3, wf.profile)
+    for foreign in (
+        replace(wf.profile, config_id=wf.profile.config_id + 1),
+        replace(wf.profile, step_budget=wf.profile.step_budget + 1),
+        replace(wf.profile, pools=(replace(wf.profile.pools[0], max_capacity=17), *wf.profile.pools[1:])),
+    ):
+        ensure(wf.submit_build(True, True, 4, 6, 3, foreign) == ("INVALID_PROFILE", None),
+               "a changed profile with the composed ID was accepted")
+    ensure(not wf.jobs and wf.next_job_epoch == 1 and not wf.epoch_retired,
+           "a refused profile changed the job pool or epoch")
+    bst, handle = wf.submit_build(True, True, 4, 6, 3, replace(wf.profile))
     ensure(bst == "OK" and handle is not None, "submit_build failed")
     if handle is None:
         return
