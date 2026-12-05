@@ -470,6 +470,9 @@ def _source_core_coverage_matches_retained_reports() -> None:
 
         audits = holdfast_readiness.verify_active_pin(root)["readiness_audits"]
         ensure(audits["Q25at_source_core"]["handoff_bound"] is True, "source-core handoff must be bound")
+        neighbor = core["pure_inline_proof_neighbor"]
+        if neighbor.get("rocq_verified") is True:
+            ensure(audits["Q25at_source_core"]["kernel_erasure"] == neighbor, "kernel erasure requires all three receipts")
         ensure(
             audits["Q25at_source_core"]["source_package"]
             == {key: value for key, value in core["core"]["source_package"].items() if key.endswith("_sha256")},
@@ -961,6 +964,53 @@ def _composed_packet_metadata_refusals() -> None:
     ensure("checksum_program" in older_verified["packet_source_core"]["core"], "historical checksum evidence remains readable")
 
 
+def _kernel_erasure_receipt_controls() -> None:
+    evidence = ROOT / holdfast_pin.EVIDENCE_REL
+    member = "verifiedos-handoff.json.gz"
+    path = evidence / "holdfast-q25ba-3476540-20261205" / member
+    handoff = json.loads(gzip.decompress(path.read_bytes()))
+    revision = handoff["git_revision"]
+
+    def verify(candidate: dict[str, Any]) -> dict[str, Any]:
+        candidate["manifest_sha256"] = holdfast_readiness.canonical_handoff_digest(candidate)
+        return holdfast_readiness.verify_handoff_payload(candidate, expected_revision=revision)
+
+    coverage = verify(handoff)["packet_source_core"]
+    neighbor = coverage["pure_inline_proof_neighbor"]
+    ensure(len(neighbor["theorems"]) == 7 and neighbor["rocq_verified"] is True, "seven audited endpoint equalities")
+    for message, label, mutate in (
+        ("seven Rocq equalities", "unreplayed proof", lambda n: n.update(rocq_verified=False)),
+        ("seven Rocq equalities", "integer replay verdict", lambda n: n.update(rocq_verified=1)),
+        ("seven Rocq equalities", "omitted mutable destination", lambda n: n["theorems"].pop()),
+        ("seven Rocq equalities", "duplicate result theorem", lambda n: n["theorems"].insert(1, n["theorems"][0])),
+        ("swapped destination refusal", "different refusal", lambda n: n.update(refusal_control="swapped_result")),
+        ("source package", "different module", lambda n: n["source_package"].update(module="Other")),
+        ("matches the original", "clean source reused as neighbor", lambda n: n.update(source_package=coverage["core"]["source_package"])),
+        ("proof-unit inventory", "missing prelude", lambda n: n["unit_sha256"].pop("HoldFastPrelude.v")),
+        ("comparison differs", "changed comparison proof", lambda n: n["unit_sha256"].update({"PacketProofErasure.v": "e" * 64})),
+        ("must be distinct", "same proof unit for both endpoints",
+         lambda n: n["unit_sha256"].update({"PacketInstrumented.v": n["unit_sha256"]["PacketOriginal.v"]})),
+    ):
+        altered = deepcopy(handoff)
+        mutate(altered["local_producers"]["Q25at"]["live_check"]["packet_source_core"]["pure_inline_proof_neighbor"])
+        _expect_readiness_error(message, lambda candidate=altered: verify(candidate), label)
+
+    for container, fields in (("source_package", ("source_sha256", "syntax_sha256", "elaboration_sha256", "lowered_c_sha256")),
+                              ("unit_sha256", ("PacketOriginal.v", "PacketInstrumented.v", "HoldFastPrelude.v"))):
+        for field in fields:
+            altered = deepcopy(handoff)
+            altered_neighbor = altered["local_producers"]["Q25at"]["live_check"]["packet_source_core"]["pure_inline_proof_neighbor"]
+            altered_neighbor[container][field] = "a" * 64
+            _expect_readiness_error("reviewed source and proof units", lambda candidate=altered: verify(candidate), field)
+
+    old = json.loads(gzip.decompress((evidence / "holdfast-q25ba-7281618-20261205" / member).read_bytes()))
+    old_coverage = holdfast_readiness.verify_handoff_payload(old, expected_revision=old["git_revision"])["packet_source_core"]
+    old_neighbor = old_coverage["pure_inline_proof_neighbor"]
+    ensure("rocq_verified" not in old_neighbor, "historical runtime projections predate the kernel erasure proof")
+    handoff["local_producers"]["Q25at"]["live_check"]["packet_source_core"]["pure_inline_proof_neighbor"] = old_neighbor
+    _expect_readiness_error("seven Rocq equalities", lambda: verify(handoff), "entire kernel erasure receipt stripped")
+
+
 def _copy_live_id_refusals() -> None:
     evidence = ROOT / holdfast_pin.EVIDENCE_REL
     q25ba = evidence / "holdfast-q25ba-7281618-20261205"
@@ -1026,5 +1076,6 @@ def cases() -> list[Case]:
         Case("holdfast-readiness-header-source-core-refusals", _header_source_core_refusals),
         Case("holdfast-readiness-span-source-core-refusals", _span_source_core_refusals),
         Case("holdfast-readiness-composed-packet-metadata-refusals", _composed_packet_metadata_refusals),
+        Case("holdfast-readiness-kernel-erasure-receipt-controls", _kernel_erasure_receipt_controls),
         Case("holdfast-readiness-portable-bundle-positive-and-refusals", _portable_bundle_positive_and_tamper_refusals),
     ]
