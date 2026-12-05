@@ -1,0 +1,454 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Offline reader for the pinned HoldFast Stage 0 IR development evidence.
+
+The producer still owns source interpretation and the kernel replay. This
+reader independently checks the retained structural inventories and identities;
+it neither interprets the executable IR nor qualifies the resident compiler.
+"""
+
+import gzip
+import hashlib
+import json
+import re
+from collections.abc import Iterator, Mapping
+from pathlib import Path
+from typing import Any, Final, cast
+
+from vos import holdfast_pin
+from vos.jsonutil import unique_object
+
+SCHEMA: Final = "verifiedos-holdfast-native-ir/1"
+_SCOPE: Final = "holdfast-native-stage0-ir-v1"
+_OBSERVATION_SCHEMA: Final = "verifiedos-holdfast-native-ir-observations/1"
+_SOURCE_PRODUCER: Final = "tools/toolchain/native_stage0_ir.py"
+_SOURCE_PATHS: Final = (
+    "examples/first_slice.hf",
+    "examples/copy_service.hf",
+    "tools/rocq/native_stage0_ir.v",
+    _SOURCE_PRODUCER,
+)
+_TARGET_PATHS: Final = (
+    "docs/hardware/isa-profile.md",
+    "docs/implementation/contracts/purecap-abi.md",
+    "model/config/verifiedos.json",
+)
+_FAMILIES: Final = ("value", "read", "write", "capability", "sequence", "branch", "loop", "frame", "call")
+# Closed *observed* operation inventory for the two selected release clients,
+# not an admission profile for arbitrary future Stage 0 modules.
+_OPERATIONS: Final = {
+    "value": frozenset(("const_bool", "const_nat", "const_unit", "construct_union", "construct_value",
+                        "ret", "scalar_binary", "scalar_intrinsic", "scalar_unary", "val_assign", "var")),
+    "read": frozenset(("cap_disjoint", "mem_read", "read_field")),
+    "write": frozenset(("mem_copyprefix", "mem_fill", "mem_write", "place_write")),
+    "capability": frozenset(("cap_attenuate", "cap_borrow", "cap_move", "cap_narrow", "cap_spill")),
+    "sequence": frozenset(("eval_stmt", "nop", "proof_ghost", "seq")),
+    "branch": frozenset(("branch", "branch_arm", "branch_match", "fail_exit", "pattern_test",
+                         "short_circuit_branch")),
+    "loop": frozenset(("loop_bounded",)),
+    "frame": frozenset(("frame",)),
+    "call": frozenset(("call_static",)),
+}
+_CLIENTS: Final = {
+    "first_slice": ("HoldFast.FirstSlice", (
+        "WritePacket8", "PrepareSliceHeader", "CopyPacketToDst", "ComputePacketChecksum",
+        "PrepareAndValidatePacket",
+    )),
+    "copy_service": ("Examples.CopyService", (
+        "RingOccupancy", "ViewValid", "SlotIndex", "PayloadLimit", "CanTransitionSlot",
+        "StepSlotTransition", "SlotStateCode", "DecodeSlotState", "LowByte", "WriteU32",
+        "ReadU32", "UsizeToU32", "WriteSlotStateBytes", "InitGeneration", "HasLiveRequestId",
+        "CanSubmit", "Submit", "CanTake", "CopyStagedPrefix", "Take",
+    )),
+}
+_THEOREMS: Final = (
+    "stage0_erasure_preserves_semantics",
+    "stage0_frame_preserves_disjoint_store",
+    "stage0_capability_no_forgery",
+    "stage0_loop_bounded_terminates",
+    "stage0_branch_restores_loans_every_exit",
+    "stage0_census_rejects_unknown_op",
+    "stage0_call_preserves_caller_frame",
+    "stage0_integer_spill_breaks_tag_refused",
+)
+_CONTROLS: Final = (
+    "unknown_ir_op_refused",
+    "capability_bound_widening_refused",
+    "integer_capability_spill_refused",
+    "unbounded_loop_refused",
+    "missing_error_exit_restoration_refused",
+)
+_NON_ACCEPTANCE: Final = ("artifact_accepted", "production_admission", "full_machine_refinement_closed")
+_DEPLOYED_CLAIMS: Final = {
+    "Q25ba": ("entry_descriptor_validity", "packet_functional_result", "returned_view_authority"),
+    "Q25bb": ("copy_service_exact_image_admission", "copy_service_installed_wiring", "copy_service_target_envelopes"),
+}
+_SHA256: Final = re.compile(r"[0-9a-f]{64}")
+_REVISION: Final = re.compile(r"[0-9a-f]{40}")
+
+
+def _require(condition: bool, message: str) -> None:
+    if not condition:
+        raise ValueError(message)
+
+
+def _obj(value: object, label: str) -> dict[str, Any]:
+    if not isinstance(value, dict):
+        raise ValueError(f"{label}: expected JSON object")
+    return cast(dict[str, Any], value)
+
+
+def _array(value: object, label: str) -> list[Any]:
+    if not isinstance(value, list):
+        raise ValueError(f"{label}: expected JSON array")
+    return cast(list[Any], value)
+
+
+def _json(raw: bytes, label: str) -> dict[str, Any]:
+    return _obj(json.loads(raw.decode("utf-8"), object_pairs_hook=unique_object), label)
+
+
+def _sha(raw: bytes) -> str:
+    return hashlib.sha256(raw).hexdigest()
+
+
+def _canonical(value: object) -> bytes:
+    return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=True,
+                      allow_nan=False).encode("ascii")
+
+
+def _equal(actual: object, expected: object, label: str) -> None:
+    # JSON identities distinguish booleans and integers, unlike ==.
+    _require(_canonical(actual) == _canonical(expected), f"{label} mismatch")
+
+
+def _manifest(path: Path, expected: str) -> dict[str, Any]:
+    raw = path.read_bytes()
+    _require(_SHA256.fullmatch(expected) is not None and _sha(raw) == expected,
+             f"manifest SHA-256 mismatch: {path}")
+    return _obj(_json(raw, str(path)).get("files"), "manifest.files")
+
+
+def _member(path: Path, files: Mapping[str, Any], name: str, *, compressed: bool = False) -> bytes:
+    entry = _obj(files.get(name), name)
+    _require(entry.get("path") == name and entry.get("encoding") == ("gzip" if compressed else "identity"),
+             f"{name}: unexpected path or encoding")
+    source = (path.parent / name).resolve()
+    _require(source.is_relative_to(path.parent.resolve()), f"{name}: member escapes bundle")
+    raw = source.read_bytes()
+    if compressed:
+        _equal(entry.get("stored_bytes"), len(raw), f"{name} stored size")
+        _equal(entry.get("stored_sha256"), _sha(raw), f"{name} stored digest")
+        raw = gzip.decompress(raw)
+    _equal(entry.get("bytes"), len(raw), f"{name} size")
+    _equal(entry.get("sha256"), _sha(raw), f"{name} content digest")
+    return raw
+
+
+def _nodes(tree: object) -> Iterator[dict[str, Any]]:
+    """Walk every container rather than trusting a producer's traversal keys."""
+    if isinstance(tree, dict):
+        if "op" in tree or "rule_family" in tree:
+            yield cast(dict[str, Any], tree)
+        for value in tree.values():
+            yield from _nodes(value)
+    elif isinstance(tree, list):
+        for item in tree:
+            yield from _nodes(item)
+
+
+def _erase(tree: object) -> object:
+    """Delete proof ghosts from the retained list of instructions."""
+    if isinstance(tree, dict):
+        _require(tree.get("op") != "proof_ghost", "proof ghost outside instruction list")
+        return {key: _erase(value) for key, value in tree.items()}
+    if isinstance(tree, list):
+        return [_erase(item) for item in tree
+                if not (isinstance(item, dict) and item.get("op") == "proof_ghost")]
+    return tree
+
+
+def _census(ir: Mapping[str, Any], *, erased: bool) -> dict[str, object]:
+    counts = dict.fromkeys(_FAMILIES, 0)
+    sites: set[str] = set()
+    for node in _nodes(ir):
+        family, op, site = node.get("rule_family"), node.get("op"), node.get("site_id")
+        _require(isinstance(family, str) and family in _OPERATIONS
+                 and isinstance(op, str) and op in _OPERATIONS[family],
+                 "unknown Stage 0 operation or rule family")
+        _require(not erased or op != "proof_ghost", "proof ghost remains after erasure")
+        if not isinstance(site, str) or not site or site in sites:
+            raise ValueError("missing or duplicate Stage 0 operation site")
+        sites.add(site)
+        counts[cast(str, family)] += 1
+    return {
+        "closed_families": list(_FAMILIES),
+        "family_counts": counts,
+        "total_nodes": sum(counts.values()),
+        "unknown_sites": [],
+    }
+
+
+def _frame_counts(functions: list[Any]) -> dict[str, object]:
+    counts = {"cap": 0, "int": 0}
+    for raw in functions:
+        fn = _obj(raw, "function")
+        frame = _obj(fn.get("frame"), "function.frame")
+        _require(frame.get("op") == "frame" and frame.get("function") == fn.get("name")
+                 and frame.get("dynamic_allocation") is False,
+                 "frame identity or static allocation mismatch")
+        _equal(frame.get("integer_capability_spills"), 0, "frame integer capability spills")
+        slots = _array(frame.get("spill_slots"), "frame.spill_slots")
+        slot_kinds: dict[int, str] = {}
+        for index, raw_slot in enumerate(slots):
+            slot = _obj(raw_slot, "spill slot")
+            kind = slot.get("slot_kind")
+            if not isinstance(kind, str) or kind not in ("cap", "int"):
+                raise ValueError("invalid spill slot kind")
+            _equal(slot.get("slot"), index, "spill slot index")
+            counts[kind] += 1
+            slot_kinds[index] = kind
+        for node in _nodes(frame):
+            if node.get("op") in ("cap_move", "cap_spill") and "slot" in node:
+                index = node["slot"]
+                _require(type(index) is int and slot_kinds.get(index) == "cap"
+                         and node.get("slot_kind", "cap") == "cap",
+                         "capability operation references integer or absent spill slot")
+    return {
+        "passed": True,
+        "dynamic_allocation_sites": [],
+        "integer_capability_spill_sites": [],
+        "functions_checked": len(functions),
+        "total_cap_slots": counts["cap"],
+        "total_int_slots": counts["int"],
+    }
+
+
+def _validate_client(name: str, doc: dict[str, Any], summary: object, source_sha: str) -> dict[str, object]:
+    module, function_names = _CLIENTS[name]
+    source_path = f"examples/{name}.hf"
+    header = {"schema": 1, "scope": _SCOPE, "module": module, "source_path": source_path,
+              "source_sha256": source_sha}
+    pre, post = (_obj(doc.get(key), key) for key in ("pre_erasure_ir", "erased_ir"))
+    for ir in (doc, pre, post):
+        _equal({key: ir.get(key) for key in header}, header, f"{name} source/module identity")
+    functions = _array(post.get("functions"), "erased_ir.functions")
+    _equal([_obj(fn, "function").get("name") for fn in functions], list(function_names),
+           f"{name} function inventory")
+    _equal(doc.get("functions"), functions, f"{name} function projection")
+    pre_census = _census(pre, erased=False)
+    post_census = _census(post, erased=True)
+    _equal(_erase(pre), post, f"{name} proof erasure")
+    removed = sum(node.get("op") == "proof_ghost" for node in _nodes(pre))
+    proof_sites = _array(doc.get("erased_proof_sites"), "erased proof sites")
+    _equal(len(proof_sites), removed, f"{name} erased proof sites")
+    proof_declarations = _array(doc.get("erased_proof_declarations"), "erased proof declarations")
+    frame_check = _frame_counts(functions)
+    _equal(_frame_counts(_array(pre.get("functions"), "pre_erasure_ir.functions")), frame_check,
+           f"{name} frame check before erasure")
+    erasure = {"byte_identical": True, "erased_ir_sha256": _sha(_canonical(post)),
+               "ghost_nodes_removed": removed}
+    measured: dict[str, object] = {"census": post_census, "pre_erasure_census": pre_census,
+                                  "purecap_frame_check": frame_check, "proof_erasure": erasure}
+    for label, value in measured.items():
+        _equal(doc.get(label), value, f"{name} {label}")
+    observed: dict[str, object] = measured | {
+        "module": module, "source_path": source_path, "source_sha256": source_sha,
+        "function_count": len(functions), "function_names": list(function_names),
+        "erased_proof_declaration_count": len(proof_declarations),
+        "erased_proof_site_count": removed,
+    }
+    _equal(summary, observed, f"{name} report summary")
+    return observed
+
+
+def observe_documents(report_raw: bytes, client_raw: Mapping[str, bytes]) -> dict[str, object]:
+    """Read native-only emitted IR and produce non-reconstructive observations.
+
+    The caller must authenticate the source closure; neither the intermediate
+    instructions nor source spans are returned or retained by this projection.
+    """
+    report = _json(report_raw, "Stage 0 report")
+    summaries = _obj(report.get("clients"), "report clients")
+    _require(set(client_raw) == set(summaries) == set(_CLIENTS), "native client inventory mismatch")
+    observed = {}
+    for name, raw in client_raw.items():
+        summary = _obj(summaries[name], "report client")
+        source_sha = summary.get("source_sha256")
+        if not isinstance(source_sha, str) or _SHA256.fullmatch(source_sha) is None:
+            raise ValueError("client source digest is missing")
+        observed[name] = _validate_client(name, _json(raw, name), summary, source_sha)
+    return {"schema": _OBSERVATION_SCHEMA, "report_sha256": _sha(report_raw),
+            "client_ir_sha256": {name: _sha(raw) for name, raw in client_raw.items()},
+            "clients": observed, "proof_replayed": False, "source_interpretation_checked": False}
+
+
+def _natural(value: object, label: str) -> int:
+    if type(value) is not int or value < 0:
+        raise ValueError(f"{label}: expected a nonnegative integer")
+    return value
+
+
+def _observed_counts(census: object) -> dict[str, int]:
+    doc = _obj(census, "observed census")
+    _equal(doc.get("closed_families"), list(_FAMILIES), "observed rule inventory")
+    _equal(doc.get("unknown_sites"), [], "observed unknown sites")
+    counts = _obj(doc.get("family_counts"), "observed family counts")
+    _require(set(counts) == set(_FAMILIES), "observed family inventory mismatch")
+    result = {key: _natural(value, "observed family count") for key, value in counts.items()}
+    _equal(doc.get("total_nodes"), sum(result.values()), "observed node total")
+    return result
+
+
+def _validate_observed_client(name: str, observed: object, summary: object, source_sha: str) -> dict[str, object]:
+    _equal(summary, observed, f"{name} report summary")
+    doc = _obj(observed, "observed client")
+    module, functions = _CLIENTS[name]
+    _equal(doc.get("source_path"), f"examples/{name}.hf", f"{name} source path")
+    _equal(doc.get("source_sha256"), source_sha, f"{name} source identity")
+    _equal(doc.get("module"), module, f"{name} module")
+    _equal(doc.get("function_names"), list(functions), f"{name} function inventory")
+    _equal(doc.get("function_count"), len(functions), f"{name} function count")
+    pre = _observed_counts(doc.get("pre_erasure_census"))
+    post = _observed_counts(doc.get("census"))
+    erasure = _obj(doc.get("proof_erasure"), "observed erasure")
+    ghost = _natural(erasure.get("ghost_nodes_removed"), "ghost nodes")
+    digest = erasure.get("erased_ir_sha256")
+    _require(erasure.get("byte_identical") is True and isinstance(digest, str)
+             and _SHA256.fullmatch(digest) is not None, "observed erasure identity is missing")
+    _equal(doc.get("erased_proof_site_count"), ghost, "ghost site count")
+    _natural(doc.get("erased_proof_declaration_count"), "erased proof declaration count")
+    _equal(pre, post | {"sequence": post["sequence"] + ghost}, "observed erasure census")
+    _equal(post["frame"], len(functions), "observed frame census")
+    frame = _obj(doc.get("purecap_frame_check"), "observed frame check")
+    _require(frame.get("passed") is True, "observed frame check did not pass")
+    _equal(frame.get("functions_checked"), len(functions), "observed frame function count")
+    for key in ("dynamic_allocation_sites", "integer_capability_spill_sites"):
+        _equal(frame.get(key), [], f"observed frame {key}")
+    for key in ("total_cap_slots", "total_int_slots"):
+        _natural(frame.get(key), f"observed frame {key}")
+    return {"functions": len(functions), "runtime_nodes": sum(post.values()),
+            "erased_ghost_nodes": ghost, "erased_ir_sha256": digest}
+
+
+def verify_active(
+    root: Path, manifest_path: Path, expected_manifest_sha256: str, *, ir_dir: Path | None = None,
+) -> dict[str, object]:
+    """Check a SHA-bound native bundle against the active, full Q25ba handoff.
+
+    A reused handoff does not establish a fresh exact-pin native review. It
+    requires a replay at the selected revision before this reader will pass.
+    With ir_dir, additionally recompute observations from the native-only
+    first_slice-ir.json and copy_service-ir.json exports.
+    """
+    pin = _json((root / holdfast_pin.PIN_FILE).read_bytes(), "HoldFast pin")
+    revision = pin.get("revision")
+    _require(pin.get("schema") == holdfast_pin.SCHEMA and isinstance(revision, str)
+             and _REVISION.fullmatch(revision) is not None, "invalid active HoldFast pin")
+    evidence = (root / holdfast_pin.EVIDENCE_REL).resolve()
+    q25ba_entry = _obj(_obj(pin.get("replays"), "replays").get("q25ba"), "Q25ba pin")
+    qpath, qsha = q25ba_entry.get("path"), q25ba_entry.get("sha256")
+    if not isinstance(qpath, str) or not isinstance(qsha, str):
+        raise ValueError("invalid active Q25ba bundle identity")
+    qmanifest = (evidence / qpath).resolve()
+    _require(qmanifest.is_relative_to(evidence), "Q25ba manifest escapes evidence root")
+    qfiles = _manifest(qmanifest, qsha)
+    handoff = _json(_member(qmanifest, qfiles, "verifiedos-handoff.json.gz", compressed=True), "handoff")
+    receipt = _json(_member(qmanifest, qfiles, "handoff-verify.json"), "handoff verification")
+    handoff_digest = _sha(_canonical({k: v for k, v in handoff.items() if k != "manifest_sha256"}))
+    for item in (handoff, receipt):
+        _equal(item.get("schema"), 1, "handoff schema")
+        _equal(item.get("scope"), "holdfast-verifiedos-handoff-v1", "handoff scope")
+    _require(handoff.get("manifest_sha256") == handoff_digest
+             and receipt.get("manifest_sha256") == handoff_digest
+             and handoff.get("git_revision") == revision and receipt.get("git_revision") == revision
+             and receipt.get("status") == "matched"
+             and handoff.get("run_live_checks") is True and handoff.get("replay_rocq") is True
+             and all(handoff.get(flag) is False and receipt.get(flag) is False for flag in _NON_ACCEPTANCE),
+             "active Q25ba handoff is not the exact checked development producer")
+    claimed = _obj(handoff.get("deployed_claims"), "handoff deployed claims")
+    expected_claims = {item: dict.fromkeys(names, False) for item, names in _DEPLOYED_CLAIMS.items()}
+    _equal(receipt.get("deployed_claims"), expected_claims, "receipt deployed claims")
+    _require(set(claimed) == set(expected_claims), "handoff deployed claim inventory mismatch")
+    for item, expected in expected_claims.items():
+        fields = _obj(claimed[item], "handoff deployed claim item")
+        _equal({k: v for k, v in fields.items() if k != "descriptions"}, expected, "handoff deployed claims")
+    closure = _obj(handoff.get("source_closure"), "handoff source closure")
+    producers = _obj(handoff.get("local_producers"), "handoff producers")
+    _equal(receipt.get("source_closure_count"), len(closure), "handoff source closure count")
+    _equal(receipt.get("local_producer_count"), len(producers), "handoff producer count")
+    native = _obj(producers.get("Q25dd"), "Q25dd producer")
+    live = _obj(native.get("live_check"), "Q25dd live check")
+    _require(native.get("item") == "Q25dd" and native.get("present") is True
+             and native.get("module_path") == _SOURCE_PRODUCER
+             and native.get("local_status") == "local-qualified-pending-external"
+             and live.get("ran") is True and live.get("accepted") is True,
+             "Q25dd live producer check is missing")
+    sources = {path: closure.get(path) for path in _SOURCE_PATHS}
+    _require(all(isinstance(sha, str) and _SHA256.fullmatch(sha) is not None for sha in sources.values())
+             and native.get("module_sha256") == sources[_SOURCE_PRODUCER], "Q25dd source closure mismatch")
+
+    manifest_path = root / manifest_path if not manifest_path.is_absolute() else manifest_path
+    files = _manifest(manifest_path, expected_manifest_sha256)
+    _require(set(files) == {"input-bindings.json", "native-stage0-ir.json", "native-observations.json"},
+             "native bundle member inventory mismatch")
+    bindings = _json(_member(manifest_path, files, "input-bindings.json"), "native input bindings")
+    report_raw = _member(manifest_path, files, "native-stage0-ir.json")
+    report = _json(report_raw, "native report")
+    observed_raw = _member(manifest_path, files, "native-observations.json")
+    observations = _json(observed_raw, "native observations")
+    _require(set(observations) == {"schema", "report_sha256", "client_ir_sha256", "clients",
+                                   "proof_replayed", "source_interpretation_checked"},
+             "native observation inventory mismatch")
+    _equal(observations.get("schema"), _OBSERVATION_SCHEMA, "native observation schema")
+    _equal(observations.get("report_sha256"), _sha(report_raw), "observations report binding")
+    _require(observations.get("proof_replayed") is False and observations.get("source_interpretation_checked") is False,
+             "native observations cannot claim proof replay or source interpretation")
+    ir_digests = _obj(observations.get("client_ir_sha256"), "native observations IR digests")
+    _require(set(ir_digests) == set(_CLIENTS)
+             and all(isinstance(value, str) and _SHA256.fullmatch(value) is not None for value in ir_digests.values()),
+             "native observations lack exact IR digests")
+    target = {path: _sha((root / path).read_bytes()) for path in _TARGET_PATHS}
+    profile = _obj(_obj(handoff.get("verifiedos_tools"), "handoff tools").get("profile"), "handoff profile")
+    _equal(profile.get("sha256"), target["model/config/verifiedos.json"], "handoff configuration")
+    _equal(bindings, {"holdfast_revision": revision, "holdfast_handoff_sha256": handoff_digest,
+                      "q25ba_manifest_sha256": qsha, "report_sha256": _sha(report_raw),
+                      "sources_sha256": sources, "reviewed_verifiedos_inputs_sha256": target,
+                      "client_ir_sha256": ir_digests, "observations_sha256": _sha(observed_raw)},
+           "native source/target/receipt binding")
+    _equal(report.get("schema"), 1, "native report schema")
+    _require(set(report) == {
+        "accepted", "axioms", "clients", "interim_compiler_retired", "item", "negative_controls",
+        "open_prerequisites", "production_admission", "rocq_verified", "rule_families", "schema",
+        "scope", "theorems",
+    }, "native report field inventory mismatch")
+    _require(report.get("item") == "Q25dd" and report.get("scope") == _SCOPE
+             and report.get("accepted") is True and report.get("rocq_verified") is True
+             and report.get("axioms") == [] and report.get("production_admission") is False
+             and report.get("interim_compiler_retired") is False,
+             "native report must contain checked zero-axiom development evidence only")
+    _equal(report.get("theorems"), list(_THEOREMS), "native theorem inventory")
+    _equal(report.get("rule_families"), list(_FAMILIES), "native rule inventory")
+    controls = [_obj(c, "negative control") for c in _array(report.get("negative_controls"), "controls")]
+    _equal([c.get("name") for c in controls], list(_CONTROLS), "native refusal inventory")
+    _require(all(c.get("refused") is True and isinstance(c.get("site_id"), str) and c["site_id"]
+                 and isinstance(c.get("reason"), str) and c["reason"] for c in controls),
+             "native control lacks refusal evidence")
+    prerequisites = _obj(report.get("open_prerequisites"), "native open prerequisites")
+    _require(set(prerequisites) == {"verifiedos_m1_10_selection", "Q25dh", "Q25dk"}
+             and all(isinstance(v, str) and v for v in prerequisites.values()),
+             "native open prerequisite inventory mismatch")
+    summary = _obj(report.get("clients"), "native clients")
+    observed = _obj(observations.get("clients"), "observed clients")
+    _require(set(summary) == set(observed) == set(_CLIENTS), "native client inventory mismatch")
+    clients = {}
+    for name in _CLIENTS:
+        source_sha = cast(str, sources[f"examples/{name}.hf"])
+        clients[name] = _validate_observed_client(name, observed[name], summary[name], source_sha)
+    if ir_dir is not None:
+        client_raw = {name: (ir_dir / f"{name}-ir.json").read_bytes() for name in _CLIENTS}
+        _equal(observe_documents(report_raw, client_raw), observations, "recomputed native IR observations")
+    return {"schema": SCHEMA, "revision": revision, "native_manifest_sha256": expected_manifest_sha256,
+            "handoff_sha256": handoff_digest, "clients": clients, "theorems": len(_THEOREMS),
+            "refusal_controls": len(_CONTROLS), "proof_replayed": False, "production_admission": False,
+            "interim_compiler_retired": False, "source_interpretation_checked": False,
+            "raw_ir_rechecked": ir_dir is not None}

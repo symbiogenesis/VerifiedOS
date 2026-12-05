@@ -1,0 +1,240 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Frozen-client offline native IR evidence and refusal controls."""
+
+import gzip
+import hashlib
+import json
+import re
+import shutil
+import tempfile
+from collections.abc import Callable
+from copy import deepcopy
+from pathlib import Path
+from typing import Any
+
+from tests.harness import Case, ensure
+from vos import holdfast_native_ir, holdfast_pin
+from vos.corpus import find_root
+
+INDEPENDENT_CASES = True
+ROOT = find_root()
+_REVISION = "72816185b77746ce789660e8e30a172abdb9dcce"
+_NATIVE = "holdfast-native-ir-7281618-20261205"
+_NATIVE_SHA = "61db18d1f4b55df817506c7ca8cb96b5b0eddaec81ed7891ad4336f19ff8a632"
+_Q25BA = "holdfast-q25ba-7281618-20261205"
+_Q25BA_SHA = "ad7156c9524994836e6bf558ed4d103bb54e400033f2f17e4885e3f65ef1c769"
+
+
+def _sha(raw: bytes) -> str:
+    return hashlib.sha256(raw).hexdigest()
+
+
+def _write(path: Path, value: object) -> bytes:
+    data = (json.dumps(value, indent=2, sort_keys=True) + "\n").encode()
+    path.write_bytes(data)
+    return data
+
+
+def _read(path: Path) -> dict[str, Any]:
+    return json.loads(path.read_bytes())
+
+
+def _fixture(root: Path) -> Path:
+    evidence = root / holdfast_pin.EVIDENCE_REL
+    source = ROOT / holdfast_pin.EVIDENCE_REL
+    native = evidence / _NATIVE
+    shutil.copytree(source / _NATIVE, native)
+    handoff_dir = evidence / _Q25BA
+    handoff_dir.mkdir(parents=True)
+    for name in ("manifest.json", "verifiedos-handoff.json.gz", "handoff-verify.json"):
+        shutil.copy2(source / _Q25BA / name, handoff_dir / name)
+    for rel in _read(native / "input-bindings.json")["reviewed_verifiedos_inputs_sha256"]:
+        dest = root / rel
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(ROOT / rel, dest)
+    (root / "tools").mkdir()
+    _write(root / holdfast_pin.PIN_FILE, {
+        "schema": holdfast_pin.SCHEMA, "revision": _REVISION,
+        "replays": {"q25ba": {"path": f"{_Q25BA}/manifest.json", "sha256": _Q25BA_SHA}},
+    })
+    return native / "manifest.json"
+
+
+def _retarget_member(manifest: Path, name: str, raw: bytes) -> str:
+    """Bind altered bytes exactly as the producer would, to exercise deeper checks."""
+    doc = _read(manifest)
+    entry = doc["files"][name]
+    stored = raw
+    if entry["encoding"] == "gzip":
+        stored = gzip.compress(raw, mtime=0)
+        entry.update(stored_sha256=_sha(stored), stored_bytes=len(stored))
+    (manifest.parent / name).write_bytes(stored)
+    entry.update(sha256=_sha(raw), bytes=len(raw))
+    return _sha(_write(manifest, doc))
+
+
+def _mutate_report(manifest: Path, mutate: Callable[[dict[str, Any]], object]) -> str:
+    report = _read(manifest.parent / "native-stage0-ir.json")
+    mutate(report)
+    raw = (json.dumps(report, sort_keys=True) + "\n").encode()
+    _retarget_member(manifest, "native-stage0-ir.json", raw)
+    bindings = _read(manifest.parent / "input-bindings.json")
+    bindings["report_sha256"] = _sha(raw)
+    observations = _read(manifest.parent / "native-observations.json")
+    observations["report_sha256"] = _sha(raw)
+    obs_raw = json.dumps(observations).encode()
+    _retarget_member(manifest, "native-observations.json", obs_raw)
+    bindings["observations_sha256"] = _sha(obs_raw)
+    return _retarget_member(manifest, "input-bindings.json", json.dumps(bindings).encode())
+
+
+def _mutate_observations(manifest: Path, mutate: Callable[[dict[str, Any]], object]) -> str:
+    """Change both reports consistently so arithmetic checks must decide."""
+    observations = _read(manifest.parent / "native-observations.json")
+    mutate(observations["clients"]["first_slice"])
+    report = _read(manifest.parent / "native-stage0-ir.json")
+    report["clients"] = observations["clients"]
+    report_raw = json.dumps(report).encode()
+    _retarget_member(manifest, "native-stage0-ir.json", report_raw)
+    observations["report_sha256"] = _sha(report_raw)
+    raw = json.dumps(observations).encode()
+    _retarget_member(manifest, "native-observations.json", raw)
+    bindings = _read(manifest.parent / "input-bindings.json")
+    bindings["report_sha256"] = _sha(report_raw)
+    bindings["observations_sha256"] = _sha(raw)
+    return _retarget_member(manifest, "input-bindings.json", json.dumps(bindings).encode())
+
+
+def _refuse(root: Path, manifest: Path, digest: str, pattern: str) -> None:
+    try:
+        holdfast_native_ir.verify_active(root, manifest, digest)
+    except ValueError as error:
+        ensure(re.search(pattern, str(error)) is not None, f"expected {pattern!r}, got {error}")
+        return
+    raise AssertionError(f"unexpectedly accepted {pattern}")
+
+
+def _exact_replay() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        manifest = _fixture(root)
+        result = holdfast_native_ir.verify_active(root, manifest, _NATIVE_SHA)
+        ensure(result["revision"] == _REVISION and result["theorems"] == 8
+               and result["refusal_controls"] == 5, "bound native inventory")
+        ensure(result["proof_replayed"] is False and result["production_admission"] is False
+               and result["source_interpretation_checked"] is False and result["interim_compiler_retired"] is False,
+               "offline evidence is not source/target or resident acceptance")
+        ensure(result["raw_ir_rechecked"] is False, "offline reader must not claim raw IR recheck")
+        clients: Any = result["clients"]
+        ensure(clients["first_slice"]["runtime_nodes"] == 239 and clients["first_slice"]["erased_ghost_nodes"] == 3
+               and clients["copy_service"]["runtime_nodes"] == 1023
+               and clients["copy_service"]["erased_ghost_nodes"] == 0, "independent node/erasure counts")
+
+
+def _identity_refusals() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        manifest = _fixture(root)
+        _refuse(root, manifest, "0" * 64, "manifest SHA-256 mismatch")
+        binding = _read(manifest.parent / "input-bindings.json")
+        binding["sources_sha256"]["tools/rocq/native_stage0_ir.v"] = "0" * 64
+        forged = _retarget_member(manifest, "input-bindings.json", json.dumps(binding).encode())
+        _refuse(root, manifest, forged, "source/target/receipt binding")
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        manifest = _fixture(root)
+        path = root / "docs/hardware/isa-profile.md"
+        path.write_bytes(path.read_bytes() + b"\n")
+        _refuse(root, manifest, _NATIVE_SHA, "source/target/receipt binding")
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        manifest = _fixture(root)
+        pin_path = root / holdfast_pin.PIN_FILE
+        pin = _read(pin_path)
+        pin["revision"] = "f" * 40
+        _write(pin_path, pin)
+        _refuse(root, manifest, _NATIVE_SHA, "exact checked development producer")
+
+
+def _summary_refusals() -> None:
+    for pattern, mutate in (
+        ("theorem inventory", lambda d: d["theorems"].pop()),
+        ("refusal inventory", lambda d: d["negative_controls"].pop()),
+        ("rule inventory", lambda d: d["rule_families"].append("unreviewed")),
+        ("zero-axiom development", lambda d: d.update(axioms=["unreviewed"])),
+        ("zero-axiom development", lambda d: d.update(production_admission=True)),
+        ("zero-axiom development", lambda d: d.update(interim_compiler_retired=True)),
+        ("zero-axiom development", lambda d: d.update(rocq_verified=1)),
+        ("report summary", lambda d: d["clients"]["first_slice"]["census"].update(total_nodes=238)),
+        ("report summary", lambda d: d["clients"]["first_slice"]["purecap_frame_check"].update(total_cap_slots=9)),
+    ):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            manifest = _fixture(root)
+            _refuse(root, manifest, _mutate_report(manifest, mutate), pattern)
+
+
+def _observation_refusals() -> None:
+    for pattern, mutate in (
+        ("observed node total", lambda d: d["census"].update(total_nodes=238)),
+        ("ghost site count", lambda d: d.update(erased_proof_site_count=4)),
+        ("function inventory", lambda d: d["function_names"].pop()),
+        ("observed family count", lambda d: d["census"]["family_counts"].update(value=True)),
+        ("observed frame check", lambda d: d["purecap_frame_check"].update(passed=False)),
+    ):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            manifest = _fixture(root)
+            _refuse(root, manifest, _mutate_observations(manifest, mutate), pattern)
+
+
+def _raw_reader_synthetic_controls() -> None:
+    """Local raw-reader coverage without redistributing emitted HoldFast IR."""
+    names = ["WritePacket8", "PrepareSliceHeader", "CopyPacketToDst", "ComputePacketChecksum",
+             "PrepareAndValidatePacket"]
+    families = ["value", "read", "write", "capability", "sequence", "branch", "loop", "frame", "call"]
+    header = {"schema": 1, "scope": "holdfast-native-stage0-ir-v1", "module": "HoldFast.FirstSlice",
+              "source_path": "examples/first_slice.hf", "source_sha256": "1" * 64}
+    functions: list[dict[str, Any]] = [
+        {"name": name, "frame": {"op": "frame", "rule_family": "frame", "site_id": str(index),
+                                "function": name, "dynamic_allocation": False,
+                                "integer_capability_spills": 0, "spill_slots": []}}
+        for index, name in enumerate(names)
+    ]
+    ir = header | {"functions": functions}
+    erasure = {"byte_identical": True, "erased_ir_sha256": _sha(
+        json.dumps(ir, sort_keys=True, separators=(",", ":")).encode("ascii")), "ghost_nodes_removed": 0}
+    census = {"closed_families": families, "family_counts": dict.fromkeys(families, 0) | {"frame": 5},
+              "total_nodes": 5, "unknown_sites": []}
+    frames = {"passed": True, "dynamic_allocation_sites": [], "integer_capability_spill_sites": [],
+              "functions_checked": 5, "total_cap_slots": 0, "total_int_slots": 0}
+    doc: dict[str, Any] = header | {"functions": functions, "erased_proof_declarations": [], "erased_proof_sites": [],
+                    "pre_erasure_ir": deepcopy(ir), "erased_ir": deepcopy(ir), "census": census,
+                    "pre_erasure_census": census, "proof_erasure": erasure, "purecap_frame_check": frames}
+    summary = {key: doc[key] for key in ("module", "source_path", "source_sha256", "census",
+                                        "pre_erasure_census", "proof_erasure", "purecap_frame_check")}
+    summary.update(function_names=names, function_count=5, erased_proof_declaration_count=0,
+                   erased_proof_site_count=0)
+    holdfast_native_ir._validate_client("first_slice", doc, summary, "1" * 64)
+    for field, val, pattern in (
+        ("op", "unreviewed", "unknown Stage 0 operation"),
+        ("source_note", "altered", "proof erasure"),
+    ):
+        changed = deepcopy(doc)
+        changed["pre_erasure_ir"]["functions"][0]["frame"][field] = val
+        try:
+            holdfast_native_ir._validate_client("first_slice", changed, summary, "1" * 64)
+        except ValueError as error:
+            ensure(pattern in str(error), f"expected {pattern!r}, got {error}")
+        else:
+            raise AssertionError(f"unexpectedly accepted {pattern}")
+
+
+def cases() -> list[Case]:
+    return [
+        Case("holdfast-native-ir-exact-replay", _exact_replay),
+        Case("holdfast-native-ir-refuses-stale-and-substituted-identities", _identity_refusals),
+        Case("holdfast-native-ir-refuses-inventory-and-acceptance-overclaims", _summary_refusals),
+        Case("holdfast-native-ir-refuses-consistent-but-invalid-observation-drift", _observation_refusals),
+        Case("holdfast-native-ir-local-raw-reader-synthetic-controls", _raw_reader_synthetic_controls),
+    ]
