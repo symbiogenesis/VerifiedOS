@@ -360,6 +360,7 @@ def _check_copy_live_id_laws(
     old_binding = prior["source_example"].get("live_id_binding")
     new_binding = current["source_example"].get("live_id_binding")
     expected_laws = old_laws
+    _require(len(old_laws) == (15 if old_binding is not None else 12), "unexpected prior copy-service laws")
     if (baseline_revision, target_revision) == _GUARDED_QUANTIFIER_REVISIONS:
         _require(len(old_laws) == 12 and old_binding is None, "unexpected prior copy-service laws")
         expected_laws = old_laws[:2] + _LIVE_ID_LAWS + old_laws[2:]

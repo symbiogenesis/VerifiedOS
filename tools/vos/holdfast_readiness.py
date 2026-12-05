@@ -1217,11 +1217,16 @@ def _verify_copy_live_id(
     required: bool,
 ) -> dict[str, Any] | None:
     """Check the source-bound copy law extension without claiming machine refinement."""
-    closure = _as_dict(handoff.get("source_closure"), "copy live-ID source closure")
-    source = _as_dict(qual.get("source_example"), "copy-service source example")
-    binding_value = source.get("live_id_binding")
-    if not (required or _COPY_LIVE_ID_PRODUCER in closure or binding_value is not None):
+    closure_value = handoff.get("source_closure")
+    source_value = qual.get("source_example")
+    if not required and not (
+        (isinstance(closure_value, Mapping) and _COPY_LIVE_ID_PRODUCER in closure_value)
+        or (isinstance(source_value, Mapping) and "live_id_binding" in source_value)
+    ):
         return None
+    closure = _as_dict(closure_value, "copy live-ID source closure")
+    source = _as_dict(source_value, "copy-service source example")
+    binding_value = source.get("live_id_binding")
     _require_sha256(closure.get(_COPY_LIVE_ID_PRODUCER), "copy live-ID producer")
     laws_sha = _require_sha256(closure.get("tools/rocq/copy_service_laws.v"), "copy live-ID laws")
     source_sha = _require_sha256(closure.get("examples/copy_service.hf"), "copy-service authored source")
