@@ -317,16 +317,18 @@ Both pins nest `logsem/machine_utils` at the head of its `cerise` branch, and [G
 
 The [pilot plan](PLAN.md#sequencing) pins the external HoldFast first-slice
 harness, its packet-validator binding checker and the copy-service trial driver.
-That revision's [license manifest](https://github.com/symbiogenesis/VelaLang/blob/3476540ad1f9ecd85de367dc329e21ab4ba3855c/REUSE.toml)
+That revision's [license manifest](https://github.com/symbiogenesis/VelaLang/blob/483efb37d91e34b2d7c86cb037a5cdc24e1546e1/REUSE.toml)
 assigns Apache-2.0 to the tools and examples. The license texts match the
 previous pilot revision. HoldFast builds its parser generator and checked
 parser support from the same [Menhir fork revision](https://github.com/symbiogenesis/Menhir/tree/3f178a1fe1fb22edde7fc8333864d1dcf4997256).
 The [generator license](https://github.com/symbiogenesis/Menhir/blob/3f178a1fe1fb22edde7fc8333864d1dcf4997256/LICENSE)
 is GPL-2.0-only and the [Rocq support library](https://github.com/symbiogenesis/Menhir/blob/3f178a1fe1fb22edde7fc8333864d1dcf4997256/coq-menhirlib/LICENSE)
 is LGPL-3.0-or-later. VerifiedOS retains harness and binding reports,
-simulator traces and compiler-input digests as development evidence. The HoldFast
-source, compiled parser, generated proofs and executables stay in the external
-checkout and native build storage. [HoldFast parser licensing record](https://github.com/symbiogenesis/VelaLang/blob/3476540ad1f9ecd85de367dc329e21ab4ba3855c/THIRD-PARTY.md#development-parser-generator)
+simulator traces and compiler-input digests as development evidence. The packet
+binding report includes four guard headers from `examples/first_slice.hf` as
+hexadecimal source bytes, covered by the tools and examples license above.
+The full HoldFast sources, compiled parser, generated proofs and executables
+stay in the external checkout and native build storage. [HoldFast parser licensing record](https://github.com/symbiogenesis/VelaLang/blob/483efb37d91e34b2d7c86cb037a5cdc24e1546e1/THIRD-PARTY.md#development-parser-generator)
 
 ### GMP, linked into the golden emulator
 
