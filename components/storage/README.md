@@ -58,6 +58,12 @@ lookup, compaction and hash-checked extent reads across both domain instances;
 the production variable-width format, C/Gallina refinement and target execution
 remain M5.3d/M5.4 work.
 
+[The finite typed-updater correspondence](typed-entry.md#finite-gallina-comparison)
+checks actual serialized candidate arenas and native path-read answers against
+the executable Gallina index under a fixed full-tuple and complete-extent
+dictionary. It leaves the general representation and installed-target
+refinement obligations open.
+
 `python tools/run.py test --only storage_node_image` discovers the focused
 behavioral module. Its native C cases run on Linux, including Host CI's Ubuntu
 runner; Windows still checks the pure byte oracle. The
