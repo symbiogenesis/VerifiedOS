@@ -284,7 +284,7 @@
     },
     {
       "path": "tools/vos/trace.py",
-      "sha256": "476f1667899198ffdff43537c3b1873f595fb15579d00ade44a742cf120fd6d6"
+      "sha256": "bd8c4e7fa21a4ab6f53cecf3e7e1f2b01fd5df009450c55465990cec407b9483"
     }
   ],
   "interfaces": [

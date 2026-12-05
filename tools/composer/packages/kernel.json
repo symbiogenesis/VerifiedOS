@@ -4,7 +4,7 @@
   "sources": [
     {
       "path": "kernel/src/context.c",
-      "sha256": "d20394f087e8bd8047e60c797f11fef2d7ed058c15b0033845f10956b5a91ea9"
+      "sha256": "59e83c46ddf3dfed6b03c328ea2aaa05c0ae1694bf90dc2b97bd9cd7f137b5f3"
     },
     {
       "path": "kernel/src/copy_loan.c",
