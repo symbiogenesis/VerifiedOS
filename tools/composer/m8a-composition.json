@@ -1094,7 +1094,7 @@
         },
         {
           "path": "tools/vos/package_admission.py",
-          "sha256": "59d04928ec323e48b52f30d89fa5610847fe3737b3b55e1969b134d6c6504528"
+          "sha256": "59b27f76881b9f7289953deb80974092062c6fa7117102aa1b84edee23028863"
         },
         {
           "path": "tools/composer/fixed-package.schema.json",
@@ -1227,7 +1227,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/admission.json",
-        "sha256": "aa4912b7658df1f8df1a270b680e1eb83b5ccf73cd91206eae71d07c5be7a5d2"
+        "sha256": "251e640213137c70b202c842d037b55c61519f02c8f955c085837ecff3f424a4"
       },
       "artifact_slot": "admission-artifact",
       "entry": null,
