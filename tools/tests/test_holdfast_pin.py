@@ -783,7 +783,7 @@ def _packet_package_binds_active_q25ba_report() -> None:
             ensure(json.loads(stdout.getvalue()) == {
                 "rx_bytes": 4, "protected_report_sha256": report_sha, "q25ba_pin_revision": active,
             }, stdout.getvalue())
-            replay.assert_called_once_with(report_path, report_sha, revision)
+            replay.assert_called_once_with(report_path, report_sha, revision, call_layout=call_layout.read_bytes())
             extract.assert_called_once_with(protected, expected_revision=revision, report_bytes=report_raw)
             report_path.write_bytes(report_raw + b" ")
             ensure(holdfast_pin_cli.main(args) == 1, "substituted local report was accepted")
