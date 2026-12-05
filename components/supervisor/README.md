@@ -232,6 +232,17 @@ reproduce the 512-byte read-only manifest, both target ELFs and both execution t
 [Integrated composition target replay](../../docs/implementation/retained-evidence/m71b-joined-manifest-20261204/manifest.json),
 SHA256 `a6dabad9ff50d8bee3236d0972cb006b0a6cd385714e808957584471db45cfb9`.
 
+The [installed-manifest reader](../../tools/vos/supervisor_image.py) prepares the
+same byte comparison for a composed image at a composition-declared physical
+reservation rather than the scalar harness's fixed address or section name.
+It independently checks the loaded layout and zero padding against the checked
+C and JSON projections and binds the reservation to the exact image digest.
+`python tools/run.py test --only supervisor_image` checks translated placement
+within a read-only load and refusal of incorrect extents, bytes, permissions or
+image identity. This is a host-side placement check; the composition must
+supply the declared reservation and image identity, and the authenticated boot
+handoff and actual full-roster observations remain required.
+
 ### Joined scalar manifest consumer
 
 `python tools/run.py copy-service join --generated-manifest` prepares the scalar
