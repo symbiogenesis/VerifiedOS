@@ -69,5 +69,16 @@
   "repository_url": "https://github.com/symbiogenesis/VelaLang",
   "reuse_toml_sha256": "4fe4b7d0e28c65c670f1f3dbb489df0699455a5c729064301d7fe780566a2a27",
   "revision": "72816185b77746ce789660e8e30a172abdb9dcce",
+  "route_replays": {
+    "native_ir": {
+      "path": "holdfast-native-ir-7281618-20261205/manifest.json",
+      "sha256": "61db18d1f4b55df817506c7ca8cb96b5b0eddaec81ed7891ad4336f19ff8a632"
+    },
+    "packet_package": {
+      "path": "holdfast-packet-package-7281618-20261205/manifest.json",
+      "sha256": "6000e34f3ab2d4722256f6cc886d0da65b8aa945fc6cfba26e76be367845b1b4"
+    },
+    "revision": "72816185b77746ce789660e8e30a172abdb9dcce"
+  },
   "schema": "verifiedos-holdfast-pin/1"
 }

@@ -689,6 +689,25 @@ def _check_reused_from(
     return findings
 
 
+def route_replays(root: Path, pin_doc: Mapping[str, Any]) -> dict[str, Any] | None:
+    """Read the selected supplementary development receipts, including a stale selection."""
+    route = pin_doc.get("route_replays")
+    if route is None:
+        return None
+    _require(isinstance(route, dict) and set(route) == {"revision", "packet_package", "native_ir"},
+             "route_replays must select one revision and both packet-package and native-IR receipts")
+    revision = route.get("revision")
+    _require(isinstance(revision, str) and _HEX40_RE.fullmatch(revision) is not None,
+             "route_replays.revision must be a 40-hex SHA")
+    for kind in ("packet_package", "native_ir"):
+        entry = route.get(kind)
+        _require(isinstance(entry, dict) and set(entry) == {"path", "sha256"},
+                 f"route_replays.{kind} must bind exactly a path and manifest SHA-256")
+        _require(_check_manifest_entry(root / EVIDENCE_REL, entry, f"route_replays.{kind}") is not None,
+                 f"route_replays.{kind} manifest missing or SHA-256 mismatch")
+    return route
+
+
 def check_pin(root: Path) -> list[str]:
     """Validate `tools/holdfast-pin.json`, its retained bundles, and all pinned documents."""
     findings: list[str] = []
@@ -805,6 +824,11 @@ def check_pin(root: Path) -> list[str]:
                     )
             except (OSError, ValueError, json.JSONDecodeError) as error:
                 findings.append(f"historical_replays[{index}]: {error}")
+
+    try:
+        route_replays(root, pin_doc)
+    except (OSError, ValueError) as error:
+        findings.append(f"route_replays: {error}")
 
     if _HEX40_RE.fullmatch(revision) and repo_url:
         url_re = re.compile(rf"{re.escape(repo_url.rstrip('/'))}/(?:blob|tree)/([0-9a-f]{{40}})")

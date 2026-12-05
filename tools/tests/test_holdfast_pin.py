@@ -662,6 +662,40 @@ def _copy_live_id_law_transition() -> None:
             raise AssertionError(f"copy live-ID {change} substitution accepted")
 
 
+def _route_selection_and_joined_readiness() -> None:
+    pin = holdfast_pin.load_pin(_ROOT)
+    route = holdfast_pin.route_replays(_ROOT, pin)
+    if route is None:
+        # A future newly pinned checkout can still be awaiting its supplementary replays.
+        return
+    for kind in ("packet_package", "native_ir"):
+        wrong = deepcopy(pin)
+        wrong["route_replays"][kind]["sha256"] = "0" * 64
+        try:
+            holdfast_pin.route_replays(_ROOT, wrong)
+        except ValueError as error:
+            ensure(kind in str(error), str(error))
+        else:
+            raise AssertionError(f"wrong {kind} manifest accepted")
+    with patch("sys.stdout", new_callable=StringIO) as out:
+        rc = holdfast_pin_cli.main(["readiness", "--json"])
+    ensure(rc == 0, "joined readiness command failed")
+    scorecard = json.loads(out.getvalue())
+    ensure(scorecard["primetime_ready"] is False, "offline route receipts cannot admit production")
+    ensure(scorecard["q35_machine_inputs"]["production_qualified"] is False,
+           "retained Q35 inputs cannot qualify production")
+    joined = scorecard["development_route"]
+    if route["revision"] == pin["revision"]:
+        ensure(joined["status"] == "matched", "current route receipts were not independently checked")
+        ensure(joined["packet_package"]["exact_elf_cas_replayed"] is False,
+               "offline metadata cannot claim a new ELF/CAS replay")
+        ensure(joined["native_ir"]["raw_ir_rechecked"] is False,
+               "offline metadata cannot claim a raw IR replay")
+    else:
+        ensure(joined == {"status": "refresh_required", "previous_revision": route["revision"]},
+               "stale route receipts must not receive current credit")
+
+
 def _packet_checksum_requires_checked_program_and_claims() -> None:
     program = {"seed": 90, "start": 0, "limit": 4, "payload_offset": 4}
     claims = {
@@ -776,6 +810,7 @@ def cases() -> list[Case]:
         Case("holdfast-pin-effect-syntax-refuses-substitutions", _effect_syntax_replay_refuses_substitutions),
         Case("holdfast-pin-guarded-quantifier-transition", _guarded_quantifier_transition_refuses_substitutions),
         Case("holdfast-pin-copy-live-id-law-transition", _copy_live_id_law_transition),
+        Case("holdfast-pin-route-selection-and-joined-readiness", _route_selection_and_joined_readiness),
         Case("holdfast-pin-packet-checksum-requires-checked-program-and-claims",
              _packet_checksum_requires_checked_program_and_claims),
         Case("holdfast-pin-packet-package-binds-active-q25ba-report", _packet_package_binds_active_q25ba_report),

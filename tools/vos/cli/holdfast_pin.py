@@ -66,6 +66,37 @@ def _cmd_check(root: Path) -> int:
 
 def _cmd_readiness(root: Path, args: argparse.Namespace) -> int:
     scorecard = holdfast_readiness.verify_active_pin(root)
+    pin = holdfast_pin.load_pin(root)
+    # Early retained handoffs predate the native Q35 report schema.
+    if scorecard["revision"] not in holdfast_readiness._PRE_LENGTH_REVISIONS:
+        from vos import holdfast_q35
+
+        scorecard["q35_machine_inputs"] = holdfast_q35.verify_active_q35(
+            root, pin, profile_sha256=scorecard["toolchain"]["profile_sha256"],
+        )
+        scorecard["ready_locally"].append("q35_retained_machine_input_continuity")
+    route = holdfast_pin.route_replays(root, pin)
+    if route is None:
+        scorecard["development_route"] = {"status": "receipts_not_selected"}
+    elif route["revision"] != scorecard["revision"]:
+        scorecard["development_route"] = {
+            "status": "refresh_required", "previous_revision": route["revision"],
+        }
+    else:
+        from vos import composition_packet_receipt, holdfast_native_ir
+
+        evidence = root / holdfast_pin.EVIDENCE_REL
+        packet, ir = route["packet_package"], route["native_ir"]
+        scorecard["development_route"] = {
+            "status": "matched",
+            "packet_package": composition_packet_receipt.verify_retained(
+                root, evidence / packet["path"], packet["sha256"],
+            ),
+            "native_ir": holdfast_native_ir.verify_active(root, evidence / ir["path"], ir["sha256"]),
+        }
+        scorecard["ready_locally"].extend(
+            ("q25ba_retained_fixed_package_metadata", "q25dd_native_ir_observations")
+        )
     if args.portable_bundle:
         cfg_path = root / "model" / "config" / "verifiedos.json"
         scorecard["portable_bundle"] = holdfast_readiness.verify_portable_bundle(
@@ -82,6 +113,7 @@ def _cmd_readiness(root: Path, args: argparse.Namespace) -> int:
             f"primetime_ready={scorecard['primetime_ready']})"
         )
         print(f"  ready locally: {', '.join(scorecard['ready_locally'])}")
+        print(f"  development route receipts: {scorecard['development_route']['status']}")
         print(f"  pending hosted CI: {', '.join(scorecard['pending_verifiedos_hosted_ci'])}")
         print(f"  pending VerifiedOS: {', '.join(scorecard['pending_verifiedos_producers'])}")
         print(f"  pending HoldFast: {', '.join(scorecard['pending_holdfast_producers'])}")

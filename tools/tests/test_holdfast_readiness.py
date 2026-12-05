@@ -36,6 +36,8 @@ def _expect_readiness_error(pattern: str, fn: Callable[[], object], label: str) 
 def _copy_pin_checkout(dest_root: Path) -> None:
     pin = holdfast_pin.load_pin(ROOT)
     pin["historical_replays"] = []
+    # These fixtures exercise cross-bundle readiness, not supplementary route selection.
+    pin.pop("route_replays", None)
     (dest_root / "tools").mkdir(parents=True, exist_ok=True)
     holdfast_pin.write_pin(dest_root, pin)
     (dest_root / "model" / "config").mkdir(parents=True, exist_ok=True)
