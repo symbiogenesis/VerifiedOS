@@ -34,7 +34,7 @@ EXPORTER_LABEL = b"EXPORTER-Channel-Binding\x00\x00"
 
 
 def _derive_channel_binding(traffic_key: bytes) -> bytes:
-    """Derive 32-byte EXPORTER-Channel-Binding (empty context) from traffic-key custody."""
+    """Compute the fixture channel binding with HMAC-SHA256 under the traffic key."""
     return hmac.new(traffic_key, EXPORTER_LABEL, hashlib.sha256).digest()
 
 
