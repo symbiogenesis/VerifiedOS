@@ -20,7 +20,7 @@ This validates metadata and finite host/reference behavior. It supplies no theor
 | [Integer multiplication on tapes and earlier constructions](#integer109) | source inspection | await workload | 2026-11-25 |
 | [Deterministic linear-time minimum spanning tree](#linear-mst) | source inspection | await workload | 2026-11-27 |
 | [Family 103 logspace derandomization formalization](#logspace103) | source inspection | await workload | 2026-10-20 |
-| [Exact square and rectangular matrix exponents](#matrix-exponent) | source inspection | await workload | 2026-11-25 |
+| [Exact matrix exponents and element-distinctness circuit bounds](#matrix-exponent) | source inspection | await workload | 2026-12-04 |
 | [Quasi-polynomial quantum algorithms for module lattices](#module-lattice-quantum) | source inspection | monitor security | 2026-11-30 |
 | [Finite rank of three-by-three multiplication](#rank-three) | source inspection | await workload | 2026-11-25 |
 | [Finite 48-product matrix multiplication](#rank48) | independent replay | await workload | 2026-10-20 |
@@ -360,14 +360,15 @@ Local evidence: [docs/background/open-math-conjectures.md](open-math-conjectures
 
 Next action: Select a concrete randomized resident pass with a stated input/output relation before attempting a reduction or replay; preserve the explicit-machine restrictions and account for concrete compiler and time costs separately.
 
-## Exact square and rectangular matrix exponents <a id="matrix-exponent"></a>
+## Exact matrix exponents and element-distinctness circuit bounds <a id="matrix-exponent"></a>
 
-OpenAI reports square exponent 9/4 over every field in the formal polynomial model and dual exponent 1/2. Applied to the tight side-two multiplication tensor, 2^(9/4) exceeds its factor dimension four and contradicts the general tight-tensor rank premise used in a conditional packing algorithm.
+OpenAI reports square exponent 9/4 over every field in the formal polynomial model and dual exponent 1/2. Applied to the tight side-two multiplication tensor, 2^(9/4) exceeds its factor dimension four and contradicts the general tight-tensor rank premise used in a conditional packing algorithm. The same manuscript reports a trivalent tensor-network lower bound for arbitrary lists of 2^w words of 2w bits (N = 2w*2^w input bits); fan-in-two Boolean circuits inherit a superlinear Omega(N*(log N)^sigma) gate bound for some unspecified sigma > 0.
 
-Evidence stage: **source inspection**. Disposition: **await workload**. Inspected: 2026-11-25.
+Evidence stage: **source inspection**. Disposition: **await workload**. Inspected: 2026-12-04.
 
 Selected sources:
 
+- [git](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/The-matrix-multiplication-exponent-is-nine-fourths-November-24-2026/build/obstruction.tex); identity `3344da59991ed94f9ba711217b29c1d760badfa6`.
 - [git](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/lean/ComparatorChallenges/MatrixExponent.lean); identity `3344da59991ed94f9ba711217b29c1d760badfa6`.
 - [git](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/lean/docs/379.md); identity `3344da59991ed94f9ba711217b29c1d760badfa6`.
 - [arxiv](https://arxiv.org/abs/2610.28627v2); identity `2610.28627v2`.
@@ -375,12 +376,13 @@ Selected sources:
 Assumptions and exclusions:
 
 - The exponent is an infimum. Per-size numerical behavior, rounded GEMM outputs and a general bin-packing runtime do not follow. The paper and the Lean statement give different coverage for finite gate lower bounds.
+- The distinctness bound counts Boolean gates on arbitrary bit lists in a growing-width family; it gives no finite crossover, sequential time or bound for validating a canonical ordered representation. The companion Lean replay is author-reported, not independently reproduced here.
 
-Consumer: [docs/implementation/contracts/compute-semantic.md#arithmetic-research-handoff](../implementation/contracts/compute-semantic.md#arithmetic-research-handoff). Owner: Q30d/Q30e compute kernels and Q5b placement.
+Consumer: [docs/implementation/contracts/compute-semantic.md#arithmetic-research-handoff](../implementation/contracts/compute-semantic.md#arithmetic-research-handoff). Owner: Q30d/Q30e compute kernels, Q5b placement and Q26 resident producer handoff.
 
-Local evidence: [docs/background/open-math-conjectures.md#matrix-multiplication-exponent-equals-two](open-math-conjectures.md#matrix-multiplication-exponent-equals-two); [docs/background/open-math-conjectures.md#asymptotic-rank-conjecture-and-exact-bin-packing](open-math-conjectures.md#asymptotic-rank-conjecture-and-exact-bin-packing); [docs/implementation/placement-search.md#8-research-handoff-for-future-placement-proofs](../implementation/placement-search.md#8-research-handoff-for-future-placement-proofs).
+Local evidence: [docs/background/open-math-conjectures.md#matrix-multiplication-exponent-equals-two](open-math-conjectures.md#matrix-multiplication-exponent-equals-two); [docs/background/open-math-conjectures.md#asymptotic-rank-conjecture-and-exact-bin-packing](open-math-conjectures.md#asymptotic-rank-conjecture-and-exact-bin-packing); [docs/implementation/placement-search.md#8-research-handoff-for-future-placement-proofs](../implementation/placement-search.md#8-research-handoff-for-future-placement-proofs); [docs/background/open-math-conjectures.md#element-distinctness-in-boolean-circuits](open-math-conjectures.md#element-distinctness-in-boolean-circuits); [docs/performance/toolchain-residency.md#research-leads-for-bounded-resident-passes](../performance/toolchain-residency.md#research-leads-for-bounded-resident-passes).
 
-Next action: For an exact arithmetic consumer, freeze shapes, coefficients, workspace and traffic before comparing kernels. For packing, establish the needed rank bound for the particular partition tensors.
+Next action: For an exact arithmetic consumer, freeze shapes, coefficients, workspace and traffic before comparing kernels. For packing, establish the needed rank bound for the particular partition tensors. For a selected uniqueness pass, compare a bounded exact baseline against canonical-order or dense-domain checking with input correspondence and complete cost.
 
 ## Quasi-polynomial quantum algorithms for module lattices <a id="module-lattice-quantum"></a>
 

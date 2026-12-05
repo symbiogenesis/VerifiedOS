@@ -597,9 +597,14 @@
     },
     {
       "id": "matrix-exponent",
-      "title": "Exact square and rectangular matrix exponents",
-      "claim": "OpenAI reports square exponent 9/4 over every field in the formal polynomial model and dual exponent 1/2. Applied to the tight side-two multiplication tensor, 2^(9/4) exceeds its factor dimension four and contradicts the general tight-tensor rank premise used in a conditional packing algorithm.",
+      "title": "Exact matrix exponents and element-distinctness circuit bounds",
+      "claim": "OpenAI reports square exponent 9/4 over every field in the formal polynomial model and dual exponent 1/2. Applied to the tight side-two multiplication tensor, 2^(9/4) exceeds its factor dimension four and contradicts the general tight-tensor rank premise used in a conditional packing algorithm. The same manuscript reports a trivalent tensor-network lower bound for arbitrary lists of 2^w words of 2w bits (N = 2w*2^w input bits); fan-in-two Boolean circuits inherit a superlinear Omega(N*(log N)^sigma) gate bound for some unspecified sigma > 0.",
       "sources": [
+        {
+          "url": "https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/The-matrix-multiplication-exponent-is-nine-fourths-November-24-2026/build/obstruction.tex",
+          "kind": "git",
+          "identity": "3344da59991ed94f9ba711217b29c1d760badfa6"
+        },
         {
           "url": "https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/lean/ComparatorChallenges/MatrixExponent.lean",
           "kind": "git",
@@ -616,21 +621,24 @@
           "identity": "2610.28627v2"
         }
       ],
-      "inspected": "2026-11-25",
+      "inspected": "2026-12-04",
       "stage": "source inspection",
       "assumptions": [
-        "The exponent is an infimum. Per-size numerical behavior, rounded GEMM outputs and a general bin-packing runtime do not follow. The paper and the Lean statement give different coverage for finite gate lower bounds."
+        "The exponent is an infimum. Per-size numerical behavior, rounded GEMM outputs and a general bin-packing runtime do not follow. The paper and the Lean statement give different coverage for finite gate lower bounds.",
+        "The distinctness bound counts Boolean gates on arbitrary bit lists in a growing-width family; it gives no finite crossover, sequential time or bound for validating a canonical ordered representation. The companion Lean replay is author-reported, not independently reproduced here."
       ],
       "consumer": {
         "artifact": "docs/implementation/contracts/compute-semantic.md#arithmetic-research-handoff",
-        "owner": "Q30d/Q30e compute kernels and Q5b placement"
+        "owner": "Q30d/Q30e compute kernels, Q5b placement and Q26 resident producer handoff"
       },
       "disposition": "await workload",
-      "next_action": "For an exact arithmetic consumer, freeze shapes, coefficients, workspace and traffic before comparing kernels. For packing, establish the needed rank bound for the particular partition tensors.",
+      "next_action": "For an exact arithmetic consumer, freeze shapes, coefficients, workspace and traffic before comparing kernels. For packing, establish the needed rank bound for the particular partition tensors. For a selected uniqueness pass, compare a bounded exact baseline against canonical-order or dense-domain checking with input correspondence and complete cost.",
       "evidence": [
         "docs/background/open-math-conjectures.md#matrix-multiplication-exponent-equals-two",
         "docs/background/open-math-conjectures.md#asymptotic-rank-conjecture-and-exact-bin-packing",
-        "docs/implementation/placement-search.md#8-research-handoff-for-future-placement-proofs"
+        "docs/implementation/placement-search.md#8-research-handoff-for-future-placement-proofs",
+        "docs/background/open-math-conjectures.md#element-distinctness-in-boolean-circuits",
+        "docs/performance/toolchain-residency.md#research-leads-for-bounded-resident-passes"
       ]
     },
     {
