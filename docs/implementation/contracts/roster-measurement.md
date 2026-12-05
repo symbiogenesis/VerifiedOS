@@ -146,6 +146,59 @@ the full copy-service allocation and scheduled sweep and reuse observations
 to the roster capture.
 [Development scalar lifecycle reset replay](../retained-evidence/m72-scalar-lifecycle-reset-20261129/manifest.json), SHA256 `ac05097a70b9655c54b6373488684831040b97cde5ec4605090bcc60a5406e8a`.
 
+#### Scalar allocation capture projection
+
+The bounded scalar adapter joins a single successful [scalar target case
+record](../../../tools/vos/scalar_join.py#execute_case) to independently supplied
+allocator and sweep observations. It does not rerun the target observer or
+establish producer truth. Its descriptor and ledger are closed JSON objects;
+the case reader consumes the named producer fields and leaves unrelated
+measurement metadata opaque.
+
+```console
+python tools/run.py allocation-churn --project-scalar EVIDENCE --case CASE --ledger LEDGER
+```
+
+- The descriptor contains integer `schema_version` (1), `case_sha256` and
+  `ledger_sha256`, binding the exact case and ledger bytes supplied separately.
+- The case must report `ok: true`, successful process and HTIF termination,
+  matching image digests, no boot findings, no timeout and the current
+  `observations` result. The result must report `ok: true`, no retirement finding,
+  exactly one `retirement_acknowledgments` row with status `OK` and ordered
+  request, initial bitmap read, publication, readback and acknowledgment.
+  Verify the nonempty added mask, preservation of prior bits, matching
+  publication/readback, nonempty member mask and single epoch advance. The
+  `copy_reset` record must name that sequence and place the nonempty clear and
+  completion attempt between readback and acknowledgment.
+- The ledger contains integer `schema_version` (1), matching `image_sha256`
+  and `trace_sha256`, `window`, `domains`, `sweep_quanta` in the analyzer's
+  format and one `allocation` object. The allocation contains the analyzer's
+  teardown fields and additionally `sequence`, `members`, `request_epoch`,
+  `reported_epoch`, `added_bitmap_mask`, `span_base` and `barrier_tick`.
+  The sequence, members, epochs and mask must match the case. The retired
+  extent has positive bytes, does not overlap the private cleared span, and
+  lies in the unsigned 64-bit address space without wrap. Retirement, barrier
+  and reuse are ordered within the window with positive residence; positive
+  attributed sweep bytes require a recorded quantum in that domain overlapping
+  the barrier-to-reuse interval. The ledger must supply the clock frequency,
+  periods, reservations and all these coordinates explicitly; the private
+  clear count and acknowledgment clock do not supply them.
+- Emit only a bounded projection of `window`, `domains`, `teardowns` and
+  `sweep_quanta`, with separate input digests, case image/trace identities and
+  the joined allocation and observed retirement/reset coordinates retained.
+  The report has `milestone_acceptance: open` and no `complete: true` assertion;
+  it cannot be substituted for a full-roster capture. Limits excess is left to
+  the capture analyzer. The ledger producer must still establish complete
+  allocation and sweep attribution, exact observed ticks and correspondence to
+  the accepted installed roster.
+
+Focused controls require a matched finite projection with unequal private reset
+and retired extent sizes; reject stale descriptor bindings, a different trace
+or image, missing observations after exit cutoff, failed or incomplete
+retirement, epoch-only retirement, wrong retirement identity, overlapping
+private and retired extents, open reuse or missing clock/sweep evidence.
+Malformed projection inputs produce a diagnostic and no projection.
+
 ## Ring parameters
 
 The capture additionally contains `declaration_sha256`,
