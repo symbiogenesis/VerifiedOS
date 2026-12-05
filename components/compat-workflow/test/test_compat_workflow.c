@@ -180,8 +180,22 @@ int main(void)
               memcmp(staged_out.content_digest.bytes, staged_digest.bytes, VOS_COMPAT_DIGEST_BYTES) == 0,
           "staged object executable or digest mismatch");
 
-    uint32_t slot = 0u;
-    uint32_t epoch = 0u;
+    uint32_t slot = UINT32_MAX;
+    uint32_t epoch = UINT32_MAX;
+    struct vos_compat_profile foreign = prof;
+    foreign.pools[VOS_COMPAT_POOL_SOURCE_INDEX].max_capacity += 1u;
+    CHECK(vos_compat_submit_build(&svc, 1u, 1u, &staged_digest,
+                                  foreign.pools[VOS_COMPAT_POOL_SOURCE_INDEX].max_capacity,
+                                  6u, 3u, 10u, 20u, &foreign, &slot, &epoch) ==
+              VOS_COMPAT_ERR_INVALID_PROFILE, "same-ID request expanded the source index");
+    foreign = prof;
+    foreign.epoch_limit = svc.next_job_epoch;
+    CHECK(vos_compat_submit_build(&svc, 1u, 1u, &staged_digest, 4u, 6u, 3u,
+                                  10u, 20u, &foreign, &slot, &epoch) ==
+              VOS_COMPAT_ERR_INVALID_PROFILE, "same-ID request changed the epoch limit");
+    CHECK(slot == UINT32_MAX && epoch == UINT32_MAX &&
+              svc.epoch_retired == 0u && svc.next_job_epoch == 1u,
+          "foreign profile affected a job handle or its namespace");
     CHECK(vos_compat_submit_build(&svc, 1u, 1u, &staged_digest, 4u, 6u, 3u,
                                   10u, 20u, &prof, &slot, &epoch) == VOS_COMPAT_OK,
           "submit_build failed");
