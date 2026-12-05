@@ -19,7 +19,20 @@ from vos.jsonutil import unique_object
 
 SCHEMA: Final = "verifiedos-holdfast-native-ir/1"
 _SCOPE: Final = "holdfast-native-stage0-ir-v1"
-_OBSERVATION_SCHEMA: Final = "verifiedos-holdfast-native-ir-observations/1"
+_OBSERVATION_SCHEMA: Final = "verifiedos-holdfast-native-ir-observations/2"
+_LEGACY_OBSERVATION_SCHEMA: Final = "verifiedos-holdfast-native-ir-observations/1"
+# These retained observations predate call and frame-slot validation.
+_LEGACY_REVISIONS: Final = frozenset((
+    "3476540ad1f9ecd85de367dc329e21ab4ba3855c",
+    "3969cf3d1df68c61657c6f57594b3d001b968030",
+    "72816185b77746ce789660e8e30a172abdb9dcce",
+    "94a5d8832267a9db640c1b575ca7a3315ab74b15",
+))
+# Runtime slot representations used by the two selected clients.
+_SLOT_REPRESENTATIONS: Final = {
+    "Span": "cap", "RingHeader": "int", "SlotState": "int", "u8": "int",
+    "u32": "int", "usize": "int", "bool": "int",
+}
 _SOURCE_PRODUCER: Final = "tools/toolchain/native_stage0_ir.py"
 _SOURCE_PATHS: Final = (
     "examples/first_slice.hf",
@@ -259,6 +272,92 @@ def _validate_client(name: str, doc: dict[str, Any], summary: object, source_sha
     return observed
 
 
+def _check_argument(
+    actual: object, formal: dict[str, Any], slots: dict[str, dict[str, Any]],
+    caller_modes: dict[str, str], functions: dict[str, dict[str, Any]],
+) -> str:
+    arg = _obj(actual, "static call argument")
+    op = arg.get("op")
+    mode = arg.get("mode") if op == "cap_borrow" else "byval"
+    _require(mode in ("ref", "in", "byval") and mode == formal.get("mode"), "static call borrow mode mismatch")
+    if op == "cap_borrow":
+        _require(mode in ("ref", "in"), "static call borrow mode mismatch")
+        arg = _obj(arg.get("expr"), "borrowed argument")
+        _require(arg.get("op") == "var" and isinstance(arg.get("name"), str), "borrowed argument lacks a named frame slot")
+        _require(mode != "ref" or caller_modes.get(arg.get("name")) != "in",
+                 "static call reborrows a read-only parameter for writing")
+        op = arg["op"]
+    if op == "var":
+        var = arg.get("name")
+        slot = slots.get(var) if isinstance(var, str) else None
+        _require(slot is not None and (slot["type"], slot["slot_kind"]) == (formal.get("type"), formal.get("slot_kind")),
+                 "static call argument slot or representation mismatch")
+    elif op == "call_static":
+        callee = arg.get("callee")
+        nested = functions.get(callee) if isinstance(callee, str) else None
+        _require(nested is not None and nested.get("result_type") == formal.get("type"),
+                 "static call argument result type mismatch")
+    else:
+        _require(formal.get("slot_kind") == "int" and op in (
+            "read_field", "const_nat", "construct_union", "scalar_binary", "mem_read", "scalar_intrinsic",
+        ), "unexpected static call argument representation")
+    return cast(str, mode)
+
+
+def _call_frames(functions: list[Any]) -> dict[str, Any]:
+    """Resolve calls and named frame accesses in the two erased release clients."""
+    by_name = {fn["name"]: fn for fn in functions}
+    summary = {}
+    for name, fn in by_name.items():
+        frame = fn["frame"]
+        slots: dict[str, dict[str, Any]] = {}
+        for slot in frame["spill_slots"]:
+            var = slot.get("name")
+            _require(isinstance(var, str) and var and var not in slots,
+                     "missing or duplicated frame slot name")
+            rep = slot.get("type")
+            _require(isinstance(rep, str) and _SLOT_REPRESENTATIONS.get(rep) == slot["slot_kind"],
+                     "frame slot representation mismatch")
+            slots[var] = slot
+        params = _array(fn.get("parameters"), "function parameters")
+        modes: dict[str, str] = {}
+        formal_slots = []
+        for index, raw in enumerate(params):
+            param = _obj(raw, "parameter")
+            var = param.get("name")
+            slot = slots.get(var) if isinstance(var, str) else None
+            mode = param.get("mode")
+            if slot is None or not isinstance(mode, str) or mode not in ("byval", "in", "ref"):
+                raise ValueError("invalid frame parameter")
+            _equal(param, slot | {"mode": mode}, "parameter frame binding")
+            _equal(param["slot"], index, "parameter frame position")
+            modes[param["name"]] = mode
+            formal_slots.append({"mode": mode, "slot_kind": param["slot_kind"]})
+        callees: dict[str, int] = {}
+        arguments = dict.fromkeys(("byval", "in", "ref"), 0)
+        for node in _nodes(frame):
+            op = node["op"]
+            if op in ("cap_move", "cap_spill", "val_assign"):
+                var = node.get("src" if op == "cap_spill" else "dst")
+                slot = slots.get(var) if isinstance(var, str) else None
+                kind = "int" if op == "val_assign" else "cap"
+                _require(slot is not None and slot["slot_kind"] == node.get("slot_kind") == kind,
+                         "assignment or spill slot representation mismatch")
+                _equal(node.get("slot"), cast(dict[str, Any], slot)["slot"], "named assignment or spill slot")
+            elif op == "call_static":
+                target = node.get("callee")
+                if not isinstance(target, str) or target not in by_name or node.get("preserves_caller_frame") is not True:
+                    raise ValueError("unresolved static call or missing caller-frame contract")
+                formals = _array(by_name[target].get("parameters"), "callee parameters")
+                actuals = _array(node.get("args"), "static call arguments")
+                _equal(len(actuals), len(formals), "static call arity")
+                for arg, formal in zip(actuals, formals, strict=True):
+                    arguments[_check_argument(arg, _obj(formal, "callee parameter"), slots, modes, by_name)] += 1
+                callees[target] = callees.get(target, 0) + 1
+        summary[name] = {"parameters": formal_slots, "callees": callees, "argument_modes": arguments}
+    return summary
+
+
 def observe_documents(report_raw: bytes, client_raw: Mapping[str, bytes]) -> dict[str, object]:
     """Read native-only emitted IR and produce non-reconstructive observations.
 
@@ -269,15 +368,18 @@ def observe_documents(report_raw: bytes, client_raw: Mapping[str, bytes]) -> dic
     summaries = _obj(report.get("clients"), "report clients")
     _require(set(client_raw) == set(summaries) == set(_CLIENTS), "native client inventory mismatch")
     observed = {}
+    call_frames = {}
     for name, raw in client_raw.items():
         summary = _obj(summaries[name], "report client")
         source_sha = summary.get("source_sha256")
         if not isinstance(source_sha, str) or _SHA256.fullmatch(source_sha) is None:
             raise ValueError("client source digest is missing")
-        observed[name] = _validate_client(name, _json(raw, name), summary, source_sha)
+        doc = _json(raw, name)
+        observed[name] = _validate_client(name, doc, summary, source_sha)
+        call_frames[name] = _call_frames(doc["erased_ir"]["functions"])
     return {"schema": _OBSERVATION_SCHEMA, "report_sha256": _sha(report_raw),
             "client_ir_sha256": {name: _sha(raw) for name, raw in client_raw.items()},
-            "clients": observed, "proof_replayed": False, "source_interpretation_checked": False}
+            "clients": observed, "call_frames": call_frames, "proof_replayed": False, "source_interpretation_checked": False}
 
 
 def _natural(value: object, label: str) -> int:
@@ -326,6 +428,44 @@ def _validate_observed_client(name: str, observed: object, summary: object, sour
         _natural(frame.get(key), f"observed frame {key}")
     return {"functions": len(functions), "runtime_nodes": sum(post.values()),
             "erased_ghost_nodes": ghost, "erased_ir_sha256": digest}
+
+
+def _observed_call_frames(name: str, value: object, observed: dict[str, Any]) -> dict[str, int]:
+    frames = _obj(value, "observed call frames")
+    _, names = _CLIENTS[name]
+    _require(set(frames) == set(names), "observed call frame function inventory mismatch")
+    slots = {"cap": 0, "int": 0}
+    modes = ("byval", "in", "ref")
+    signatures: dict[str, dict[str, int]] = {}
+    for fn, raw in frames.items():
+        frame = _obj(raw, "observed call frame")
+        _require(set(frame) == {"parameters", "callees", "argument_modes"}, "observed call frame shape mismatch")
+        signature = dict.fromkeys(modes, 0)
+        for slot in _array(frame["parameters"], "observed parameter slots"):
+            param = _obj(slot, "observed parameter slot")
+            kind, mode = param.get("slot_kind"), param.get("mode")
+            if (set(param) != {"slot_kind", "mode"} or not isinstance(kind, str) or kind not in slots
+                    or not isinstance(mode, str) or mode not in modes):
+                raise ValueError("invalid observed parameter slot")
+            slots[kind] += 1
+            signature[mode] += 1
+        signatures[fn] = signature
+    calls = borrows = 0
+    for frame in frames.values():
+        arguments = dict.fromkeys(modes, 0)
+        for callee, count in _obj(frame["callees"], "observed callees").items():
+            _require(callee in signatures and _natural(count, "observed static call sites") > 0,
+                     "invalid observed static call edge")
+            calls += count
+            for mode in modes:
+                arguments[mode] += count * signatures[callee][mode]
+        _equal(frame["argument_modes"], arguments, "observed static call argument modes")
+        borrows += arguments["in"] + arguments["ref"]
+    _equal(calls, observed["census"]["family_counts"]["call"], "observed static call census")
+    _require(all(slots[kind] <= observed["purecap_frame_check"][f"total_{kind}_slots"] for kind in slots),
+             "observed parameters exceed frame slots")
+    _require(borrows <= observed["census"]["family_counts"]["capability"], "observed borrows exceed capability census")
+    return {"static_calls": calls, "borrowed_arguments": borrows, "parameter_slots": sum(slots.values())}
 
 
 def active_inputs(root: Path) -> dict[str, Any]:
@@ -396,10 +536,11 @@ def verify_active(
     report = _json(report_raw, "native report")
     observed_raw = _member(manifest_path, files, "native-observations.json")
     observations = _json(observed_raw, "native observations")
-    _require(set(observations) == {"schema", "report_sha256", "client_ir_sha256", "clients",
-                                   "proof_replayed", "source_interpretation_checked"},
-             "native observation inventory mismatch")
-    _equal(observations.get("schema"), _OBSERVATION_SCHEMA, "native observation schema")
+    legacy = observations.get("schema") == _LEGACY_OBSERVATION_SCHEMA and inputs["holdfast_revision"] in _LEGACY_REVISIONS
+    _equal(observations.get("schema"), _LEGACY_OBSERVATION_SCHEMA if legacy else _OBSERVATION_SCHEMA,
+           "native observation schema")
+    fields = {"schema", "report_sha256", "client_ir_sha256", "clients", "proof_replayed", "source_interpretation_checked"}
+    _require(set(observations) == (fields if legacy else fields | {"call_frames"}), "native observation inventory mismatch")
     _equal(observations.get("report_sha256"), _sha(report_raw), "observations report binding")
     _require(observations.get("proof_replayed") is False and observations.get("source_interpretation_checked") is False,
              "native observations cannot claim proof replay or source interpretation")
@@ -435,13 +576,21 @@ def verify_active(
     summary = _obj(report.get("clients"), "native clients")
     observed = _obj(observations.get("clients"), "observed clients")
     _require(set(summary) == set(observed) == set(_CLIENTS), "native client inventory mismatch")
+    call_frames = {} if legacy else _obj(observations["call_frames"], "native call frames")
+    _require(legacy or set(call_frames) == set(_CLIENTS), "native call frame client inventory mismatch")
     clients = {}
     for name in _CLIENTS:
         source_sha = inputs["sources_sha256"][f"examples/{name}.hf"]
         clients[name] = _validate_observed_client(name, observed[name], summary[name], source_sha)
+        if not legacy:
+            clients[name].update(_observed_call_frames(name, call_frames[name], observed[name]))
     if ir_dir is not None:
         client_raw = {name: (ir_dir / f"{name}-ir.json").read_bytes() for name in _CLIENTS}
-        _equal(observe_documents(report_raw, client_raw), observations, "recomputed native IR observations")
+        recomputed = observe_documents(report_raw, client_raw)
+        if legacy:
+            del recomputed["call_frames"]
+            recomputed["schema"] = _LEGACY_OBSERVATION_SCHEMA
+        _equal(recomputed, observations, "recomputed native IR observations")
     return {"schema": SCHEMA, "revision": inputs["holdfast_revision"], "native_manifest_sha256": expected_manifest_sha256,
             "handoff_sha256": inputs["holdfast_handoff_sha256"], "clients": clients, "theorems": len(_THEOREMS),
             "refusal_controls": len(_CONTROLS), "proof_replayed": False, "production_admission": False,
