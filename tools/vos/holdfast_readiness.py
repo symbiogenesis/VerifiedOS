@@ -149,14 +149,15 @@ def _load_json_object(path: Path, *, gzipped: bool = False, sha256: str | None =
         raise ReadinessError(f"missing required JSON file: {path}")
     try:
         raw = path.read_bytes()
-    except OSError as exc:
+        if gzipped:
+            raw = gzip.decompress(raw)
+    except (OSError, EOFError) as exc:
         raise ReadinessError(f"cannot read JSON object from {path}: {exc}") from exc
     if sha256 is not None and _sha256_bytes(raw) != sha256:
-        raise ReadinessError(f"cannot read JSON object from {path}: SHA-256 differs from comparison receipt")
+        raise ReadinessError(f"{path} SHA-256 mismatch with receipt")
     try:
-        text = (gzip.decompress(raw) if gzipped else raw).decode("utf-8")
-        loaded = json.loads(text, object_pairs_hook=unique_object)
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError, ValueError) as exc:
+        loaded = json.loads(raw.decode("utf-8"), object_pairs_hook=unique_object)
+    except ValueError as exc:
         raise ReadinessError(f"cannot read JSON object from {path}: {exc}") from exc
     if not isinstance(loaded, dict):
         raise ReadinessError(f"expected JSON object in {path}")
@@ -557,6 +558,31 @@ def _verify_handoff_source_core(handoff: Mapping[str, Any], *, required: bool) -
     return coverage
 
 
+def _verify_packet_source_package(
+    coverage: Mapping[str, Any], handoff: Mapping[str, Any], receipt_path: Path, *, gzipped: bool = False,
+) -> dict[str, str]:
+    replay = _as_dict(handoff.get("packet_replay"), "handoff.packet_replay")
+    receipt_sha = _require_sha256(replay.get("receipt_sha256"), "handoff.packet_replay.receipt_sha256")
+    receipt = _load_json_object(receipt_path, gzipped=gzipped, sha256=receipt_sha)
+    _require_revision(receipt.get("producer_revision"), "packet qualification producer_revision", handoff["git_revision"])
+    lowering = _as_dict(receipt.get("lowering_provenance"), "packet qualification lowering_provenance")
+    package = _as_dict(coverage["core"].get("source_package"), "packet source-core source_package")
+    digests: dict[str, str] = {}
+    for package_field, receipt_field in (
+        ("source_sha256", "source_sha256"),
+        ("syntax_sha256", "syntax_sha256"),
+        ("elaboration_sha256", "gallina_sha256"),
+        ("lowered_c_sha256", "lowered_c_sha256"),
+    ):
+        digest = _require_sha256(package.get(package_field), f"packet source-core source_package.{package_field}")
+        if digest != lowering.get(receipt_field) or (
+            receipt_field != "syntax_sha256" and digest != receipt.get(receipt_field)
+        ):
+            raise ReadinessError(f"packet source-core {package_field} differs from first-slice qualification")
+        digests[package_field] = digest
+    return digests
+
+
 def verify_handoff_payload(
     payload: dict[str, Any], *, expected_revision: str | None = None, require_packet_source_core: bool = False,
 ) -> dict[str, Any]:
@@ -668,7 +694,8 @@ def verify_portable_bundle(
     expected_receipt_sha = _require_sha256(
         pkt_meta.get("receipt_sha256"), "handoff.packet_replay.receipt_sha256"
     )
-    actual_receipt_sha = _sha256_file(bundle_dir / "packet" / "qualification.json")
+    receipt_path = bundle_dir / "packet" / "qualification.json"
+    actual_receipt_sha = _sha256_file(receipt_path)
     if actual_receipt_sha != expected_receipt_sha:
         raise ReadinessError(
             f"portable packet/qualification.json SHA-256 mismatch: {actual_receipt_sha} != {expected_receipt_sha}"
@@ -688,7 +715,7 @@ def verify_portable_bundle(
     coverage = verified["packet_source_core"]
     if coverage is not None:
         core = coverage["core"]
-        source_core: dict[str, Any] = {}
+        source_core: dict[str, Any] = {"source_package": _verify_packet_source_package(coverage, handoff, receipt_path)}
         for projection in ("framing", "length", "copy"):
             if (program := f"{projection}_program") in core:
                 sites = f"{projection}_sites"
@@ -697,8 +724,7 @@ def verify_portable_bundle(
             source_core["scrub_calls"] = core["scrub_calls"]
         if "returned_view" in core:
             source_core["returned_view"] = core["returned_view"]
-        if source_core:
-            result["source_core"] = source_core
+        result["source_core"] = source_core
     if (protected_dir / "short.s").is_file():
         stream, prot_report = composition_packet.extract_protected_stream(
             protected_dir, expected_revision=revision
@@ -1038,6 +1064,10 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
             ready_locally.append("q25ap_q25aq_entry_exclusion_and_scalar_profile")
         if "Q25at_source_core" in readiness_audits:
             ready_locally.append("q25at_authored_packet_source_core")
+            if (coverage := verified_handoff["packet_source_core"]) is not None:
+                readiness_audits["Q25at_source_core"]["source_package"] = _verify_packet_source_package(
+                    coverage, handoff, q25ba_dir / "qualification.json.gz", gzipped=True,
+                )
         if "Q25fe_smt_trial" in readiness_audits:
             ready_locally.append("q25fe_reflective_smt_checker")
 
