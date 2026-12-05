@@ -147,8 +147,9 @@ static int sc_slot_tls_eligible(const struct vos_sc_context_slot *slot)
     return 1;
 }
 
-/* Derives RFC-8446 / Q22c EXPORTER-Channel-Binding (empty context, 32 bytes)
- * solely from traffic-key custody via HMAC-SHA256. */
+/* The custody fixture computes a binding with HMAC-SHA-256 over the label
+ * and two zero bytes. The production [handshake interface](../../../docs/implementation/attested-tls-protocol.md#implementation-entry-condition)
+ * supplies the TLS exporter from the completed handshake. */
 static enum vos_sc_status sc_derive_channel_binding(
     const uint8_t traffic_key[VOS_SC_KEY_BYTES],
     uint8_t out_exporter[VOS_ATLS_EXPORTER_BYTES])
