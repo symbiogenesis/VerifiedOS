@@ -3,7 +3,7 @@
 
 import json
 import sys
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from dataclasses import asdict, replace
 from hashlib import sha256
 from io import BytesIO, StringIO, TextIOWrapper
@@ -13,7 +13,7 @@ from tempfile import TemporaryDirectory
 from typing import Any
 
 from tests.harness import Case, ensure
-from vos.allocation_churn import SCOPE, ExpectedIdentity, analyze, expected_identity
+from vos.allocation_churn import SCOPE, ExpectedIdentity, analyze, expected_identity, project_scalar
 from vos.cli import allocation_churn as cli
 from vos.jsonc import Json
 
@@ -682,6 +682,150 @@ def _cli_legacy_encoding() -> None:
                                "JSON preserves Unicode identifiers and exact measurements")
 
 
+def _projection_inputs() -> tuple[dict[str, Any], dict[str, Any]]:
+    retirement = {
+        "sequence": 2, "members": 4, "request_epoch": 1, "reported_epoch": 2,
+        "added_bitmap_mask": 16, "request_trace_order": 120, "bitmap_before_trace_order": 121,
+        "previous_bitmap_word": 2, "bitmap_trace_order": 122, "published_bitmap_word": 18,
+        "bitmap_readback_trace_order": 126, "observed_bitmap_word": 18, "ack_trace_order": 190,
+        "ack_clock_sample": 9, "status": "OK",
+    }
+    case = {
+        "ok": True, "verdict": "pass", "code": 0, "image_sha256": "b" * 64, "trace_sha256": "d" * 64,
+        "boot_observation": {"returncode": 0, "htif_exit": 0, "image_sha256": "b" * 64,
+                             "emulator_verdict": "SUCCESS", "timed_out": False, "findings": [],
+                             "wall_seconds": 1.25},
+        "observations": {"ok": True, "retirement_finding": None, "retirement_acknowledgments": [retirement],
+                         "copy_reset": {"retirement_sequence": 2, "span_base": 0x8000,
+                                        "cleared_bytes": 64, "begin_trace_order": 130,
+                                        "end_trace_order": 160, "finish_trace_order": 165}},
+    }
+    capture = _capture()
+    ledger = {
+        "schema_version": 1, "image_sha256": case["image_sha256"], "trace_sha256": case["trace_sha256"],
+        "window": capture["window"], "domains": capture["domains"], "sweep_quanta": capture["sweep_quanta"],
+        "allocation": {**capture["teardowns"][0], "sequence": 2, "members": 4, "request_epoch": 1,
+                       "reported_epoch": 2, "added_bitmap_mask": 16, "span_base": 0x9000, "barrier_tick": 3},
+    }
+    return case, ledger
+
+
+def _projection_bytes(case: dict[str, Any], ledger: dict[str, Any]) -> tuple[bytes, bytes, bytes]:
+    case_raw, ledger_raw = json.dumps(case).encode(), json.dumps(ledger).encode()
+    descriptor = {"schema_version": 1, "case_sha256": sha256(case_raw).hexdigest(),
+                  "ledger_sha256": sha256(ledger_raw).hexdigest()}
+    return json.dumps(descriptor).encode(), case_raw, ledger_raw
+
+
+def _projection_positive() -> None:
+    case, ledger = _projection_inputs()
+    report = project_scalar(*_projection_bytes(case, ledger))
+    ensure(report["scope"] == "bounded scalar allocation projection"
+           and report["milestone_acceptance"] == "open"
+           and "complete" not in report and "identity" not in report, "projection is not a complete capture")
+    expected = _capture()["teardowns"][0]
+    ensure(report["teardowns"] == [expected] and _object(report["private_copy_reset"])["cleared_bytes"] == 64,
+           "quarantine and swept footprint come from independent ledger, never private reset")
+    ensure(report["window"] == ledger["window"] and report["domains"] == ledger["domains"]
+           and report["sweep_quanta"] == ledger["sweep_quanta"], "exact observation and reservation projection")
+    ensure(report["allocation"] == ledger["allocation"] and report["trace_sha256"] == case["trace_sha256"]
+           and report["case_sha256"] == sha256(_projection_bytes(case, ledger)[1]).hexdigest(),
+           "retains the joined allocation and case identity")
+    # Budget excess is evidence for the later analyzer, not malformed projection.
+    ledger["domains"][0]["quarantine_capacity_bytes"] = 1
+    ensure(project_scalar(*_projection_bytes(case, ledger))["teardowns"] == [expected],
+           "projection does not erase a limit-exceeding observation")
+
+
+def _projection_refusals() -> None:
+    def refused(inputs: tuple[bytes, bytes, bytes], reason: str) -> None:
+        try:
+            project_scalar(*inputs)
+        except (TypeError, ValueError) as error:
+            ensure(reason in str(error), f"expected {reason!r}, received {error!r}")
+        else:
+            raise AssertionError(f"projection accepted {reason!r} defect")
+
+    case, ledger = _projection_inputs()
+    evidence, case_raw, ledger_raw = _projection_bytes(case, ledger)
+    refused((evidence, case_raw + b" ", ledger_raw), "byte binding differs")
+    refused((evidence, case_raw, ledger_raw + b" "), "byte binding differs")
+    for path, value, reason in (
+        (("boot_observation", "timed_out"), True, "completed boot observation"),
+        (("boot_observation", "htif_exit"), 1, "completed boot observation"),
+        (("boot_observation", "returncode"), False, "integer"),
+        (("boot_observation", "findings"), ["cutoff"], "completed boot observation"),
+        (("boot_observation", "image_sha256"), "f" * 64, "completed boot observation"),
+        (("observations", "retirement_acknowledgments"), [], "exactly one"),
+        (("observations", "retirement_acknowledgments", 0, "status"), "INCOMPLETE", "not successful"),
+        (("observations", "retirement_acknowledgments", 0, "bitmap_trace_order"), None, "integer"),
+        (("observations", "retirement_acknowledgments", 0, "published_bitmap_word"), 16, "bitmap and epoch"),
+        (("observations", "retirement_acknowledgments", 0, "added_bitmap_mask"), 0, "bitmap and epoch"),
+        (("observations", "copy_reset", "retirement_sequence"), 7, "does not bind"),
+        (("observations", "copy_reset", "finish_trace_order"), 191, "does not bind"),
+    ):
+        case, ledger = _projection_inputs()
+        target: Any = case
+        for key in path[:-1]:
+            target = target[key]
+        target[path[-1]] = value
+        refused(_projection_bytes(case, ledger), reason)
+
+    for path, value, reason in (
+        (("image_sha256",), "f" * 64, "case identity differs"),
+        (("trace_sha256",), "f" * 64, "case identity differs"),
+        (("allocation", "sequence"), 4, "retirement identity"),
+        (("allocation", "members"), 8, "retirement identity"),
+        (("allocation", "request_epoch"), 2, "retirement identity"),
+        (("allocation", "reported_epoch"), 3, "retirement identity"),
+        (("allocation", "added_bitmap_mask"), 32, "retirement identity"),
+        (("allocation", "span_base"), 0x8010, "overlaps"),
+        (("allocation", "span_base"), (1 << 64) - 1, "wraps"),
+        (("allocation", "quarantined_bytes"), 0, "integer"),
+        (("allocation", "reuse_tick"), 31, "quarantine interval"),
+        (("allocation", "barrier_tick"), 9, "outside"),
+        (("allocation", "domain"), "unknown", "unknown domain"),
+        (("window", "tick_hz"), 0, "integer"),
+        (("sweep_quanta",), [], "post-barrier quantum"),
+        (("allocation", "barrier_tick"), 8, "post-barrier quantum"),
+        (("schema_version",), True, "integer"),
+    ):
+        case, ledger = _projection_inputs()
+        target = ledger
+        for key in path[:-1]:
+            target = target[key]
+        target[path[-1]] = value
+        refused(_projection_bytes(case, ledger), reason)
+    case, ledger = _projection_inputs()
+    del case["observations"]
+    refused(_projection_bytes(case, ledger), "missing fields")
+    case, ledger = _projection_inputs()
+    del ledger["window"]["tick_hz"]
+    refused(_projection_bytes(case, ledger), "missing or unknown fields")
+
+
+def _projection_cli() -> None:
+    with TemporaryDirectory(prefix="vos-churn-projection-") as directory:
+        case, ledger = _projection_inputs()
+        # Independent expected bytes are supplied before invoking the command.
+        evidence_path, case_path, ledger_path = (Path(directory) / name
+                                                 for name in ("expected.json", "case.json", "ledger.json"))
+        for path, blob in zip((evidence_path, case_path, ledger_path), _projection_bytes(case, ledger), strict=True):
+            path.write_bytes(blob)
+        args = ["--project-scalar", str(evidence_path), "--case", str(case_path), "--ledger", str(ledger_path)]
+        output, errors = StringIO(), StringIO()
+        with redirect_stdout(output), redirect_stderr(errors):
+            ensure(cli.main(args) == 0, "matched independent inputs produce projection")
+        ensure(json.loads(output.getvalue())["milestone_acceptance"] == "open" and not errors.getvalue(),
+               "prints the bounded projection only")
+        ledger_path.write_bytes(ledger_path.read_bytes() + b" ")
+        output, errors = StringIO(), StringIO()
+        with redirect_stdout(output), redirect_stderr(errors):
+            ensure(cli.main(args) == 2, "changed ledger refuses")
+        ensure(not output.getvalue() and "byte binding" in errors.getvalue(),
+               "failed CLI emits no projection")
+
+
 def cases() -> list[Case]:
     return [Case("hand-counted-boundaries", _hand_counted_boundaries),
             Case("zero-and-exact-rates", _zero_activity_and_fractional_rates),
@@ -698,4 +842,7 @@ def cases() -> list[Case]:
             Case("cli-refusal-byte-and-source-evidence", _cli_refusal_evidence),
             Case("cli-large-integer-refusal", _cli_large_integer_refusal),
             Case("cli-escaped-diagnostics", _cli_escaped_diagnostics),
-            Case("cli-legacy-encoding", _cli_legacy_encoding)]
+            Case("cli-legacy-encoding", _cli_legacy_encoding),
+            Case("scalar-allocation-projection", _projection_positive),
+            Case("scalar-allocation-projection-refusals", _projection_refusals),
+            Case("scalar-allocation-projection-cli", _projection_cli)]
