@@ -879,24 +879,17 @@ def rebind_q35(
             lambda: _read_q35_contracts(before_plan, substituted, previous),
             "HoldFast producer contract changed: q25am",
         )
-        changed = _git(source, "diff", "--name-only", "-z", "--no-renames", previous_rev, target_revision)
-        changed_paths = {item for item in changed.decode("utf-8").split("\0") if item}
+        changed_paths = set(_git_changed_files(source, previous_rev, target_revision))
         producer_paths = set(holdfast_pin.Q35_SOURCE_PRODUCERS)
-        files: dict[str, dict[str, str | None]] = {}
-        for path in sorted(changed_paths | producer_paths):
-            row: dict[str, str | None] = {}
-            for label, rev in (("before", previous_rev), ("after", target_revision)):
-                present = _git(source, "ls-tree", "-z", rev, "--", path)
-                row[label] = (
-                    _git(source, "rev-parse", f"{rev}:{path}").decode("utf-8").strip()
-                    if present else None
-                )
-            files[path] = row
-            if path in producer_paths:
-                _require(
-                    row["before"] == previous["holdfast"]["consumer_files"][path]["after"],
-                    f"preceding consumer source object differs: {path}",
-                )
+        paths = sorted(changed_paths | producer_paths)
+        before = _git_oids(source, previous_rev, paths)
+        after = _git_oids(source, target_revision, paths)
+        files = {path: {"before": before[path], "after": after[path]} for path in paths}
+        for path in sorted(producer_paths):
+            _require(
+                before[path] == previous["holdfast"]["consumer_files"][path]["after"],
+                f"preceding consumer source object differs: {path}",
+            )
         return {
             "previous_revision": previous_rev,
             "revision": target_revision,
@@ -1233,11 +1226,33 @@ def _git_is_ancestor(repo: Path, base_rev: str, target_rev: str) -> bool:
     return proc.returncode == 0
 
 
-def _git_oid(repo: Path, revision: str, rel_path: str) -> str | None:
-    present = _git(repo, "ls-tree", "-z", revision, "--", rel_path)
-    if not present:
-        return None
-    return _git(repo, "rev-parse", f"{revision}:{rel_path}").decode("utf-8").strip()
+def _git_oids(repo: Path, revision: str, paths: Iterable[str]) -> dict[str, str | None]:
+    """Read literal tree entries, including directories and uninitialized gitlinks."""
+    oids: dict[str, str | None] = dict.fromkeys(paths)
+    batch: list[str] = []
+    size = 0
+
+    def read_batch() -> None:
+        raw = _git(repo, "--literal-pathspecs", "ls-tree", "-t", "-z", "--full-tree", revision, "--", *batch)
+        wanted = {path.encode("utf-8"): path for path in batch}
+        for record in raw.split(b"\0"):
+            if record:
+                metadata, name = record.split(b"\t", 1)
+                if name in wanted:
+                    oids[wanted[name]] = metadata.rsplit(b" ", 1)[1].decode("ascii")
+
+    for path in oids:
+        # Leave room for command-line quoting and Git's fixed arguments on Windows.
+        cost = len(path.encode("utf-8")) + 1
+        if batch and size + cost > 8192:
+            read_batch()
+            batch.clear()
+            size = 0
+        batch.append(path)
+        size += cost
+    if batch:
+        read_batch()
+    return oids
 
 
 def _resolve_baseline_bundle(
@@ -1417,13 +1432,10 @@ def _q25ba_reuse_check(
     if any(actual != expected for actual, expected in tool_checks.values()):
         return None
 
-    git_oids: dict[str, str | None] = {}
-    for path in _Q25BA_FROZEN_GIT_PATHS:
-        before_oid = _git_oid(source, baseline_rev, path)
-        after_oid = _git_oid(source, target_revision, path)
-        if before_oid != after_oid:
-            return None
-        git_oids[path] = after_oid
+    baseline_oids = _git_oids(source, baseline_rev, _Q25BA_FROZEN_GIT_PATHS)
+    git_oids = _git_oids(source, target_revision, _Q25BA_FROZEN_GIT_PATHS)
+    if baseline_oids != git_oids:
+        return None
 
     return {
         "baseline_rev": baseline_rev,
@@ -2593,13 +2605,10 @@ def _q25bb_reuse_check(
     if prep_record.get("outputs") != copy_q25bb_client.FROZEN_PREPARED_OUTPUTS:
         return None
 
-    git_oids: dict[str, str | None] = {}
-    for path in _Q25BB_FROZEN_GIT_PATHS:
-        before_oid = _git_oid(source, baseline_rev, path)
-        after_oid = _git_oid(source, target_revision, path)
-        if before_oid != after_oid:
-            return None
-        git_oids[path] = after_oid
+    baseline_oids = _git_oids(source, baseline_rev, _Q25BB_FROZEN_GIT_PATHS)
+    git_oids = _git_oids(source, target_revision, _Q25BB_FROZEN_GIT_PATHS)
+    if baseline_oids != git_oids:
+        return None
 
     return {
         "baseline_rev": baseline_rev,

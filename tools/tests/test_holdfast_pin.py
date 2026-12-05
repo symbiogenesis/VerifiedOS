@@ -59,6 +59,44 @@ def _git_init_holdfast(repo: Path) -> str:
     return subprocess.check_output(["git", "-C", str(repo), "rev-parse", "HEAD"], text=True, timeout=30).strip()
 
 
+def _batched_object_ids() -> None:
+    with tempfile.TemporaryDirectory(prefix="vos-hf-objects-") as td:
+        repo = Path(td)
+        before = _git_init_holdfast(repo)
+        git = ["git", "-C", str(repo)]
+        tree = subprocess.check_output([*git, "rev-parse", f"{before}:LICENSES"], timeout=30).strip()
+        blob = subprocess.check_output([*git, "rev-parse", f"{before}:LICENSES/Apache-2.0.txt"], timeout=30).strip()
+        link = b"1" * len(blob)
+        special = ":(glob)[a]*é\tline\nend"
+        # Write Git tree entries directly so every host exercises the same path bytes.
+        entries = (b"040000 tree " + tree + b"\tLICENSES\0"
+                   b"100644 blob " + blob + b"\t" + special.encode() + b"\0"
+                   b"160000 commit " + link + b"\tdep\0")
+        after = subprocess.check_output([*git, "mktree", "-z"], input=entries, timeout=30).decode().strip()
+        paths = ["LICENSES", "LICENSES/Apache-2.0.txt", "REUSE.toml", special, "dep", "absent"]
+        for rev, missing in ((before, {special, "dep", "absent"}), (after, {"REUSE.toml", "absent"})):
+            expected: dict[str, str | None] = dict.fromkeys(paths)
+            for path in paths:
+                if path not in missing:
+                    expected[path] = subprocess.check_output(
+                        [*git, "rev-parse", f"{rev}:{path}"], timeout=30,
+                    ).decode().strip()
+            with patch.object(holdfast_pin_replay, "_git", wraps=holdfast_pin_replay._git) as run:
+                actual = holdfast_pin_replay._git_oids(repo, rev, paths)
+            ensure(actual == expected, f"object IDs differ: {actual!r} != {expected!r}")
+            ensure(run.call_count == 1, "a small object inventory requires one Git invocation")
+        many_paths = [f"missing-{index:03}-" + "x" * 100 for index in range(100)]
+        actual = holdfast_pin_replay._git_oids(repo, after, [*many_paths, special])
+        ensure(all(actual[path] is None for path in many_paths) and actual[special] == blob.decode(),
+               "a path in a later command-line batch must retain its object identity")
+        try:
+            holdfast_pin_replay._git_oids(repo, "unavailable-revision", ["absent"])
+        except subprocess.CalledProcessError:
+            pass
+        else:
+            raise AssertionError("a missing revision must not look like a missing path")
+
+
 def _make_fixture(base: Path) -> tuple[Path, Path, str]:
     hf_repo = base / "HoldFast"
     rev = _git_init_holdfast(hf_repo)
@@ -655,6 +693,7 @@ def _packet_package_binds_active_q25ba_report() -> None:
 
 def cases() -> list[Case]:
     return [
+        Case("holdfast-pin-batched-object-ids", _batched_object_ids),
         Case("holdfast-pin-live-check-passes", _live_pin_passes),
         Case("holdfast-pin-stale-url-refused-and-repaired", _stale_url_refused_and_repaired),
         Case("holdfast-pin-manifest-digest-mismatch-refused", _manifest_digest_mismatch_refused),
