@@ -35,9 +35,9 @@ define standalone UART, block-device and routing acceptance.
 
 ## 4. Remaining curation <a id="4-what-is-owed"></a>
 
-- **Datapath.** Update consumers of removed capability members and implement the remaining register reads and capability encodings for PC, jump targets, data addresses and integer CSRs. [Next datapath layer](../docs/hardware/scalar-width-transform-contract.md#the-next-layer)
+- **Datapath.** Distinguish integer reads from capability-address reads at the PC, jump, load/store and CSR sites. Map the imported decoder to the model's capability instruction encodings and set-bounds semantics. [Next datapath layer](../docs/hardware/scalar-width-transform-contract.md#the-next-layer)
 - **Structural removals.** Replace caches with flat SRAM and remove the PMP wrapper shells and capability-mode signals. [Synthesis provenance](synthesis-provenance.md#4-what-no-parameter-reaches-and-what-that-costs)
-- **SoC top.** Bind the curated core ports after data and `PCLEN` follow `CLEN` onto `XLEN` and the mode wires are removed. Integrate the standalone device modules and compare whole-map decode with Sail's `pmaCheck` and routing policy. [Width changes](../docs/hardware/rtl-reparameterization-delta.md#22-the-width-identity-outside-the-package) · [Device integration](synthesis-provenance.md#4b-the-platform-devices-route-and-what-the-reference-carries-that-this-design-does-not)
+- **SoC top.** Bind the memory ports at `CLEN = XLEN`. The register and PCC ports carry the decoded capability record, whose width sets `PCLEN`. Integration also requires removal of the mode wires, connection of the standalone devices and comparison of whole-map decode with Sail's `pmaCheck` and routing policy. [Memory and register widths](../docs/hardware/scalar-width-transform-contract.md#seam-2-decisions) · [Device integration](synthesis-provenance.md#4b-the-platform-devices-route-and-what-the-reference-carries-that-this-design-does-not)
 
 The [ISA profile](../docs/hardware/isa-profile.md#6-exclusions) excludes `CRAM`, `CRRL` and `CSetBoundsExact` (R-15-007k, R-08-011). RTL uses bit-vector accessors for bounds, top and offset and `$countones` for permission narrowing. `capToString` is Sail's debug printer.
 
