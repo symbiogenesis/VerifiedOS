@@ -178,9 +178,7 @@ static int typed_device_decode_checkpoint(
 static void typed_device_encode_checkpoint(
     const struct vos_storage_typed_checkpoint *cp, uint8_t *bytes)
 {
-    struct vos_storage_typed_ops ops;
-    vos_storage_typed_init_default_ops(&ops);
-    const size_t size = vos_storage_wire_serialize_typed_checkpoint(&ops, cp, bytes);
+    const size_t size = vos_storage_wire_serialize_typed_checkpoint(cp, bytes);
     copy_bytes(bytes + size, cp->checkpoint_mac, VOS_CRYPTO_DIGEST_BYTES);
 }
 

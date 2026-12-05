@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "vos_storage_wire.h"
 
-#define VOS_SP_COMMA ,
-
 #define NONCE_RECORD_TAG UINT64_C(0x31434e4f4e534f56) /* VOSNONC1 */
 #define JOURNAL_FRAME_TAG UINT64_C(0x314d52464a534f56) /* VOSJFRM1 */
 #define PAYLOAD_MANIFEST_TAG UINT64_C(0x314e414d50534f56) /* VOSPMAN1 */
@@ -2258,21 +2256,6 @@ void vos_storage_apply_block_tear(
  * lookup, snapshot retention, and compaction.
  * ========================================================================= */
 
-static int valid_typed_ops(const struct vos_storage_typed_ops *ops)
-{
-    return ops != NULL &&
-           ops->node_encode != NULL &&
-           ops->node_decode != NULL &&
-           ops->lookup != NULL &&
-           ops->lookup_path != NULL &&
-           ops->insert != NULL &&
-           ops->insert_batch != NULL &&
-           ops->del != NULL &&
-           ops->compact != NULL &&
-           ops->key_encode != NULL &&
-           ops->extent_encode != NULL;
-}
-
 int vos_storage_wire_valid_typed_geometry_and_limits(
     const struct vos_node_geometry *geometry, const struct vos_tree_limits *limits)
 {
@@ -2437,18 +2420,15 @@ DEFINE_STORAGE_CHECKPOINT_OPS(
         VOS_STORAGE_MAX_SNAPSHOTS * 8u + VOS_STORAGE_MAX_DEADLIST * 16u +
         VOS_STORAGE_TYPED_MAX_ARENA_NODES * CHECKPOINT_AUTH_BYTES,
     serialize_typed_checkpoint, sign_typed_checkpoint, verify_typed_checkpoint_mac,
-    vos_storage_typed_checkpoint,
-    const struct vos_storage_typed_ops *ops VOS_SP_COMMA,
-    ops VOS_SP_COMMA,
+    vos_storage_typed_checkpoint, , ,
     VOS_STORAGE_TYPED_MAX_ARENA_NODES, VOS_STORAGE_TYPED_MAX_JOURNAL_FRAMES,
     TYPED_STORAGE_CHECKPOINT_TAG, vos_storage_wire_valid_typed_fresh_keys,
-    if (!ops->key_encode(&cp->fresh_keys[i], buf + at, VOS_STORAGE_TYPED_KEY_BYTES)) {
+    if (!vos_storage_typed_key_encode(&cp->fresh_keys[i], buf + at, VOS_STORAGE_TYPED_KEY_BYTES)) {
         return 0u;
     }
     at += VOS_STORAGE_TYPED_KEY_BYTES)
 
 static int seal_typed_node_block(
-    const struct vos_storage_typed_ops *ops,
     const struct vos_crypto_core *crypto,
     uint32_t slot,
     uint64_t domain_id,
@@ -2463,7 +2443,7 @@ static int seal_typed_node_block(
     uint8_t digest_out[VOS_CRYPTO_DIGEST_BYTES])
 {
     struct vos_typed_node decoded = {0};
-    if (!ops->node_decode(geometry, node_id, generation, plain_block,
+    if (!vos_typed_node_decode(geometry, node_id, generation, plain_block,
                           geometry->block_bytes, &decoded) ||
         !seal_node_block_crypto(TYPED_NODE_AAD_TAG, crypto, slot, domain_id, key_epoch,
                                 geometry, node_id, generation, decoded.kind,
@@ -2475,7 +2455,6 @@ static int seal_typed_node_block(
 }
 
 static int open_typed_node_block(
-    const struct vos_storage_typed_ops *ops,
     const struct vos_crypto_core *crypto,
     uint32_t slot,
     const struct vos_node_geometry *geometry,
@@ -2491,7 +2470,7 @@ static int open_typed_node_block(
                                 key_epoch, node_id, auth, cipher_block, plain_out)) {
         return 0;
     }
-    if (!ops->node_decode(geometry, node_id, auth->generation, plain_out,
+    if (!vos_typed_node_decode(geometry, node_id, auth->generation, plain_out,
                           geometry->block_bytes, node_out) ||
         node_out->kind != auth->kind) {
         zero_bytes(plain_out, geometry->block_bytes);
@@ -2503,16 +2482,15 @@ static int open_typed_node_block(
 DEFINE_STORAGE_ACTIVE_OPS(
     vos_storage_typed_store, vos_storage_typed_checkpoint,
     retain_active_typed_checkpoint, matches_active_typed_checkpoint, persist_typed_store,
-    valid_typed_ops(&store->ops),
-    verify_typed_checkpoint_mac(&store->ops, store->crypto, store->crypto_slot,
+    1,
+    verify_typed_checkpoint_mac(store->crypto, store->crypto_slot,
                                 store->domain_id, store->key_epoch,
                                 store->medium->geometry.arena_nodes, cp))
 
-static int valid_typed_tx_spec(const struct vos_storage_typed_ops *ops,
-                               const struct vos_storage_typed_tx_spec *spec)
+static int valid_typed_tx_spec(const struct vos_storage_typed_tx_spec *spec)
 {
     uint8_t extent_buf[VOS_STORAGE_EXTENT_BYTES];
-    if (spec == NULL || !valid_typed_ops(ops) ||
+    if (spec == NULL ||
         (spec->commit_mode != VOS_STORAGE_COMMIT_ROLLBACKABLE &&
          spec->commit_mode != VOS_STORAGE_COMMIT_FRESH)) {
         return 0;
@@ -2522,7 +2500,7 @@ static int valid_typed_tx_spec(const struct vos_storage_typed_ops *ops,
         return 0;
     }
     if (spec->op_kind == VOS_STORAGE_OP_INSERT) {
-        return ops->extent_encode(&spec->extent, extent_buf, sizeof(extent_buf));
+        return vos_storage_extent_encode(&spec->extent, extent_buf, sizeof(extent_buf));
     }
     if (spec->op_kind == VOS_STORAGE_OP_DELETE ||
         spec->op_kind == VOS_STORAGE_OP_COMPACT) {
@@ -2533,7 +2511,7 @@ static int valid_typed_tx_spec(const struct vos_storage_typed_ops *ops,
             return 0;
         }
         for (size_t i = 0u; i < spec->entry_count; ++i) {
-            if (!ops->extent_encode(&spec->entries[i].extent, extent_buf, sizeof(extent_buf))) {
+            if (!vos_storage_extent_encode(&spec->entries[i].extent, extent_buf, sizeof(extent_buf))) {
                 return 0;
             }
             if (i != 0u && compare_typed_keys(&spec->entries[i - 1u].key,
@@ -2547,7 +2525,6 @@ static int valid_typed_tx_spec(const struct vos_storage_typed_ops *ops,
 }
 
 static int mark_reachable_typed_nodes(
-    const struct vos_storage_typed_ops *ops,
     const struct vos_node_geometry *geometry,
     const uint8_t *plain_arena,
     const uint64_t *generations,
@@ -2563,7 +2540,7 @@ static int mark_reachable_typed_nodes(
     --(*remaining);
     reachable[(size_t)node_id] = 1u;
     struct vos_typed_node node = {0};
-    if (!ops->node_decode(geometry, node_id, generations[(size_t)node_id],
+    if (!vos_typed_node_decode(geometry, node_id, generations[(size_t)node_id],
                           plain_arena + (size_t)node_id * geometry->block_bytes,
                           geometry->block_bytes, &node)) {
         return 0;
@@ -2575,7 +2552,7 @@ static int mark_reachable_typed_nodes(
         return 0;
     }
     for (uint32_t i = 0u; i < node.count; ++i) {
-        if (!mark_reachable_typed_nodes(ops, geometry, plain_arena, generations,
+        if (!mark_reachable_typed_nodes(geometry, plain_arena, generations,
                                         used, node.children[i], height - 1u,
                                         remaining, reachable)) {
             return 0;
@@ -2585,16 +2562,15 @@ static int mark_reachable_typed_nodes(
 }
 
 DEFINE_STORAGE_FORMAT_FN(
-    vos_storage_typed_format_ops, vos_storage_typed_medium, vos_storage_typed_store,
+    vos_storage_typed_format, vos_storage_typed_medium, vos_storage_typed_store,
     vos_storage_typed_checkpoint, vos_typed_node,
-    VOS_SP_COMMA const struct vos_storage_typed_ops *ops,
-    !valid_typed_ops(ops), store->ops = *ops, vos_storage_wire_valid_typed_geometry_and_limits,
-    store->ops.node_encode(geometry, &root_node, store->plain_arena, geometry->block_bytes),
-    seal_typed_node_block(&store->ops, crypto, crypto_slot, domain_id, key_epoch,
+    , 0, (void)0, vos_storage_wire_valid_typed_geometry_and_limits,
+    vos_typed_node_encode(geometry, &root_node, store->plain_arena, geometry->block_bytes),
+    seal_typed_node_block(crypto, crypto_slot, domain_id, key_epoch,
                           geometry, 0u, initial_generation, store->plain_arena,
                           &root_kind, medium->arena_ciphertext, root_tag, root_digest),
     compute_typed_payload_manifest,
-    sign_typed_checkpoint(&store->ops, crypto, crypto_slot, cp),
+    sign_typed_checkpoint(crypto, crypto_slot, cp),
     retain_active_typed_checkpoint)
 
 int vos_storage_typed_attach_persistence(struct vos_storage_typed_store *store,
@@ -2611,7 +2587,7 @@ int vos_storage_typed_attach_persistence(struct vos_storage_typed_store *store,
 
 DEFINE_STORAGE_RESERVE_FN(
     vos_storage_typed_reserve, vos_storage_typed_store, vos_storage_typed_medium,
-    vos_storage_typed_tx_spec, valid_typed_tx_spec(&store->ops, spec),
+    vos_storage_typed_tx_spec, valid_typed_tx_spec(spec),
     matches_active_typed_checkpoint, fresh_typed_transaction_allowed, 0,
     persist_typed_store)
 
@@ -2643,7 +2619,7 @@ static int relocate_compacted_typed_nodes(
     for (uint64_t idx = 0u; idx < new_used; ++idx) {
         const uint64_t src_id = old_used + idx;
         struct vos_typed_node node = {0};
-        if (!store->ops.node_decode(scratch_geometry, src_id, att->generation,
+        if (!vos_typed_node_decode(scratch_geometry, src_id, att->generation,
                                     store->compact_scratch + (size_t)src_id * block_bytes,
                                     block_bytes, &node)) {
             return 0;
@@ -2657,7 +2633,7 @@ static int relocate_compacted_typed_nodes(
                 node.children[c] -= old_used;
             }
         }
-        if (!store->ops.node_encode(&medium->geometry, &node,
+        if (!vos_typed_node_encode(&medium->geometry, &node,
                                     att->staged_plaintext + (size_t)idx * block_bytes,
                                     block_bytes)) {
             return 0;
@@ -2674,17 +2650,17 @@ DEFINE_STORAGE_STAGE_HELPERS(
     typed, vos_storage_typed_store, vos_storage_typed_medium,
     vos_storage_typed_attempt, vos_storage_typed_journal_frame, vos_typed_node,
     VOS_STORAGE_TYPED_MAX_JOURNAL_FRAMES, VOS_STORAGE_TYPED_MAX_BLOCK_BYTES,
-    valid_typed_ops(&store->ops),
-    verify_typed_checkpoint_mac(&store->ops, store->crypto, store->crypto_slot,
+    1,
+    verify_typed_checkpoint_mac(store->crypto, store->crypto_slot,
                                 store->domain_id, store->key_epoch,
                                 medium->geometry.arena_nodes, &medium->checkpoint),
-    seal_typed_node_block(&store->ops, store->crypto, store->crypto_slot,
+    seal_typed_node_block(store->crypto, store->crypto_slot,
                           store->domain_id, store->key_epoch, &medium->geometry,
                           id, att->generation,
                           att->staged_plaintext + (size_t)id * block_bytes,
                           &kind, frame->ciphertext, frame->tag, frame->content_digest),
     sign_typed_journal_frame, verify_typed_journal_frame,
-    open_typed_node_block(&store->ops, store->crypto, store->crypto_slot,
+    open_typed_node_block(store->crypto, store->crypto_slot,
                           &medium->geometry, store->domain_id, store->key_epoch,
                           frame->target_node_id,
                           &att->staged_auth[(size_t)frame->target_node_id],
@@ -2708,15 +2684,15 @@ int vos_storage_typed_stage(struct vos_storage_typed_store *store,
 
     int update_ok = 0;
     if (att->spec.op_kind == VOS_STORAGE_OP_INSERT) {
-        update_ok = store->ops.insert(&arena, &cur_limits, store->committed_root,
+        update_ok = vos_typed_tree_insert(&arena, &cur_limits, store->committed_root,
                                       att->generation, &att->spec.key,
                                       &att->spec.extent, &att->result);
     } else if (att->spec.op_kind == VOS_STORAGE_OP_INSERT_BATCH) {
-        update_ok = store->ops.insert_batch(&arena, &cur_limits, store->committed_root,
+        update_ok = vos_typed_tree_insert_batch(&arena, &cur_limits, store->committed_root,
                                             att->generation, att->spec.entries,
                                             att->spec.entry_count, &att->result);
     } else if (att->spec.op_kind == VOS_STORAGE_OP_DELETE) {
-        update_ok = store->ops.del(&arena, &cur_limits, store->committed_root,
+        update_ok = vos_typed_tree_delete(&arena, &cur_limits, store->committed_root,
                                    att->generation, &att->spec.key, &att->result);
     } else if (compact && !has_snapshot) {
         const uint64_t scratch_nodes = store->committed_used + medium->geometry.arena_nodes;
@@ -2739,12 +2715,12 @@ int vos_storage_typed_stage(struct vos_storage_typed_store *store,
         scratch.generations = store->compact_generations;
         scratch.generation_count = (size_t)scratch_nodes;
         struct vos_tree_update_result raw_result = {0};
-        update_ok = store->ops.compact(&scratch, &cur_limits, store->committed_root,
+        update_ok = vos_typed_tree_compact(&scratch, &cur_limits, store->committed_root,
                                        att->generation, &raw_result) &&
                     relocate_compacted_typed_nodes(
                         store, &scratch.geometry, store->committed_used, &raw_result);
     } else if (compact) {
-        update_ok = store->ops.compact(&arena, &cur_limits, store->committed_root,
+        update_ok = vos_typed_tree_compact(&arena, &cur_limits, store->committed_root,
                                        att->generation, &att->result);
     }
     if (!update_ok || att->result.used == 0u ||
@@ -2755,7 +2731,7 @@ int vos_storage_typed_stage(struct vos_storage_typed_store *store,
     if (!(compact && !has_snapshot)) {
         uint8_t reachable[VOS_STORAGE_TYPED_MAX_ARENA_NODES] = {0};
         uint32_t rem = VOS_TREE_MAX_VISITS;
-        if (!mark_reachable_typed_nodes(&store->ops, &medium->geometry,
+        if (!mark_reachable_typed_nodes(&medium->geometry,
                                         att->staged_plaintext, att->staged_generations,
                                         att->result.used, att->result.root,
                                         att->result.height, &rem, reachable)) {
@@ -2791,7 +2767,7 @@ static int verify_staged_typed_candidate(const struct vos_storage_typed_store *s
     }
     if (att->spec.op_kind == VOS_STORAGE_OP_COMPACT) {
         const struct vos_storage_typed_key zero_key = {0};
-        return store->ops.lookup(&candidate, &candidate_limits,
+        return vos_typed_tree_lookup(&candidate, &candidate_limits,
                                  att->result.root, &zero_key, &checked) != VOS_TREE_REFUSED;
     }
     const size_t queries = att->spec.op_kind == VOS_STORAGE_OP_INSERT_BATCH
@@ -2801,8 +2777,8 @@ static int verify_staged_typed_candidate(const struct vos_storage_typed_store *s
             att->spec.op_kind == VOS_STORAGE_OP_INSERT_BATCH
                 ? &att->spec.entries[i].key : &att->spec.key;
         const int status = (i == 0u)
-            ? store->ops.lookup(&candidate, &candidate_limits, att->result.root, key, &checked)
-            : store->ops.lookup_path(&candidate, &candidate_limits, att->result.root, key, &checked);
+            ? vos_typed_tree_lookup(&candidate, &candidate_limits, att->result.root, key, &checked)
+            : vos_typed_tree_lookup_path(&candidate, &candidate_limits, att->result.root, key, &checked);
         if (att->spec.op_kind == VOS_STORAGE_OP_DELETE) {
             if (status != VOS_TREE_MISSING) {
                 return 0;
@@ -2814,8 +2790,8 @@ static int verify_staged_typed_candidate(const struct vos_storage_typed_store *s
                 att->spec.op_kind == VOS_STORAGE_OP_INSERT_BATCH
                     ? &att->spec.entries[i].extent : &att->spec.extent;
             if (status != VOS_TREE_FOUND ||
-                !store->ops.extent_encode(want, expected_ext, sizeof(expected_ext)) ||
-                !store->ops.extent_encode(&checked, actual_ext, sizeof(actual_ext)) ||
+                !vos_storage_extent_encode(want, expected_ext, sizeof(expected_ext)) ||
+                !vos_storage_extent_encode(&checked, actual_ext, sizeof(actual_ext)) ||
                 !equal_bytes_ct(expected_ext, actual_ext, sizeof(expected_ext))) {
                 return 0;
             }
@@ -2829,19 +2805,18 @@ DEFINE_STORAGE_PUBLISH_FN(
     vos_storage_typed_attempt, vos_storage_typed_checkpoint,
     verify_staged_typed_candidate, inherit_typed_fresh_keys,
     compute_typed_payload_manifest,
-    sign_typed_checkpoint(&store->ops, store->crypto, store->crypto_slot, &next_cp),
+    sign_typed_checkpoint(store->crypto, store->crypto_slot, &next_cp),
     persist_typed_store, retain_active_typed_checkpoint)
 
 DEFINE_STORAGE_REOPEN_FN(
-    vos_storage_typed_reopen_ops, vos_storage_typed_medium, vos_storage_typed_store,
+    vos_storage_typed_reopen, vos_storage_typed_medium, vos_storage_typed_store,
     vos_storage_typed_checkpoint, vos_storage_typed_journal_frame, vos_typed_node,
     VOS_STORAGE_TYPED_MAX_JOURNAL_FRAMES, VOS_STORAGE_TYPED_MAX_BLOCK_BYTES,
-    VOS_SP_COMMA const struct vos_storage_typed_ops *ops,
-    !valid_typed_ops(ops), vos_storage_wire_valid_typed_geometry_and_limits, store->ops = *ops,
-    verify_typed_checkpoint_mac, &store->ops VOS_SP_COMMA,
+    , 0, vos_storage_wire_valid_typed_geometry_and_limits, (void)0,
+    verify_typed_checkpoint_mac, ,
     compute_typed_payload_manifest, verify_typed_journal_frame,
     open_typed_node_block,
-    (store->ops.lookup(&image, &check_limits, cp->root,
+    (vos_typed_tree_lookup(&image, &check_limits, cp->root,
                        &(const struct vos_storage_typed_key){0},
                        &(struct vos_storage_extent){0})),
     retain_active_typed_checkpoint)
@@ -2853,14 +2828,14 @@ DEFINE_STORAGE_LOOKUP_FN(
     VOS_STORAGE_TYPED_MAX_BLOCK_BYTES, vos_typed_node,
     struct vos_storage_typed_key, {0}, struct vos_storage_extent, {0},
     matches_active_typed_checkpoint, open_typed_node_block,
-    &store->ops VOS_SP_COMMA, compare_typed_keys, key, extents, children)
+    , compare_typed_keys, key, extents, children)
 
 DEFINE_STORAGE_RETAIN_SNAPSHOT_FN(
     vos_storage_typed_retain_snapshot, vos_storage_typed_store,
     vos_storage_typed_medium, vos_storage_typed_checkpoint,
     matches_active_typed_checkpoint, verify_typed_checkpoint_mac,
-    &store->ops VOS_SP_COMMA,
-    sign_typed_checkpoint(&store->ops, store->crypto, store->crypto_slot, &next),
+    ,
+    sign_typed_checkpoint(store->crypto, store->crypto_slot, &next),
     persist_typed_store, retain_active_typed_checkpoint)
 
 int vos_storage_typed_object_digest(const struct vos_storage_typed_store *store,
@@ -2974,10 +2949,9 @@ int vos_storage_wire_open_typed_extent(
 }
 
 size_t vos_storage_wire_serialize_typed_checkpoint(
-    const struct vos_storage_typed_ops *ops,
     const struct vos_storage_typed_checkpoint *checkpoint, uint8_t *bytes)
 {
-    return serialize_typed_checkpoint(ops, checkpoint, bytes);
+    return serialize_typed_checkpoint(checkpoint, bytes);
 }
 
 size_t vos_storage_wire_serialize_typed_frame(

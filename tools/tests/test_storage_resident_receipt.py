@@ -59,7 +59,7 @@ def resident_receipt() -> None:
     work = toolenv.environment(ROOT, sys.platform).parent / "resident-receipt-tests"
     work.mkdir(parents=True, exist_ok=True)
     sources = [ROOT / "components/storage/src" / f"{name}.c" for name in (
-        "crypto_core", "node_image", "tree_image", "tree_update", "resident_reads"
+        "crypto_core", "node_image", "tree_image", "tree_update", "typed_entry", "typed_tree", "resident_reads"
     )]
     with tempfile.TemporaryDirectory(prefix="receipt-", dir=work) as directory:
         scratch = Path(directory)

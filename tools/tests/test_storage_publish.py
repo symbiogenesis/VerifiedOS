@@ -242,8 +242,8 @@ def _compile_and_run_c_harness() -> None:
             (
                 "publish",
                 "typed: omit Fresh key membership from checkpoint authentication",
-                "if (!ops->key_encode(&cp->fresh_keys[i], buf + at, VOS_STORAGE_TYPED_KEY_BYTES)) {",
-                "(void)ops; zero_bytes(buf + at, VOS_STORAGE_TYPED_KEY_BYTES);\n        if (0) {",
+                "if (!vos_storage_typed_key_encode(&cp->fresh_keys[i], buf + at, VOS_STORAGE_TYPED_KEY_BYTES)) {",
+                "zero_bytes(buf + at, VOS_STORAGE_TYPED_KEY_BYTES);\n        if (0) {",
             ),
             (
                 "publish",
@@ -306,6 +306,8 @@ def _compile_and_run_blkdev_image_join() -> None:
         NODE_SOURCE,
         TREE_IMAGE_SOURCE,
         TREE_UPDATE_SOURCE,
+        TYPED_ENTRY_SOURCE,
+        TYPED_TREE_SOURCE,
         RESIDENT_SOURCE,
         CRYPTO_SOURCE,
         PUBLISH_SOURCE,

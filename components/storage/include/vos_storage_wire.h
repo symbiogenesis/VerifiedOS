@@ -87,7 +87,6 @@ int vos_storage_wire_valid_typed_geometry_and_limits(
 int vos_storage_wire_valid_typed_fresh_keys(
     const struct vos_storage_typed_checkpoint *checkpoint);
 size_t vos_storage_wire_serialize_typed_checkpoint(
-    const struct vos_storage_typed_ops *ops,
     const struct vos_storage_typed_checkpoint *checkpoint, uint8_t *bytes);
 size_t vos_storage_wire_serialize_typed_frame(
     uint64_t domain_id, uint64_t key_epoch, size_t node_bytes,
