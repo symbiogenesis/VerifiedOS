@@ -227,6 +227,11 @@ requires the authenticated boot handoff and full-roster lifecycle run.
 [Supervisor image-manifest target evidence](../../docs/implementation/retained-evidence/m71b-physical-manifest-20261204/manifest.json),
 SHA256 `abb1c16791b9b031d881b4a7b097abb32ab9e8635166572d7979b5abdc560085`.
 
+After the storage and composer changes, the regenerated C and JSON projections
+reproduce the 512-byte read-only manifest, both target ELFs and both execution traces.
+[Integrated composition target replay](../../docs/implementation/retained-evidence/m71b-joined-manifest-20261204/manifest.json),
+SHA256 `a6dabad9ff50d8bee3236d0972cb006b0a6cd385714e808957584471db45cfb9`.
+
 ### Joined scalar manifest consumer
 
 `python tools/run.py copy-service join --generated-manifest` prepares the scalar
