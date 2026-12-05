@@ -23,6 +23,7 @@ import io
 import struct
 import tempfile
 from contextlib import redirect_stderr
+from itertools import product
 from pathlib import Path
 from typing import Final, cast
 from unittest.mock import patch
@@ -187,6 +188,63 @@ def _invalid_dictionaries_are_refused() -> None:
             raise AssertionError(f"invalid dictionary was accepted: {dictionary!r}")
 
 
+def _check_dictionary_indices(dictionary: dict[int, int] | None, width: int,
+                              refusal: str | None) -> None:
+    original = list((dictionary or {}).items())
+    try:
+        checked = compose._dictionary(dictionary, width)
+    except ValueError as error:
+        ensure(str(error) == refusal,
+               f"dictionary {dictionary!r} at width {width}: expected {refusal!r}, got {error}")
+    else:
+        ensure(refusal is None, f"invalid dictionary {dictionary!r} was accepted at width {width}")
+        ensure(list(checked.items()) == original,
+               "accepted dictionary must preserve its entries and original insertion order")
+        ensure(checked is not dictionary, "the validator must return a fresh map")
+    ensure(list((dictionary or {}).items()) == original, "the validator must not mutate its input")
+
+
+def _dictionary_indices_match_small_reference() -> None:
+    # Independent pairwise-distinctness and sorted-permutation oracle.
+    for width in (1, 2, 3):
+        for count in range(5):
+            for indices in product(range(-1, (1 << width) + 1), repeat=count):
+                refusal = None
+                if any(not 0 <= index < 1 << width for index in indices):
+                    refusal = "dictionary index must be an unsigned integer fitting the slot width"
+                elif any(index == later for i, index in enumerate(indices)
+                         for later in indices[i + 1:]):
+                    refusal = "dictionary indices must be distinct"
+                elif sorted(indices) != list(range(count)):
+                    refusal = "dictionary indices must be contiguous from zero"
+                _check_dictionary_indices(dict(enumerate(indices)), width, refusal)
+
+
+def _dense_dictionary_bitmap_boundaries() -> None:
+    distinct = "dictionary indices must be distinct"
+    contiguous = "dictionary indices must be contiguous from zero"
+    width_error = "dictionary index must be an unsigned integer fitting the slot width"
+    _check_dictionary_indices(None, 8, None)
+    for count in (0, 1, 7, 8, 9, 15, 16, 17, 255, 256):
+        dictionary = {i: i for i in reversed(range(count))}
+        with patch.object(compose, "bytearray", wraps=bytearray, create=True) as bitmap:
+            _check_dictionary_indices(dictionary, 8, None)
+        bitmap.assert_called_once_with((count + 7) // 8)
+    for index in (0, 7, 8, 15):
+        dictionary = {i: i for i in range(17)}
+        dictionary[16] = index
+        _check_dictionary_indices(dictionary, 8, distinct)
+    _check_dictionary_indices({i: i for i in range(257)}, 8, width_error)
+    sparse = 1 << 63
+    for indices, refusal in (((sparse,), contiguous), ((sparse, 0, sparse), distinct),
+                             ((sparse, 0, 0), distinct), ((0, 0, sparse), distinct),
+                             ((1, sparse, 0), contiguous)):
+        with patch.object(compose, "bytearray", wraps=bytearray, create=True) as bitmap:
+            _check_dictionary_indices(dict(enumerate(indices)), 64, refusal)
+        bitmap.assert_called_once_with(1)
+    _check_dictionary_indices({0: sparse, 1: sparse, 2: 1 << 64}, 64, width_error)
+
+
 def _invalid_site_words_are_refused() -> None:
     for word in (True, -1, 1 << 32):
         try:
@@ -287,6 +345,8 @@ def cases() -> list[Case]:
         Case("dictionary-identity-includes-operands", _dictionary_identity_includes_operands),
         Case("expanded-and-alignment-site-words", _expanded_and_alignment_sites_keep_their_words),
         Case("invalid-dictionaries-are-refused", _invalid_dictionaries_are_refused),
+        Case("dictionary-indices-match-small-reference", _dictionary_indices_match_small_reference),
+        Case("dense-dictionary-bitmap-boundaries", _dense_dictionary_bitmap_boundaries),
         Case("invalid-site-words-are-refused", _invalid_site_words_are_refused),
         Case("geometry-is-a-parameter", _geometry_is_a_parameter),
         Case("invalid-geometry-is-refused", _invalid_geometry_is_refused),
