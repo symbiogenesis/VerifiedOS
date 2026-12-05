@@ -488,6 +488,9 @@ def main(argv: list[str] | None = None) -> int:
     )
     p_pkg.add_argument("--json", action="store_true", help="emit JSON package receipt")
 
+    p_ir = sub.add_parser("native-ir", help="replay Q25dd and stage independently checked native IR observations")
+    p_ir.add_argument("--holdfast", help="path to the local HoldFast repository (defaults to sibling HoldFast)")
+
     p_sync = sub.add_parser("sync", help="rewrite pinned HoldFast URLs and pin lines in pinned docs")
     p_sync.add_argument("--revision", help="override target HoldFast commit/ref")
     p_sync.add_argument("--holdfast", help="path to HoldFast repository when checking --revision")
@@ -522,6 +525,12 @@ def main(argv: list[str] | None = None) -> int:
             return _cmd_readiness(root, args)
         if args.subcommand == "packet-package":
             return _cmd_packet_package(root, args)
+        if args.subcommand == "native-ir":
+            from vos import holdfast_native_replay
+
+            staged = holdfast_native_replay.stage(root, _resolve_holdfast_path(root, args.holdfast))
+            print(json.dumps(staged, indent=2, sort_keys=True))
+            return 0
         if args.subcommand == "sync":
             return _cmd_sync(root, args)
         if args.subcommand == "replay":

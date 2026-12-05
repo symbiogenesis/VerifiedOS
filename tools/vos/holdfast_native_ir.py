@@ -330,16 +330,8 @@ def _validate_observed_client(name: str, observed: object, summary: object, sour
             "erased_ghost_nodes": ghost, "erased_ir_sha256": digest}
 
 
-def verify_active(
-    root: Path, manifest_path: Path, expected_manifest_sha256: str, *, ir_dir: Path | None = None,
-) -> dict[str, object]:
-    """Check a SHA-bound native bundle against the active, full Q25ba handoff.
-
-    A reused handoff does not establish a fresh exact-pin native review. It
-    requires a replay at the selected revision before this reader will pass.
-    With ir_dir, additionally recompute observations from the native-only
-    first_slice-ir.json and copy_service-ir.json exports.
-    """
+def active_inputs(root: Path) -> dict[str, Any]:
+    """Authenticate the live Q25dd producer and its exact source and target identities."""
     pin = _json((root / holdfast_pin.PIN_FILE).read_bytes(), "HoldFast pin")
     revision = pin.get("revision")
     _require(pin.get("schema") == holdfast_pin.SCHEMA and isinstance(revision, str)
@@ -386,7 +378,18 @@ def verify_active(
     sources = {path: closure.get(path) for path in _SOURCE_PATHS}
     _require(all(isinstance(sha, str) and _SHA256.fullmatch(sha) is not None for sha in sources.values())
              and native.get("module_sha256") == sources[_SOURCE_PRODUCER], "Q25dd source closure mismatch")
+    target = {path: _sha((root / path).read_bytes()) for path in _TARGET_PATHS}
+    profile = _obj(_obj(handoff.get("verifiedos_tools"), "handoff tools").get("profile"), "handoff profile")
+    _equal(profile.get("sha256"), target["model/config/verifiedos.json"], "handoff configuration")
+    return {"holdfast_revision": revision, "holdfast_handoff_sha256": handoff_digest,
+            "q25ba_manifest_sha256": qsha, "sources_sha256": sources, "reviewed_verifiedos_inputs_sha256": target}
 
+
+def verify_active(
+    root: Path, manifest_path: Path, expected_manifest_sha256: str, *, ir_dir: Path | None = None,
+) -> dict[str, object]:
+    """Check the native bundle against the exact-pin live handoff and optionally the raw IR exports."""
+    inputs = active_inputs(root)
     manifest_path = root / manifest_path if not manifest_path.is_absolute() else manifest_path
     files = _manifest(manifest_path, expected_manifest_sha256)
     _require(set(files) == {"input-bindings.json", "native-stage0-ir.json", "native-observations.json"},
@@ -407,12 +410,7 @@ def verify_active(
     _require(set(ir_digests) == set(_CLIENTS)
              and all(isinstance(value, str) and _SHA256.fullmatch(value) is not None for value in ir_digests.values()),
              "native observations lack exact IR digests")
-    target = {path: _sha((root / path).read_bytes()) for path in _TARGET_PATHS}
-    profile = _obj(_obj(handoff.get("verifiedos_tools"), "handoff tools").get("profile"), "handoff profile")
-    _equal(profile.get("sha256"), target["model/config/verifiedos.json"], "handoff configuration")
-    _equal(bindings, {"holdfast_revision": revision, "holdfast_handoff_sha256": handoff_digest,
-                      "q25ba_manifest_sha256": qsha, "report_sha256": _sha(report_raw),
-                      "sources_sha256": sources, "reviewed_verifiedos_inputs_sha256": target,
+    _equal(bindings, {**inputs, "report_sha256": _sha(report_raw),
                       "client_ir_sha256": ir_digests, "observations_sha256": _sha(observed_raw)},
            "native source/target/receipt binding")
     _equal(report.get("schema"), 1, "native report schema")
@@ -442,13 +440,13 @@ def verify_active(
     _require(set(summary) == set(observed) == set(_CLIENTS), "native client inventory mismatch")
     clients = {}
     for name in _CLIENTS:
-        source_sha = cast(str, sources[f"examples/{name}.hf"])
+        source_sha = inputs["sources_sha256"][f"examples/{name}.hf"]
         clients[name] = _validate_observed_client(name, observed[name], summary[name], source_sha)
     if ir_dir is not None:
         client_raw = {name: (ir_dir / f"{name}-ir.json").read_bytes() for name in _CLIENTS}
         _equal(observe_documents(report_raw, client_raw), observations, "recomputed native IR observations")
-    return {"schema": SCHEMA, "revision": revision, "native_manifest_sha256": expected_manifest_sha256,
-            "handoff_sha256": handoff_digest, "clients": clients, "theorems": len(_THEOREMS),
+    return {"schema": SCHEMA, "revision": inputs["holdfast_revision"], "native_manifest_sha256": expected_manifest_sha256,
+            "handoff_sha256": inputs["holdfast_handoff_sha256"], "clients": clients, "theorems": len(_THEOREMS),
             "refusal_controls": len(_CONTROLS), "proof_replayed": False, "production_admission": False,
             "interim_compiler_retired": False, "source_interpretation_checked": False,
             "raw_ir_rechecked": ir_dir is not None}

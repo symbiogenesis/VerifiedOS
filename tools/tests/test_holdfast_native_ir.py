@@ -11,6 +11,7 @@ from collections.abc import Callable
 from copy import deepcopy
 from pathlib import Path
 from typing import Any
+from unittest.mock import patch
 
 from tests.harness import Case, ensure
 from vos import holdfast_native_ir, holdfast_pin
@@ -156,6 +157,32 @@ def _identity_refusals() -> None:
         _refuse(root, manifest, _NATIVE_SHA, "exact checked development producer")
 
 
+def _staging_rejects_mixed_source() -> None:
+    from vos import holdfast_native_replay as replay
+
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        _fixture(root)
+        pin_path = root / holdfast_pin.PIN_FILE
+        _write(pin_path, _read(pin_path) | {"menhir_fork_revision": "a" * 40})
+
+        def emit_other_source(_repo: Path, _revision: str, _menhir: str, work: Path) -> None:
+            source = work / "source/examples"
+            source.mkdir(parents=True)
+            (source / "first_slice.hf").write_text("substituted source", encoding="utf-8")
+
+        with (patch.object(replay.env, "lane_of", return_value="fixture"),
+              patch.object(replay.env, "lane_root", return_value=root / "guest"),
+              patch.object(replay, "emit", emit_other_source)):
+            try:
+                replay.stage(root, root / "holdfast")
+            except ValueError as error:
+                ensure("verified Q25ba handoff: examples/first_slice.hf" in str(error), str(error))
+            else:
+                raise AssertionError("native IR staging accepted a substituted input")
+        ensure(not (root / "out").exists(), "refused native IR inputs published staging files")
+
+
 def _summary_refusals() -> None:
     for pattern, mutate in (
         ("theorem inventory", lambda d: d["theorems"].pop()),
@@ -234,6 +261,7 @@ def cases() -> list[Case]:
     return [
         Case("holdfast-native-ir-exact-replay", _exact_replay),
         Case("holdfast-native-ir-refuses-stale-and-substituted-identities", _identity_refusals),
+        Case("holdfast-native-ir-staging-refuses-substituted-source", _staging_rejects_mixed_source),
         Case("holdfast-native-ir-refuses-inventory-and-acceptance-overclaims", _summary_refusals),
         Case("holdfast-native-ir-refuses-consistent-but-invalid-observation-drift", _observation_refusals),
         Case("holdfast-native-ir-local-raw-reader-synthetic-controls", _raw_reader_synthetic_controls),
