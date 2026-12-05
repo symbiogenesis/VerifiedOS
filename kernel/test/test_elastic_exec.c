@@ -96,6 +96,21 @@ static int test_general_csr_restore_and_static_elision(void)
                 VOS_ELASTIC_ERR_WRONG_CSR_DISPOSITION,
             "unzeroed zeroizable CSR must be refused");
 
+  /* A complete receipt cannot substitute for exact slot values and tags.
+   * Check every register, including zero and the final restore base. */
+  for (uint32_t r = 0u; r < VOS_REGISTER_COUNT; ++r) {
+    bad_post = post;
+    bad_post.reg[r].value ^= UINT64_C(1);
+    CHECK_MSG(vos_elastic_verify_restore(&m, &succ, &pre, &bad_post, 1, 1, &receipt) ==
+                  VOS_ELASTIC_ERR_INCOMPLETE_RESTORE,
+              "wrong register value must be refused even with equal tag");
+    bad_post = post;
+    bad_post.reg[r].tag ^= 1u;
+    CHECK_MSG(vos_elastic_verify_restore(&m, &succ, &pre, &bad_post, 1, 1, &receipt) ==
+                  VOS_ELASTIC_ERR_INCOMPLETE_RESTORE,
+              "wrong register tag must be refused even with equal value");
+  }
+
   incomplete = receipt;
   incomplete.reg_written_mask = UINT32_MAX ^ 1u;
   CHECK_MSG(vos_elastic_verify_restore(&m, &succ, &pre, &post, 1, 1, &incomplete) ==
