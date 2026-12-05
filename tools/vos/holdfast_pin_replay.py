@@ -1388,100 +1388,6 @@ def _resolve_baseline_bundle(
     return current_rev, manifest_path, manifest, rel_path, sha256, comp
 
 
-def _precompute_q25ba_producers(
-    source: Path,
-    compiler: Path,
-    q_lane: Path,
-    env: Mapping[str, str],
-) -> dict[str, dict[str, Any]] | None:
-    """Run HoldFast's 27 local producer live checks in parallel if supported."""
-    workers = min(8, os.cpu_count() or 4)
-    probe = _run_holdfast_probe(
-        source,
-        """
-import json, multiprocessing, os, sys
-from concurrent.futures import ProcessPoolExecutor
-from pathlib import Path
-from toolchain import verifiedos_handoff as vh
-
-if not (hasattr(vh, "PRODUCER_SPECS") and hasattr(vh, "_run_producer_live_check") and hasattr(vh, "_collect_local_producers")):
-    print(json.dumps({"available": False}))
-    raise SystemExit(0)
-
-def _run_one(item):
-    spec, ccomp_str = item
-    root = Path(".")
-    ccomp_path = Path(ccomp_str)
-    return spec.item, vh._run_producer_live_check(spec, root, ccomp_path=ccomp_path, replay_rocq=True)
-
-ccomp_str = sys.argv[1]
-workers = min(int(sys.argv[2]), len(vh.PRODUCER_SPECS))
-with ProcessPoolExecutor(max_workers=workers, mp_context=multiprocessing.get_context("fork")) as pool:
-    results = dict(pool.map(_run_one, [(spec, ccomp_str) for spec in vh.PRODUCER_SPECS]))
-print(json.dumps({"available": True, "live_checks": results}))
-""",
-        [str(compiler), str(workers)],
-        env=dict(env, PYTHONPYCACHEPREFIX=str(q_lane / "pycache" / "producers")),
-        timeout=600,
-    )
-    if not probe.get("available"):
-        return None
-    return cast(dict[str, dict[str, Any]], probe["live_checks"])
-
-
-def _build_handoff_with_precomputed_producers(
-    source: Path,
-    compiler: Path,
-    receipt_path: Path,
-    protected_report_path: Path,
-    handoff_path: Path,
-    precomputed_path: Path,
-    env: Mapping[str, str],
-) -> None:
-    _run_holdfast_probe(
-        source,
-        """
-import json, sys
-from pathlib import Path
-from unittest.mock import patch
-from toolchain import verifiedos_handoff as vh
-
-compiler = Path(sys.argv[1])
-receipt_path = Path(sys.argv[2])
-protected_report_path = Path(sys.argv[3])
-handoff_path = Path(sys.argv[4])
-precomputed = json.loads(Path(sys.argv[5]).read_text(encoding="utf-8"))
-orig_run = vh._run_producer_live_check
-
-def _cached_run(spec, root, *, ccomp_path=None, replay_rocq=False):
-    if replay_rocq and spec.item in precomputed:
-        return precomputed[spec.item]
-    return orig_run(spec, root, ccomp_path=ccomp_path, replay_rocq=replay_rocq)
-
-with patch.object(vh, "_run_producer_live_check", _cached_run):
-    vh.build_verifiedos_handoff(
-        Path("."),
-        output_path=handoff_path,
-        ccomp_path=compiler,
-        packet_receipt_path=receipt_path,
-        protected_entry_path=protected_report_path,
-        run_live_checks=True,
-        replay_rocq=True,
-    )
-print(json.dumps({"status": "ok"}))
-""",
-        [
-            str(compiler),
-            str(receipt_path),
-            str(protected_report_path),
-            str(handoff_path),
-            str(precomputed_path),
-        ],
-        env=env,
-        timeout=180,
-    )
-
-
 def _q25ba_reuse_check(
     root: Path,
     source: Path,
@@ -1827,40 +1733,22 @@ def replay_q25ba(
         f_entry_audit = pool.submit(_run_entry_audit)
         f_source_core = pool.submit(_run_source_core)
         f_smt_trial = pool.submit(_run_smt_trial)
-        f_producers = pool.submit(_precompute_q25ba_producers, source, compiler, q_lane, env)
         f_rel = pool.submit(_run_release_maint)
         f_vos = pool.submit(_run_vos_holdfast_tests)
         with ThreadPoolExecutor(max_workers=6) as mod_pool:
             mod_fut_map = {mod: mod_pool.submit(_run_q25ba_module, mod) for mod in ordered_mods}
-
-        receipt_raw = f_fs.result()
-        protected_report_path = f_pe.result()
-        precomputed_producers = f_producers.result()
-
-        receipt_path = build_root / "holdfast-first-slice/qualification.json"
-        receipt = json.loads(receipt_raw.decode("utf-8"))
-        handoff_path = q_lane / "verifiedos-handoff.json"
-        if precomputed_producers is not None:
-            precomputed_path = q_lane / "precomputed-producers.json"
-            _write_json(precomputed_path, precomputed_producers)
-            _build_handoff_with_precomputed_producers(
-                source, compiler, receipt_path, protected_report_path, handoff_path, precomputed_path, env,
-            )
-        else:
+            receipt_raw = f_fs.result()
+            protected_report_path = f_pe.result()
+            receipt_path = build_root / "holdfast-first-slice/qualification.json"
+            handoff_path = q_lane / "verifiedos-handoff.json"
             handoff_proc = _run_holdfast_cli(
                 source,
                 [
-                    "holdfast-parser",
-                    "verifiedos-handoff",
-                    "--live",
-                    "--ccomp",
-                    str(compiler),
-                    "--packet-receipt",
-                    str(receipt_path),
-                    "--protected-entry-report",
-                    str(protected_report_path),
-                    "--output",
-                    str(handoff_path),
+                    "holdfast-parser", "verifiedos-handoff", "--live",
+                    "--ccomp", str(compiler), "--simulator", str(sim_path), "--profile", str(profile_path),
+                    "--packet-receipt", str(receipt_path),
+                    "--protected-entry-report", str(protected_report_path),
+                    "--output", str(handoff_path),
                 ],
                 env=env,
                 timeout=900,
@@ -1870,6 +1758,7 @@ def replay_q25ba(
                 f"verifiedos-handoff --live failed:\n{handoff_proc.stdout}\n{handoff_proc.stderr}",
             )
 
+        receipt = json.loads(receipt_raw.decode("utf-8"))
         handoff_raw = handoff_path.read_bytes()
         handoff = json.loads(handoff_raw.decode("utf-8"))
 
@@ -2253,6 +2142,12 @@ print(json.dumps({
             "axioms": sc_rocq["axioms"],
             "deployed_claims_closed": False,
         }
+        if "predicate_syntax_theorems" in sc_rocq:
+            _require(
+                sc_rocq["predicate_syntax_theorems"] == ["binding_parses_authored_predicates"],
+                "unexpected packet predicate syntax theorem inventory",
+            )
+            readiness_audits["Q25at_source_core"]["predicate_syntax_theorems"] = len(sc_rocq["predicate_syntax_theorems"])
         source_core = cast(Mapping[str, Any], sc_doc["core"])
         checksum_sites = source_core.get("checksum_sites")
         checksum_program = _packet_checksum_program(source_core, sc_rocq)

@@ -2,6 +2,24 @@
   "historical_replays": [
     {
       "kind": "q35",
+      "path": "holdfast-q35-3476540-20261205/manifest.json",
+      "revision": "3476540ad1f9ecd85de367dc329e21ab4ba3855c",
+      "sha256": "da66f1300cf1deb6c3ea17764a9a54bab5b6c7e0608fb1d6d44c8050dc18f546"
+    },
+    {
+      "kind": "q25bb",
+      "path": "holdfast-q25bb-pin-3476540-20261205/manifest.json",
+      "revision": "3476540ad1f9ecd85de367dc329e21ab4ba3855c",
+      "sha256": "a49ad0bd7a0d21082d6b42ab7ce9c4bd0b946d69bf58d2eb919ed75350498dd6"
+    },
+    {
+      "kind": "q25ba",
+      "path": "holdfast-q25ba-3476540-20261205/manifest.json",
+      "revision": "3476540ad1f9ecd85de367dc329e21ab4ba3855c",
+      "sha256": "fa20543f6ef8f6a46a30d4af19ff052959f169afdda9f59b858bac6e02f45a3d"
+    },
+    {
+      "kind": "q35",
       "path": "holdfast-q35-7281618-20261205/manifest.json",
       "revision": "72816185b77746ce789660e8e30a172abdb9dcce",
       "sha256": "7a62f93d4234aaf6a7455935a31699139223275d765bfa4fbdfc84443ad311ee"
@@ -69,24 +87,24 @@
     "docs/assurance/sail-memory-bindings.md",
     "docs/implementation/comparisons/resident-backend-distribution.md"
   ],
-  "previous_revision": "72816185b77746ce789660e8e30a172abdb9dcce",
+  "previous_revision": "3476540ad1f9ecd85de367dc329e21ab4ba3855c",
   "replays": {
     "q25ba": {
-      "path": "holdfast-q25ba-3476540-20261205/manifest.json",
-      "sha256": "fa20543f6ef8f6a46a30d4af19ff052959f169afdda9f59b858bac6e02f45a3d"
+      "path": "holdfast-q25ba-483efb3-20261205/manifest.json",
+      "sha256": "b5706a86f1cb0b9343acf18bd77df7fc8bfd0d091b8e262be0f0c249264d6ca3"
     },
     "q25bb": {
-      "path": "holdfast-q25bb-pin-3476540-20261205/manifest.json",
-      "sha256": "a49ad0bd7a0d21082d6b42ab7ce9c4bd0b946d69bf58d2eb919ed75350498dd6"
+      "path": "holdfast-q25bb-pin-483efb3-20261205/manifest.json",
+      "sha256": "62186141b239acb6ab108ff709c2b5392a86a1cc4f37b495c25a7535e4ba7473"
     },
     "q35": {
-      "path": "holdfast-q35-3476540-20261205/manifest.json",
-      "sha256": "da66f1300cf1deb6c3ea17764a9a54bab5b6c7e0608fb1d6d44c8050dc18f546"
+      "path": "holdfast-q35-483efb3-20261205/manifest.json",
+      "sha256": "4ba95c70257308d8d0aadb32ae216c4bb55f2cf75cfdc6c66c08beb20c0ba272"
     }
   },
   "repository_url": "https://github.com/symbiogenesis/VelaLang",
   "reuse_toml_sha256": "4fe4b7d0e28c65c670f1f3dbb489df0699455a5c729064301d7fe780566a2a27",
-  "revision": "3476540ad1f9ecd85de367dc329e21ab4ba3855c",
+  "revision": "483efb37d91e34b2d7c86cb037a5cdc24e1546e1",
   "route_replays": {
     "native_ir": {
       "path": "holdfast-native-ir-3476540-20261205/manifest.json",

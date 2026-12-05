@@ -354,6 +354,7 @@ def _render_pin_region(
             smt_info = cast(Mapping[str, Any], audits.get("Q25fe_smt_trial", {}))
             if entry_info and src_info and smt_info:
                 src_theorems = int(src_info["core_theorems"]) + int(src_info["binding_theorems"])
+                src_theorems += int(src_info.get("predicate_syntax_theorems", 0))
                 p2 += (
                     f" Additional readiness audits check the {int(entry_info['cases'])}-case protected-entry exclusion "
                     f"matrix and cold-branch scalar-profile refusal ({int(entry_info['theorems'])} zero-axiom "
