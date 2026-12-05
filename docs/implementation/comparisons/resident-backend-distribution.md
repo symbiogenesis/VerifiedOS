@@ -126,16 +126,16 @@ the first-slice and copy-service evaluations during that work.
 
 ### VerifiedOS inputs for native IR review
 
-At pilot pin `3476540`, the packet validator and copy service reproduce the
-Stage 0 IR exports, qualification report and independent observations from
-`7281618`. The new receipt binds both client sources, the lowering, the Rocq
-module, the scalar profile, model configuration and purecap ABI to the live
-Q25ba handoff at the new revision.
-[Prior replay at `7281618`](../retained-evidence/holdfast-native-ir-7281618-20261205/manifest.json),
-SHA256 `61db18d1f4b55df817506c7ca8cb96b5b0eddaec81ed7891ad4336f19ff8a632`.
+At pilot pin `483efb3`, both release clients reproduce the Stage 0 IR exports
+and qualification report from `3476540`. The new receipt binds the client
+sources, lowering, Rocq module, scalar profile, model configuration and purecap
+ABI to the active Q25ba handoff. The independent reader now records the calls
+and parameter slots in each function.
+[Prior replay at `3476540`](../retained-evidence/holdfast-native-ir-3476540-20261205/manifest.json), SHA256 `60f346904fd639866a3f8bd74c086d80272b31202f21b1e3745a8cea549f3951`.
 
 The authored guarded quantifiers at `7281618` changed the packet IR digest
 from `3969cf3`. The copy-service digest and both client inventories matched.
+[Replay at `7281618`](../retained-evidence/holdfast-native-ir-7281618-20261205/manifest.json), SHA256 `61db18d1f4b55df817506c7ca8cb96b5b0eddaec81ed7891ad4336f19ff8a632`.
 [Prior replay at `3969cf3`](../retained-evidence/holdfast-native-ir-3969cf3-20261204/manifest.json),
 SHA256 `f5123c7367a199835d0697fc59ebaaccacd3c16d1dd41a30c77860bd950a8212`.
 The earlier [comparison at `94a5d88`](../retained-evidence/holdfast-native-ir-94a5d88-20261204/manifest.json),
@@ -148,12 +148,16 @@ with zero axioms, and all five producer controls refuse. The independent
 reader counts 239 runtime nodes in the five packet functions and 1,023 in
 the twenty copy-service functions. Removing three packet proof nodes and
 zero copy-service proof nodes reproduces both erased IR exports exactly.
-The reader also reconstructs the frame-slot inventories and canonical
-erased IR digests. The guest stages the observed inventories, digests and
-report for retention. The emitted IR stays in native build storage.
+The reader resolves both packet calls and all 48 copy-service calls to their
+declared functions at the expected arity. It checks the 3 packet and 21
+copy-service borrowed arguments against formal modes and named caller slots.
+It binds all 18 packet and 61 copy-service parameter slots to the frame and
+checks the slot name, index and representation for assignments and spills.
+The retained per-function call counts and argument modes agree with the
+callee signatures and the operation census. The raw IR stays in native build storage.
 [Independent reader](../../../tools/vos/holdfast_native_ir.py) ·
 [External HoldFast containment](../../../THIRD-PARTY.md#used-by-the-build-not-conveyed) ·
-[Q25dd Stage 0 replay at 3476540](../retained-evidence/holdfast-native-ir-3476540-20261205/manifest.json), SHA256 `60f346904fd639866a3f8bd74c086d80272b31202f21b1e3745a8cea549f3951`.
+[Q25dd Stage 0 replay at 483efb3](../retained-evidence/holdfast-native-ir-483efb3-20261205/manifest.json), SHA256 `daee4ae4758fab2ed540a53333a11ffde156d20b75bebe1b9987214d95377be7`.
 
 Offline verification checks the observations against the active Q25ba handoff
 and reviewed target identities. Stale revisions, changed target inputs,
