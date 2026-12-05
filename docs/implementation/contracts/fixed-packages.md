@@ -153,9 +153,13 @@ checks on the report-bound retained traces. The exact package replay also
 checks the native ELFs and CAS. The installed import sentry, measured switcher
 and caller, and exact-image admission remain open. [Packet sequencing](../../../PLAN.md#sequencing)
 
-At `3476540` the native replay matched the same 3,248 executable bytes in
-all three development images and at all three package placements.
-[Q25ba-bound packet package](../retained-evidence/holdfast-packet-package-3476540-20261205/manifest.json), SHA256 `824aa70c1d95b241c27d0150024dc70bb7881798d44c22f290ad4d4f0675df3d`.
+At `483efb3` the package replay matched all 3,248 executable bytes in each
+of the three development ELFs and at three first-class memory placements.
+The independent reader reconstructed the five CAS object references and
+verified the loaded ELF against the composition recipe.
+[Q25ba-bound packet package at `483efb3`](../retained-evidence/holdfast-packet-package-483efb3-20261205/manifest.json), SHA256 `e709b4668c63ef893e173308e1c8809af0e82a580ab24adedc7d2c1f8d68a2aa`.
+The executable bytes, composed ELF and call layout match the
+[package at `3476540`](../retained-evidence/holdfast-packet-package-3476540-20261205/manifest.json), SHA256 `824aa70c1d95b241c27d0150024dc70bb7881798d44c22f290ad4d4f0675df3d`.
 
 ## Composition without rewriting
 
