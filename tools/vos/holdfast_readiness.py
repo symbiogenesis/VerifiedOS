@@ -131,9 +131,15 @@ _PACKET_RETURNED_VIEW_CLAIMS: Final = {
 _PACKET_EXITS: Final = ("FramingShort", "BadMagicOrFlags", "LengthOutOfBounds", "ChecksumRejected", "ValidatedPacket")
 
 _COPY_LIVE_ID_REVISION: Final = "72816185b77746ce789660e8e30a172abdb9dcce"
+_PACKET_KERNEL_ERASURE_REVISION: Final = "3476540ad1f9ecd85de367dc329e21ab4ba3855c"
+_PRE_KERNEL_ERASURE_COMPOSED: Final = frozenset({
+    "94a5d8832267a9db640c1b575ca7a3315ab74b15", "3969cf3d1df68c61657c6f57594b3d001b968030",
+    _COPY_LIVE_ID_REVISION,
+})
 _PACKET_COMPOSED_REVISIONS: Final = frozenset({
     "3969cf3d1df68c61657c6f57594b3d001b968030",
     _COPY_LIVE_ID_REVISION,
+    _PACKET_KERNEL_ERASURE_REVISION,
 })
 _COPY_LIVE_ID_PRODUCER: Final = "tools/toolchain/copy_live_id_binding.py"
 _COPY_SERVICE_LAWS: Final = (
@@ -190,6 +196,18 @@ _PACKET_CHECKSUM_CLAIMS: Final = {
 _PACKET_RUNTIME_FUNCTIONS: Final = (
     "WritePacket8", "CopyPacketToDst", "ComputePacketChecksum", "PrepareAndValidatePacket",
 )
+_PACKET_ERASURE_THEOREMS: Final = (
+    "equal_holdfast_d10_WritePacket8", "equal_holdfast_d10_WritePacket8_post_pkt",
+    "equal_holdfast_d46_CopyPacketToDst", "equal_holdfast_d46_CopyPacketToDst_post_dst",
+    "equal_holdfast_d53_ComputePacketChecksum",
+    "equal_holdfast_d54_PrepareAndValidatePacket", "equal_holdfast_d54_PrepareAndValidatePacket_post_dst",
+)
+# The comparison checks all seven equalities and refuses swapped destination arguments.
+_PACKET_ERASURE_COMPARISON: Final = "52f4d1428eef91b8bdb416fde3eca5803c94e72ff1f65591c4ff238496fb8e21"
+_PACKET_ERASURE_UNITS: Final = {"HoldFastPrelude.v", "PacketOriginal.v", "PacketInstrumented.v", "PacketProofErasure.v"}
+# Both sources were parsed, the prelude inlined in each cached elaboration, the source
+# identity replaced in the qualified C, and the four native proof sources hashed.
+_PACKET_ERASURE_INPUT_DIGEST: Final = "0b858cfda3d7f393da3072dac99622c189b1fc9ac5c7b873e0dfdad01c87bf8c"
 _PACKET_RUNTIME_STEPS: Final = (
     "StepCheckFraming", "StepScrubWorkArea", "StepCheckHeader", "StepCheckLength",
     "StepCheckChecksum", "StepCopyPayload", "StepReturnReadOnlyView",
@@ -678,8 +696,39 @@ def _verify_packet_proof_units(
             raise ReadinessError(f"{label}: generated proof-unit digest differs: {name}")
 
 
+def _verify_packet_kernel_erasure(neighbor: Mapping[str, Any], clean: Mapping[str, Any], *, revision: str) -> None:
+    fields = {"rocq_verified", "source_package", "theorems", "refusal_control", "unit_sha256"}
+    if revision in _PRE_KERNEL_ERASURE_COMPOSED and fields.isdisjoint(neighbor):
+        return
+    if (
+        neighbor.get("rocq_verified") is not True or neighbor.get("theorems") != list(_PACKET_ERASURE_THEOREMS)
+        or neighbor.get("refusal_control") != "swapped_destination_arguments"
+    ):
+        raise ReadinessError("packet kernel erasure requires the seven Rocq equalities and swapped destination refusal")
+
+    package = _as_dict(neighbor.get("source_package"), "packet kernel erasure source package")
+    digests = {"source_sha256", "syntax_sha256", "elaboration_sha256", "lowered_c_sha256"}
+    if (
+        package.keys() != digests | {"module"} or package["module"] != "HoldFast.FirstSlice"
+        or clean.get("module") != package["module"]
+    ):
+        raise ReadinessError("packet kernel erasure instrumented source package differs")
+    for field in digests:
+        clean_digest = _require_sha256(clean.get(field), f"packet kernel erasure original {field}")
+        if _require_sha256(package[field], f"packet kernel erasure instrumented {field}") == clean_digest:
+            raise ReadinessError(f"packet kernel erasure instrumented {field} matches the original")
+    units = _as_dict(neighbor.get("unit_sha256"), "packet kernel erasure proof units")
+    if units.keys() != _PACKET_ERASURE_UNITS or units["PacketProofErasure.v"] != _PACKET_ERASURE_COMPARISON:
+        raise ReadinessError("packet kernel erasure proof-unit inventory or comparison differs")
+    if len({_require_sha256(value, f"packet kernel erasure {name}") for name, value in units.items()}) != len(units):
+        raise ReadinessError("packet kernel erasure proof units must be distinct")
+    inputs = {"original": clean, "instrumented": package, "units": units}
+    if revision == _PACKET_KERNEL_ERASURE_REVISION and _sha256_bytes(_canonical_json(inputs)) != _PACKET_ERASURE_INPUT_DIGEST:
+        raise ReadinessError("packet kernel erasure inputs differ from the reviewed source and proof units")
+
+
 def _verify_packet_composed(
-    coverage: Mapping[str, Any], closure: Mapping[str, Any], *, required: bool,
+    coverage: Mapping[str, Any], closure: Mapping[str, Any], *, revision: str, required: bool,
 ) -> None:
     core = _as_dict(coverage.get("core"), "packet source-core projection")
     rocq = _as_dict(coverage.get("rocq"), "packet source-core Rocq replay")
@@ -730,6 +779,7 @@ def _verify_packet_composed(
         or neighbor.get("inline_proof_declarations") != list(_PACKET_RUNTIME_FUNCTIONS)
     ):
         raise ReadinessError("packet source-core pure inline proof neighbor erasure differs")
+    _verify_packet_kernel_erasure(neighbor, package, revision=revision)
 
 
 def _verify_handoff_entry_bridge(handoff: Mapping[str, Any]) -> dict[str, Any] | None:
@@ -777,7 +827,7 @@ def _verify_handoff_source_core(handoff: Mapping[str, Any], *, required: bool) -
     source_core_present = isinstance(source_closure, dict) and any(
         path in source_closure for path in (_PACKET_SOURCE_CORE, _PACKET_SOURCE_CORE_PROOF)
     )
-    revision = handoff.get("git_revision")
+    revision = _require_revision(handoff.get("git_revision"), "handoff.git_revision")
     length_required = revision not in _PRE_LENGTH_REVISIONS and (required or source_core_present)
     framing_required = length_required and revision not in _PRE_FRAMING_REVISIONS
     writes_required = revision not in _PRE_WRITE_REVISIONS
@@ -835,7 +885,7 @@ def _verify_handoff_source_core(handoff: Mapping[str, Any], *, required: bool) -
     _verify_packet_returned_view(core, rocq, required=revision not in _PRE_RETURNED_VIEW_REVISIONS)
     composed_required = _composed_packet_required(handoff, _PACKET_ELABORATED_PROOF)
     _verify_packet_checksum(core, rocq, required=composed_required)
-    _verify_packet_composed(coverage, closure, required=composed_required)
+    _verify_packet_composed(coverage, closure, revision=revision, required=composed_required)
     return coverage
 
 
@@ -1010,6 +1060,8 @@ def verify_portable_bundle(
             source_core["runtime_projection_sha256"] = core["runtime_projection_sha256"]
             source_core["composed_proof_units"] = coverage["rocq"]["unit_sha256"]
             source_core["proof_erasure_runtime_projection_identical"] = True
+            if coverage["pure_inline_proof_neighbor"].get("rocq_verified") is True:
+                source_core["kernel_erasure"] = coverage["pure_inline_proof_neighbor"]
         result["source_core"] = source_core
     if (bridge := verified["packet_entry_bridge"]) is not None:
         result["entry_bridge"] = bridge
@@ -1184,6 +1236,9 @@ def _verify_readiness_audits(
                 "composed_proof_units": sc_rocq["unit_sha256"],
                 "proof_erasure_runtime_projection_identical": True,
             })
+            neighbor = coverage["pure_inline_proof_neighbor"]
+            if neighbor.get("rocq_verified") is True:
+                audits_out["Q25at_source_core"]["kernel_erasure"] = neighbor
 
     st_path = q25ba_dir / "smt-trial.json"
     if st_path.is_file() or (isinstance(meta, Mapping) and "Q25fe_smt_trial" in meta):
@@ -1337,6 +1392,11 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
         or "runtime_projection_sha256" not in verified_handoff["packet_source_core"]["core"]
     ):
         raise ReadinessError("q25ba: the active pin requires the composed source proof and entry bridge")
+    if q25ba_rev != revision and revision not in _PRE_KERNEL_ERASURE_COMPOSED and (
+        revision == _PACKET_KERNEL_ERASURE_REVISION or q25ba_rev in _PRE_KERNEL_ERASURE_COMPOSED
+    ):
+        coverage = _as_dict(verified_handoff["packet_source_core"], "q25ba reused packet source-core coverage")
+        _verify_packet_kernel_erasure(coverage["pure_inline_proof_neighbor"], coverage["core"]["source_package"], revision=revision)
     tools = cast(dict[str, str], verified_handoff["verifiedos_tools"])
     ccomp_sha = tools["ccomp"]
     simulator_sha = tools["simulator"]
@@ -1427,7 +1487,7 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
 
     copy_live_id = _verify_copy_live_id(
         handoff, qual, orig_q25bb_comparison, _sha256_file(q25bb_dir / "holdfast-qualification.json"),
-        required=revision == _COPY_LIVE_ID_REVISION,
+        required=revision in {_COPY_LIVE_ID_REVISION, _PACKET_KERNEL_ERASURE_REVISION},
     )
 
     q35_report = _load_json_object(bundle_dirs["q35"] / "report.json")
@@ -1472,6 +1532,8 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
                 )
             if "runtime_projection_sha256" in readiness_audits["Q25at_source_core"]:
                 ready_locally.append("q25at_composed_source_execution_and_runtime_erasure")
+            if "kernel_erasure" in readiness_audits["Q25at_source_core"]:
+                ready_locally.append("q25at_packet_result_and_post_state_erasure")
         if "Q25fe_smt_trial" in readiness_audits:
             ready_locally.append("q25fe_reflective_smt_checker")
 
