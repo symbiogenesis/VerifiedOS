@@ -130,7 +130,50 @@ _PACKET_RETURNED_VIEW_CLAIMS: Final = {
 }
 _PACKET_EXITS: Final = ("FramingShort", "BadMagicOrFlags", "LengthOutOfBounds", "ChecksumRejected", "ValidatedPacket")
 
-_PACKET_COMPOSED_REVISION: Final = "3969cf3d1df68c61657c6f57594b3d001b968030"
+_COPY_LIVE_ID_REVISION: Final = "72816185b77746ce789660e8e30a172abdb9dcce"
+_PACKET_COMPOSED_REVISIONS: Final = frozenset({
+    "3969cf3d1df68c61657c6f57594b3d001b968030",
+    _COPY_LIVE_ID_REVISION,
+})
+_COPY_LIVE_ID_PRODUCER: Final = "tools/toolchain/copy_live_id_binding.py"
+_COPY_SERVICE_LAWS: Final = (
+    "occupancy_wrap_exact",
+    "occupancy_empty_vs_full_distinct",
+    "represented_live_id_scan_exact",
+    "represented_live_id_scan_membership",
+    "wrapped_live_id_scan_witness",
+    "reclaim_refused_while_readers_active",
+    "fifo_submit_take_order",
+    "staged_snapshot_immune_to_source_mutation",
+    "take_initializes_prefix_preserves_suffix",
+    "refusals_preserve_ring_and_outputs",
+    "disjoint_views_preserved",
+    "overlapping_views_refused",
+    "opaque_caller_survives_rep_change",
+    "weakened_law_refuses_caller",
+    "tightened_limit_excludes_frozen_caller",
+)
+_COPY_LIVE_ID_THEOREMS: Final = (
+    "CopyLiveIdBinding.authored_live_id_scan_exact",
+    "CopyLiveIdBinding.authored_live_id_scan_membership",
+)
+_COPY_FOOTPRINT_CONTROLS: Final = {
+    "read_caller_on_refused_submit": 21,
+    "read_past_accepted_submit": 22,
+    "write_dest_on_refused_take": 23,
+    "write_past_accepted_take": 24,
+    "mutate_staging_on_refused_submit": 25,
+    "scan_only_oldest_live_id": 27,
+    "scan_all_physical_slots": 28,
+}
+_COPY_FOOTPRINT_CHECKS: Final = (
+    "refused_submit_zero_caller_reads_and_staging_unchanged",
+    "accepted_submit_reads_only_accepted_prefix",
+    "refused_take_zero_destination_writes_and_ring_unchanged",
+    "accepted_take_writes_only_payload_and_preserves_suffix",
+    "wrapped_duplicate_refused_without_caller_reads_or_ring_changes",
+    "retired_id_reused_with_stale_metadata_outside_live_interval",
+)
 _PACKET_ELABORATED_PROOF: Final = "tools/rocq/packet_elaborated_execution.v"
 _PACKET_ENTRY_BRIDGE_PROOF: Final = "tools/rocq/packet_entry_bridge.v"
 _PACKET_CHECKSUM_PROGRAM: Final = {"limit": 4, "payload_offset": 4, "seed": 90, "start": 0}
@@ -568,7 +611,7 @@ def _verify_packet_returned_view(core: Mapping[str, Any], rocq: Mapping[str, Any
 def _composed_packet_required(handoff: Mapping[str, Any], proof_path: str) -> bool:
     closure = handoff.get("source_closure")
     revision = handoff.get("git_revision")
-    return (isinstance(revision, str) and revision == _PACKET_COMPOSED_REVISION) or (
+    return (isinstance(revision, str) and revision in _PACKET_COMPOSED_REVISIONS) or (
         isinstance(closure, dict) and proof_path in closure
     )
 
@@ -1165,6 +1208,90 @@ def _verify_readiness_audits(
     return audits_out
 
 
+def _verify_copy_live_id(
+    handoff: Mapping[str, Any],
+    qual: Mapping[str, Any],
+    comparison: Mapping[str, Any],
+    qualification_sha: str,
+    *,
+    required: bool,
+) -> dict[str, Any] | None:
+    """Check the source-bound copy law extension without claiming machine refinement."""
+    closure_value = handoff.get("source_closure")
+    source_value = qual.get("source_example")
+    if not required and not (
+        (isinstance(closure_value, Mapping) and _COPY_LIVE_ID_PRODUCER in closure_value)
+        or (isinstance(source_value, Mapping) and "live_id_binding" in source_value)
+    ):
+        return None
+    closure = _as_dict(closure_value, "copy live-ID source closure")
+    source = _as_dict(source_value, "copy-service source example")
+    binding_value = source.get("live_id_binding")
+    _require_sha256(closure.get(_COPY_LIVE_ID_PRODUCER), "copy live-ID producer")
+    laws_sha = _require_sha256(closure.get("tools/rocq/copy_service_laws.v"), "copy live-ID laws")
+    source_sha = _require_sha256(closure.get("examples/copy_service.hf"), "copy-service authored source")
+    binding = _as_dict(binding_value, "copy live-ID binding")
+    if (
+        qual.get("item") != "Q25bb" or qual.get("accepted") is not True
+        or qual.get("rocq_laws_verified") is not True or qual.get("rocq_laws_axioms") != []
+        or qual.get("rocq_laws_theorems") != list(_COPY_SERVICE_LAWS)
+        or source.get("source_sha256") != source_sha
+        or source.get("rocq_replayed") is not True or source.get("rocq_axioms") != []
+        or binding.get("rocq_replayed") is not True or binding.get("laws_sha256") != laws_sha
+        or binding.get("theorems") != list(_COPY_LIVE_ID_THEOREMS)
+    ):
+        raise ReadinessError("copy live-ID proof inventory or source binding differs")
+    binding_sha = _require_sha256(binding.get("binding_sha256"), "copy live-ID generated proof")
+    if handoff.get("git_revision") == _COPY_LIVE_ID_REVISION and (
+        binding_sha != "0729a4a88e92e310d2bc622fa51b7842f7524a0b3a46885cd669851bcddb2f4b"
+    ):
+        raise ReadinessError("copy live-ID generated proof digest differs from reviewed binding")
+    summary = _as_dict(comparison.get("holdfast_local_qualification"), "copy-service comparison")
+    if (
+        summary.get("receipt_sha256") != qualification_sha or summary.get("laws_source_sha256") != laws_sha
+        or summary.get("theorems") != len(_COPY_SERVICE_LAWS) or summary.get("axioms") != []
+        or summary.get("live_id_binding") != binding
+    ):
+        raise ReadinessError("copy live-ID comparison does not bind the qualification and laws")
+    replay = _as_dict(qual.get("revised_adapter_target_replay"), "copy-service footprint replay")
+    controls = _as_dict(replay.get("footprint_controls"), "copy-service footprint controls")
+    positive = _as_dict(controls.get("positive"), "copy-service positive footprint checks")
+    negatives = _as_dict(controls.get("negative_controls"), "copy-service negative footprint checks")
+    if (
+        replay.get("installed_admission_claimed") is not False
+        or replay.get("compcert_replayed") is not True or positive.get("passed") is not True
+        or positive.get("checks") != list(_COPY_FOOTPRINT_CHECKS)
+        or positive.get("optimizations") != {"-O0": {"returncode": 0}, "-O2": {"returncode": 0}}
+        or set(negatives) != _COPY_FOOTPRINT_CONTROLS.keys()
+    ):
+        raise ReadinessError("copy live-ID footprint control inventory differs")
+    for name, code in _COPY_FOOTPRINT_CONTROLS.items():
+        control = _as_dict(negatives[name], f"copy-service footprint {name}")
+        if control.get("caught") is not True or any(
+            type(control.get(key)) is not int or control[key] != code
+            for key in ("expected_exit", "observed_o0", "observed_o2")
+        ):
+            raise ReadinessError(f"copy live-ID footprint control did not catch {name}")
+    replay_summary = _as_dict(summary.get("revised_adapter_target_replay"), "copy-service footprint comparison")
+    if (
+        replay_summary.get("footprint_fault_controls") != sorted(_COPY_FOOTPRINT_CONTROLS)
+        or replay_summary.get("installed_admission_claimed") is not False
+        or replay_summary.get("compcert_replayed") is not True
+        or replay_summary.get("footprint_assembly_sha256") != replay.get("footprint_assembly_sha256")
+    ):
+        raise ReadinessError("copy live-ID footprint comparison differs")
+    return {
+        "source_sha256": source_sha,
+        "laws_sha256": laws_sha,
+        "binding_sha256": binding_sha,
+        "laws": len(_COPY_SERVICE_LAWS),
+        "binding_theorems": len(_COPY_LIVE_ID_THEOREMS),
+        "footprint_controls": len(_COPY_FOOTPRINT_CONTROLS),
+        "proof_replayed": False,
+        "production_admission": False,
+    }
+
+
 def verify_active_pin(root: Path) -> dict[str, Any]:
     """Verify the active pin, cross-bundle toolchain consistency, and remaining primetime gates."""
     pin_errors = holdfast_pin.check_pin(root)
@@ -1205,7 +1332,7 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
     verified_handoff = verify_handoff_payload(
         handoff, expected_revision=q25ba_rev, require_packet_source_core="packet_source_core" in handoff_verify,
     )
-    if revision == _PACKET_COMPOSED_REVISION and (
+    if revision in _PACKET_COMPOSED_REVISIONS and (
         verified_handoff["packet_entry_bridge"] is None
         or "runtime_projection_sha256" not in verified_handoff["packet_source_core"]["core"]
     ):
@@ -1249,6 +1376,7 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
     q25bb_dir, q25bb_rev = _resolve_artifact_bundle(
         ev_root, bundle_dirs["q25bb"], q25bb_comparison, "q25bb", revision
     )
+    orig_q25bb_comparison = q25bb_comparison
     if q25bb_dir != bundle_dirs["q25bb"]:
         orig_q25bb_comparison = _load_json_object(q25bb_dir / "comparison.json")
         _require_revision(
@@ -1296,6 +1424,11 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
         raise ReadinessError(
             f"q25bb/holdfast-qualification.json frozen_c_client.compcert.ccomp_sha256 {actual_frozen_cc} != {ccomp_sha}"
         )
+
+    copy_live_id = _verify_copy_live_id(
+        handoff, qual, orig_q25bb_comparison, _sha256_file(q25bb_dir / "holdfast-qualification.json"),
+        required=revision == _COPY_LIVE_ID_REVISION,
+    )
 
     q35_report = _load_json_object(bundle_dirs["q35"] / "report.json")
     q35_hf = _as_dict(q35_report.get("holdfast"), "q35.report.holdfast")
@@ -1363,4 +1496,7 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
     }
     if readiness_audits is not None:
         scorecard["readiness_audits"] = readiness_audits
+    if copy_live_id is not None:
+        scorecard["copy_live_id"] = copy_live_id
+        ready_locally.append("q25bb_copy_live_id_source_binding")
     return scorecard

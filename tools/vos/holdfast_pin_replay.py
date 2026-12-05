@@ -109,6 +109,64 @@ _EFFECT_SYNTAX_DIGESTS: Final = {
         "9f42ac7acf2a2b9235f61ec06c50827743edbb3f197c8172642a1e3dd589c575",
     ),
 }
+# Guarded quantifiers preserve the runtime program; the singular effect
+# spelling changes the generated token inventory.
+_GUARDED_QUANTIFIER_REVISIONS: Final = (
+    "3969cf3d1df68c61657c6f57594b3d001b968030",
+    "72816185b77746ce789660e8e30a172abdb9dcce",
+)
+_GUARDED_QUANTIFIER_DIGESTS: Final = {
+    "source_sha256": (
+        _EFFECT_SYNTAX_DIGESTS["source_sha256"][1],
+        "60a0238a1f6cc6436d72e5533671166b317a226676751e599f554e16bd125fd3",
+    ),
+    "lowered_c_sha256": (
+        _EFFECT_SYNTAX_DIGESTS["lowered_c_sha256"][1],
+        "e55caccd8be0e39cbb592300179b80a57f2e40b5eea9d466cc418408cea02036",
+    ),
+    "gallina_sha256": (
+        _EFFECT_SYNTAX_DIGESTS["gallina_sha256"][1],
+        "77b98b16ba873b0c6f2388d9c69798d2fa0ab7c416e7d7db4ada5dba177e48c9",
+    ),
+    "statements_sha256": (
+        _EFFECT_SYNTAX_DIGESTS["statements_sha256"][1],
+        "db415bfb3fca27add5860228ddd9bc11d646d90ebc40f97f1ec9bc32728e44be",
+    ),
+    "FirstSlice.assumptions.log": (
+        _EFFECT_SYNTAX_DIGESTS["FirstSlice.assumptions.log"][1],
+        "15529fd8d69991137cbd386b28c3845a5442156429da7b45fb59dee651ebe4b6",
+    ),
+    "lexer.ml": (
+        _EFFECT_SYNTAX_DIGESTS["lexer.ml"][1],
+        "2fbb4e2b9453a1466caab4da2c2e586e0b533129006edae98af3c98ce1d601db",
+    ),
+    "parser.ml": (
+        _EFFECT_SYNTAX_DIGESTS["parser.ml"][1],
+        "176f6c4bd274b204f344e3c0a2965bbeae0b0fec6c1587579a9fb17a79328da6",
+    ),
+    "parser.mli": (
+        _EFFECT_SYNTAX_DIGESTS["parser.mli"][1],
+        "0888026f2cbc72205c9a3f049187cc227595a99ad655ad2078b2958b539f3daf",
+    ),
+}
+_REVIEWED_SYNTAX_DIGESTS: Final = {
+    _EFFECT_SYNTAX_REVISIONS: _EFFECT_SYNTAX_DIGESTS,
+    _GUARDED_QUANTIFIER_REVISIONS: _GUARDED_QUANTIFIER_DIGESTS,
+}
+_LIVE_ID_LAWS: Final = [
+    "represented_live_id_scan_exact",
+    "represented_live_id_scan_membership",
+    "wrapped_live_id_scan_witness",
+]
+_LIVE_ID_BINDING: Final = {
+    "binding_sha256": "0729a4a88e92e310d2bc622fa51b7842f7524a0b3a46885cd669851bcddb2f4b",
+    "laws_sha256": "1a82e5d9762f4d52cc2b1fe348f2011ac889534636a26581d886ac62031ca48e",
+    "rocq_replayed": True,
+    "theorems": [
+        "CopyLiveIdBinding.authored_live_id_scan_exact",
+        "CopyLiveIdBinding.authored_live_id_scan_membership",
+    ],
+}
 _Q25BB_HASHING_PATH: Final = "tools/toolchain/hashing.py"
 _Q25BB_HASHING_DIGESTS: Final = (
     "5547833144370233835ea355e3d95595398aa37df829b585453d6e093ddc1b36",
@@ -274,23 +332,66 @@ def _check_effect_syntax_digests(
     previous: Mapping[str, str],
     current: Mapping[str, str],
 ) -> dict[str, dict[str, str]]:
-    """Compare digests and record only the reviewed effect-syntax changes."""
+    """Compare digests and record only revision-bound reviewed syntax changes."""
     _require(previous.keys() == current.keys(), "effect-syntax comparison keys differ")
     changes = {}
     for field, old in previous.items():
         new = current[field]
-        expected = (
-            _EFFECT_SYNTAX_DIGESTS.get(field)
-            if (baseline_revision, target_revision) == _EFFECT_SYNTAX_REVISIONS else None
-        )
+        expected = _REVIEWED_SYNTAX_DIGESTS.get((baseline_revision, target_revision), {}).get(field)
         if old == new and expected is None:
             continue
         _require(
             expected == (old, new),
-            f"{field} drifted outside the reviewed effect-syntax transition",
+            f"{field} drifted outside the reviewed syntax transition",
         )
         changes[field] = {"previous_sha256": old, "current_sha256": new}
     return changes
+
+
+def _check_copy_live_id_laws(
+    baseline_revision: str,
+    target_revision: str,
+    prior: Mapping[str, Any],
+    current: Mapping[str, Any],
+    laws_sha256: str,
+) -> None:
+    """Require continuity of the proof inventory and the reviewed live-ID extension."""
+    old_laws = prior["rocq_laws_theorems"]
+    old_binding = prior["source_example"].get("live_id_binding")
+    new_binding = current["source_example"].get("live_id_binding")
+    expected_laws = old_laws
+    _require(len(old_laws) == (15 if old_binding is not None else 12), "unexpected prior copy-service laws")
+    if (baseline_revision, target_revision) == _GUARDED_QUANTIFIER_REVISIONS:
+        _require(len(old_laws) == 12 and old_binding is None, "unexpected prior copy-service laws")
+        expected_laws = old_laws[:2] + _LIVE_ID_LAWS + old_laws[2:]
+        _require(new_binding == _LIVE_ID_BINDING, "copy live-ID binding drifted")
+        old_fp = prior["revised_adapter_target_replay"]["footprint_controls"]
+        new_fp = current["revised_adapter_target_replay"]["footprint_controls"]
+        positive = old_fp["positive"] | {
+            "checks": old_fp["positive"]["checks"] + [
+                "wrapped_duplicate_refused_without_caller_reads_or_ring_changes",
+                "retired_id_reused_with_stale_metadata_outside_live_interval",
+            ],
+            "footprint_c_sha256": "bf1f627e0c8109a44c9f1a431c348208a2166d00e2b954e2de6784e4f69aad90",
+        }
+        negatives = old_fp["negative_controls"] | {
+            name: {"caught": True, "expected_exit": code, "observed_o0": code, "observed_o2": code}
+            for name, code in (("scan_only_oldest_live_id", 27), ("scan_all_physical_slots", 28))
+        }
+        _require(
+            new_fp == old_fp | {"positive": positive, "negative_controls": negatives},
+            "copy live-ID footprint controls drifted",
+        )
+    else:
+        _require(new_binding == old_binding, "copy live-ID binding drifted outside the reviewed transition")
+    _require(current["rocq_laws_theorems"] == expected_laws, "copy-service law inventory drifted")
+    if new_binding is not None:
+        _require(
+            new_binding["laws_sha256"] == laws_sha256
+            and current["source_example"]["rocq_replayed"] is True
+            and current["source_example"]["rocq_axioms"] == [],
+            "copy live-ID binding is not backed by the checked laws and source",
+        )
 
 
 def _sha256(data: bytes) -> str:
@@ -1915,7 +2016,7 @@ print(json.dumps({
         "lowered_c_sha256",
         "statements_sha256",
     )
-    effect_syntax = (baseline_rev, target_revision) == _EFFECT_SYNTAX_REVISIONS
+    effect_syntax = (baseline_rev, target_revision) in _REVIEWED_SYNTAX_DIGESTS
     digest_fields = (*codegen_fields, "gallina_sha256") if effect_syntax or not allow_gallina_change else codegen_fields
     codegen_changes = _check_effect_syntax_digests(
         baseline_rev, target_revision,
@@ -2881,11 +2982,11 @@ def replay_q25bb(
             {f"copy_service.{key}": prior_source_example[key] for key in ("source_sha256", "gallina_sha256")},
             {f"copy_service.{key}": source_example[key] for key in ("source_sha256", "gallina_sha256")},
         )
+    laws_sha = _sha256(_git(source, "show", f"{target_revision}:tools/rocq/copy_service_laws.v"))
+    _check_copy_live_id_laws(baseline_rev, target_revision, prior_qual, qual, laws_sha)
     _require(
         qual["item"] == "Q25bb" and qual["accepted"] is True
         and qual["rocq_laws_verified"] is True and qual["rocq_laws_axioms"] == []
-        and len(qual["rocq_laws_theorems"]) == 12
-        and qual["rocq_laws_theorems"] == prior_qual["rocq_laws_theorems"]
         and (effect_syntax or allow_gallina_change or source_example["gallina_sha256"] == prior_source_example["gallina_sha256"])
         and qual["frozen_c_client"]["compcert"]["assembly_sha256"] == prior_qual["frozen_c_client"]["compcert"]["assembly_sha256"]
         and qual["frozen_c_client"]["adapter_sha256"] == prior_qual["frozen_c_client"]["adapter_sha256"],
@@ -2947,7 +3048,7 @@ def replay_q25bb(
     prev_fp = footprint["observations"]["previous-adapter"]
     local_qual: dict[str, Any] = {
         "receipt_sha256": _sha256(qual_raw),
-        "laws_source_sha256": _sha256(_git(source, "show", f"{target_revision}:tools/rocq/copy_service_laws.v")),
+        "laws_source_sha256": laws_sha,
         "theorems": len(qual["rocq_laws_theorems"]),
         "axioms": qual["rocq_laws_axioms"],
         "compcert_assembly_sha256": qual["frozen_c_client"]["compcert"]["assembly_sha256"],
@@ -2961,6 +3062,8 @@ def replay_q25bb(
         },
         "fault_controls": sorted(qual["fault_controls"]),
     }
+    if "live_id_binding" in source_example:
+        local_qual["live_id_binding"] = source_example["live_id_binding"]
     if reviewed_copy_digests:
         local_qual["source_example_changes"] = reviewed_copy_digests
     elif source_example["gallina_sha256"] == prior_source_example["gallina_sha256"]:

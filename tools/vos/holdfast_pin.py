@@ -339,8 +339,8 @@ def _render_pin_region(
             p2 = (
                 f"The compiler-backed Q25ba replay matches `{prev_short}` on all {elf_count} development ELFs, "
                 f"{call_count} call observations, normalized Sail traces, Clight and assembly. "
-                "The effect syntax changes the authored source, generated parser, and provenance in the lowered C "
-                "and generated Gallina. Six proof audit names move with their source byte offsets. "
+                "The reviewed syntax transition changes the authored source, generated parser, and provenance in "
+                "the lowered C and generated Gallina. Proof audit names move with their source byte offsets. "
                 f"The replay checks {exports} first-slice exports without solver-trusted obligations, "
                 f"and {classifier_count} classifier theorems and {layout_count} layout and guard theorems with "
                 f"{axiom_clause}. The comparison records the changed hashes."
