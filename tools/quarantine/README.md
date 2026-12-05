@@ -8,7 +8,8 @@
 | [freeze-report.py](freeze-report.py) | CLI for the [freeze instrument](freeze.py) |
 | [banks.py](banks.py) | Second-class bank grants from the shipped composition and exploration contract |
 | [bank-dse.py](bank-dse.py) | CLI scoring candidate bank counts from available inputs |
-| [checks/](checks/) | K-77 and K-58 check each instrument against its contract |
+| [release_dossier.py](release_dossier.py) | Structural scalar release-dossier fixture closure, with independent expectation and complete dependency identities; no production verdict |
+| [checks/](checks/) | K-77 and K-58 check the freeze and bank-count instruments against their contracts |
 | [check-rules.md](check-rules.md) | Registry checked in both directions against [checks/](checks/) |
 | [tests/](tests/) | Discovered unit tests, including one seeded defect per freeze CI predicate |
 | [gate.py](gate.py) | Rules, enumeration floors, registry, one mutant per rule and all tests |
@@ -40,6 +41,7 @@ contract, and when un-quarantining an instrument. [Dispatcher](../run.py)
 
 - **Freeze.** `run.py model freeze-emit` produces the link map and encoded image. The [sidecar](../../docs/implementation/contracts/freeze-measurement.md#4-the-emitter-provenance-schema) awaits M1.2's backend and M1.8b's post-M8a sweep. Nine of 13 CI predicates defer on unproduced symbols.
 - **Bank count.** R5 physical macro measurements supply two droop-envelope coefficients (R-15-247p). Composition records `qualified: false` (R-15-247m).
+- **Release dossier.** The [scalar checkpoint](../../docs/implementation/contracts/product-gate.md#7-bounded-scalar-dossier-closure-reader) validates a structural fixture only. Actual admission, proof replay, physical qualification, workload witnesses, independent authenticated review, and promotion remain Q50a's separate obligations.
 
 ## What un-quarantines them, and when
 
@@ -47,8 +49,9 @@ contract, and when un-quarantining an instrument. [Dispatcher](../run.py)
 | --- | --- | --- |
 | Freeze analyzer and K-77 | **M1.8b** after M8a and M1.4′ | Run `run.py model freeze-emit` first, even in a fresh checkout. `freeze-report.py` must report fewer than three [required inputs](../../docs/implementation/contracts/freeze-measurement.md#4-the-emitter-provenance-schema) absent. The backend sidecar enables real measurements and K-77's return. |
 | Bank-count instrument and K-58 | **R4** and **R5** | After both milestones, `bank-dse.py` reports no pending droop coefficient and the composition has `qualified: true`. |
+| Scalar dossier reader | **Q50a** | A separately reviewed real-input replay and release decision must satisfy R-18-004f. The fixture reader cannot supply the release verdict. |
 
-Return the module and check to `tools/` and `tools/vos/`, the rule to `tools/check-registry.json`, the mutants to selftest and floors to `floors`. [Generated rules](../check-rules.md) · [Selftest](../vos/cli/selftest.py)
+For instruments with checker rules, return the module and check to `tools/` and `tools/vos/`, the rule to `tools/check-registry.json`, the mutants to selftest and floors to `floors`. [Generated rules](../check-rules.md) · [Selftest](../vos/cli/selftest.py)
 
 ## The one rule that makes this a quarantine and not a folder
 
