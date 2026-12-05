@@ -193,6 +193,18 @@ artifact, fetched cache file, untrusted composer or candidate-generation signatu
 cannot supply its own trust anchor. Restoration verifies the complete checked-set
 bytes against that root. An unauthenticated or mismatched prior set refuses.
 
+The host reference producer emits the checked-set snapshot in canonical order.
+The host reader checks the exact count and byte extent and compares each pair
+of adjacent 64-byte records in strictly increasing byte order. The record is
+the concatenation of the two 32-byte identities (artifact and context); their
+fixed-width lowercase hexadecimal encodings preserve this ordering. Equality
+or reversed order refuses, even with a matching supplied root. Restoration
+therefore needs neither sorting nor reconstructing the snapshot; the reader
+still builds the exact membership set and checks the original bytes against
+the trusted root. This is a concrete ordered-input example for the
+[resident producer passes](../../performance/toolchain-residency.md#research-leads-for-bounded-resident-passes).
+It supplies no native reader, target timing or resource qualification.
+
 A trusted current-generation checker/policy adapter supplies the expected
 checking context; an untrusted request cannot select an older policy merely to
 hit a prior entry. A reuse key binds the exact artifact and all package-local

@@ -10,7 +10,7 @@ its own admission, and a returned candidate is not authenticated prior state.
 
 import hashlib
 import re
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import asdict, dataclass, field
 from typing import Protocol
 
@@ -141,11 +141,17 @@ def _decode(snapshot: bytes) -> frozenset[ProofKey]:
     count = int.from_bytes(snapshot[len(_MAGIC):_HEADER_BYTES], "little")
     if count > MAX_CHECKED_PACKAGES or len(snapshot) != _HEADER_BYTES + count * _ENTRY_BYTES:
         raise PackageAdmissionError("checked package count differs from its exact byte population")
-    entries = frozenset((snapshot[start:start + 32].hex(), snapshot[start + 32:start + 64].hex())
-                        for start in range(_HEADER_BYTES, len(snapshot), _ENTRY_BYTES))
-    if len(entries) != count or _encode(entries) != snapshot:
-        raise PackageAdmissionError("checked package entries must be unique and canonically ordered")
-    return entries
+    def ordered_entries() -> Iterator[ProofKey]:
+        # Fixed-width lowercase hex preserves byte ordering of both key fields.
+        previous: bytes | None = None
+        for start in range(_HEADER_BYTES, len(snapshot), _ENTRY_BYTES):
+            entry = snapshot[start:start + _ENTRY_BYTES]
+            if previous is not None and entry <= previous:
+                raise PackageAdmissionError("checked package entries must be unique and canonically ordered")
+            previous = entry
+            yield entry[:32].hex(), entry[32:].hex()
+
+    return frozenset(ordered_entries())
 
 
 def _current_root(current: CurrentGeneration | None) -> str:
