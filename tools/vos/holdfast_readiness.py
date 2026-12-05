@@ -129,6 +129,84 @@ _PACKET_RETURNED_VIEW_CLAIMS: Final = {
 }
 _PACKET_EXITS: Final = ("FramingShort", "BadMagicOrFlags", "LengthOutOfBounds", "ChecksumRejected", "ValidatedPacket")
 
+_PACKET_COMPOSED_REVISION: Final = "3969cf3d1df68c61657c6f57594b3d001b968030"
+_PACKET_ELABORATED_PROOF: Final = "tools/rocq/packet_elaborated_execution.v"
+_PACKET_ENTRY_BRIDGE_PROOF: Final = "tools/rocq/packet_entry_bridge.v"
+_PACKET_CHECKSUM_PROGRAM: Final = {"limit": 4, "payload_offset": 4, "seed": 90, "start": 0}
+_PACKET_CHECKSUM_OPERATIONS: Final = (
+    "seed", "loop range", "payload guard", "payload read", "accumulator update", "return value",
+)
+_PACKET_CHECKSUM_CLAIMS: Final = {
+    "core_theorems": (
+        "authored_checksum_matches_reference", "authored_checksum_reads_payload_prefix",
+        "authored_checksum_reads_present_bytes", "authored_checksum_case_controls",
+    ),
+    "binding_theorems": ("binding_checksum_matches_reference", "binding_checksum_reads_present_bytes"),
+}
+_PACKET_RUNTIME_FUNCTIONS: Final = (
+    "WritePacket8", "CopyPacketToDst", "ComputePacketChecksum", "PrepareAndValidatePacket",
+)
+_PACKET_RUNTIME_STEPS: Final = (
+    "StepCheckFraming", "StepScrubWorkArea", "StepCheckHeader", "StepCheckLength",
+    "StepCheckChecksum", "StepCopyPayload", "StepReturnReadOnlyView",
+)
+_PACKET_CORE_INVENTORY: Final = (
+    "authored_core_matches_five_exits",
+    "authored_core_framing_preserves_dst",
+    "authored_core_protocol_error_scrubs_work_area",
+    "authored_core_protocol_error_scrub_extent",
+    "authored_core_accepted_destination_matches_reference",
+    "authored_core_accepted_returns_readonly_view",
+    "authored_core_returned_view_reads_payload",
+    "authored_core_rejected_returns_no_view",
+    "authored_core_proof_erasure_preserves_semantics",
+    "authored_core_loans_restored_every_exit",
+    "authored_core_guard_provenance_complete",
+    "swapped_precedence_breaks_correspondence",
+    "writable_view_breaks_authority",
+    *_PACKET_FRAMING_CLAIMS["core_theorems"],
+    *_PACKET_HEADER_CLAIMS["core_theorems"],
+    *_PACKET_LENGTH_CLAIMS["core_theorems"],
+    *_PACKET_CHECKSUM_CLAIMS["core_theorems"],
+    "authored_copy_case_controls",
+    "authored_returned_view_case_controls",
+)
+_PACKET_BINDING_INVENTORY: Final = (
+    "binding_erasure_canonical",
+    "binding_matches_five_exits",
+    "binding_framing_preserves_dst",
+    "binding_protocol_error_scrubs_work_area",
+    "binding_protocol_error_scrub_extent",
+    "binding_accepted_destination_matches_reference",
+    "binding_accepted_returns_readonly_view",
+    "binding_returned_view_reads_payload",
+    "binding_rejected_returns_no_view",
+    "binding_loans_restored_every_exit",
+    "binding_guards_all_bound",
+    "binding_guard_provenance_complete",
+    *_PACKET_FRAMING_CLAIMS["binding_theorems"],
+    *_PACKET_HEADER_CLAIMS["binding_theorems"],
+    *_PACKET_LENGTH_CLAIMS["binding_theorems"],
+    *_PACKET_CHECKSUM_CLAIMS["binding_theorems"],
+    "binding_copy_sites_present",
+    "binding_elaborated_execution",
+    "binding_elaborated_classifier",
+)
+_PACKET_ENTRY_BRIDGE_THEOREMS: Final = (
+    "guard_reach_raw_establishes_entry",
+    "guard_reach_raw_metadata_and_backing",
+    "missing_packet_initialization_not_established",
+    "arena_address_bound_not_established",
+    "valid_short_guard_enters_layout",
+    "guard_without_metadata_does_not_establish_entry",
+)
+_PACKET_ENTRY_BRIDGE_PREMISES: Final = (
+    "decoded_tag_seal_and_permissions",
+    "36_bit_address_bounds",
+    "initialized_descriptor_fields",
+    "represented_destination_and_packet_spans",
+)
+
 
 class ReadinessError(ValueError):
     """Raised when a HoldFast handoff, bundle, or live pin fails readiness checks."""
@@ -486,6 +564,161 @@ def _verify_packet_returned_view(core: Mapping[str, Any], rocq: Mapping[str, Any
         raise ReadinessError("packet source-core returned view sites must identify the slice and conversion in the return after copy")
 
 
+def _composed_packet_required(handoff: Mapping[str, Any], proof_path: str) -> bool:
+    closure = handoff.get("source_closure")
+    return handoff.get("git_revision") == _PACKET_COMPOSED_REVISION or (
+        isinstance(closure, dict) and proof_path in closure
+    )
+
+
+def _verify_packet_checksum(core: Mapping[str, Any], rocq: Mapping[str, Any], *, required: bool) -> None:
+    inventories = {
+        field: items if isinstance(items := rocq.get(field), list) else [] for field in _PACKET_CHECKSUM_CLAIMS
+    }
+    has_claims = any(
+        claim in inventories[field] for field, claims in _PACKET_CHECKSUM_CLAIMS.items() for claim in claims
+    )
+    if not (required or "checksum_program" in core or "checksum_sites" in core or has_claims):
+        return
+    program = core.get("checksum_program")
+    if not isinstance(program, dict) or _canonical_json(program) != _canonical_json(_PACKET_CHECKSUM_PROGRAM):
+        raise ReadinessError("packet source-core checksum program must identify the checked seed and payload prefix")
+    if any(inventories[field].count(claim) != 1 for field, claims in _PACKET_CHECKSUM_CLAIMS.items()
+           for claim in claims):
+        raise ReadinessError("packet source-core checksum proof inventory is incomplete or contains duplicates")
+    if required or "expected_checksum_offset" in core:
+        offset = core.get("expected_checksum_offset")
+        if type(offset) is not int or offset != 2:
+            raise ReadinessError("packet source-core checksum expected byte offset differs")
+
+    sites = core.get("checksum_sites")
+    if not isinstance(sites, list) or len(sites) != len(_PACKET_CHECKSUM_OPERATIONS):
+        raise ReadinessError("packet source-core checksum sites must identify all six helper operations")
+    spans = []
+    for site, operation in zip(sites, _PACKET_CHECKSUM_OPERATIONS, strict=True):
+        if not isinstance(site, dict) or site.get("operation") != operation:
+            raise ReadinessError(f"packet source-core checksum sites: expected {operation}")
+        spans.append(_source_byte_span(site.get("span"), f"packet source-core checksum sites.{operation}"))
+    seed, loop, guard, read, update, returned = spans
+    steps = core.get("steps")
+    framing_start, _ = _packet_event_span(steps, "step", "StepCheckFraming", program="checksum")
+    if not (
+        seed[1] <= loop[0] and loop[1] <= guard[0] and guard[1] <= update[0]
+        <= read[0] < read[1] <= update[1] <= returned[0] and returned[1] <= framing_start
+    ):
+        raise ReadinessError("packet source-core checksum sites must order the helper and nest its payload read")
+    _, length_end = _packet_event_span(steps, "step", "StepCheckLength", program="checksum")
+    checksum_start, checksum_end = _packet_event_span(steps, "step", "StepCheckChecksum", program="checksum")
+    copy_start, _ = _packet_event_span(steps, "step", "StepCopyPayload", program="checksum")
+    predicate_start, predicate_end = _packet_event_span(
+        core.get("return_paths"), "exit", "ChecksumRejected", "predicate_span", program="checksum",
+    )
+    if not length_end <= checksum_start <= predicate_start < predicate_end <= checksum_end <= copy_start:
+        raise ReadinessError("packet source-core checksum predicate must be inside its guard after length and before copy")
+
+
+def _verify_packet_proof_units(
+    value: object, closure: Mapping[str, Any], committed: tuple[str, ...],
+    generated: Mapping[str, str], label: str,
+) -> None:
+    units = _as_dict(value, f"{label}.unit_sha256")
+    if units.keys() != set(committed) | generated.keys():
+        raise ReadinessError(f"{label}: proof-unit inventory differs")
+    for name in committed:
+        expected = _require_sha256(closure.get(f"tools/rocq/{name}"), f"{label}.source_closure.{name}")
+        if units[name] != expected:
+            raise ReadinessError(f"{label}: proof-unit digest differs from source closure: {name}")
+    for name, expected in generated.items():
+        if units[name] != expected:
+            raise ReadinessError(f"{label}: generated proof-unit digest differs: {name}")
+
+
+def _verify_packet_composed(
+    coverage: Mapping[str, Any], closure: Mapping[str, Any], *, required: bool,
+) -> None:
+    core = _as_dict(coverage.get("core"), "packet source-core projection")
+    rocq = _as_dict(coverage.get("rocq"), "packet source-core Rocq replay")
+    bindings = rocq.get("binding_theorems")
+    if not (
+        required or "runtime_projection_sha256" in core or "unit_sha256" in rocq
+        or isinstance(bindings, list) and "binding_elaborated_execution" in bindings
+    ):
+        return
+    if rocq.get("core_theorems") != list(_PACKET_CORE_INVENTORY) or bindings != list(_PACKET_BINDING_INVENTORY):
+        raise ReadinessError("packet source-core composed proof inventory differs")
+    package = _as_dict(core.get("source_package"), "packet source-core source package")
+    _verify_packet_proof_units(
+        rocq.get("unit_sha256"), closure,
+        ("packet_authored_core.v", "packet_source_correspondence.v", "packet_span_layout.v", "packet_elaborated_execution.v"),
+        {
+            "FirstSlice.v": _require_sha256(package.get("elaboration_sha256"), "packet source-core elaboration_sha256"),
+            "PacketAuthoredBinding.v": _require_sha256(rocq.get("binding_sha256"), "packet source-core binding_sha256"),
+        }, "packet source-core composed proof",
+    )
+    projections = _as_dict(core.get("runtime_projection_sha256"), "packet source-core runtime projection")
+    if projections.keys() != set(_PACKET_RUNTIME_FUNCTIONS):
+        raise ReadinessError("packet source-core runtime projection function inventory differs")
+    for name, digest in projections.items():
+        _require_sha256(digest, f"packet source-core runtime projection.{name}")
+    if (
+        core.get("proof_erasure_runtime_projection_identical") is not True
+        or core.get("erased_runtime_steps") != list(_PACKET_RUNTIME_STEPS)
+        or type(core.get("runtime_statement_count")) is not int
+        or core["runtime_statement_count"] != 17
+    ):
+        raise ReadinessError("packet source-core runtime projection or erasure differs")
+    steps = core.get("steps")
+    if not isinstance(steps, list) or any(not isinstance(step, dict) for step in steps):
+        raise ReadinessError("packet source-core runtime step inventory differs")
+    if [step.get("step") for step in steps] != list(_PACKET_RUNTIME_STEPS):
+        raise ReadinessError("packet source-core runtime step inventory differs")
+    spans = [_source_byte_span(step.get("span"), "packet source-core runtime step") for step in steps]
+    if any(left[1] > right[0] for left, right in zip(spans, spans[1:])):
+        raise ReadinessError("packet source-core runtime step spans overlap or are out of order")
+    neighbor = _as_dict(coverage.get("pure_inline_proof_neighbor"), "packet source-core pure inline proof neighbor")
+    if (
+        any(neighbor.get(field) is not True for field in (
+            "erased_steps_identical", "normalized_c11_identical", "runtime_projection_identical",
+        ))
+        or type(neighbor.get("inline_proof_count")) is not int
+        or neighbor["inline_proof_count"] != 6
+        or neighbor.get("inline_proof_declarations") != list(_PACKET_RUNTIME_FUNCTIONS)
+    ):
+        raise ReadinessError("packet source-core pure inline proof neighbor erasure differs")
+
+
+def _verify_handoff_entry_bridge(handoff: Mapping[str, Any]) -> dict[str, Any] | None:
+    producers = handoff.get("local_producers")
+    producer = producers.get("Q25ap") if isinstance(producers, dict) else None
+    live = producer.get("live_check") if isinstance(producer, dict) else None
+    required = _composed_packet_required(handoff, _PACKET_ENTRY_BRIDGE_PROOF)
+    if not (required or isinstance(live, dict) and "entry_bridge" in live):
+        return None
+    live = _as_dict(live, "Q25ap entry bridge live check")
+    if (
+        handoff.get("run_live_checks") is not True or handoff.get("replay_rocq") is not True
+        or any(live.get(flag) is not True for flag in ("ran", "accepted", "rocq_verified", "sail_executed", "ccomp_used"))
+    ):
+        raise ReadinessError("Q25ap entry bridge requires accepted live replay")
+    bridge = _as_dict(live.get("entry_bridge"), "Q25ap entry bridge")
+    if bridge.get("rocq_verified") is not True or bridge.get("axioms") != [] or bridge.get("deployed_claims_closed") is not False:
+        raise ReadinessError("Q25ap entry bridge requires zero-axiom Rocq replay without deployed claims")
+    if bridge.get("theorems") != list(_PACKET_ENTRY_BRIDGE_THEOREMS):
+        raise ReadinessError("Q25ap entry bridge theorem inventory differs")
+    if bridge.get("premises") != list(_PACKET_ENTRY_BRIDGE_PREMISES):
+        raise ReadinessError("Q25ap entry bridge premise inventory differs")
+    closure = _as_dict(handoff.get("source_closure"), "Q25ap entry bridge source closure")
+    _verify_packet_proof_units(
+        bridge.get("unit_sha256"), closure,
+        ("packet_entry_exclusion.v", "packet_span_layout.v", "packet_entry_bridge.v"), {}, "Q25ap entry bridge",
+    )
+    producer = _as_dict(producer, "Q25ap entry bridge producer")
+    module = "tools/toolchain/packet_entry_audit.py"
+    if producer.get("module_path") != module or producer.get("module_sha256") != _require_sha256(closure.get(module), module):
+        raise ReadinessError("Q25ap entry bridge producer differs from committed closure")
+    return bridge
+
+
 def _verify_handoff_source_core(handoff: Mapping[str, Any], *, required: bool) -> dict[str, Any] | None:
     label = "handoff.local_producers.Q25at"
     producers = handoff.get("local_producers")
@@ -555,6 +788,9 @@ def _verify_handoff_source_core(handoff: Mapping[str, Any], *, required: bool) -
     _verify_packet_copy(core, rocq, required=writes_required)
     _verify_packet_scrub(core, rocq, required=writes_required)
     _verify_packet_returned_view(core, rocq, required=revision not in _PRE_RETURNED_VIEW_REVISIONS)
+    composed_required = _composed_packet_required(handoff, _PACKET_ELABORATED_PROOF)
+    _verify_packet_checksum(core, rocq, required=composed_required)
+    _verify_packet_composed(coverage, closure, required=composed_required)
     return coverage
 
 
@@ -643,6 +879,7 @@ def verify_handoff_payload(
             payload,
             required=require_packet_source_core or (expected_revision is not None and revision not in _PRE_LENGTH_REVISIONS),
         ),
+        "packet_entry_bridge": _verify_handoff_entry_bridge(payload),
     }
 
 
@@ -716,7 +953,7 @@ def verify_portable_bundle(
     if coverage is not None:
         core = coverage["core"]
         source_core: dict[str, Any] = {"source_package": _verify_packet_source_package(coverage, handoff, receipt_path)}
-        for projection in ("framing", "length", "copy"):
+        for projection in ("framing", "length", "checksum", "copy"):
             if (program := f"{projection}_program") in core:
                 sites = f"{projection}_sites"
                 source_core.update({program: core[program], sites: len(core[sites])})
@@ -724,7 +961,13 @@ def verify_portable_bundle(
             source_core["scrub_calls"] = core["scrub_calls"]
         if "returned_view" in core:
             source_core["returned_view"] = core["returned_view"]
+        if "runtime_projection_sha256" in core:
+            source_core["runtime_projection_sha256"] = core["runtime_projection_sha256"]
+            source_core["composed_proof_units"] = coverage["rocq"]["unit_sha256"]
+            source_core["proof_erasure_runtime_projection_identical"] = True
         result["source_core"] = source_core
+    if (bridge := verified["packet_entry_bridge"]) is not None:
+        result["entry_bridge"] = bridge
     if (protected_dir / "short.s").is_file():
         stream, prot_report = composition_packet.extract_protected_stream(
             protected_dir, expected_revision=revision
@@ -790,12 +1033,13 @@ def _verify_readiness_audits(
         for name in ("packet-entry-audit.json", "packet-source-core.json", "smt-trial.json")
     )
     coverage = verified_handoff["packet_source_core"]
-    if meta is None and not has_files and coverage is None:
+    bridge = verified_handoff["packet_entry_bridge"]
+    if meta is None and not has_files and coverage is None and bridge is None:
         return None
     audits_out: dict[str, Any] = {}
 
     ea_path = q25ba_dir / "packet-entry-audit.json"
-    if ea_path.is_file() or (isinstance(meta, Mapping) and "Q25ap_entry_audit" in meta):
+    if ea_path.is_file() or (isinstance(meta, Mapping) and "Q25ap_entry_audit" in meta) or bridge is not None:
         ea = _load_json_object(ea_path)
         if ea.get("production_admission") is not False:
             raise ReadinessError("q25ba/packet-entry-audit.json: production_admission must be False")
@@ -823,6 +1067,13 @@ def _verify_readiness_audits(
             "theorems": len(cast(list[Any], ea.get("theorems", []))),
             "axioms": [],
         }
+        if bridge is not None:
+            audit_bridge = _as_dict(ea.get("entry_bridge"), "q25ba.packet-entry-audit.entry_bridge")
+            if _canonical_json(audit_bridge) != _canonical_json(bridge):
+                raise ReadinessError("q25ba/packet-entry-audit.json entry bridge differs from handoff")
+            audits_out["Q25ap_entry_audit"]["entry_bridge"] = bridge
+        elif "entry_bridge" in ea:
+            raise ReadinessError("q25ba/packet-entry-audit.json entry bridge lacks live handoff binding")
 
     sc_path = q25ba_dir / "packet-source-core.json"
     sc_meta = meta.get("Q25at_source_core") if isinstance(meta, Mapping) else None
@@ -865,7 +1116,8 @@ def _verify_readiness_audits(
             _verify_packet_framing(sc_core, sc_rocq, required=False)
             _verify_packet_copy(sc_core, sc_rocq, required=False)
             _verify_packet_scrub(sc_core, sc_rocq, required=False)
-        for projection in ("header", "length", "framing", "copy"):
+            _verify_packet_checksum(sc_core, sc_rocq, required=False)
+        for projection in ("header", "length", "framing", "checksum", "copy"):
             if (program := f"{projection}_program") in sc_core:
                 if coverage is None:
                     raise ReadinessError(f"q25ba: missing packet source-core coverage for the retained {projection} program")
@@ -879,6 +1131,14 @@ def _verify_readiness_audits(
             if coverage is None:
                 raise ReadinessError("q25ba: missing packet source-core coverage for the retained returned view")
             audits_out["Q25at_source_core"]["returned_view"] = sc_core["returned_view"]
+        if "runtime_projection_sha256" in sc_core:
+            if coverage is None:
+                raise ReadinessError("q25ba: missing packet source-core coverage for the composed execution")
+            audits_out["Q25at_source_core"].update({
+                "runtime_projection_sha256": sc_core["runtime_projection_sha256"],
+                "composed_proof_units": sc_rocq["unit_sha256"],
+                "proof_erasure_runtime_projection_identical": True,
+            })
 
     st_path = q25ba_dir / "smt-trial.json"
     if st_path.is_file() or (isinstance(meta, Mapping) and "Q25fe_smt_trial" in meta):
@@ -943,6 +1203,11 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
     verified_handoff = verify_handoff_payload(
         handoff, expected_revision=q25ba_rev, require_packet_source_core="packet_source_core" in handoff_verify,
     )
+    if revision == _PACKET_COMPOSED_REVISION and (
+        verified_handoff["packet_entry_bridge"] is None
+        or "runtime_projection_sha256" not in verified_handoff["packet_source_core"]["core"]
+    ):
+        raise ReadinessError("q25ba: the active pin requires the composed source proof and entry bridge")
     tools = cast(dict[str, str], verified_handoff["verifiedos_tools"])
     ccomp_sha = tools["ccomp"]
     simulator_sha = tools["simulator"]
@@ -1062,12 +1327,16 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
     if readiness_audits is not None:
         if "Q25ap_entry_audit" in readiness_audits:
             ready_locally.append("q25ap_q25aq_entry_exclusion_and_scalar_profile")
+            if "entry_bridge" in readiness_audits["Q25ap_entry_audit"]:
+                ready_locally.append("q25ap_abstract_guard_layout_bridge")
         if "Q25at_source_core" in readiness_audits:
             ready_locally.append("q25at_authored_packet_source_core")
             if (coverage := verified_handoff["packet_source_core"]) is not None:
                 readiness_audits["Q25at_source_core"]["source_package"] = _verify_packet_source_package(
                     coverage, handoff, q25ba_dir / "qualification.json.gz", gzipped=True,
                 )
+            if "runtime_projection_sha256" in readiness_audits["Q25at_source_core"]:
+                ready_locally.append("q25at_composed_source_execution_and_runtime_erasure")
         if "Q25fe_smt_trial" in readiness_audits:
             ready_locally.append("q25fe_reflective_smt_checker")
 

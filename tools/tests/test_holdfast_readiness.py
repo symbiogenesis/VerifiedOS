@@ -359,7 +359,8 @@ def _refuses_tampered_readiness_audit_receipts() -> None:
             manifest_path.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
             _recompute_pin_replay_sha(root, "q25ba", hashlib.sha256(manifest_path.read_bytes()).hexdigest())
 
-        valid_ea = {
+        ea_path = q25ba_dir / "packet-entry-audit.json"
+        valid_ea = json.loads(ea_path.read_bytes()) if ea_path.is_file() else {
             "production_admission": False,
             "rocq_verified": True,
             "axioms": [],
@@ -398,6 +399,15 @@ def _refuses_tampered_readiness_audit_receipts() -> None:
             lambda: holdfast_readiness.verify_active_pin(root),
             "tampered packet-entry-audit",
         )
+        if "entry_bridge" in valid_ea:
+            bad_bridge = deepcopy(valid_ea)
+            bad_bridge["entry_bridge"]["premises"].pop()
+            _write_q25ba_json("packet-entry-audit.json", bad_bridge)
+            _expect_readiness_error(
+                "entry bridge differs from handoff",
+                lambda: holdfast_readiness.verify_active_pin(root),
+                "retained entry bridge with mismatched metadata and updated outer manifest",
+            )
         _write_q25ba_json("packet-entry-audit.json", valid_ea)
 
         bad_sc = json.loads(json.dumps(valid_sc))
@@ -479,6 +489,23 @@ def _source_core_coverage_matches_retained_reports() -> None:
             ensure(
                 audits["Q25at_source_core"]["returned_view"] == core["core"]["returned_view"],
                 "returned view and its source spans are bound",
+            )
+        if "runtime_projection_sha256" in core["core"]:
+            ensure(audits["Q25at_source_core"]["checksum_sites"] == 6, "all checksum sites are bound")
+            ensure(
+                audits["Q25at_source_core"]["checksum_program"] == core["core"]["checksum_program"],
+                "checksum program is bound",
+            )
+            ensure(
+                audits["Q25at_source_core"]["runtime_projection_sha256"] == core["core"]["runtime_projection_sha256"],
+                "all four runtime projection digests are bound",
+            )
+            ensure(audits["Q25at_source_core"]["composed_proof_units"] == core["rocq"]["unit_sha256"],
+                   "the compiled composed proof units are bound")
+            ensure(
+                audits["Q25ap_entry_audit"]["entry_bridge"]
+                == handoff["local_producers"]["Q25ap"]["live_check"]["entry_bridge"],
+                "the abstract entry bridge is bound to the retained audit",
             )
 
         for field, message in (
@@ -856,6 +883,82 @@ def _span_source_core_refusals() -> None:
         _expect_readiness_error("copy program", lambda: verify(legacy), "new revision with all write claims and copy program removed")
 
 
+def _composed_packet_metadata_refusals() -> None:
+    pin = holdfast_pin.load_pin(ROOT)
+    q25ba = ROOT / holdfast_pin.EVIDENCE_REL / Path(pin["replays"]["q25ba"]["path"]).parent
+    handoff = json.loads(gzip.decompress((q25ba / "verifiedos-handoff.json.gz").read_bytes()))
+    revision = handoff["git_revision"]
+
+    def verify(candidate: dict[str, Any]) -> dict[str, Any]:
+        candidate["manifest_sha256"] = holdfast_readiness.canonical_handoff_digest(candidate)
+        return holdfast_readiness.verify_handoff_payload(candidate, expected_revision=revision)
+
+    verified = verify(handoff)
+    ensure(verified["packet_entry_bridge"]["deployed_claims_closed"] is False, "bridge is not deployed evidence")
+    ensure(verified["packet_source_core"]["deployed_claims_closed"] is False, "composed source proof is not deployed evidence")
+
+    for message, label, mutate in (
+        ("checksum program", "missing checksum projection", lambda c, r, n: c.pop("checksum_program")),
+        ("checksum program", "numeric type mismatch", lambda c, r, n: c["checksum_program"].update(start=False)),
+        ("checksum expected byte offset", "missing expected byte offset", lambda c, r, n: c.pop("expected_checksum_offset")),
+        ("checksum sites", "missing helper site", lambda c, r, n: c["checksum_sites"].pop()),
+        ("checksum sites", "wrong helper-site kind", lambda c, r, n: c["checksum_sites"][1].update(operation="seed")),
+        ("checksum proof inventory", "omitted checksum theorem",
+         lambda c, r, n: r["core_theorems"].remove("authored_checksum_reads_payload_prefix")),
+        ("composed proof inventory", "omitted composed theorem",
+         lambda c, r, n: r["binding_theorems"].remove("binding_elaborated_execution")),
+        ("composed proof inventory", "duplicated composed theorem",
+         lambda c, r, n: r["binding_theorems"].append("binding_elaborated_classifier")),
+        ("proof-unit inventory", "omitted proof unit", lambda c, r, n: r["unit_sha256"].pop("packet_elaborated_execution.v")),
+        ("proof-unit digest differs from source closure", "substituted composition unit digest",
+         lambda c, r, n: r["unit_sha256"].update({"packet_elaborated_execution.v": "0" * 64})),
+        ("generated proof-unit digest differs", "substituted generated elaboration digest",
+         lambda c, r, n: r["unit_sha256"].update({"FirstSlice.v": "0" * 64})),
+        ("generated proof-unit digest differs", "substituted generated binding digest",
+         lambda c, r, n: r["unit_sha256"].update({"PacketAuthoredBinding.v": "0" * 64})),
+        ("runtime projection function inventory", "omitted runtime function",
+         lambda c, r, n: c["runtime_projection_sha256"].pop("WritePacket8")),
+        ("runtime projection", "invalid digest type",
+         lambda c, r, n: c["runtime_projection_sha256"].update(WritePacket8=True)),
+        ("runtime projection or erasure", "erasure flag type mismatch",
+         lambda c, r, n: c.update(proof_erasure_runtime_projection_identical=1)),
+        ("runtime projection or erasure", "erased step omission", lambda c, r, n: c["erased_runtime_steps"].pop()),
+        ("runtime projection or erasure", "statement count type mismatch", lambda c, r, n: c.update(runtime_statement_count=17.0)),
+        ("pure inline proof neighbor", "erased neighbor flag omitted", lambda c, r, n: n.pop("runtime_projection_identical")),
+        ("pure inline proof neighbor", "neighbor declaration omitted", lambda c, r, n: n["inline_proof_declarations"].pop()),
+    ):
+        altered = deepcopy(handoff)
+        coverage = altered["local_producers"]["Q25at"]["live_check"]["packet_source_core"]
+        mutate(coverage["core"], coverage["rocq"], coverage["pure_inline_proof_neighbor"])
+        _expect_readiness_error(message, lambda candidate=altered: verify(candidate), label)
+
+    for message, label, mutate in (
+        ("entry bridge theorem inventory", "omitted bridge theorem", lambda b: b["theorems"].pop()),
+        ("entry bridge theorem inventory", "duplicate bridge theorem", lambda b: b["theorems"].append(b["theorems"][0])),
+        ("entry bridge premise inventory", "omitted bridge premise", lambda b: b["premises"].pop()),
+        ("entry bridge requires zero-axiom", "unexpected assumptions", lambda b: b.update(axioms=["unreviewed"])),
+        ("entry bridge requires zero-axiom", "bridge admission overclaim", lambda b: b.update(deployed_claims_closed=True)),
+        ("entry bridge requires zero-axiom", "nonboolean proof flag", lambda b: b.update(rocq_verified=1)),
+        ("proof-unit inventory", "missing bridge unit", lambda b: b["unit_sha256"].pop("packet_entry_bridge.v")),
+        ("proof-unit digest differs from source closure", "substituted bridge unit",
+         lambda b: b["unit_sha256"].update({"packet_entry_bridge.v": "f" * 64})),
+    ):
+        altered = deepcopy(handoff)
+        mutate(altered["local_producers"]["Q25ap"]["live_check"]["entry_bridge"])
+        _expect_readiness_error(message, lambda candidate=altered: verify(candidate), label)
+
+    missing = deepcopy(handoff)
+    del missing["local_producers"]["Q25ap"]["live_check"]["entry_bridge"]
+    del missing["source_closure"]["tools/rocq/packet_entry_bridge.v"]
+    _expect_readiness_error("Q25ap entry bridge", lambda: verify(missing), "new revision with entire bridge removed")
+
+    historical = ROOT / holdfast_pin.EVIDENCE_REL / "holdfast-q25ba-94a5d88-20261204/verifiedos-handoff.json.gz"
+    older = json.loads(gzip.decompress(historical.read_bytes()))
+    older_verified = holdfast_readiness.verify_handoff_payload(older, expected_revision=older["git_revision"])
+    ensure(older_verified["packet_entry_bridge"] is None, "historical evidence does not claim a bridge")
+    ensure("checksum_program" in older_verified["packet_source_core"]["core"], "historical checksum evidence remains readable")
+
+
 def cases() -> list[Case]:
     return [
         Case("holdfast-readiness-live-pin-passes", _live_pin_readiness_passes),
@@ -868,5 +971,6 @@ def cases() -> list[Case]:
         Case("holdfast-readiness-source-core-coverage-bound", _source_core_coverage_matches_retained_reports),
         Case("holdfast-readiness-header-source-core-refusals", _header_source_core_refusals),
         Case("holdfast-readiness-span-source-core-refusals", _span_source_core_refusals),
+        Case("holdfast-readiness-composed-packet-metadata-refusals", _composed_packet_metadata_refusals),
         Case("holdfast-readiness-portable-bundle-positive-and-refusals", _portable_bundle_positive_and_tamper_refusals),
     ]
