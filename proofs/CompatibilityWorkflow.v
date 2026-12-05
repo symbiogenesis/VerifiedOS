@@ -239,6 +239,15 @@ Record BuildProfile : Type := {
   bp_pools : ProfilePools
 }.
 
+Definition pool_decl_eq_dec (a b : PoolDecl) : {a = b} + {a <> b}.
+Proof. repeat decide equality. Defined.
+
+Definition profile_pools_eq_dec (a b : ProfilePools) : {a = b} + {a <> b}.
+Proof. decide equality; try apply pool_decl_eq_dec; decide equality. Defined.
+
+Definition build_profile_eq_dec (a b : BuildProfile) : {a = b} + {a <> b}.
+Proof. decide equality; try apply profile_pools_eq_dec; decide equality. Defined.
+
 Definition profile_valid (bp : BuildProfile) : bool :=
   let p := bp.(bp_pools) in
   andb bp.(bp_predeclared)
@@ -701,7 +710,7 @@ Definition op_submit_build
   else if negb closure_ok then OpErr ErrMissingClosure st
   else if negb comp_service_ep_ok then OpErr ErrCompServiceUnavailable st
   else if orb (negb (profile_valid req_profile))
-              (orb (negb (Nat.eqb req_profile.(bp_id) st.(ws_profile).(bp_id)))
+              (orb (if build_profile_eq_dec req_profile st.(ws_profile) then false else true)
                    (orb (negb (Nat.eqb toolchain_id req_profile.(bp_toolchain_id)))
                         (negb (Nat.eqb config_id req_profile.(bp_config_id))))) then
     OpErr ErrInvalidProfile st
@@ -1374,7 +1383,8 @@ Theorem epoch_exhaustion_retires_without_wrap :
 Proof.
   intros st cok eok cd co ce cdp tid cid rp next_st Hep Hauth Hcok Heok Hprof Hid Htid Hcid Hco Hce Hcdp H.
   unfold op_submit_build in H.
-  rewrite Hauth, Hcok, Heok, Hprof, Hid, Htid, Hcid, Hco, Hce, Hcdp in H.
+  rewrite Hauth, Hcok, Heok, Hprof, Htid, Hcid, Hco, Hce, Hcdp in H.
+  destruct (build_profile_eq_dec rp (ws_profile st)); [ | discriminate H].
   simpl in H. rewrite Hep in H.
   rewrite nat_ltb_irrefl_local in H.
   destruct (ws_epoch_retired st); simpl in H; inversion H; subst;
@@ -1502,7 +1512,7 @@ Definition mk_pool (k : PoolKind) (cap : nat) : PoolDecl :=
      pd_has_telemetry := true;
      pd_has_restart_semantics := true |}.
 
-Definition demo_profile : BuildProfile :=
+Definition demo_profile_with_epoch_limit (limit : nat) : BuildProfile :=
   {| bp_id := 1;
      bp_predeclared := true;
      bp_toolchain_id := 10;
@@ -1521,11 +1531,13 @@ Definition demo_profile : BuildProfile :=
           pp_max_source_depth := 8;
           pp_max_chunk_bytes := 1024;
           pp_max_partial_objects := 4;
-          pp_epoch_limit := 4;
+          pp_epoch_limit := limit;
           pp_max_diag_bytes := 512;
           pp_max_checking_steps := 2000;
           pp_max_result_bytes := 256;
           pp_ordinary_borrows_comp := false |} |}.
+
+Definition demo_profile : BuildProfile := demo_profile_with_epoch_limit 4.
 
 Definition demo_editor_auth : EditorAuthority :=
   {| ea_private_source_ep := true;
@@ -1639,6 +1651,14 @@ Example positive_end_to_end_successor_generation_trace :
   s10.(ws_boot_epoch) = 2 /\
   s10.(ws_last_test_result) = Some tr /\
   PS.all_of (fun o => negb o.(st_executable)) s10.(ws_staged) = true.
+Proof. repeat split; reflexivity. Qed.
+
+Example same_id_foreign_epoch_limit_refused :
+  let foreign := demo_profile_with_epoch_limit 5 in
+  profile_valid foreign = true /\
+  foreign.(bp_id) = initial_state.(ws_profile).(bp_id) /\
+  op_submit_build initial_state true true 1 1 1 1 10 20 foreign =
+    OpErr ErrInvalidProfile initial_state.
 Proof. repeat split; reflexivity. Qed.
 
 (*| discharges: R-02-008, R-08-046, R-12-020, R-13-027, R-13-027a, R-14-013e |*)
