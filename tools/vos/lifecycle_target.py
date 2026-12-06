@@ -32,7 +32,8 @@ from vos import (
     supervisor_image,
     trace,
 )
-from vos.supervisor_image import manifest_bytes as manifest_bytes
+
+manifest_bytes = supervisor_image.manifest_bytes
 
 TEXT_BASE = 0x80200000
 DATA_BASE = 0x80008000

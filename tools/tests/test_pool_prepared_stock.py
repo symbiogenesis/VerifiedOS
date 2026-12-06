@@ -94,7 +94,7 @@ def retirement_observation_and_two_generation_sweep() -> None:
     standing.allocate(4, 0, 0)
     # No publication while live, pending, post-barrier, or in an active sweep.
     for boundary in range(4, after_first):
-        refused(lambda: run(standing, prepared(boundary, first.base, 16)), "requires reusable")
+        refused(lambda boundary=boundary: run(standing, prepared(boundary, first.base, 16)), "requires reusable")
     # The first sweep completed, but the second retiree was not in its start set.
     refused(lambda: run(standing, prepared(after_first, second.base, 16)), "requires reusable")
     actions = (*prepared(0, first.base, 16), *prepared(0, second.base, 16),
