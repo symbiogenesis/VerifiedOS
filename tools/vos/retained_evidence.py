@@ -72,7 +72,7 @@ def _manifest_files(blob: bytes) -> dict[str, object]:
     return cast("dict[str, object]", files)
 
 
-def _member_path(root: Path, owner: str, path: object) -> str:
+def _member_path(evidence: Path, manifest: Path, path: object) -> str:
     """Portable relative names must stay beneath their manifest's own directory."""
     if not isinstance(path, str) or not path:
         raise ValueError("member path must be a nonempty relative name")
@@ -80,11 +80,10 @@ def _member_path(root: Path, owner: str, path: object) -> str:
     windows, posix = PureWindowsPath(path), PurePosixPath(portable)
     if windows.drive or windows.root or posix.is_absolute() or ".." in posix.parts:
         raise ValueError(f"absolute or traversing member path {path!r}")
-    manifest = (root / EVIDENCE / owner).resolve()
     target = (manifest.parent / portable).resolve()
     if target == manifest or not target.is_relative_to(manifest.parent):
         raise ValueError(f"self or escaping member path {path!r}")
-    return target.relative_to((root / EVIDENCE).resolve()).as_posix()
+    return target.relative_to(evidence).as_posix()
 
 
 @dataclass(frozen=True)
@@ -133,8 +132,8 @@ def _member_bytes(blob: bytes | None, identity: _Identity, entry: dict[str, obje
     return 1 + int(stored)
 
 
-def _distinct_member(root: Path, owner: str, path: object, targets: set[str]) -> str:
-    member = _member_path(root, owner, path)
+def _distinct_member(evidence: Path, manifest: Path, path: object, targets: set[str]) -> str:
+    member = _member_path(evidence, manifest, path)
     folded = member.casefold()
     if folded in targets:
         raise ValueError(f"colliding member path {member!r}")
@@ -149,7 +148,7 @@ def _check_member(blob: bytes | None, copy_id: _Identity, entry: dict[str, objec
         return 0, str(error)
 
 
-def _bundles(root: Path, names: set[str], data: dict[str, bytes], copies: dict[str, _Identity],
+def _bundles(evidence: Path, names: set[str], data: dict[str, bytes], copies: dict[str, _Identity],
              roots: set[str]) -> tuple[list[str], set[str], int]:
     """Only independently linked, SHA-bound manifests confer member citation.
 
@@ -170,13 +169,16 @@ def _bundles(root: Path, names: set[str], data: dict[str, bytes], copies: dict[s
         except ValueError as error:
             findings.append(f"{owner}: invalid bundle schema ({error})")
             continue
+        # The evidence root and owner do not vary between members. Resolve
+        # each member itself before applying the same containment checks.
+        manifest = (evidence / owner).resolve()
         targets: set[str] = set()
         for key, entry in files.items():
             if not isinstance(entry, dict):
                 findings.append(f"{owner}: member {key!r} is not an identity record")
                 continue
             try:
-                member = _distinct_member(root, owner, entry.get("path", key), targets)
+                member = _distinct_member(evidence, manifest, entry.get("path", key), targets)
             except ValueError as error:
                 findings.append(f"{owner}: member {key!r} is invalid ({error})")
                 continue
@@ -380,7 +382,7 @@ def findings(root: Path) -> tuple[list[str], int]:
         seen.update(local_seen)
         roots.update(local_roots)
         compared += local_compared
-    bundled, members, hashes = _bundles(root, names, data, copies, roots)
+    bundled, members, hashes = _bundles(evidence, names, data, copies, roots)
     findings += bundled
     seen |= members
     compared += hashes

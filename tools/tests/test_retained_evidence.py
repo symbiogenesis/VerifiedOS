@@ -267,6 +267,37 @@ def _copy_payloads() -> None:
                f"a readable identity-only payload mislabeled gzip must keep the header diagnostic: {findings}")
 
 
+def _bundle_path_resolution_work() -> None:
+    base = _bundle_tree(explicit=True)
+    owner = f"{EVIDENCE}/q39/bundle/manifest.json"
+    manifest = json.loads(base[owner])
+    for index in range(3):
+        name = f"member-{index}.bin"
+        payload = str(index).encode()
+        base[f"{EVIDENCE}/q39/bundle/{name}"] = payload
+        manifest["files"][name] = {"sha256": hashlib.sha256(payload).hexdigest(), "bytes": len(payload)}
+    base = _replace_manifest(base, manifest)
+    original_resolve = Path.resolve
+    resolved: list[Path] = []
+
+    def tracked_resolve(path: Path, *, strict: bool = False) -> Path:
+        resolved.append(path)
+        return original_resolve(path, strict=strict)
+
+    with sandbox_tree(dict.fromkeys(base, "placeholder")) as root:
+        with patch.object(Path, "resolve", tracked_resolve):
+            findings, compared = _write_tree(root, base)
+        ensure(not findings and compared == 6,
+               f"every member identity (including explicit stored identity) must still be checked: {findings}")
+        ensure(resolved.count(root / EVIDENCE) == 1
+               and resolved.count(root / owner) == 2,
+               "resolve the common evidence root once and the manifest once for each of its link and bundle roles")
+        for name, entry in manifest["files"].items():
+            ensure(resolved.count((root / owner).parent / entry.get("path", name)) == 1,
+                   "resolve the actual member path for containment")
+        ensure(len(resolved) == 7, f"four members need four additional target resolves, got {resolved}")
+
+
 def _nested_bundles_need_independent_roots() -> None:
     child = json.dumps({"files": {"record.bin": {"sha256": hashlib.sha256(b"child").hexdigest(),
                                                  "bytes": 5}}}).encode()
@@ -486,6 +517,7 @@ def cases() -> list[Case]:
             Case("rooted-bundle-members-bind-their-bytes", _bundle_controls),
             Case("gzip-bundle-members-bind-stored-and-decoded-bytes", _gzip_bundle_controls),
             Case("retain-payloads-only-for-manifests-and-possible-gzip-members", _copy_payloads),
+            Case("bundle-path-resolution-reuses-common-roots", _bundle_path_resolution_work),
             Case("nested-bundles-need-independent-roots", _nested_bundles_need_independent_roots),
             Case("descriptive-labels-keep-target-and-hash-checks", _descriptive_citations),
             Case("malformed-external-json-cannot-cite-or-root-bundles", _malformed_citation_record),
