@@ -350,6 +350,7 @@ def _publish_staged_auto_checks_and_cleans_staging() -> None:
                     "gallina_sha256": "1" * 64,
                     "first_slice_proof_exports": 84,
                     "source_classifier": {"theorems": ["t1"]},
+                    "assumption_log_changes": {"PacketSourceCorrespondence.assumptions.log": {}},
                     "layout_and_guard_theorems": ["l1"],
                     "solver_trusted_axioms": [],
                     "readiness_audits": {
@@ -357,6 +358,8 @@ def _publish_staged_auto_checks_and_cleans_staging() -> None:
                         "Q25at_source_core": {
                             "core_theorems": 2, "binding_theorems": 3,
                             "helper_bodies": 2, "helper_calls": 2, "helper_syntax_theorems": 1,
+                            "validator_body_syntax_theorems": 1, "declaration_syntax_theorems": 1,
+                            "declarations": 5, "destination_frame_theorems": ["metadata", "suffix"],
                         },
                         "Q25fe_smt_trial": {"discharged_in_fragment": 12},
                     },
@@ -428,8 +431,11 @@ def _publish_staged_auto_checks_and_cleans_staging() -> None:
         ensure(holdfast_pin.PIN_FILE in summary["paths_to_stage"], "missing pin file in paths_to_stage")
         ensure(holdfast_pin.check_pin(vos_root) == [], "published fixture must pass check_pin")
         rendered = plan_path.read_text(encoding="utf-8")
-        ensure("Q25at authored packet source-core binding (6 zero-axiom theorems)" in rendered, rendered)
+        ensure("Q25at authored packet source-core binding (8 zero-axiom theorems)" in rendered, rendered)
         ensure("The helper parser equation binds 2 authored bodies and 2 call statements." in rendered, rendered)
+        ensure("bind the complete validator body and 5 declarations." in rendered, rendered)
+        ensure("adds 2 frame laws for destination metadata and the original suffix." in rendered, rendered)
+        ensure("reviewed additional theorem and assumption-log evidence." in rendered, rendered)
 
 
 def _reuse_eligibility_fail_closed() -> None:

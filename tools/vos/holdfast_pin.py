@@ -354,6 +354,11 @@ def _render_pin_region(
             )
         if comp.get("compiler_change"):
             p2 += " The replay uses the locally qualified Q39 compiler."
+        if comp.get("assumption_log_changes"):
+            p2 = p2.replace(
+                "Proof statements and assumption readings match.",
+                "The comparison records the reviewed additional theorem and assumption-log evidence.",
+            )
         audits = comp.get("readiness_audits")
         if isinstance(audits, Mapping):
             entry_info = cast(Mapping[str, Any], audits.get("Q25ap_entry_audit", {}))
@@ -365,6 +370,8 @@ def _render_pin_region(
                 src_theorems += int(src_info.get("destination_write_syntax_theorems", 0))
                 src_theorems += int(src_info.get("return_syntax_theorems", 0))
                 src_theorems += int(src_info.get("helper_syntax_theorems", 0))
+                src_theorems += int(src_info.get("validator_body_syntax_theorems", 0))
+                src_theorems += int(src_info.get("declaration_syntax_theorems", 0))
                 p2 += (
                     f" Additional readiness audits check the {int(entry_info['cases'])}-case protected-entry exclusion "
                     f"matrix and cold-branch scalar-profile refusal ({int(entry_info['theorems'])} zero-axiom "
@@ -395,6 +402,14 @@ def _render_pin_region(
                 bodies = int(src_info["helper_bodies"])
                 calls = int(src_info["helper_calls"])
                 p2 += f" The helper parser equation binds {bodies} authored bodies and {calls} call statements."
+            if "declarations" in src_info:
+                declarations = int(src_info["declarations"])
+                p2 += f" The reviewed parser equations bind the complete validator body and {declarations} declarations."
+            if "destination_frame_theorems" in src_info:
+                count = len(cast(list[str], src_info["destination_frame_theorems"]))
+                p2 += (
+                    f" The abstract classifier adds {count} frame laws for destination metadata and the original suffix."
+                )
         return f"{p1}\n\n{p2}"
 
     if name == "protected-entry":
