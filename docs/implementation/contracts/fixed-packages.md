@@ -156,14 +156,14 @@ replay. Only the exact package replay checks the native ELFs and CAS; retained
 trace words do not establish ELF identity. The installed import sentry,
 measured switcher and caller, and exact-image admission remain open. [Packet sequencing](../../../PLAN.md#sequencing)
 
-At `faab8f0` the package replay matched all 3,248 executable bytes in each
+At `6d4c8a2` the package replay matched all 3,248 executable bytes in each
 of the three development ELFs and at three first-class memory placements.
 The independent reader reconstructed the five CAS object references,
 rechecked the report-bound protected-entry traces and verified the loaded
 ELF against the composition recipe.
-[Q25ba-bound packet package at `faab8f0`](../retained-evidence/holdfast-packet-package-faab8f0-20261206/manifest.json), SHA256 `3f647ff483cba8c067395bdbeee667dbf889cf53d7c742542334f9ea5a177ae9`.
-The executable bytes, composed ELF and call layout match the
-[package at `6e00873`](../retained-evidence/holdfast-packet-package-6e00873-20261206/manifest.json), SHA256 `b4e4bd5103703d53aace07db50987b9754d9d3ac8857736bbad568f1be94d2a4`.
+[Q25ba-bound packet package at `6d4c8a2`](../retained-evidence/holdfast-packet-package-6d4c8a2-20261206/manifest.json), SHA256 `a273958d3c55087bc05e50b7eaeac9c9a45abb29d0d52884c9953f33fc1600c4`.
+The executable bytes, composed ELF, call layout and case observations match the
+[package at `faab8f0`](../retained-evidence/holdfast-packet-package-faab8f0-20261206/manifest.json), SHA256 `3f647ff483cba8c067395bdbeee667dbf889cf53d7c742542334f9ea5a177ae9`.
 The package and recipe identities change with the producer binding. The
 replay is development evidence, not production admission.
 
