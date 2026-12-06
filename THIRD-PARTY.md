@@ -317,7 +317,7 @@ Both pins nest `logsem/machine_utils` at the head of its `cerise` branch, and [G
 
 The [pilot plan](PLAN.md#sequencing) pins the external HoldFast first-slice
 harness, its packet-validator binding checker and the copy-service trial driver.
-That revision's [license manifest](https://github.com/symbiogenesis/VelaLang/blob/6e00873d5fe0a85ffd954e099cc71fa6cfb75660/REUSE.toml)
+That revision's [license manifest](https://github.com/symbiogenesis/VelaLang/blob/faab8f01a17d0b474c9eddab08dec7a315848cd9/REUSE.toml)
 assigns Apache-2.0 to the tools and examples. The license texts match the
 previous pilot revision. HoldFast builds its parser generator and checked
 parser support from the same [Menhir fork revision](https://github.com/symbiogenesis/Menhir/tree/3f178a1fe1fb22edde7fc8333864d1dcf4997256).
@@ -325,10 +325,10 @@ The [generator license](https://github.com/symbiogenesis/Menhir/blob/3f178a1fe1f
 is GPL-2.0-only and the [Rocq support library](https://github.com/symbiogenesis/Menhir/blob/3f178a1fe1fb22edde7fc8333864d1dcf4997256/coq-menhirlib/LICENSE)
 is LGPL-3.0-or-later. VerifiedOS retains harness and binding reports,
 simulator traces and compiler-input digests as development evidence. The packet
-binding report includes guard headers and initializer statements from
+binding report includes guard headers, initializer statements and destination-write statements from
 `examples/first_slice.hf` as hexadecimal source bytes, covered by the tools and examples license above.
 The full HoldFast sources, compiled parser, generated proofs and executables
-stay in the external checkout and native build storage. [HoldFast parser licensing record](https://github.com/symbiogenesis/VelaLang/blob/6e00873d5fe0a85ffd954e099cc71fa6cfb75660/THIRD-PARTY.md#development-parser-generator)
+stay in the external checkout and native build storage. [HoldFast parser licensing record](https://github.com/symbiogenesis/VelaLang/blob/faab8f01a17d0b474c9eddab08dec7a315848cd9/THIRD-PARTY.md#development-parser-generator)
 
 ### GMP, linked into the golden emulator
 
