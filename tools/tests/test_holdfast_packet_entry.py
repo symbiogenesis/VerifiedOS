@@ -120,7 +120,8 @@ def _fixture_replays() -> None:
             for name, case in record["cases"].items()
         }, "unexpected development replay verdict")
         result_cases = result["cases"]
-        assert isinstance(result_cases, dict)
+        if not isinstance(result_cases, dict):
+            raise AssertionError("expected case observations")
         for name, case in record["cases"].items():
             retained = holdfast_packet_entry.observe_retained_case(
                 name, case, (path.parent / f"{name}.sail.log").read_bytes())
