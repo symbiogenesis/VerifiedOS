@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Independent checks of the reviewed HoldFast producer census and packet core.
+"""Independent checks of the reviewed HoldFast producer census and core laws.
 
-The census is the consumer's reviewed expectation for the schema-1 handoff at
-8cb76e0, not an inventory reconstructed from the untrusted producer ledger.
+The census is the consumer's reviewed expectation for the schema-1 handoff,
+not an inventory reconstructed from the untrusted producer ledger.
 Older retained handoffs used the same schema but predate the stronger control.
-Future revisions must satisfy the reviewed census or supply a new reviewed
-expectation; a changed revision cannot turn off these checks.
+Future revisions must satisfy the latest reviewed scope or supply a new
+reviewed expectation; a changed revision cannot turn off these checks.
 """
 
 import re
@@ -39,13 +39,24 @@ LEGACY_REVISIONS: Final = frozenset({
     "6d4c8a208438190dce280a128f95852cbd9e51b1",
 })
 
-REVIEWED_REVISION: Final = "8cb76e0c6328f3eed1d7ce79494fdd262656a201"
+PRIOR_REVIEWED_REVISION: Final = "8cb76e0c6328f3eed1d7ce79494fdd262656a201"
+REVIEWED_REVISION: Final = "d52b107d1c88472550222fc8b609388a6b385e6a"
 
 # Review the producer's exact scope and the core checker/proof pair together.
-_REVIEWED_SOURCES: Final = {
+_PRIOR_REVIEWED_SOURCES: Final = {
     "tools/toolchain/verifiedos_handoff.py": "2febbfa42f736104b0998366b27e44e6fbabe699bad51d9840f9a9b890e518bb",
     "tools/toolchain/core_soundness.py": "a063500ea75d6f968b17c774f4f6bb19658d70ad8239f592acac4f071c440960",
     "tools/rocq/sync_core.v": "f34b456b0f0144d113a982f3156b630e6574e70a3012f10d0e6b3b54adcc657c",
+}
+
+_REVIEWED_SOURCES: Final = {
+    "tools/toolchain/verifiedos_handoff.py": "dc67cd48e545021c2962933b1f6811497e0a15a3c6ed9e8abaa65b5e5e58daea",
+    "tools/toolchain/core_soundness.py": "5d33302e8b451ea178331bbfe83dd3fac62d37f91352c11bcc3ab3f0530197f1",
+    "tools/rocq/sync_core.v": "24a1d90b45b61b410679812eb4ec25a20c8424057ba180f38c871e4cf0b3ae03",
+    "tools/toolchain/copy_service_trial.py": "64f02e8a0f186dc4e97c7f2dec5ef75c9ec19a316fafb4504d9d36eab9fa2646",
+    "tools/toolchain/copy_live_id_binding.py": "6811dc16241d1a21aa9dfcc8c93f174919b19ae9e5503d52e936a83b34fe54d0",
+    "tools/rocq/copy_service_laws.v": "1a82e5d9762f4d52cc2b1fe348f2011ac889534636a26581d886ac62031ca48e",
+    "examples/copy_service.hf": "895303801ffe7d8cd6f156868dfb6b1c95ad6e5143a51561d041c21e9e23c9c2",
 }
 
 _QUALIFIED: Final = "local-qualified-pending-external"
@@ -115,6 +126,33 @@ _CORE_ROCQ_UNITS: Final = (
     "sync_core", "sync_core_prog_1", "sync_core_prog_2", "sync_core_prog_3",
     "sync_core_prog_4", "sync_core_prog_5", "sync_core_prog_6",
 )
+COPY_SERVICE_LAWS: Final = (
+    "occupancy_wrap_exact",
+    "occupancy_empty_vs_full_distinct",
+    "represented_live_id_scan_exact",
+    "represented_live_id_scan_membership",
+    "wrapped_live_id_scan_witness",
+    "reclaim_refused_while_readers_active",
+    "fifo_submit_take_order",
+    "staged_snapshot_immune_to_source_mutation",
+    "take_initializes_prefix_preserves_suffix",
+    "refusals_preserve_ring_and_outputs",
+    "disjoint_views_preserved",
+    "overlapping_views_refused",
+    "opaque_caller_survives_rep_change",
+    "weakened_law_refuses_caller",
+    "tightened_limit_excludes_frozen_caller",
+)
+COPY_LIVE_ID_THEOREMS: Final = (
+    "CopyLiveIdBinding.authored_live_id_scan_exact",
+    "CopyLiveIdBinding.authored_live_id_scan_membership",
+)
+_COPY_SOURCE_LAW_FIELDS: Final = (
+    "accepted", "rocq_laws_verified", "rocq_laws_axioms", "rocq_laws_theorems",
+)
+_COPY_SOURCE_FIELDS: Final = (
+    "source_sha256", "gallina_sha256", "solver_ledger", "rocq_replayed", "rocq_axioms", "live_id_binding",
+)
 _SHA256: Final = re.compile(r"[0-9a-f]{64}")
 _REVISION: Final = re.compile(r"[0-9a-f]{40}")
 
@@ -147,7 +185,62 @@ def _closure_digest(closure: Mapping[str, object], path: str) -> str:
     return digest
 
 
-def _check_core_report(report: Mapping[str, object], *, live: bool) -> None:
+def _check_exact_fields(report: Mapping[str, object], expected: Mapping[str, object], label: str) -> None:
+    _require(report.keys() == expected.keys(), f"{label} report inventory differs from reviewed scope")
+    for field, value in expected.items():
+        observed = report[field]
+        if isinstance(value, Mapping):
+            _check_exact_fields(_mapping(observed, f"{label} {field}"), _mapping(value, field), f"{label} {field}")
+        else:
+            # JSON booleans must not silently compare equal to integers.
+            _require(type(observed) is type(value) and observed == value,
+                     f"{label} {field} differs from reviewed scope")
+
+
+def has_copy_source_law_coverage(revision: str) -> bool:
+    """The strengthened census requires full Q25bb source-law coverage."""
+    return revision not in LEGACY_REVISIONS and revision != PRIOR_REVIEWED_REVISION
+
+
+def copy_source_law_coverage(qualification: Mapping[str, object]) -> dict[str, object]:
+    """Project the retained Q25bb qualification onto the live handoff coverage."""
+    source = _mapping(qualification.get("source_example"), "Q25bb qualification source_example")
+    return {
+        "ran": True,
+        "check": "copy-service-source-laws",
+        **{field: qualification.get(field) for field in _COPY_SOURCE_LAW_FIELDS},
+        "source_example": {field: source.get(field) for field in _COPY_SOURCE_FIELDS},
+    }
+
+
+def _check_copy_report(report: Mapping[str, object], closure: Mapping[str, object]) -> None:
+    expected: dict[str, object] = {
+        "ran": True,
+        "check": "copy-service-source-laws",
+        "accepted": True,
+        "rocq_laws_verified": True,
+        "rocq_laws_axioms": [],
+        "rocq_laws_theorems": list(COPY_SERVICE_LAWS),
+        "source_example": {
+            "source_sha256": _closure_digest(closure, "examples/copy_service.hf"),
+            # Unchanged elaboration and generated live-ID proof from the reviewed qualification.
+            "gallina_sha256": "9f42ac7acf2a2b9235f61ec06c50827743edbb3f197c8172642a1e3dd589c575",
+            "solver_ledger": [],
+            "rocq_replayed": True,
+            "rocq_axioms": [],
+            "live_id_binding": {
+                "binding_sha256": "0729a4a88e92e310d2bc622fa51b7842f7524a0b3a46885cd669851bcddb2f4b",
+                "laws_sha256": _closure_digest(closure, "tools/rocq/copy_service_laws.v"),
+                "theorems": list(COPY_LIVE_ID_THEOREMS),
+                "rocq_replayed": True,
+            },
+        },
+    }
+    _check_exact_fields(report, expected, "Q25bb")
+
+
+def _check_core_report(report: Mapping[str, object], *, live: bool, kernel_erasure: bool) -> None:
+    units = (*_CORE_ROCQ_UNITS, "packet_core_erasure") if kernel_erasure else _CORE_ROCQ_UNITS
     expected: dict[str, object] = {
         "accepted": True,
         "positive_cases": list(_PACKET_OUTCOMES),
@@ -155,16 +248,11 @@ def _check_core_report(report: Mapping[str, object], *, live: bool) -> None:
         "negative_controls": _CORE_NEGATIVE_CONTROLS,
         "proof_erasure_verified": True,
         "rocq_verified": True,
-        "rocq_units": list(_CORE_ROCQ_UNITS),
+        "rocq_units": list(units),
     }
     if live:
         expected.update({"ran": True, "check": "packet-core-model"})
-    _require(report.keys() == expected.keys(), "Q25as report inventory differs from reviewed core")
-    for field, value in expected.items():
-        observed = report[field]
-        # JSON booleans must not silently compare equal to integers.
-        _require(type(observed) is type(value) and observed == value,
-                 f"Q25as {field} differs from reviewed core")
+    _check_exact_fields(report, expected, "Q25as")
 
 
 def validate_handoff_census(
@@ -186,7 +274,9 @@ def validate_handoff_census(
     _require(handoff.get("run_live_checks") is True and handoff.get("replay_rocq") is True,
              "reviewed handoff requires live checks and producer Rocq replay")
     closure = _mapping(handoff.get("source_closure"), "source_closure")
-    for path, digest in _REVIEWED_SOURCES.items():
+    strengthened = has_copy_source_law_coverage(revision)
+    reviewed_sources = _REVIEWED_SOURCES if strengthened else _PRIOR_REVIEWED_SOURCES
+    for path, digest in reviewed_sources.items():
         _require(_closure_digest(closure, path) == digest, f"unreviewed source_closure input {path}")
     _require(_module_path("loop_borrowing") not in closure, "unreviewed Q25cf optional sibling")
 
@@ -216,10 +306,12 @@ def validate_handoff_census(
         _require(live.get("ran") is True and type(live.get("accepted")) is bool,
                  f"{item} live_check lacks a Boolean result from an executed check")
         if item == "Q25as":
-            _check_core_report(live, live=True)
+            _check_core_report(live, live=True, kernel_erasure=strengthened)
             core_live = live
+        if item == "Q25bb" and strengthened:
+            _check_copy_report(live, closure)
     if core_report is not None:
-        _check_core_report(core_report, live=False)
+        _check_core_report(core_report, live=False, kernel_erasure=strengthened)
         _require(core_live is not None and dict(core_report) == {
             field: value for field, value in core_live.items() if field not in {"ran", "check"}
         }, "retained core report differs from handoff Q25as live_check")
