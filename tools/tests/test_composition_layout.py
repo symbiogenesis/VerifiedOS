@@ -180,7 +180,7 @@ def _wrong_symbols() -> None:
 
 
 def _section_header(blob: bytes | bytearray, sections: list[image.Section], name: str) -> int:
-    table = struct.unpack_from("<Q", blob, 40)[0]
+    table = int(struct.unpack_from("<Q", blob, 40)[0])
     index = next(i for i, section in enumerate(sections, 1) if section.name == name)
     return table + index * image.SHDR_SIZE
 
@@ -189,9 +189,9 @@ def _symbol_record(blob: bytes | bytearray, sections: list[image.Section],
                    symbols: dict[str, tuple[str, int]], label: str) -> int:
     # The fixture uses the in-tree ELF writer: every section is nonempty, the
     # symbol table follows them, and symbol records are sorted by their name.
-    table = struct.unpack_from("<Q", blob, 40)[0]
+    table = int(struct.unpack_from("<Q", blob, 40)[0])
     symtab = table + (len(sections) + 1) * image.SHDR_SIZE
-    offset = struct.unpack_from("<Q", blob, symtab + 24)[0]
+    offset = int(struct.unpack_from("<Q", blob, symtab + 24)[0])
     index = sorted(symbols).index(label) + 1  # Skip the null symbol.
     return offset + index * image.SYM_SIZE
 

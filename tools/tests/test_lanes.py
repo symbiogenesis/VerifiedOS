@@ -380,6 +380,13 @@ def _holdfast_pin_fixture(action: str, scratch: Path) -> list[str]:
     """Build a hermetic HoldFast pin owner, retained bundles, docs, and Git repo in scratch."""
     pin_dir = scratch / f"holdfast-pin-{action}"
     pin_dir.mkdir(parents=True, exist_ok=True)
+    if action == "readiness":
+        from tests.test_holdfast_readiness import _copy_pin_checkout
+
+        # Readiness now joins the full retained target/parity records; use the
+        # active evidence fixture rather than an incomplete synthetic handoff.
+        _copy_pin_checkout(pin_dir / "VerifiedOS")
+        return []
     hf_repo = scratch / "holdfast-shared-repo"
     if not (hf_repo / ".git").exists():
         hf_repo.mkdir(parents=True, exist_ok=True)
@@ -399,10 +406,6 @@ def _holdfast_pin_fixture(action: str, scratch: Path) -> list[str]:
     rev = subprocess.check_output(["git", "-C", str(hf_repo), "rev-parse", "HEAD"], text=True, timeout=30).strip()
     reuse_sha = hashlib.sha256((hf_repo / "REUSE.toml").read_bytes()).hexdigest()
     lic_tree = subprocess.check_output(["git", "-C", str(hf_repo), "rev-parse", "HEAD:LICENSES"], text=True, timeout=30).strip()
-
-    if action == "readiness":
-        # The minimal readiness fixture represents a retained pre-length handoff.
-        rev = "6b58087420739a35ba504bf8bf3f9f0f121c8961"
 
     vos_root = pin_dir / "VerifiedOS"
     cfg_dir = vos_root / "model" / "config"

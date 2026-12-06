@@ -254,10 +254,10 @@ def _refuses_rehashed_copy_target_evidence() -> None:
             pin = holdfast_pin.load_pin(root)
             bundle = root / holdfast_pin.EVIDENCE_REL / Path(pin["replays"]["q25bb"]["path"]).parent
 
-            def read(name: str) -> dict[str, Any]:
+            def read(name: str, bundle: Path = bundle) -> dict[str, Any]:
                 return json.loads((bundle / name).read_bytes())
 
-            def rewrite(name: str, doc: dict[str, Any]) -> str:
+            def rewrite(name: str, doc: dict[str, Any], bundle: Path = bundle, root: Path = root) -> str:
                 raw = json.dumps(doc, indent=2, sort_keys=True).encode("utf-8") + b"\n"
                 (bundle / name).write_bytes(raw)
                 manifest_sha = _refresh_manifest_member(bundle, name)
@@ -328,7 +328,7 @@ def _refuses_rehashed_copy_target_evidence() -> None:
                     }
                 comparison["holdfast_local_qualification"]["reviewed_adapter_changes"]["adapter_sha256"]["current"] = "0" * 64
                 rewrite("comparison.json", comparison)
-            _expect_readiness_error(diagnostic, lambda: holdfast_readiness.verify_active_pin(root), mutation)
+            _expect_readiness_error(diagnostic, lambda root=root: holdfast_readiness.verify_active_pin(root), mutation)
 
 
 def _refuses_live_profile_drift() -> None:
