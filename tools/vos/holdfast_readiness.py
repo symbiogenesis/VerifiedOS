@@ -234,27 +234,8 @@ _PACKET_INTERFACE: Final = (
 _PACKET_CORRESPONDENCE_PROOF: Final = "tools/rocq/packet_source_correspondence.v"
 _PACKET_CORRESPONDENCE_SHA: Final = "2cf78275c4c713646994e3a486508319568dc6b1a7d425b214f8e559e89fdcf0"
 _COPY_LIVE_ID_PRODUCER: Final = "tools/toolchain/copy_live_id_binding.py"
-_COPY_SERVICE_LAWS: Final = (
-    "occupancy_wrap_exact",
-    "occupancy_empty_vs_full_distinct",
-    "represented_live_id_scan_exact",
-    "represented_live_id_scan_membership",
-    "wrapped_live_id_scan_witness",
-    "reclaim_refused_while_readers_active",
-    "fifo_submit_take_order",
-    "staged_snapshot_immune_to_source_mutation",
-    "take_initializes_prefix_preserves_suffix",
-    "refusals_preserve_ring_and_outputs",
-    "disjoint_views_preserved",
-    "overlapping_views_refused",
-    "opaque_caller_survives_rep_change",
-    "weakened_law_refuses_caller",
-    "tightened_limit_excludes_frozen_caller",
-)
-_COPY_LIVE_ID_THEOREMS: Final = (
-    "CopyLiveIdBinding.authored_live_id_scan_exact",
-    "CopyLiveIdBinding.authored_live_id_scan_membership",
-)
+_COPY_SERVICE_LAWS: Final = holdfast_handoff_census.COPY_SERVICE_LAWS
+_COPY_LIVE_ID_THEOREMS: Final = holdfast_handoff_census.COPY_LIVE_ID_THEOREMS
 _COPY_FOOTPRINT_CONTROLS: Final = {
     "read_caller_on_refused_submit": 21,
     "read_past_accepted_submit": 22,

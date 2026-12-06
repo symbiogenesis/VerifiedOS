@@ -1,0 +1,165 @@
+{
+  "candidate_generation_sha256": "bfc4c9eea6018fa9aefa78bb3c8f219e1e99a7e3c7151afd6ca166f1813f129f",
+  "plugin_sha256": "3f2fb3bdbbc3eb31e9e48afc299f7b1da0f13d9bbbde18b01795c39cf920f821",
+  "production_qualification": false,
+  "results": [
+    {
+      "argv": [
+        "/root/.opam/verifiedos-rocq-9.3.0-ocaml-5.4.1/bin/rocq",
+        "c",
+        "-boot",
+        "-R",
+        "/root/.opam/verifiedos-rocq-9.3.0-ocaml-5.4.1/lib/coq/theories",
+        "Corelib",
+        "-Q",
+        "/root/.opam/verifiedos-rocq-9.3.0-ocaml-5.4.1/lib/coq/user-contrib/Stdlib",
+        "Stdlib",
+        "-Q",
+        "/root/build/fanout-retained/4b3b843a3b9fe80d0323/holdfast-20261124-canonical/lane/replay-inputs/private/lib/coq/user-contrib/stdpp",
+        "stdpp",
+        "-R",
+        "/root/build/fanout-retained/4b3b843a3b9fe80d0323/holdfast-20261124-canonical/lane/replay-inputs/canonical-support",
+        "SailStdpp",
+        "-R",
+        "/root/build/lane-holdfast-pin-d52b107/strict-candidate",
+        "",
+        "-q",
+        "-w",
+        "+default,-abstract-large-number",
+        "-set",
+        "Default Goal Selector=!",
+        "-disallow-sprop",
+        "/root/build/lane-holdfast-pin-d52b107/strict-candidate/riscv_extras.v"
+      ],
+      "elapsed_seconds": 0.948,
+      "exit": 0,
+      "max_rss_kib": 463124,
+      "object": {
+        "bytes": 5444,
+        "path": "/root/build/lane-holdfast-pin-d52b107/strict-candidate/riscv_extras.vo",
+        "sha256": "41049c9c17de3c876e19030f04113d0fe4959c43aec532b3897875177eec2834"
+      },
+      "source": {
+        "bytes": 1644,
+        "path": "/root/build/lane-holdfast-pin-d52b107/strict-candidate/riscv_extras.v",
+        "sha256": "915b983983421afcacb14a534c50f56619dd85a5bbb35097bb595c3116a9089e"
+      },
+      "stderr": {
+        "bytes": 0,
+        "path": "/root/build/lane-holdfast-pin-d52b107/strict-candidate/riscv_extras.v.stderr",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "stdout": {
+        "bytes": 0,
+        "path": "/root/build/lane-holdfast-pin-d52b107/strict-candidate/riscv_extras.v.stdout",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "argv": [
+        "/root/.opam/verifiedos-rocq-9.3.0-ocaml-5.4.1/bin/rocq",
+        "c",
+        "-boot",
+        "-R",
+        "/root/.opam/verifiedos-rocq-9.3.0-ocaml-5.4.1/lib/coq/theories",
+        "Corelib",
+        "-Q",
+        "/root/.opam/verifiedos-rocq-9.3.0-ocaml-5.4.1/lib/coq/user-contrib/Stdlib",
+        "Stdlib",
+        "-Q",
+        "/root/build/fanout-retained/4b3b843a3b9fe80d0323/holdfast-20261124-canonical/lane/replay-inputs/private/lib/coq/user-contrib/stdpp",
+        "stdpp",
+        "-R",
+        "/root/build/fanout-retained/4b3b843a3b9fe80d0323/holdfast-20261124-canonical/lane/replay-inputs/canonical-support",
+        "SailStdpp",
+        "-R",
+        "/root/build/lane-holdfast-pin-d52b107/strict-candidate",
+        "",
+        "-q",
+        "-w",
+        "+default,-abstract-large-number",
+        "-set",
+        "Default Goal Selector=!",
+        "-disallow-sprop",
+        "/root/build/lane-holdfast-pin-d52b107/strict-candidate/rv64d_types.v"
+      ],
+      "elapsed_seconds": 10.214,
+      "exit": 0,
+      "max_rss_kib": 1053960,
+      "object": {
+        "bytes": 4653156,
+        "path": "/root/build/lane-holdfast-pin-d52b107/strict-candidate/rv64d_types.vo",
+        "sha256": "c61157e1988830b5bda14a3a3ded9651593a7928044fd4a860bfff1f70bfc380"
+      },
+      "source": {
+        "bytes": 516607,
+        "path": "/root/build/lane-holdfast-pin-d52b107/strict-candidate/rv64d_types.v",
+        "sha256": "776bc8f9e08efa63dbb767726506de988240791e847043d5fe6322c572ab97d8"
+      },
+      "stderr": {
+        "bytes": 0,
+        "path": "/root/build/lane-holdfast-pin-d52b107/strict-candidate/rv64d_types.v.stderr",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "stdout": {
+        "bytes": 0,
+        "path": "/root/build/lane-holdfast-pin-d52b107/strict-candidate/rv64d_types.v.stdout",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "argv": [
+        "/root/.opam/verifiedos-rocq-9.3.0-ocaml-5.4.1/bin/rocq",
+        "c",
+        "-boot",
+        "-R",
+        "/root/.opam/verifiedos-rocq-9.3.0-ocaml-5.4.1/lib/coq/theories",
+        "Corelib",
+        "-Q",
+        "/root/.opam/verifiedos-rocq-9.3.0-ocaml-5.4.1/lib/coq/user-contrib/Stdlib",
+        "Stdlib",
+        "-Q",
+        "/root/build/fanout-retained/4b3b843a3b9fe80d0323/holdfast-20261124-canonical/lane/replay-inputs/private/lib/coq/user-contrib/stdpp",
+        "stdpp",
+        "-R",
+        "/root/build/fanout-retained/4b3b843a3b9fe80d0323/holdfast-20261124-canonical/lane/replay-inputs/canonical-support",
+        "SailStdpp",
+        "-R",
+        "/root/build/lane-holdfast-pin-d52b107/strict-candidate",
+        "",
+        "-q",
+        "-w",
+        "+default,-abstract-large-number",
+        "-set",
+        "Default Goal Selector=!",
+        "-disallow-sprop",
+        "/root/build/lane-holdfast-pin-d52b107/strict-candidate/rv64d.v"
+      ],
+      "elapsed_seconds": 35.346,
+      "exit": 0,
+      "max_rss_kib": 2278600,
+      "object": {
+        "bytes": 5229961,
+        "path": "/root/build/lane-holdfast-pin-d52b107/strict-candidate/rv64d.vo",
+        "sha256": "a4c5a284dc1bef1b135453f5127edd3efb41df1e2184076c7d1910e91338994d"
+      },
+      "source": {
+        "bytes": 3917491,
+        "path": "/root/build/lane-holdfast-pin-d52b107/strict-candidate/rv64d.v",
+        "sha256": "82c5dbcdd24da2233509d31916c72b3b20ce17fafaf6008283b3f5500921091e"
+      },
+      "stderr": {
+        "bytes": 0,
+        "path": "/root/build/lane-holdfast-pin-d52b107/strict-candidate/rv64d.v.stderr",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "stdout": {
+        "bytes": 0,
+        "path": "/root/build/lane-holdfast-pin-d52b107/strict-candidate/rv64d.v.stdout",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    }
+  ],
+  "rocq_sha256": "e514e102881b5501b5d4d665e191ac1d0a8429e1a30094a719e73dfb1b545e90",
+  "scope": "private matched canonical recompilation"
+}

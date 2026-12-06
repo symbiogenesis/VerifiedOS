@@ -1,0 +1,18 @@
+{
+    "scope":  "private candidate source, compiled object and current Q35 development preflight identity; not production qualification",
+    "holdfast_revision":  "d52b107d1c88472550222fc8b609388a6b385e6a",
+    "q35_report_sha256":  "91bf0e38d858444bb125578d8e0037b1334e7ed67147a2704160557e1f635822",
+    "candidate_generation_sha256":  "bfc4c9eea6018fa9aefa78bb3c8f219e1e99a7e3c7151afd6ca166f1813f129f",
+    "compile_result_sha256":  "d0fdee5ff9bf1e6b9df18b4b4ce47fad5f6e7261c9f29cbe0d85124cbddb613f",
+    "closure_reading_sha256":  "c059f1b8f6129b6c572d4df974f1f3c9c00dda99f1cc1e5ae6e5ff3a347d658e",
+    "model_inputs":  {
+                         "configuration_sha256":  "7ff6f9dec6fbe0c164d52eea4862cc2cd29fd5d73fe59f498ca6011a1b6f88c2",
+                         "project_file_sha256":  "e22ce7fca44ab5abb625fc17288ef5adbeb37f1bc52d4c2e85133c0e831c5bfe",
+                         "sources_aggregate":  "ab67c310f8cb99069a5c548c9c1ef53f85f78561e7219baa371033bd52285af5",
+                         "sources_files":  133,
+                         "target_cmake_sha256":  "3f6501088e963df87dea764341e2a7e65d802e8517150fd5f4437f61fe36fba6"
+                     },
+    "generation_and_preflight_match":  true,
+    "stage_0_input_ready":  true,
+    "production_qualification":  false
+}

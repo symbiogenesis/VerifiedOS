@@ -317,7 +317,7 @@ Both pins nest `logsem/machine_utils` at the head of its `cerise` branch, and [G
 
 The [pilot plan](PLAN.md#sequencing) pins the external HoldFast first-slice
 harness, its packet-validator binding checker and the copy-service trial driver.
-That revision's [license manifest](https://github.com/symbiogenesis/VelaLang/blob/8cb76e0c6328f3eed1d7ce79494fdd262656a201/REUSE.toml)
+That revision's [license manifest](https://github.com/symbiogenesis/VelaLang/blob/d52b107d1c88472550222fc8b609388a6b385e6a/REUSE.toml)
 assigns Apache-2.0 to the tools and examples. The license texts match the
 previous pilot revision. The MIT assignment moves the existing GitHub mark
 into `docs/github.svg`; neither that graphic nor the web assets are incorporated
@@ -330,7 +330,7 @@ simulator traces and compiler-input digests as development evidence. The packet
 binding report includes guard headers, initializer statements, destination-write statements, return statements, and helper bodies and calls from
 `examples/first_slice.hf` as hexadecimal source bytes, covered by the tools and examples license above.
 The full HoldFast sources, compiled parser, generated proofs and executables
-stay in the external checkout and native build storage. [HoldFast parser licensing record](https://github.com/symbiogenesis/VelaLang/blob/8cb76e0c6328f3eed1d7ce79494fdd262656a201/THIRD-PARTY.md#development-parser-generator)
+stay in the external checkout and native build storage. [HoldFast parser licensing record](https://github.com/symbiogenesis/VelaLang/blob/d52b107d1c88472550222fc8b609388a6b385e6a/THIRD-PARTY.md#development-parser-generator)
 
 ### GMP, linked into the golden emulator
 
