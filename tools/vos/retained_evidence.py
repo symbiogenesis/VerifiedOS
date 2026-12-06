@@ -116,7 +116,7 @@ def _identity(data: _Identity, sha: object, count: object, role: str) -> None:
         raise ValueError(f"{role} hash or size does not match the retained bytes")
 
 
-def _member_bytes(blob: bytes, identity: _Identity, entry: dict[str, object]) -> int:
+def _member_bytes(blob: bytes | None, identity: _Identity, entry: dict[str, object]) -> int:
     """Check the stored bytes and, for gzip, the decoded content separately."""
     encoding = entry.get("encoding", "identity")
     if encoding not in ("identity", "gzip"):
@@ -126,7 +126,7 @@ def _member_bytes(blob: bytes, identity: _Identity, entry: dict[str, object]) ->
         _identity(identity, entry.get("stored_sha256"), entry.get("stored_bytes"), "stored")
     content = identity
     if encoding == "gzip":
-        if not blob.startswith(b"\x1f\x8b"):
+        if blob is None or not blob.startswith(b"\x1f\x8b"):
             raise ValueError("gzip member lacks a gzip header")
         content = _gzip_identity(io.BytesIO(blob))
     _identity(content, entry.get("sha256"), entry.get("bytes"), "content")
@@ -142,7 +142,7 @@ def _distinct_member(root: Path, owner: str, path: object, targets: set[str]) ->
     return member
 
 
-def _check_member(blob: bytes, copy_id: _Identity, entry: dict[str, object]) -> tuple[int, str | None]:
+def _check_member(blob: bytes | None, copy_id: _Identity, entry: dict[str, object]) -> tuple[int, str | None]:
     try:
         return _member_bytes(blob, copy_id, entry), None
     except (OSError, ValueError, EOFError, zlib.error) as error:
@@ -159,7 +159,7 @@ def _bundles(root: Path, names: set[str], data: dict[str, bytes], copies: dict[s
     findings: list[str] = []
     seen: set[str] = set()
     compared = 0
-    checks: list[tuple[str, str, str, bytes, _Identity, dict[str, object]]] = []
+    checks: list[tuple[str, str, str, bytes | None, _Identity, dict[str, object]]] = []
     for owner in sorted(name for name in names if PurePosixPath(name).name == "manifest.json"):
         if owner not in roots:
             findings.append(f"{owner}: bundle has no externally linked SHA-bound root")
@@ -180,11 +180,10 @@ def _bundles(root: Path, names: set[str], data: dict[str, bytes], copies: dict[s
             except ValueError as error:
                 findings.append(f"{owner}: member {key!r} is invalid ({error})")
                 continue
-            blob = data.get(member) if member in names else None
-            if blob is None:
+            if member not in copies:
                 findings.append(f"{owner}: member {key!r} names no indexed readable copy: {member}")
                 continue
-            checks.append((owner, key, member, blob, copies[member], entry))
+            checks.append((owner, key, member, data.get(member), copies[member], entry))
     if len(checks) > 1:
         workers = min(8, os.process_cpu_count() or 1, len(checks))
         with ThreadPoolExecutor(max_workers=workers) as pool:
@@ -218,6 +217,11 @@ def _read_copy(path: Path, rel: str) -> tuple[bytes | None, _Identity | None, li
             json.loads(blob.decode("utf-8"))
         except ValueError as err:
             local_findings.append(f"{rel}: not valid JSON ({err})")
+    # All later plain-member and citation checks need only this observed identity.
+    # Keep actual bytes only where a manifest or the gzip decoder can inspect
+    # them, independent of the file extension, and never reopen a copy.
+    if PurePosixPath(rel).name != "manifest.json" and not blob.startswith(b"\x1f\x8b"):
+        return None, identity, local_findings
     return blob, identity, local_findings
 
 
@@ -337,9 +341,10 @@ def findings(root: Path) -> tuple[list[str], int]:
     else:
         read_results = [_read_copy(root / prefix / rel, rel) for rel in readable]
     for rel, (blob, identity, local_findings) in zip(readable, read_results, strict=True):
-        if blob is not None and identity is not None:
-            data[rel] = blob
+        if identity is not None:
             copies[rel] = identity
+        if blob is not None:
+            data[rel] = blob
         findings.extend(local_findings)
     by_cited = {_cited(rel): rel for rel in names}
     by_directory: dict[str, list[str]] = {}
