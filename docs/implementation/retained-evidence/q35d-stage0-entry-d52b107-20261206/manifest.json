@@ -1,0 +1,34 @@
+{
+  "files": {
+    "byte-binding.json": {
+      "bytes": 4724,
+      "encoding": "identity",
+      "path": "byte-binding.json",
+      "sha256": "d99dbc7efb53810a359a762d9a4a2d982ad4d9810531b467dbccd804c6b5b40c"
+    },
+    "entry-probe.v.txt": {
+      "bytes": 3423,
+      "encoding": "identity",
+      "path": "entry-probe.v.txt",
+      "sha256": "a5856d218e5022b4d433cc51193d1b985984795c09e3704e946770d78b8ea971"
+    },
+    "probe.stderr.txt": {
+      "bytes": 0,
+      "encoding": "identity",
+      "path": "probe.stderr.txt",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "probe.stdout.txt": {
+      "bytes": 424,
+      "encoding": "identity",
+      "path": "probe.stdout.txt",
+      "sha256": "7605bdf763a538f9fc866ee0f5b11b723a9ba6d3c5461f3475bacc00b8049fac"
+    },
+    "report.json": {
+      "bytes": 4697,
+      "encoding": "identity",
+      "path": "report.json",
+      "sha256": "616dd74e5e8d892ffee5059eb91fc0b93c1e295dd324cfabcf2bb6d3c2acfd66"
+    }
+  }
+}

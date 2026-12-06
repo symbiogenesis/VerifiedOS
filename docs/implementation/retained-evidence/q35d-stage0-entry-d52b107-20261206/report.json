@@ -1,0 +1,118 @@
+{
+  "scope": "Q35d Stage 0 input construction and partial first-step reduction, not a function result or production qualification",
+  "base_revision": "2b0177d8212ac1524634337294a129ad71d8f578",
+  "holdfast_pin": "d52b107d1c88472550222fc8b609388a6b385e6a",
+  "private_term_generation": {
+    "path": "/root/build/lane-holdfast-pin-d52b107/verifiedos-model-source/rocq/receipt.json",
+    "bytes": 28572,
+    "sha256": "bfc4c9eea6018fa9aefa78bb3c8f219e1e99a7e3c7151afd6ca166f1813f129f"
+  },
+  "private_term_files": [
+    {
+      "path": "/root/build/lane-holdfast-pin-d52b107/strict-candidate/riscv_extras.v",
+      "bytes": 1644,
+      "sha256": "915b983983421afcacb14a534c50f56619dd85a5bbb35097bb595c3116a9089e"
+    },
+    {
+      "path": "/root/build/lane-holdfast-pin-d52b107/strict-candidate/riscv_extras.vo",
+      "bytes": 5444,
+      "sha256": "41049c9c17de3c876e19030f04113d0fe4959c43aec532b3897875177eec2834"
+    },
+    {
+      "path": "/root/build/lane-holdfast-pin-d52b107/strict-candidate/rv64d_types.v",
+      "bytes": 516607,
+      "sha256": "776bc8f9e08efa63dbb767726506de988240791e847043d5fe6322c572ab97d8"
+    },
+    {
+      "path": "/root/build/lane-holdfast-pin-d52b107/strict-candidate/rv64d_types.vo",
+      "bytes": 4653156,
+      "sha256": "c61157e1988830b5bda14a3a3ded9651593a7928044fd4a860bfff1f70bfc380"
+    },
+    {
+      "path": "/root/build/lane-holdfast-pin-d52b107/strict-candidate/rv64d.v",
+      "bytes": 3917491,
+      "sha256": "82c5dbcdd24da2233509d31916c72b3b20ce17fafaf6008283b3f5500921091e"
+    },
+    {
+      "path": "/root/build/lane-holdfast-pin-d52b107/strict-candidate/rv64d.vo",
+      "bytes": 5229961,
+      "sha256": "a4c5a284dc1bef1b135453f5127edd3efb41df1e2184076c7d1910e91338994d"
+    },
+    {
+      "path": "/root/build/lane-holdfast-pin-d52b107/strict-candidate/kernel-context.stderr",
+      "bytes": 1297,
+      "sha256": "50718d7209ba9a991d6307d6b75bc5f2596b83cfad539365c5ac1ca236bcc769"
+    }
+  ],
+  "prover": {
+    "path": "/root/.opam/verifiedos-rocq-9.3.0-ocaml-5.4.1/bin/rocq",
+    "bytes": 8850368,
+    "sha256": "e514e102881b5501b5d4d665e191ac1d0a8429e1a30094a719e73dfb1b545e90"
+  },
+  "compiled_probe_argv": [
+    "/root/.opam/verifiedos-rocq-9.3.0-ocaml-5.4.1/bin/rocq",
+    "c",
+    "-boot",
+    "-R",
+    "/root/.opam/verifiedos-rocq-9.3.0-ocaml-5.4.1/lib/coq/theories",
+    "Corelib",
+    "-Q",
+    "/root/.opam/verifiedos-rocq-9.3.0-ocaml-5.4.1/lib/coq/user-contrib/Stdlib",
+    "Stdlib",
+    "-Q",
+    "/root/build/fanout-retained/4b3b843a3b9fe80d0323/holdfast-20261124-canonical/lane/replay-inputs/private/lib/coq/user-contrib/stdpp",
+    "stdpp",
+    "-R",
+    "/root/build/fanout-retained/4b3b843a3b9fe80d0323/holdfast-20261124-canonical/lane/replay-inputs/canonical-support",
+    "SailStdpp",
+    "-R",
+    "/root/build/lane-holdfast-pin-d52b107/strict-candidate",
+    "",
+    "-R",
+    "/root/build/lane-holdfast-stage0-d52b107/stage0",
+    "",
+    "-q",
+    "-w",
+    "+default,-abstract-large-number",
+    "-set",
+    "Default Goal Selector=!",
+    "-disallow-sprop",
+    "Q35dEntryProbe.v"
+  ],
+  "tool_cwd": "/root/build/lane-holdfast-stage0-d52b107/stage0",
+  "probe_source": {
+    "path": "/root/build/lane-holdfast-stage0-d52b107/stage0/Q35dEntryProbe.v",
+    "bytes": 3423,
+    "sha256": "a5856d218e5022b4d433cc51193d1b985984795c09e3704e946770d78b8ea971"
+  },
+  "byte_binding": {
+    "path": "/root/build/lane-holdfast-stage0-d52b107/stage0/byte-binding.json",
+    "bytes": 4724,
+    "sha256": "d99dbc7efb53810a359a762d9a4a2d982ad4d9810531b467dbccd804c6b5b40c"
+  },
+  "stdout": {
+    "path": "/root/build/lane-holdfast-stage0-d52b107/stage0/probe.stdout",
+    "bytes": 424,
+    "sha256": "7605bdf763a538f9fc866ee0f5b11b723a9ba6d3c5461f3475bacc00b8049fac"
+  },
+  "stderr": {
+    "path": "/root/build/lane-holdfast-stage0-d52b107/stage0/probe.stderr",
+    "bytes": 0,
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "probe_exit": 0,
+  "elapsed_seconds": 1.84,
+  "peak_rss_kib": 509460,
+  "fuel": 100,
+  "probe_timeout_seconds": 120,
+  "outcome": "MissingRegister pma_regions",
+  "entry_capability_checks_observed": true,
+  "assembled_corpus_interval_bound_to_elf": true,
+  "signed_image_bytes_independently_matched": false,
+  "memory_handler_installed": false,
+  "required_cases_executed": [],
+  "stage_0_accepted": false,
+  "stage_0_rejected": false,
+  "production_qualification": false,
+  "remaining": "construct configuration-bound PMA register inventory, byte/tag memory handler and exact installed bytes for all three constructed call states, then perform complete canonical reduction to actual return and compare results to Gallina disjoint with measured resource bound"
+}

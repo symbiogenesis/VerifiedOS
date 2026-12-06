@@ -15,6 +15,23 @@ work assigned below. Q35b's canonical-term compile and closure remain its own
 prerequisites. Q35d's Stage 0 may precede the logic, under its existing stop and
 reject conditions; its function proofs wait on the separately landed foundations.
 
+**Q35d Stage 0 entry-state input.** The bounded probe at HoldFast pin
+`d52b107` assembles the committed kernel corpus and checks the selected
+`vos_slot_disjoint` interval against the ELF load: 160 bytes at 40 instruction
+sites. The private strictly compiled canonical hart-0 term reduces the
+constructed entry capabilities to the expected tagged bounds, permission
+masks, cursors and backward-edge return sentry. A partial evaluator of its
+actual `try_step` refuses the first missing input, `pma_regions`, before a
+memory response or function result. The focused probe compiles without
+diagnostics in 1.84 s at 509,460 KiB peak RSS. It supplies neither an independent
+signed-image byte comparison nor an installed memory handler. The next input
+is the configuration-bound PMA register inventory and a byte/tag memory
+handler: install the exact selected bytes and slot records, reduce through the
+return, and compare all three overlapping, touching and separated cases with
+the Gallina result. This is an unfinished entry-state construction, not an
+irreducible canonical-term observation or a Stage 0 reject/adopt verdict.
+[Q35d Stage 0 partial entry-state probe](../implementation/retained-evidence/q35d-stage0-entry-d52b107-20261206/manifest.json), SHA256 `907afbae1c23c4ed60ea0f75ff755814e49868cbc48a568cd40aafce729b24de`.
+
 The [Q35m dependency trial](machine-logic-dependency-trial.md) reproduces strict-source refusals in both required framework chains and records a separately scoped unpriced continuation. Its [upstream import cleanup](machine-logic-dependency-trial.md#the-programequality-imports-separate-assumption-conflict) supplies the source route for F-786 without a local patch; complete framework audits remain unavailable. Q35k requires compatible, carried libraries and remains closed.
 
 ## 1. Source identities, terms and qualification
