@@ -363,6 +363,7 @@ def _render_pin_region(
                 src_theorems = int(src_info["core_theorems"]) + int(src_info["binding_theorems"])
                 src_theorems += int(src_info.get("predicate_syntax_theorems", 0))
                 src_theorems += int(src_info.get("destination_write_syntax_theorems", 0))
+                src_theorems += int(src_info.get("return_syntax_theorems", 0))
                 p2 += (
                     f" Additional readiness audits check the {int(entry_info['cases'])}-case protected-entry exclusion "
                     f"matrix and cold-branch scalar-profile refusal ({int(entry_info['theorems'])} zero-axiom "
@@ -386,6 +387,9 @@ def _render_pin_region(
             if "destination_writes" in src_info:
                 writes = int(src_info["destination_writes"])
                 p2 += f" The report also binds the exact authored bytes and projected sites of {writes} destination writes."
+            if "returns" in src_info:
+                returns = int(src_info["returns"])
+                p2 += f" The kernel-checked return syntax binds the exact authored bytes and projected paths of all {returns} exits."
         return f"{p1}\n\n{p2}"
 
     if name == "protected-entry":

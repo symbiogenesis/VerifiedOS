@@ -135,6 +135,7 @@ _PACKET_KERNEL_ERASURE_REVISION: Final = "3476540ad1f9ecd85de367dc329e21ab4ba385
 _PACKET_PREDICATE_REVISION: Final = "483efb37d91e34b2d7c86cb037a5cdc24e1546e1"
 _PACKET_GUARD_INPUT_REVISION: Final = "6e00873d5fe0a85ffd954e099cc71fa6cfb75660"
 _PACKET_DESTINATION_WRITE_REVISION: Final = "faab8f01a17d0b474c9eddab08dec7a315848cd9"
+_PACKET_RETURN_SYNTAX_REVISION: Final = "6d4c8a208438190dce280a128f95852cbd9e51b1"
 _PRE_KERNEL_ERASURE_COMPOSED: Final = frozenset({
     "94a5d8832267a9db640c1b575ca7a3315ab74b15", "3969cf3d1df68c61657c6f57594b3d001b968030",
     _COPY_LIVE_ID_REVISION,
@@ -146,6 +147,7 @@ _PACKET_COMPOSED_REVISIONS: Final = frozenset({
     _PACKET_PREDICATE_REVISION,
     _PACKET_GUARD_INPUT_REVISION,
     _PACKET_DESTINATION_WRITE_REVISION,
+    _PACKET_RETURN_SYNTAX_REVISION,
 })
 # These pilot revisions predate the guard parser evidence and the entry audit tool identities.
 _PRE_GUARD_AND_ENTRY_REVISIONS: Final = _PRE_RETURNED_VIEW_REVISIONS | _PRE_KERNEL_ERASURE_COMPOSED | {
@@ -180,6 +182,15 @@ _PACKET_DESTINATION_WRITE_UNITS: Final = {
     "PacketAuthoredBinding.v": "6ef7da8a58e9ce6fe238619240775585c0f7f7329351c5b111406542ff663c54",
 }
 _PACKET_DESTINATION_WRITE_THEOREMS: Final = ("binding_parses_authored_destination_writes",)
+# The same frozen validator now has a kernel-checked parser for all five exit
+# statements, including the accepted packet's count and read-only view.
+_PRE_RETURN_SYNTAX_REVISIONS: Final = _PRE_DESTINATION_WRITE_SYNTAX_REVISIONS | {_PACKET_DESTINATION_WRITE_REVISION}
+_PACKET_RETURN_PROJECTION: Final = "af796699cb9a2eb91424fcdf0d1d52c4086bd6eb2bbcf4ae55570b740b310158"
+_PACKET_RETURN_UNITS: Final = {
+    "packet_authored_core.v": "64100b6d61af387608ccd6ce7bf209067e6add60a91ef1b88b8e323a63dfcc98",
+    "PacketAuthoredBinding.v": "0332c99f89768624f391c5c5fe63e0668540c8faccfd473c55e8151dbf2e3a03",
+}
+_PACKET_RETURN_THEOREMS: Final = ("binding_parses_authored_returns",)
 _COPY_LIVE_ID_PRODUCER: Final = "tools/toolchain/copy_live_id_binding.py"
 _COPY_SERVICE_LAWS: Final = (
     "occupancy_wrap_exact",
@@ -843,7 +854,7 @@ def _verify_entry_tools(
 
 
 def verify_packet_guard_source(core: Mapping[str, Any], source: bytes) -> None:
-    """Compare reported guard, initializer and write byte windows to the committed validator."""
+    """Compare reported guard, initializer, write and return windows to the committed validator."""
     package = _as_dict(core.get("source_package"), "packet guard source package")
     if _sha256_bytes(source) != package.get("source_sha256"):
         raise ReadinessError("packet guard source differs from the validator's source package")
@@ -871,6 +882,15 @@ def verify_packet_guard_source(core: Mapping[str, Any], source: bytes) -> None:
             start, end = _source_byte_span(statement.get("span"), "packet destination write statement")
             if end > len(source) or statement.get("statement_hex") != source[start:end].hex():
                 raise ReadinessError("packet destination write bytes differ from the committed source window")
+    if "return_statements" in core:
+        statements = core["return_statements"]
+        if not isinstance(statements, list) or len(statements) != len(_PACKET_EXITS):
+            raise ReadinessError("packet return proof requires five authored statements")
+        for row in statements:
+            statement = _as_dict(row, "packet return statement")
+            start, end = _source_byte_span(statement.get("span"), "packet return statement")
+            if end > len(source) or statement.get("statement_hex") != source[start:end].hex():
+                raise ReadinessError("packet return bytes differ from the committed source window")
 
 
 def _verify_packet_guard_inputs(core: Mapping[str, Any], package: Mapping[str, Any]) -> None:
@@ -929,8 +949,27 @@ def _verify_packet_destination_writes(core: Mapping[str, Any], package: Mapping[
             raise ReadinessError("packet destination write statement differs from its reported execution site")
 
 
+def _verify_packet_returns(core: Mapping[str, Any], package: Mapping[str, Any]) -> None:
+    """Bind the five authored returns to their exact bytes and projected exit paths."""
+    statements = core.get("return_statements")
+    if not isinstance(statements, list) or len(statements) != len(_PACKET_EXITS):
+        raise ReadinessError("packet return proof requires five authored statements")
+    projection = {"source_sha256": package.get("source_sha256"), "return_statements": statements}
+    if _sha256_bytes(_canonical_json(projection)) != _PACKET_RETURN_PROJECTION:
+        raise ReadinessError("packet return bytes or spans differ from the frozen validator")
+    paths = core.get("return_paths")
+    for statement, name in zip(statements, _PACKET_EXITS, strict=True):
+        row = _as_dict(statement, "packet return statement")
+        reported = _packet_event_span(paths, "exit", name, program="return proof")
+        if _source_byte_span(row.get("span"), "packet return statement") != reported:
+            raise ReadinessError(f"packet return statement differs from its reported {name} exit")
+
+
 def verify_packet_guard_proof(core: Mapping[str, Any], rocq: Mapping[str, Any], revision: str) -> None:
-    """Bind parser equations to the frozen source, refusal paths, guard inputs and writes."""
+    """Bind parser equations to the frozen source, exits, guard inputs and writes."""
+    returns_required = revision not in _PRE_RETURN_SYNTAX_REVISIONS
+    if not returns_required and ("return_statements" in core or "return_syntax_theorems" in rocq):
+        raise ReadinessError("historical packet guard proof cannot claim unaudited return statements")
     destination_writes_required = revision not in _PRE_DESTINATION_WRITE_SYNTAX_REVISIONS
     if not destination_writes_required and (
         "destination_write_statements" in core or "destination_write_syntax_theorems" in rocq
@@ -969,7 +1008,12 @@ def verify_packet_guard_proof(core: Mapping[str, Any], rocq: Mapping[str, Any], 
         raise ReadinessError("packet guard proof units differ from the reviewed byte parser and generated binding")
     if inputs_required:
         _verify_packet_guard_inputs(core, package)
-        expected_units = _PACKET_DESTINATION_WRITE_UNITS if destination_writes_required else _PACKET_GUARD_INPUT_UNITS
+        if returns_required:
+            expected_units = _PACKET_RETURN_UNITS
+        elif destination_writes_required:
+            expected_units = _PACKET_DESTINATION_WRITE_UNITS
+        else:
+            expected_units = _PACKET_GUARD_INPUT_UNITS
         if (any(units.get(k) != v for k, v in expected_units.items())
                 or rocq.get("binding_sha256") != expected_units["PacketAuthoredBinding.v"]):
             raise ReadinessError("packet guard input proof units differ from the reviewed byte parser and generated binding")
@@ -979,6 +1023,10 @@ def verify_packet_guard_proof(core: Mapping[str, Any], rocq: Mapping[str, Any], 
         if rocq.get("destination_write_syntax_theorems") != list(_PACKET_DESTINATION_WRITE_THEOREMS):
             raise ReadinessError("packet destination write proof requires the audited parser equation")
         _verify_packet_destination_writes(core, package)
+    if returns_required:
+        if rocq.get("return_syntax_theorems") != list(_PACKET_RETURN_THEOREMS):
+            raise ReadinessError("packet return proof requires the audited parser equation")
+        _verify_packet_returns(core, package)
 
 
 def _verify_handoff_entry_bridge(handoff: Mapping[str, Any]) -> dict[str, Any] | None:
@@ -1273,6 +1321,9 @@ def verify_portable_bundle(
         if "destination_write_statements" in core:
             source_core["destination_writes"] = len(core["destination_write_statements"])
             source_core["destination_write_syntax_theorems"] = coverage["rocq"]["destination_write_syntax_theorems"]
+        if "return_statements" in core:
+            source_core["returns"] = len(core["return_statements"])
+            source_core["return_syntax_theorems"] = coverage["rocq"]["return_syntax_theorems"]
         if "runtime_projection_sha256" in core:
             source_core["runtime_projection_sha256"] = core["runtime_projection_sha256"]
             source_core["composed_proof_units"] = coverage["rocq"]["unit_sha256"]
@@ -1474,6 +1525,13 @@ def _verify_readiness_audits(
             audits_out["Q25at_source_core"].update({
                 "destination_writes": len(sc_core["destination_write_statements"]),
                 "destination_write_syntax_theorems": sc_rocq["destination_write_syntax_theorems"],
+            })
+        if "return_statements" in sc_core or "return_syntax_theorems" in sc_rocq:
+            if coverage is None:
+                raise ReadinessError("q25ba: missing packet source-core coverage for the authored returns")
+            audits_out["Q25at_source_core"].update({
+                "returns": len(sc_core["return_statements"]),
+                "return_syntax_theorems": sc_rocq["return_syntax_theorems"],
             })
         if "runtime_projection_sha256" in sc_core:
             if coverage is None:
@@ -1798,6 +1856,10 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
         raise ReadinessError("q25ba: the active pin requires a replay with the authored guard proof")
     if revision not in _PRE_GUARD_INPUT_REVISIONS and q25ba_rev in _PRE_GUARD_INPUT_REVISIONS:
         raise ReadinessError("q25ba: the active pin requires a replay with the authored guard input proof")
+    if revision not in _PRE_DESTINATION_WRITE_SYNTAX_REVISIONS and q25ba_rev in _PRE_DESTINATION_WRITE_SYNTAX_REVISIONS:
+        raise ReadinessError("q25ba: the active pin requires a replay with the authored destination write proof")
+    if revision not in _PRE_RETURN_SYNTAX_REVISIONS and q25ba_rev in _PRE_RETURN_SYNTAX_REVISIONS:
+        raise ReadinessError("q25ba: the active pin requires a replay with the authored return proof")
     handoff_verify_path = q25ba_dir / "handoff-verify.json"
     handoff_verify = _load_json_object(handoff_verify_path) if handoff_verify_path.is_file() else {}
     handoff = _load_json_object(q25ba_dir / "verifiedos-handoff.json.gz", gzipped=True)
@@ -1968,6 +2030,8 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
                 ready_locally.append("q25at_authored_guard_input_bytes")
             if "destination_writes" in readiness_audits["Q25at_source_core"]:
                 ready_locally.append("q25at_authored_destination_write_bytes")
+            if "returns" in readiness_audits["Q25at_source_core"]:
+                ready_locally.append("q25at_authored_return_bytes")
         if "Q25fe_smt_trial" in readiness_audits:
             ready_locally.append("q25fe_reflective_smt_checker")
 
