@@ -82,8 +82,10 @@ def _build_record(root: Path, args: argparse.Namespace) -> None:
 
     if checking:
         record = production._decode_json(root / transport, snapshots[transport])
-        if args.installed_layout:
-            layout = production.inspect_installed_layout(root, args.source, record, outputs, graph, image)
+        if args.installed_layout or args.installed_assembly:
+            inspect = (production.inspect_installed_assembly if args.installed_assembly else
+                       production.inspect_installed_layout)
+            layout = inspect(root, args.source, record, outputs, graph, image)
             recheck_transport()
             print(composer.canonical_bytes(layout).decode(), end="")
             return
@@ -193,8 +195,11 @@ def main(argv: list[str] | None = None) -> int:
             build.add_argument("--output", required=True)
         else:
             build.add_argument("--record", required=True)
-            build.add_argument("--installed-layout", action="store_true",
-                               help="inventory all physical loads against a fully placed boot recipe")
+            observation = build.add_mutually_exclusive_group()
+            observation.add_argument("--installed-layout", action="store_true",
+                                     help="inventory all physical loads against a fully placed boot recipe")
+            observation.add_argument("--installed-assembly", action="store_true",
+                                     help="also compare reassembled bound products with every member load")
     promote = commands.add_parser("promote", suggest_on_error=True, help="check production admission readiness (currently refused)")
     promote.add_argument("source")
     commands.add_parser("compare", suggest_on_error=True, help="compare the executable filter with source predicate readings")
