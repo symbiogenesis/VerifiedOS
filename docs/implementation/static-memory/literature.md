@@ -227,8 +227,47 @@ cases](../../../tools/tests/test_pool_geometry.py). They exercise the existing
 host class geometry and compare byte and granule counts against an independent
 finite oracle. The reports describe bounded synthetic snapshots, not actual
 bank placement, metadata or timing; they do not establish that any held extent
-may be released. The complete prepared-stock and actual-roster qualification
-above remains required before any product gain is credited.
+may be released.
+
+#### Bounded host prepared-stock comparison
+
+[The offline replay](../../../tools/vos/pool_prepared_stock.py) consumes the
+standing host allocator's ordered zero/grant pairs, writes and retirement
+observations. Both arms retain the same fixed plan and observed grant extents;
+moving a grant would change the identity of its later retirement. The candidate
+starts without prepared backing. Explicit preparation and publication actions
+precede an atomic request boundary. Publication requires a fully zeroed free
+slot; a released slot remains ineligible until the observed barrier and the
+sweep that included it have both completed. Partial preparation carries across
+frame boundaries in the reserved slot. A comparison reset discards preparation
+and readiness without discarding work already charged or manufacturing a
+retirement completion.
+
+Each frame has a declared background zero-byte work budget. At every request,
+the replay counts class-local readiness before the grant, checks the published
+stock against its prefix credits and debits, and compares the full eager zero
+charge with a zero charge for a ready matched slot. An unprepared slot is a
+miss; explicitly enabled eager fallback charges the full extent, even when
+partial preparation already consumed background work. Both arms compare these
+charges with the same declared request-work ceiling. The report preserves full
+reserved backing, per-class slot and byte charges, minimum stock at requests,
+publication/consumption/reset counts and peak in-preparation backing. If the
+candidate misses, later observations still describe the standing counterfactual,
+not an executed candidate grant.
+
+`python tools/run.py test --only pool_prepared_stock` replays actual finite
+[host allocator campaign histories](../../../tools/vos/elastic_pool_campaign.py)
+and exercises a matched burst, delayed retirement, two-generation sweep,
+partial zeroing across frames, reset, same-boundary ordering and budget refusal.
+An independent finite set-accounting oracle compares request prefixes and work
+charges. An idealized schedule preparing each observed slot immediately before
+its request is a feasibility witness in the declared host comparison only;
+it is not a schedule derived from a target workload. Successful observations
+alone supply neither attempted-but-refused requests nor a complete machine
+holder census. The zero-byte budgets and request ceilings are declared units,
+not cycles, measured WCET or a product benefit. The real prepared-stock and
+compiled geometry qualification still require the accepted roster, actual
+schedule and holder inputs under the matched target predicate above.
 
 Q5b owns the comparison of candidate geometry. Q22a's holder and schedule
 contract and the M4.4/R2 join own the reuse evidence. Q32's workflow pilots
