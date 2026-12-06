@@ -559,6 +559,7 @@ def _reused_q25ba_q25bb_bundles_follow_reused_from() -> None:
         holdfast_pin.sync_documents(root, pin)
 
         historical_returns = holdfast_readiness._PRE_RETURN_SYNTAX_REVISIONS
+        historical_helpers = holdfast_readiness._PRE_HELPER_SYNTAX_REVISIONS
         # A synthetic later pin cannot carry a pre-return proof. Before
         # exercising generic reuse, also check that this exact stale replay
         # refuses. A synthetic same-coverage historical revision is needed
@@ -570,6 +571,16 @@ def _reused_q25ba_q25bb_bundles_follow_reused_from() -> None:
             )
             historical_returns = historical_returns | {active_rev}
         with patch.object(holdfast_readiness, "_PRE_RETURN_SYNTAX_REVISIONS", historical_returns):
+            if orig_rev in historical_helpers:
+                _expect_readiness_error(
+                    "active pin requires a replay with the authored helper proof",
+                    lambda: holdfast_readiness.verify_active_pin(root), "reused stale helper proof",
+                )
+                historical_helpers = historical_helpers | {active_rev}
+        with (
+            patch.object(holdfast_readiness, "_PRE_RETURN_SYNTAX_REVISIONS", historical_returns),
+            patch.object(holdfast_readiness, "_PRE_HELPER_SYNTAX_REVISIONS", historical_helpers),
+        ):
             scorecard = holdfast_readiness.verify_active_pin(root)
             ensure(scorecard["pin_ok"] is True, "reused pin_ok must be True")
             ensure(scorecard["cross_bundle_toolchain_consistent"] is True, "reused toolchain must match")
@@ -836,6 +847,11 @@ def _source_core_coverage_matches_retained_reports() -> None:
                    "all four refusal returns and the accepted result are bound")
             ensure(audits["Q25at_source_core"]["return_syntax_theorems"]
                    == ["binding_parses_authored_returns"], "the return parser equation is bound")
+        if "helper_bodies" in core["core"]:
+            ensure(audits["Q25at_source_core"]["helper_bodies"] == 2, "both authored helper bodies are bound")
+            ensure(audits["Q25at_source_core"]["helper_calls"] == 2, "both authored helper calls are bound")
+            ensure(audits["Q25at_source_core"]["helper_syntax_theorems"]
+                   == ["binding_parses_authored_helpers"], "the helper parser equation is bound")
         if "copy_program" in core["core"]:
             ensure(audits["Q25at_source_core"]["copy_sites"] == 8, "header writes, call, slices and payload copy are bound")
             ensure(audits["Q25at_source_core"]["copy_program"] == core["core"]["copy_program"], "copy program is bound")
@@ -1668,6 +1684,85 @@ def _authored_return_controls() -> None:
         live_core, bytes(source)), "changed source return with recomputed source digest")
 
 
+def _authored_helper_controls() -> None:
+    path = ROOT / holdfast_pin.EVIDENCE_REL / "holdfast-q25ba-6d4c8a2-20261206" / "packet-source-core.json"
+    prior = json.loads(path.read_bytes())
+    audit = deepcopy(prior)
+    core, rocq = audit["core"], audit["rocq"]
+    checksum, copy = "ComputePacketChecksum", "CopyPacketToDst"
+
+    def window(start: int, raw: bytes, key: str) -> dict[str, Any]:
+        return {"span": [start, start + len(raw)], key: raw.hex()}
+
+    core["helper_bodies"] = {
+        copy: window(9614, b"{\n    var payloadView = dst.Slice(4, payloadLen);\n"
+                     b"    let pktPayload = pkt.Slice(4, payloadLen);\n"
+                     b"    payloadView.CopyPrefix(pktPayload, payloadLen);\n}", "body_hex"),
+        checksum: window(9943, b"{\n    var u8 acc = 0x5A ^ rawLen;\n    foreach (let i in 0..4usize)\n"
+                         b"    {\n        if (i < payloadLen)\n        {\n            acc = acc ^ pkt[4 + i];\n"
+                         b"        }\n    }\n    return acc;\n}", "body_hex"),
+    }
+    core["helper_call_statements"] = {
+        checksum: window(12312, b"let actualChecksum = ComputePacketChecksum(in pkt, rawLen, payloadLen);", "statement_hex"),
+        copy: window(12574, b"CopyPacketToDst(ref dst, in pkt, payloadLen);", "statement_hex"),
+    }
+    theorem = "binding_parses_authored_helpers"
+    rocq["helper_syntax_theorems"] = [theorem]
+    rocq["unit_sha256"].update({
+        "packet_authored_core.v": "f9282ed00450f253dd2e20f43f1f0b713e36eeb320fc4f27adda933bc86f72c0",
+        "PacketAuthoredBinding.v": "5a769b3c124ced2b70890004bb653443023bbd5f36fa2b8d91d96b283c0c42a8",
+    })
+    rocq["binding_sha256"] = rocq["unit_sha256"]["PacketAuthoredBinding.v"]
+    verify = holdfast_readiness.verify_packet_guard_proof
+    old_revision = "6d4c8a208438190dce280a128f95852cbd9e51b1"
+    revision = "8cb76e0c6328f3eed1d7ce79494fdd262656a201"
+    verify(prior["core"], prior["rocq"], old_revision)
+    verify(core, rocq, revision)
+    _expect_readiness_error("reviewed byte parser", lambda: verify(prior["core"], prior["rocq"], revision),
+                            "new revision uses old helper proof")
+    _expect_readiness_error("unaudited helper", lambda: verify(core, rocq, old_revision),
+                            "historical revision overclaims helper proof")
+    for label, pattern, mutate in (
+        ("missing body", "both checksum and copy", lambda c, r: c["helper_bodies"].pop(copy)),
+        ("missing call", "both checksum and copy", lambda c, r: c["helper_call_statements"].pop(checksum)),
+        ("changed loop", "frozen validator", lambda c, r: c["helper_bodies"][checksum].update(body_hex="00")),
+        ("changed call", "frozen validator", lambda c, r: c["helper_call_statements"][copy].update(statement_hex="00")),
+        ("shifted helper", "frozen validator", lambda c, r: c["helper_bodies"][copy].update(span=[9613, 9763])),
+        ("wrong projected helper site", "inside its authored body", lambda c, r: c["copy_sites"][-1].update(span=[1, 2])),
+        ("wrong projected call site", "projected runtime order", lambda c, r: c["copy_sites"][4].update(span=[1, 2])),
+        ("missing theorem", "audited parser equation", lambda c, r: r.pop("helper_syntax_theorems")),
+        ("duplicate theorem", "audited parser equation", lambda c, r: r["helper_syntax_theorems"].append(theorem)),
+        ("changed proof unit", "reviewed byte parser", lambda c, r: r["unit_sha256"].update(
+            {"packet_authored_core.v": prior["rocq"]["unit_sha256"]["packet_authored_core.v"]})),
+        ("changed binding summary", "reviewed byte parser", lambda c, r: r.update(binding_sha256=prior["rocq"]["binding_sha256"])),
+    ):
+        candidate_core, candidate_rocq = deepcopy(core), deepcopy(rocq)
+        mutate(candidate_core, candidate_rocq)
+        _expect_readiness_error(pattern, lambda c=candidate_core, r=candidate_rocq: verify(c, r, revision), label)
+
+    source = bytearray(max(row["span"][1] for row in core["return_statements"]))
+    for rows, span_field, hex_field in (
+        (core["guard_headers"], "header_span", "header_hex"),
+        (core["guard_input_bindings"].values(), "statement_span", "statement_hex"),
+        (core["destination_write_statements"], "span", "statement_hex"),
+        (core["return_statements"], "span", "statement_hex"),
+        (core["helper_bodies"].values(), "span", "body_hex"),
+        (core["helper_call_statements"].values(), "span", "statement_hex"),
+    ):
+        for row in rows:
+            start, end = row[span_field]
+            source[start:end] = bytes.fromhex(row[hex_field])
+    live_core = deepcopy(core)
+    live_core["source_package"]["source_sha256"] = hashlib.sha256(source).hexdigest()
+    holdfast_readiness.verify_packet_guard_source(live_core, bytes(source))
+    for name, pos in ((checksum, 9943), (copy, 12574)):
+        source[pos] ^= 1
+        live_core["source_package"]["source_sha256"] = hashlib.sha256(source).hexdigest()
+        _expect_readiness_error(f"packet helper {name} bytes differ", lambda: holdfast_readiness.verify_packet_guard_source(
+            live_core, bytes(source)), "changed helper bytes with recomputed source digest")
+        source[pos] ^= 1
+
+
 def _copy_live_id_refusals() -> None:
     evidence = ROOT / holdfast_pin.EVIDENCE_REL
     q25ba = evidence / "holdfast-q25ba-7281618-20261205"
@@ -1742,5 +1837,6 @@ def cases() -> list[Case]:
         Case("holdfast-readiness-authored-guard-input-controls", _authored_guard_input_controls),
         Case("holdfast-readiness-authored-destination-write-controls", _authored_destination_write_controls),
         Case("holdfast-readiness-authored-return-controls", _authored_return_controls),
+        Case("holdfast-readiness-authored-helper-controls", _authored_helper_controls),
         Case("holdfast-readiness-portable-bundle-positive-and-refusals", _portable_bundle_positive_and_tamper_refusals),
     ]

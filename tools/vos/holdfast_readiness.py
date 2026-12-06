@@ -144,6 +144,7 @@ _PACKET_PREDICATE_REVISION: Final = "483efb37d91e34b2d7c86cb037a5cdc24e1546e1"
 _PACKET_GUARD_INPUT_REVISION: Final = "6e00873d5fe0a85ffd954e099cc71fa6cfb75660"
 _PACKET_DESTINATION_WRITE_REVISION: Final = "faab8f01a17d0b474c9eddab08dec7a315848cd9"
 _PACKET_RETURN_SYNTAX_REVISION: Final = "6d4c8a208438190dce280a128f95852cbd9e51b1"
+_PACKET_HELPER_SYNTAX_REVISION: Final = "8cb76e0c6328f3eed1d7ce79494fdd262656a201"
 _PRE_KERNEL_ERASURE_COMPOSED: Final = frozenset({
     "94a5d8832267a9db640c1b575ca7a3315ab74b15", "3969cf3d1df68c61657c6f57594b3d001b968030",
     _COPY_LIVE_ID_REVISION,
@@ -156,6 +157,7 @@ _PACKET_COMPOSED_REVISIONS: Final = frozenset({
     _PACKET_GUARD_INPUT_REVISION,
     _PACKET_DESTINATION_WRITE_REVISION,
     _PACKET_RETURN_SYNTAX_REVISION,
+    _PACKET_HELPER_SYNTAX_REVISION,
 })
 # These pilot revisions predate the guard parser evidence and the entry audit tool identities.
 _PRE_GUARD_AND_ENTRY_REVISIONS: Final = _PRE_RETURNED_VIEW_REVISIONS | _PRE_KERNEL_ERASURE_COMPOSED | {
@@ -199,6 +201,16 @@ _PACKET_RETURN_UNITS: Final = {
     "PacketAuthoredBinding.v": "0332c99f89768624f391c5c5fe63e0668540c8faccfd473c55e8151dbf2e3a03",
 }
 _PACKET_RETURN_THEOREMS: Final = ("binding_parses_authored_returns",)
+# The checksum and copy helper bodies and their calls are checked against the
+# same frozen validator. Bind both reviewed parser and generated equations.
+_PRE_HELPER_SYNTAX_REVISIONS: Final = _PRE_RETURN_SYNTAX_REVISIONS | {_PACKET_RETURN_SYNTAX_REVISION}
+_PACKET_HELPER_PROJECTION: Final = "ac9f22623e6a513b5e84365c978f05e4856c7303e7142152b90d33aa935814ea"
+_PACKET_HELPER_UNITS: Final = {
+    "packet_authored_core.v": "f9282ed00450f253dd2e20f43f1f0b713e36eeb320fc4f27adda933bc86f72c0",
+    "PacketAuthoredBinding.v": "5a769b3c124ced2b70890004bb653443023bbd5f36fa2b8d91d96b283c0c42a8",
+}
+_PACKET_HELPER_THEOREMS: Final = ("binding_parses_authored_helpers",)
+_PACKET_HELPERS: Final = ("ComputePacketChecksum", "CopyPacketToDst")
 _COPY_LIVE_ID_PRODUCER: Final = "tools/toolchain/copy_live_id_binding.py"
 _COPY_SERVICE_LAWS: Final = (
     "occupancy_wrap_exact",
@@ -862,7 +874,7 @@ def _verify_entry_tools(
 
 
 def verify_packet_guard_source(core: Mapping[str, Any], source: bytes) -> None:
-    """Compare reported guard, initializer, write and return windows to the committed validator."""
+    """Compare reported guard, initializer, write, return and helper windows to the committed validator."""
     package = _as_dict(core.get("source_package"), "packet guard source package")
     if _sha256_bytes(source) != package.get("source_sha256"):
         raise ReadinessError("packet guard source differs from the validator's source package")
@@ -899,6 +911,15 @@ def verify_packet_guard_source(core: Mapping[str, Any], source: bytes) -> None:
             start, end = _source_byte_span(statement.get("span"), "packet return statement")
             if end > len(source) or statement.get("statement_hex") != source[start:end].hex():
                 raise ReadinessError("packet return bytes differ from the committed source window")
+    for field, byte_field in (("helper_bodies", "body_hex"), ("helper_call_statements", "statement_hex")):
+        if field not in core:
+            continue
+        rows = _as_dict(core[field], f"packet {field}")
+        for name, row in rows.items():
+            statement = _as_dict(row, f"packet helper {name}")
+            start, end = _source_byte_span(statement.get("span"), f"packet helper {name}")
+            if end > len(source) or statement.get(byte_field) != source[start:end].hex():
+                raise ReadinessError(f"packet helper {name} bytes differ from the committed source window")
 
 
 def _verify_packet_guard_inputs(core: Mapping[str, Any], package: Mapping[str, Any]) -> None:
@@ -973,8 +994,49 @@ def _verify_packet_returns(core: Mapping[str, Any], package: Mapping[str, Any]) 
             raise ReadinessError(f"packet return statement differs from its reported {name} exit")
 
 
+def _verify_packet_helpers(core: Mapping[str, Any], package: Mapping[str, Any]) -> None:
+    """Bind both complete helper bodies and calls to their projected execution sites."""
+    bodies = _as_dict(core.get("helper_bodies"), "packet helper bodies")
+    calls = _as_dict(core.get("helper_call_statements"), "packet helper calls")
+    if set(bodies) != set(_PACKET_HELPERS) or set(calls) != set(_PACKET_HELPERS):
+        raise ReadinessError("packet helper proof requires both checksum and copy bodies and calls")
+    projection = {"source_sha256": package.get("source_sha256"),
+                  "helper_bodies": bodies, "helper_call_statements": calls}
+    if _sha256_bytes(_canonical_json(projection)) != _PACKET_HELPER_PROJECTION:
+        raise ReadinessError("packet helper bytes, names or spans differ from the frozen validator")
+    checksum_body, copy_body = (_source_byte_span(bodies[name]["span"], f"packet helper body {name}")
+                                for name in _PACKET_HELPERS)
+    checksum_call, copy_call = (_source_byte_span(calls[name]["span"], f"packet helper call {name}")
+                                for name in _PACKET_HELPERS)
+    for body, key, operations in (
+        (checksum_body, "checksum_sites", _PACKET_CHECKSUM_OPERATIONS),
+        (copy_body, "copy_sites", _PACKET_COPY_OPERATIONS[-3:]),
+    ):
+        for operation in operations:
+            start, end = _packet_event_span(core.get(key), "operation", operation, program="helper proof")
+            if not body[0] < start < end < body[1]:
+                raise ReadinessError(f"packet helper {operation} must lie inside its authored body")
+    length_exit = _packet_event_span(core.get("return_paths"), "exit", "LengthOutOfBounds", program="helper proof")
+    checksum_guard = _packet_event_span(core.get("steps"), "step", "StepCheckChecksum", program="helper proof")
+    copy_step = _packet_event_span(core.get("steps"), "step", "StepCopyPayload", program="helper proof")
+    copy_site = _packet_event_span(core.get("copy_sites"), "operation", "payload helper call", program="helper proof")
+    last_write = _source_byte_span(core["destination_write_statements"][-1]["span"], "last packet header write")
+    success_exit = _packet_event_span(core.get("return_paths"), "exit", "ValidatedPacket", program="helper proof")
+    framing = _packet_event_span(core.get("steps"), "step", "StepCheckFraming", program="helper proof")
+    if not (copy_body[1] <= checksum_body[0] and checksum_body[1] <= framing[0]
+            and length_exit[1] <= checksum_call[0] < checksum_call[1] <= checksum_guard[0]
+            and last_write[1] <= copy_call[0] < copy_call[1] <= success_exit[0]
+            and copy_call == copy_step == copy_site):
+        raise ReadinessError("packet helper bodies or calls differ from the projected runtime order")
+
+
 def verify_packet_guard_proof(core: Mapping[str, Any], rocq: Mapping[str, Any], revision: str) -> None:
-    """Bind parser equations to the frozen source, exits, guard inputs and writes."""
+    """Bind parser equations to frozen source, exits, guard inputs, writes and helpers."""
+    helpers_required = revision not in _PRE_HELPER_SYNTAX_REVISIONS
+    if not helpers_required and (
+        "helper_bodies" in core or "helper_call_statements" in core or "helper_syntax_theorems" in rocq
+    ):
+        raise ReadinessError("historical packet guard proof cannot claim unaudited helper syntax")
     returns_required = revision not in _PRE_RETURN_SYNTAX_REVISIONS
     if not returns_required and ("return_statements" in core or "return_syntax_theorems" in rocq):
         raise ReadinessError("historical packet guard proof cannot claim unaudited return statements")
@@ -1016,7 +1078,9 @@ def verify_packet_guard_proof(core: Mapping[str, Any], rocq: Mapping[str, Any], 
         raise ReadinessError("packet guard proof units differ from the reviewed byte parser and generated binding")
     if inputs_required:
         _verify_packet_guard_inputs(core, package)
-        if returns_required:
+        if helpers_required:
+            expected_units = _PACKET_HELPER_UNITS
+        elif returns_required:
             expected_units = _PACKET_RETURN_UNITS
         elif destination_writes_required:
             expected_units = _PACKET_DESTINATION_WRITE_UNITS
@@ -1035,6 +1099,10 @@ def verify_packet_guard_proof(core: Mapping[str, Any], rocq: Mapping[str, Any], 
         if rocq.get("return_syntax_theorems") != list(_PACKET_RETURN_THEOREMS):
             raise ReadinessError("packet return proof requires the audited parser equation")
         _verify_packet_returns(core, package)
+    if helpers_required:
+        if rocq.get("helper_syntax_theorems") != list(_PACKET_HELPER_THEOREMS):
+            raise ReadinessError("packet helper proof requires the audited parser equation")
+        _verify_packet_helpers(core, package)
 
 
 def _verify_handoff_entry_bridge(handoff: Mapping[str, Any]) -> dict[str, Any] | None:
@@ -1332,6 +1400,10 @@ def verify_portable_bundle(
         if "return_statements" in core:
             source_core["returns"] = len(core["return_statements"])
             source_core["return_syntax_theorems"] = coverage["rocq"]["return_syntax_theorems"]
+        if "helper_bodies" in core:
+            source_core["helper_bodies"] = len(core["helper_bodies"])
+            source_core["helper_calls"] = len(core["helper_call_statements"])
+            source_core["helper_syntax_theorems"] = coverage["rocq"]["helper_syntax_theorems"]
         if "runtime_projection_sha256" in core:
             source_core["runtime_projection_sha256"] = core["runtime_projection_sha256"]
             source_core["composed_proof_units"] = coverage["rocq"]["unit_sha256"]
@@ -1540,6 +1612,14 @@ def _verify_readiness_audits(
             audits_out["Q25at_source_core"].update({
                 "returns": len(sc_core["return_statements"]),
                 "return_syntax_theorems": sc_rocq["return_syntax_theorems"],
+            })
+        if "helper_bodies" in sc_core or "helper_call_statements" in sc_core or "helper_syntax_theorems" in sc_rocq:
+            if coverage is None:
+                raise ReadinessError("q25ba: missing packet source-core coverage for the authored helpers")
+            audits_out["Q25at_source_core"].update({
+                "helper_bodies": len(sc_core["helper_bodies"]),
+                "helper_calls": len(sc_core["helper_call_statements"]),
+                "helper_syntax_theorems": sc_rocq["helper_syntax_theorems"],
             })
         if "runtime_projection_sha256" in sc_core:
             if coverage is None:
@@ -1955,6 +2035,8 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
         raise ReadinessError("q25ba: the active pin requires a replay with the authored destination write proof")
     if revision not in _PRE_RETURN_SYNTAX_REVISIONS and q25ba_rev in _PRE_RETURN_SYNTAX_REVISIONS:
         raise ReadinessError("q25ba: the active pin requires a replay with the authored return proof")
+    if revision not in _PRE_HELPER_SYNTAX_REVISIONS and q25ba_rev in _PRE_HELPER_SYNTAX_REVISIONS:
+        raise ReadinessError("q25ba: the active pin requires a replay with the authored helper proof")
     handoff_verify_path = q25ba_dir / "handoff-verify.json"
     handoff_verify = _load_json_object(handoff_verify_path) if handoff_verify_path.is_file() else {}
     handoff = _load_json_object(q25ba_dir / "verifiedos-handoff.json.gz", gzipped=True)
@@ -2127,6 +2209,8 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
                 ready_locally.append("q25at_authored_destination_write_bytes")
             if "returns" in readiness_audits["Q25at_source_core"]:
                 ready_locally.append("q25at_authored_return_bytes")
+            if "helper_bodies" in readiness_audits["Q25at_source_core"]:
+                ready_locally.append("q25at_authored_helper_bytes")
         if "Q25fe_smt_trial" in readiness_audits:
             ready_locally.append("q25fe_reflective_smt_checker")
 
