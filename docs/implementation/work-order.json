@@ -8,7 +8,8 @@
       "M5.3d-i",
       "M5.3d-ii-a",
       "M5.3d-ii-b-i",
-      "M5.3d-ii-b-ii",
+      "M5.3d-ii-b-ii-a",
+      "M5.3d-ii-b-ii-b",
       "Q44-i",
       "Q44-ii",
       "M6.1b-i",
@@ -16,7 +17,8 @@
       "M7.1a-ii",
       "M7.1a-iii",
       "M7.1b-i",
-      "M7.1b-ii",
+      "M7.1b-ii-a",
+      "M7.1b-ii-b",
       "M7.1c",
       "M7.1d-i",
       "M7.1d-ii-a",
@@ -209,7 +211,8 @@
       "Q49e-ii",
       "Q49e-iii",
       "Q49f-i",
-      "Q49f-ii",
+      "Q49f-ii-a",
+      "Q49f-ii-b",
       "Q23d",
       "Q23g",
       "Q23h",
@@ -319,7 +322,7 @@
       "unmet": [],
       "join": [
         {
-          "item": "M5.3d-ii-b-ii",
+          "item": "M5.3d-ii-b-ii-b",
           "output": "real authenticated storage owner and two-instance target trace"
         }
       ]
@@ -358,8 +361,16 @@
       "join": []
     },
     {
-      "item": "M5.3d-ii-b-ii",
+      "item": "M5.3d-ii-b-ii-a",
+      "start": ["M5.3d-ii-b-i"],
+      "artifacts": ["components/storage/README.md"],
+      "unmet": [],
+      "join": []
+    },
+    {
+      "item": "M5.3d-ii-b-ii-b",
       "start": [
+        "M5.3d-ii-b-ii-a",
         "M5.3d-ii-b-i",
         "M5.3d-i",
         "M5.3d-ii-a",
@@ -445,11 +456,11 @@
           "output": "scalar kernel service and restart bindings"
         },
         {
-          "item": "M5.3d-ii-b-ii",
+          "item": "M5.3d-ii-b-ii-b",
           "output": "storage and separate crypto compartment"
         },
         {
-          "item": "M7.1b-ii",
+          "item": "M7.1b-ii-b",
           "output": "authenticated target supervisor and full-roster lifecycle observations"
         },
         {
@@ -490,8 +501,16 @@
       ]
     },
     {
-      "item": "M7.1b-ii",
+      "item": "M7.1b-ii-a",
+      "start": ["M7.1b-i"],
+      "artifacts": ["tools/vos/supervisor_image.py"],
+      "unmet": [],
+      "join": []
+    },
+    {
+      "item": "M7.1b-ii-b",
       "start": [
+        "M7.1b-ii-a",
         "M7.1b-i",
         "M6.1b-i"
       ],
