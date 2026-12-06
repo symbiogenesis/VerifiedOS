@@ -2,9 +2,11 @@
 """Small archive fixtures prove absence optimization preserves audit boundaries."""
 
 import gzip
+import os
 import re
 from dataclasses import replace
 from itertools import product
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from tests.harness import Case, ensure, sandbox_tree
@@ -308,6 +310,114 @@ def _cache_requires_actual_bytes_and_matchers() -> None:
     ensure("broken" not in cache._entries, "failures must not enter the facts cache")
 
 
+def _both_archive_routes_honor_worker_budget() -> None:
+    names, sensitive, folded = ("core",), (b"Raw",), (b"fold",)
+    blob = gzip.compress(b"core 123abcd\nRaw\n", mtime=0)
+    items = [("first.gz", blob), ("second.gz", blob)]
+    expected = retained._prescan_sequential(blob, names, sensitive, folded)
+    for cap, selftest, daemon, cpus, workers in (
+            ("", "", False, 24, 12), ("3", "", False, 8, 3),
+            ("1", "", False, 8, 1), ("", "1", False, 8, 1),
+            ("1", "1", False, 8, 1), ("invalid", "", False, 8, 1),
+            ("0", "", False, 8, 1), ("", "", False, None, 1),
+            ("2", "", True, 8, 1), ("2", "1", False, 8, 2)):
+        with (patch.dict(os.environ, {"VOS_RETAINED_WORKERS": cap,
+                                     "VOS_SELFTEST_WORKER": selftest}),
+              patch.object(os, "process_cpu_count", return_value=cpus),
+              patch.object(retained.multiprocessing, "current_process",
+                           return_value=SimpleNamespace(daemon=daemon)),
+              patch.object(retained, "_PARALLEL_MIN_BYTES", 1),
+              patch.object(retained, "ProcessPoolExecutor") as executor,
+              patch.object(retained, "_prescan_parallel", return_value=expected) as parallel):
+            ensure(retained.prescan(blob, names, sensitive, folded) == expected,
+                   "individual scan changed facts")
+            cache = retained.Cache()
+            cache.prescan_many(items, names, sensitive, folded)
+            for path, item in items:
+                ensure(cache.scan(path, item, names, sensitive, folded) == expected,
+                       "batched scan or its serial fallback changed facts")
+            calls = 2 if workers >= 2 else 0
+            ensure(executor.call_count == calls and parallel.call_count == (3 if calls else 0),
+                   f"worker budget {workers} must govern both routes, including cache misses")
+            ensure(all(call.kwargs["max_workers"] == workers for call in executor.call_args_list),
+                   "the two pool routes selected different worker counts")
+
+
+def _archive_workers_reuse_the_prepared_matchers() -> None:
+    names, sensitive, folded, glyph = ("core",), (b"Raw",), (b"fold",), ("é".encode(),)
+    items = [("small-positive.gz", gzip.compress(b"CORE 123abcd\nRaw FOLD\n")),
+             ("small-negative.gz", gzip.compress(b"ordinary text\n")),
+             ("large-negative.gz", gzip.compress(b"ordinary text\n" * 20, compresslevel=0)),
+             ("large-positive.gz", gzip.compress(b"core 123abcd\n" * 20, compresslevel=0)),
+             ("large-unicode.gz", gzip.compress("é core 123abcd\n".encode() * 20, compresslevel=0))]
+    expected = {path: retained._prescan_sequential(blob, names, sensitive, folded, glyphs=glyph)
+                for path, blob in items}
+    plan = retained._prepare(names, sensitive, folded, glyph)
+    # Each worker should reuse the immutable plan rather than recomputing it for
+    # each small file. Refuse any attempt to prepare again after initialization.
+    with (patch.object(retained, "_WORKER_CONFIG", []), patch.object(retained.atexit, "register"),
+          patch.object(retained, "_prepare", side_effect=AssertionError("worker prepared a second plan"))):
+        retained._worker_init(plan)
+        for path, blob in items:
+            ensure(retained._worker_prescan_small((path, blob)) == (path, expected[path]),
+                   "per-file scan did not reuse the plan's exact matchers")
+    # Exercise actual spawn serialization and the shared-memory worker, not just
+    # the parent's in-process reuse. Tiny fixtures force both worker routes.
+    cache = retained.Cache()
+    bad = gzip.compress(b"broken member")[:-4]
+    with (patch.dict(os.environ, {"VOS_RETAINED_WORKERS": "2"}),
+          patch.object(retained, "_PARALLEL_MIN_BYTES", 128),
+          patch.object(retained, "_PARALLEL_CHUNK", 32)):
+        cache.prescan_many([*items, ("bad.gz", bad)], names, sensitive, folded, glyphs=glyph)
+        ensure(set(cache._entries) == set(expected), "spawn lost a valid result or accepted a failed member")
+        for path, blob in items:
+            ensure(cache.scan(path, blob, names, sensitive, folded, glyphs=glyph) == expected[path],
+                   f"spawned worker changed the facts for {path}")
+
+
+def _parallel_fallback_stops_speculative_work() -> None:
+    names, sensitive, folded, glyph = ("core",), (b"Raw",), (b"fold",), ("é".encode(),)
+    plan = retained._prepare(names, sensitive, folded, glyph)
+    workers = 2
+    chunk = 256
+    tail = b"ordinary text\n" * 1000
+    with (patch.object(retained, "_PARALLEL_CHUNK", chunk),
+          retained.ProcessPoolExecutor(max_workers=workers,
+              mp_context=retained.multiprocessing.get_context("spawn"),
+              initializer=retained._worker_init, initargs=(plan,)) as pool):
+        for prefix in (b"", b"core 123abcd\n", "é\n".encode()):
+            raw = prefix + tail
+            blob = gzip.compress(raw)
+            expected = retained._prescan_sequential(blob, names, sensitive, folded, glyphs=glyph)
+            with (patch.object(pool, "submit", wraps=pool.submit) as submit,
+                  patch.object(retained, "_prescan_sequential", wraps=retained._prescan_sequential) as replay):
+                actual = retained._prescan_parallel(blob, names, sensitive, folded, glyph, plan, pool, workers)
+                ensure(actual == expected, "stopping speculative work changed archive facts")
+                full_chunks = (len(raw) + chunk - 1) // chunk
+                expected_submissions = workers * 2 if prefix else full_chunks
+                ensure(submit.call_count == expected_submissions and replay.call_count == bool(prefix),
+                       "a known fallback still submitted speculative chunks, or absence stopped early")
+        # The first speculative window has a name and the last member is bad.
+        # Replay must read the entire original blob, not just the known prefix.
+        broken = gzip.compress(b"core 123abcd\n" + tail) + gzip.compress(b"bad tail")[:-4]
+        try:
+            retained._prescan_sequential(broken, names, sensitive, folded, glyphs=glyph)
+        except (OSError, EOFError, ValueError) as error:
+            expected_error = (type(error), str(error))
+        else:
+            raise AssertionError("the fixture must have a malformed final member")
+        with (patch.object(pool, "submit", wraps=pool.submit) as submit,
+              patch.object(retained, "_prescan_sequential", wraps=retained._prescan_sequential) as replay):
+            try:
+                retained._prescan_parallel(broken, names, sensitive, folded, glyph, plan, pool, workers)
+            except (OSError, EOFError, ValueError) as error:
+                ensure((type(error), str(error)) == expected_error, "serial replay changed the gzip refusal")
+            else:
+                raise AssertionError("early fallback hid corruption in the last gzip member")
+            ensure(replay.call_count == 1 and submit.call_count == workers * 2,
+                   "complete serial replay must own integrity after the first known fallback")
+
+
 def _sparse_pin_candidates_preserve_all_sites() -> None:
     named = _names()
     names = tuple(needle for needle, _, _ in named)
@@ -441,6 +551,9 @@ def cases() -> list[Case]:
             Case("members-headers-and-corruption", _members_headers_and_corruption),
             Case("unicode-fallback-is-not-absence", _unicode_fallback_is_not_absence),
             Case("cache-requires-actual-bytes-and-matchers", _cache_requires_actual_bytes_and_matchers),
+            Case("both-archive-routes-honor-worker-budget", _both_archive_routes_honor_worker_budget),
+            Case("archive-workers-reuse-the-prepared-matchers", _archive_workers_reuse_the_prepared_matchers),
+            Case("parallel-fallback-stops-speculative-work", _parallel_fallback_stops_speculative_work),
             Case("sparse-pin-candidates-preserve-all-sites", _sparse_pin_candidates_preserve_all_sites),
             Case("glyph-candidates-cover-chunks-and-share-facts", _glyph_candidates_cover_chunks_and_share_facts),
             Case("checks-preserve-results-and-refresh-bytes", _checks_preserve_results_and_refresh_bytes)]

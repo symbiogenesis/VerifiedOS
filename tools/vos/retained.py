@@ -164,20 +164,22 @@ _PARALLEL_CHUNK = 2 * 1024 * 1024
 _WORKER_SHMS: dict[str, shared_memory.SharedMemory] = {}
 
 
-@dataclass(frozen=True)
-class _WorkerConfig:
-    sensitive: tuple[tuple[bytes, tuple[bytes, ...]], ...]
-    nonascii_sensitive: tuple[bytes, ...]
-    folded: tuple[bytes, ...]
-    minimal_names: tuple[bytes, ...]
-    reduced: tuple[bytes, ...]
-    glyphs: tuple[bytes, ...]
-    glyphs_nonascii: bool
-    names: tuple[str, ...]
-    raw_sensitive: tuple[bytes, ...]
+def _parallel_workers() -> int:
+    """Apply the same worker budget to both individual and batched scans."""
+    if multiprocessing.current_process().daemon:
+        return 1
+    raw_workers = os.environ.get("VOS_RETAINED_WORKERS", "").strip()
+    if raw_workers:
+        try:
+            return max(1, int(raw_workers))
+        except ValueError:
+            return 1
+    if os.environ.get("VOS_SELFTEST_WORKER"):
+        return 1
+    return min(12, os.process_cpu_count() or 1)
 
 
-_WORKER_CONFIG: list[_WorkerConfig] = []
+_WORKER_CONFIG: list[_Prepared] = []
 
 
 def _close_worker_shms() -> None:
@@ -187,7 +189,7 @@ def _close_worker_shms() -> None:
     _WORKER_SHMS.clear()
 
 
-def _worker_init(config: _WorkerConfig) -> None:
+def _worker_init(config: _Prepared) -> None:
     _WORKER_CONFIG.clear()
     _WORKER_CONFIG.append(config)
     atexit.register(_close_worker_shms)
@@ -208,20 +210,20 @@ def _worker_scan_shm(args: tuple[str, int, int]) -> tuple[bool, bool, bool, bool
     is_ascii = buf.isascii()
     sens_hit = any(
         (not guard or guard in buf) and any(needle in buf for needle in group)
-        for guard, group in cfg.sensitive
+        for guard, group in cfg.ascii_sensitive_groups
     )
     if not sens_hit and not is_ascii and cfg.nonascii_sensitive:
         sens_hit = any(needle in buf for needle in cfg.nonascii_sensitive)
     gly_hit = False
-    if cfg.glyphs and not (cfg.glyphs_nonascii and is_ascii):
+    if cfg.glyphs and not (cfg.glyphs_require_nonascii and is_ascii):
         gly_hit = any(needle in buf for needle in cfg.glyphs)
     folded_hit = False
     name_hit = False
-    if cfg.reduced:
+    if cfg.reduced_needles:
         low = buf.lower()
-        if any(needle in low for needle in cfg.reduced):
+        if any(needle in low for needle in cfg.reduced_needles):
             folded_hit = bool(cfg.folded) and any(needle in low for needle in cfg.folded)
-            name_hit = bool(cfg.minimal_names) and any(needle in low for needle in cfg.minimal_names)
+            name_hit = bool(cfg.minimal_names_bytes) and any(needle in low for needle in cfg.minimal_names_bytes)
     return is_ascii, sens_hit, gly_hit, folded_hit, name_hit
 
 
@@ -230,8 +232,8 @@ def _worker_prescan_small(item: tuple[str, bytes]) -> tuple[str, Facts | None]:
     cfg = _WORKER_CONFIG[0]
     try:
         facts = _prescan_sequential(
-            blob, cfg.names, cfg.raw_sensitive, cfg.folded,
-            chunk_size=256 * 1024, glyphs=cfg.glyphs,
+            blob, cfg.names, cfg.sensitive, cfg.folded,
+            chunk_size=256 * 1024, glyphs=cfg.glyphs, _prepared=cfg,
         )
     except (OSError, EOFError, ValueError, zlib.error, UnsupportedScanError):
         return rel, None
@@ -270,6 +272,9 @@ def _prescan_parallel(blob: bytes, names: tuple[str, ...], sensitive: tuple[byte
         if name_hit:
             any_name = True
 
+    def needs_sequential() -> bool:
+        return any_nonascii or any_name or (any_cr and max_line_len > 1024 * 1024)
+
     try:
         with gzip.GzipFile(fileobj=io.BytesIO(blob), mode="rb") as source:
             while True:
@@ -277,6 +282,11 @@ def _prescan_parallel(blob: bytes, names: tuple[str, ...], sensitive: tuple[byte
                     slot, fut = pending.pop(0)
                     collect(fut.result())
                     free.append(slot)
+                # These candidates require complete serial replay from the
+                # original blob, including every gzip member and trailer. Stop
+                # adding speculative work but drain already-submitted slots.
+                if needs_sequential():
+                    break
                 slot = free.pop(0)
                 base = slot * slot_size
                 tlen = len(tail)
@@ -311,27 +321,12 @@ def _prescan_parallel(blob: bytes, names: tuple[str, ...], sensitive: tuple[byte
         shm.close()
         shm.unlink()
 
-    if any_nonascii or any_name or (any_cr and max_line_len > 1024 * 1024):
+    if needs_sequential():
         return _prescan_sequential(
             blob, names, sensitive, folded, chunk_size=256 * 1024, glyphs=glyphs, _prepared=plan,
         )
     pin_text = "" if (names and max_line_len <= 1024 * 1024) else None
     return Facts(False, any_sens or any_folded, pin_text, any_gly if glyphs else None)
-
-
-def _worker_config(plan: _Prepared, names: tuple[str, ...], sensitive: tuple[bytes, ...],
-                   folded: tuple[bytes, ...], glyphs: tuple[bytes, ...]) -> _WorkerConfig:
-    return _WorkerConfig(
-        sensitive=plan.ascii_sensitive_groups,
-        nonascii_sensitive=plan.nonascii_sensitive,
-        folded=folded,
-        minimal_names=plan.minimal_names_bytes,
-        reduced=plan.reduced_needles,
-        glyphs=glyphs,
-        glyphs_nonascii=plan.glyphs_require_nonascii,
-        names=names,
-        raw_sensitive=sensitive,
-    )
 
 
 def prescan(blob: bytes, names: tuple[str, ...], sensitive: tuple[bytes, ...],
@@ -349,14 +344,12 @@ def prescan(blob: bytes, names: tuple[str, ...], sensitive: tuple[bytes, ...],
     if not blob.startswith(b"\x1f\x8b"):
         raise ValueError("missing gzip header")
     plan = _prepared if _prepared is not None else _prepare(names, sensitive, folded, glyphs)
-    workers = min(12, os.process_cpu_count() or 1)
+    workers = _parallel_workers()
     if (len(blob) >= _PARALLEL_MIN_BYTES and chunk_size == 256 * 1024
-            and workers >= 2 and not plan.folded_has_empty
-            and not multiprocessing.current_process().daemon):
+            and workers >= 2 and not plan.folded_has_empty):
         ctx = multiprocessing.get_context("spawn")
-        cfg = _worker_config(plan, names, sensitive, folded, glyphs)
         with ProcessPoolExecutor(max_workers=workers, mp_context=ctx,
-                                 initializer=_worker_init, initargs=(cfg,)) as pool:
+                                 initializer=_worker_init, initargs=(plan,)) as pool:
             return _prescan_parallel(blob, names, sensitive, folded, glyphs, plan, pool, workers)
     return _prescan_sequential(blob, names, sensitive, folded, chunk_size=chunk_size,
                                glyphs=glyphs, _prepared=plan)
@@ -559,17 +552,8 @@ class Cache:
                      sensitive: tuple[bytes, ...], folded: tuple[bytes, ...], *,
                      glyphs: tuple[bytes, ...] = ()) -> None:
         """Warm the cache across many archives in one worker pool, skipping failures."""
-        raw_workers = os.environ.get("VOS_RETAINED_WORKERS", "").strip()
-        if raw_workers:
-            try:
-                workers = max(1, int(raw_workers))
-            except ValueError:
-                workers = 1
-        elif bool(os.environ.get("VOS_SELFTEST_WORKER")):
-            workers = 1
-        else:
-            workers = min(12, os.process_cpu_count() or 1)
-        if len(items) <= 1 or workers < 2 or multiprocessing.current_process().daemon:
+        workers = _parallel_workers()
+        if len(items) <= 1 or workers < 2:
             return
         key = (names, sensitive, folded, glyphs)
         plan = self._plans.get(key)
@@ -595,9 +579,8 @@ class Cache:
         small = [(rel, blob) for rel, blob in pending if len(blob) < _PARALLEL_MIN_BYTES]
         large = [(rel, blob) for rel, blob in pending if len(blob) >= _PARALLEL_MIN_BYTES]
         ctx = multiprocessing.get_context("spawn")
-        cfg = _worker_config(plan, names, sensitive, folded, glyphs)
         with ProcessPoolExecutor(max_workers=workers, mp_context=ctx,
-                                 initializer=_worker_init, initargs=(cfg,)) as pool:
+                                 initializer=_worker_init, initargs=(plan,)) as pool:
             if small:
                 small_map = dict(small)
                 for rel, facts in pool.map(_worker_prescan_small, small, chunksize=8):
