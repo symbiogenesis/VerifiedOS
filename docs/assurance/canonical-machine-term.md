@@ -299,6 +299,19 @@ The target binds the frozen profile and the model-side removals have landed, so 
 - **Proof openings.** The stock emitter omits explicit `Proof` openings and triggers Rocq 9.3.0's `missing-proof-command` diagnostic. Q35o's canonical candidate emits explicit openings in both files. The frozen comparison preserves their elaborated readings, and the strict replay compiles them without diagnostics on private support. This resolves F-484 for the candidate. Q35b still owes production-support compilation. [Frozen comparison](sail-rocq-emission.md#canonical-main-frozen-comparison) · [Strict replay](sail-rocq-emission.md#canonical-candidate-replay)
 - **The term's top-level loop is bounded.** A `$iftarget rocq` block in [the step file](../../model/model/postlude/step.sail) gives the model's top-level `loop` the termination measure 100 so that it can be emitted, so the term's `loop` runs at most that bound where the emulator's does not. The term defines no `step`; a consumer states its properties over `try_step`, the per-step entry point, or over the bounded loop by name.
 
+**Current HoldFast input.** At pin `8cb76e0`, the canonical source emission at
+the frozen hart-0 profile reproduces both stock output digests from the
+[December 4 candidate replay](../implementation/retained-evidence/q35-holdfast-canonical-20261204/manifest.json).
+The generation receipt and Q35 emitter preflight bind identical model
+sources, project, target and configuration. The tracked strict candidate
+compile and recursive kernel closure report success on these inputs, but
+their exact compiled objects were not located: the available native December
+4 retention contains a different source aggregate and different object
+digests. Q35d Stage 0 still needs the recovered or re-emitted and strictly
+compiled exact candidate before its separate entry-state harness can run.
+No new compile, closure or production qualification is claimed.
+[Current HoldFast canonical input binding](../implementation/retained-evidence/holdfast-canonical-input-8cb76e0-20261206/manifest.json), SHA256 `6f5a73d7f8ff48b7b4a50ab90715ef45c412dfa7536bdc809070747e11bf2b65`.
+
 ## 9. The whole-term compile refusal
 
 Compiling the untouched emitted canonical term (`rv64d.v`) against the earlier
