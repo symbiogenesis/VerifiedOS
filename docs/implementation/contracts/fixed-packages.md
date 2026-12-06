@@ -148,10 +148,13 @@ each IDL argument. It observes the sealed call to the checked entry, four
 disjoint objects and fresh stores to every descriptor field and represented
 backing byte. The short and overlap cases reach the body with 40-byte packet
 descriptors. The caller bounds the third packet descriptor to 32 bytes and
-the guard refuses it before a metadata load. Readiness repeats the caller
-checks on the report-bound retained traces. The exact package replay also
-checks the native ELFs and CAS. The installed import sentry, measured switcher
-and caller, and exact-image admission remain open. [Packet sequencing](../../../PLAN.md#sequencing)
+the guard refuses it before a metadata load. Readiness repeats the caller and
+[guard trace checks](../../../tools/vos/holdfast_packet_entry.py) on the
+report-bound retained traces. It independently matches the normalized trace
+digests, guard paths, fresh results and exit observations to the recorded
+replay. Only the exact package replay checks the native ELFs and CAS; retained
+trace words do not establish ELF identity. The installed import sentry,
+measured switcher and caller, and exact-image admission remain open. [Packet sequencing](../../../PLAN.md#sequencing)
 
 At `6e00873` the package replay matched all 3,248 executable bytes in each
 of the three development ELFs and at three first-class memory placements.

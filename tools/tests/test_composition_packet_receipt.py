@@ -185,6 +185,26 @@ def _retained_metadata() -> None:
                              "changed recipe bytes")
 
 
+def _retained_trace_observations() -> None:
+    bundle = ROOT / holdfast_pin.EVIDENCE_REL / "holdfast-q25ba-6e00873-20261205"
+    manifest = json.loads((bundle / "manifest.json").read_bytes())
+    active_report = (bundle / "protected-entry-report.json").read_bytes()
+    recorded = json.loads((bundle / "protected-entry-replay.json").read_bytes())
+
+    def observe(replay: dict[str, Any]) -> dict[str, object]:
+        return composition_packet_receipt._retained_trace_observations(
+            bundle, manifest, active_report, replay, CALL_LAYOUT_PATH.read_bytes())
+
+    observed = observe(recorded)
+    ensure(observed["development_guard_traces"] == recorded["cases"], "retained guard observations differ")
+    ensure(sorted(cast(dict[str, object], observed["development_caller_traces"])) == sorted(recorded["cases"]),
+           "retained traces are missing caller observations")
+    changed = copy.deepcopy(recorded)
+    changed["cases"]["short"]["retired"] += 1
+    _expect_packet_error("retained protected entry trace observations differs", lambda: observe(changed),
+                         "changed retained observation")
+
+
 def cases() -> list[Case]:
     return [
         Case("composition-packet-receipt-matched", _matched),
@@ -193,4 +213,5 @@ def cases() -> list[Case]:
         Case("composition-packet-receipt-payload-refused", _refuses_changed_payload),
         Case("composition-packet-receipt-stale-pin-refused", _refuses_wrong_active_pin),
         Case("composition-packet-receipt-retained-metadata", _retained_metadata),
+        Case("composition-packet-receipt-retained-trace-observations", _retained_trace_observations),
     ]

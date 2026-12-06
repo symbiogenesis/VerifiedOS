@@ -119,6 +119,10 @@ def _fixture_replays() -> None:
                    "retired": 8, "trace_digest": case["normalized_trace_digest"]}
             for name, case in record["cases"].items()
         }, "unexpected development replay verdict")
+        for name, case in record["cases"].items():
+            retained = holdfast_packet_entry.observe_retained_case(
+                name, case, (path.parent / f"{name}.sail.log").read_bytes())
+            ensure(retained == result["cases"][name], "retained trace disagrees with native observations")
 
 
 def _altered_trace_refuses(name: str, lines: list[str], expected: str) -> None:
@@ -145,6 +149,34 @@ def _guard_path_omissions_refuse() -> None:
     for name, length, omitted in (("truncated", 32, _BOUND_CHECK), ("truncated", 32, _REFUSAL + 4),
                                   ("short", 40, _REFUSAL - 4)):
         _altered_trace_refuses(name, _trace(length, omitted=omitted), "incomplete or unexpected retired guard path")
+
+
+def _retained_trace_refusals() -> None:
+    with tempfile.TemporaryDirectory(prefix="vos-packet-entry-retained-") as tmp:
+        directory = Path(tmp)
+        record = _record(directory)
+        case = record["cases"]["short"]
+        valid = (directory / "short.sail.log").read_bytes()
+
+        def refuses(candidate: dict[str, Any], raw: bytes, expected: str) -> None:
+            try:
+                holdfast_packet_entry.observe_retained_case("short", candidate, raw)
+            except ValueError as exc:
+                ensure(expected in str(exc), f"unexpected retained refusal: {exc}")
+            else:
+                raise AssertionError(f"retained trace did not refuse {expected}")
+
+        refuses(case, valid + b"\n", "SHA-256 mismatch")
+        refuses({**case, "normalized_trace_digest": "0" * 16}, valid, "normalized trace digest")
+        refuses({**case, "outcome": "different"}, valid, "expected entry result")
+        missing_verdict = valid.removesuffix(b"SUCCESS")
+        refuses({**case, "log_sha256": hashlib.sha256(missing_verdict).hexdigest()},
+                missing_verdict, "matching HTIF and simulator success")
+        incomplete = _trace(40, omitted=_REFUSAL - 4)
+        raw = "\n".join(incomplete).encode()
+        refuses({**case, "log_sha256": hashlib.sha256(raw).hexdigest(),
+                 "normalized_trace_digest": trace.commit_digest(incomplete).short_digest()},
+                raw, "incomplete or unexpected retired guard path")
 
 
 def _caller_trace_controls() -> None:
@@ -188,4 +220,5 @@ def cases() -> list[Case]:
     return [Case("holdfast-packet-entry-replays-bound-elf-and-trace", _fixture_replays),
             Case("holdfast-packet-entry-refuses-guard-memory-effect", _guard_read_refuses),
             Case("holdfast-packet-entry-refuses-omitted-guard-instructions", _guard_path_omissions_refuse),
+            Case("holdfast-packet-entry-retained-trace-refusals", _retained_trace_refusals),
             Case("holdfast-packet-caller-idl-and-initialization", _caller_trace_controls)]
