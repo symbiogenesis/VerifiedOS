@@ -1,0 +1,24 @@
+{
+  "files": {
+    "driver.py.txt": {
+      "bytes": 5705,
+      "encoding": "identity",
+      "path": "driver.py.txt",
+      "sha256": "c89a65b9fe45d106221566b12a45140b358db1bcb423c7b1e24380d10043e40f"
+    },
+    "report.json": {
+      "bytes": 35108,
+      "encoding": "identity",
+      "path": "report.json",
+      "sha256": "fe0da1505becd84d634ce949aecd8dee1f22b5a9209e08a27b9f9469add53c8c"
+    },
+    "typed.s.gz": {
+      "bytes": 380443,
+      "encoding": "gzip",
+      "path": "typed.s.gz",
+      "sha256": "dd7bc9e770fc489fb072dcbe11d810754c879758515a13a3c8b141eeae5d017f",
+      "stored_bytes": 53483,
+      "stored_sha256": "09f75deea36bd12e067613bfae3b0ce4a7546e1cdbe5cdba2ae8b1b3caae4bab"
+    }
+  }
+}

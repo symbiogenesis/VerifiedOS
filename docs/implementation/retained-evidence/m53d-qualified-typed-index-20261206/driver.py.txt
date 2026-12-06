@@ -1,0 +1,107 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Receipt-bound current uninstalled typed entry/tree compilation and stack audit."""
+import gzip
+import hashlib
+import json
+import re
+import runpy
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+root, work, compiler, export = (Path(value).resolve() for value in sys.argv[1:])
+work.mkdir(parents=True, exist_ok=False)
+export.mkdir(parents=True, exist_ok=False)
+sys.path.insert(0, str(root / "tools"))
+from vos import asm, compiler_diff, compiler_provenance, receipts
+
+source = root / "components/storage/src"
+headers = root / "components/storage/include"
+units = [source / "typed_entry.c", source / "typed_tree.c"]
+public_headers = [headers / "vos_typed_entry.h", headers / "vos_typed_tree.h"]
+reader = root / "docs/implementation/retained-evidence/m53d-typed-stack-20261129/stack.py.txt"
+previous = root / "docs/implementation/retained-evidence/m53d-typed-stack-20261129/stack.json"
+source_paths = [*units, *sorted(headers.glob("*.h")), reader, previous,
+                root / "tools/vos/asm.py", root / "tools/vos/compiler_diff.py",
+                root / "tools/vos/compiler_provenance.py"]
+
+def sha(data):
+    return hashlib.sha256(data).hexdigest()
+
+def identities():
+    return {str(path.relative_to(root)): receipts.digest(path) for path in source_paths}
+
+source_ids = identities()
+provenance, receipt_ids = compiler_provenance.read(compiler, root / compiler_provenance.LOCK)
+expected = set()
+for path in public_headers:
+    expected.update(re.findall(r"\bint\s+(vos_\w+)\s*\(", path.read_text(encoding="utf-8")))
+implemented = set()
+for path in units:
+    implemented.update(re.findall(r"(?m)^int\s+(vos_\w+)\s*\(", path.read_text(encoding="utf-8")))
+if not expected or expected != implemented:
+    raise ValueError("typed header/implementation entry sets differ")
+source_file = work / "typed.c"
+source_file.write_text('#include "typed_entry.c"\n#include "typed_tree.c"\n', encoding="utf-8")
+preprocessed = work / "typed.i"
+stream = work / "typed.s"
+flags = [str(compiler), "-Werror", "-fverifiedos-typed", "-DVOS_STORAGE_TARGET",
+         f"-I{source}", f"-I{headers}"]
+preprocess = [*flags, "-E", str(source_file), "-o", str(preprocessed)]
+compile_command = [*flags, "-S", str(preprocessed), "-o", str(stream)]
+report = {"scope": "Current closed typed index/entry unit; no installed stack or target execution",
+          "qualified_producer": True, "compiler_provenance": provenance,
+          "compiler_receipts_sha256": receipt_ids, "source_sha256": source_ids,
+          "preprocess_command": preprocess, "compile_command": compile_command,
+          "unity_source_sha256": receipts.digest(source_file), "public_entries": sorted(expected),
+          "passed": False}
+
+def run(command):
+    result = subprocess.run(command, cwd=work, capture_output=True, text=True, timeout=240, check=False)
+    return {"exit": result.returncode, "stdout": result.stdout, "stderr": result.stderr}
+
+try:
+    report["preprocess"] = run(preprocess)
+    if report["preprocess"]["exit"] != 0:
+        raise ValueError("preprocessor refused")
+    report["preprocessed_sha256"] = receipts.digest(preprocessed)
+    report["compile"] = run(compile_command)
+    if report["compile"]["exit"] != 0:
+        raise ValueError("qualified compiler refused")
+    assembly = stream.read_bytes()
+    report["assembly_sha256"] = sha(assembly)
+    assembler = asm.Assembler(compiler_diff.normalize(assembly.decode("utf-8")), stream.name)
+    sections, _, _ = assembler.assemble()
+    seen = {name for name in assembler.symbol_section if name.startswith("vos_")}
+    if seen != expected or any(assembler.symbol_section[name] != ".text" for name in seen):
+        raise ValueError("assembled typed public entries differ from current headers")
+    report["sections"] = {section.name: {"bytes": len(section.data), "sha256": sha(section.data)}
+                          for section in sections}
+    checker = runpy.run_path(str(reader))
+    functions = checker["analyze"](assembly.decode("utf-8"))
+    if seen != {name for name in functions if name.startswith("vos_")}:
+        raise ValueError("audited entries differ from assembly")
+    report["functions"] = functions
+    report["entry_bounds"] = {name: functions[name] for name in sorted(seen)}
+    report["call_edges"] = sum(len(row["calls"]) for row in functions.values())
+    report["tail_edges"] = sum(len(row["tail_calls"]) for row in functions.values())
+    report["controls"] = checker["controls"]()
+    report["prior_development_entry_peak_bytes"] = json.loads(previous.read_bytes())["entry_peak_bytes"]
+    if identities() != source_ids or not compiler_provenance.unchanged(receipt_ids):
+        raise ValueError("source or compiler receipts drifted during campaign")
+    if receipts.digest(compiler) != provenance["compiler_sha256"]:
+        raise ValueError("compiler changed during campaign")
+    (export / "typed.s.gz").write_bytes(gzip.compress(assembly, mtime=0))
+    report["passed"] = True
+except Exception as error:
+    report["diagnostic"] = str(error)
+finally:
+    report["driver_sha256"] = receipts.digest(Path(__file__))
+    (export / "report.json").write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    shutil.copyfile(__file__, export / "driver.py.txt")
+print(json.dumps({"passed": report["passed"], "diagnostic": report.get("diagnostic"),
+                  "entries": len(expected), "functions": len(report.get("functions", {})),
+                  "max": max(((row["peak_bytes"], name) for name, row in report.get("entry_bounds", {}).items()), default=None),
+                  "report": str(export / "report.json")}))
+raise SystemExit(0 if report["passed"] else 1)
