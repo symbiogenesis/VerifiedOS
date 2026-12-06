@@ -570,6 +570,24 @@ fixture inventory, unresolved placements, incompatible load layouts, missing,
 duplicate, undefined or substituted entry and HTIF symbols, and section headers
 that disagree with the physical loads.
 
+Use `--installed-assembly` for the stricter observation on the boot recipe's
+in-tree assembly route. It first checks the same full installed layout, then
+reads each image member's artifact from its exact bound byte snapshot as UTF-8
+assembly. The declared text/data placements and imported target entries (and the
+recipe-owned `tohost` address) supply its assembler environment. `_start` must
+name the first text byte in the assembled product; the assembled text and data
+bytes must equal their respective physical loads, including the absence of a
+load for an empty initializer. The read-only report includes the assembly
+artifact and entry, resolved imports, and exact text and initializer extents and
+digests, and rechecks the build binding after consuming the products. The
+focused `test --only test_composition_assembly` checks independent fixture bytes,
+changed assembly or loads, initializer presence and contents, import target,
+entry, and late input drift. This uses the existing assembler, not an independent
+instruction encoder; it does not establish higher-language source correspondence,
+production producer qualification, installed authority, authenticated boot,
+or admission. Both acceptance flags remain false. Non-assembly or partially
+placed build records continue to use the previous checks, not this mode.
+
 `composer promote INPUT` refuses the roster's incomplete members and the absent
 production admission implementation. M7.1a placement/image construction, M7.1b
 manifest admission and target execution, real producer/descriptor adapters,

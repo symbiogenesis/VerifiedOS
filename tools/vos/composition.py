@@ -16,7 +16,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast, override
 
-from vos import boot, composer, package_artifacts, receipts, source_bindings
+from vos import asm, boot, composer, package_artifacts, receipts, source_bindings
 from vos import image as elf_image
 from vos.jsonutil import unique_object
 from vos.schema import strict_integer_validator
@@ -758,6 +758,59 @@ def inspect_installed_layout(root: Path, source: str, record: object,
             "image": image, "build_record_sha256": digest(composer.canonical_bytes(record)),
             "entry": loads.entry, "tohost": tohost, "members": members, "reservations": inventory,
             "production_admission": False, "final_target_acceptance": False}
+
+
+def inspect_installed_assembly(root: Path, source: str, record: object,
+                               outputs: dict[str, bytes], graph: bytes,
+                               image: dict[str, str]) -> dict[str, object]:
+    """Reassemble the bound products using the recipe, then compare physical loads.
+
+    The selected route is [the in-tree assembler](../../docs/implementation/contracts/boot-roster.md#4-the-image-recipe).
+    This is a byte comparison, not an independent instruction encoder, source
+    correspondence proof or final roster verdict.
+    """
+    layout = inspect_installed_layout(root, source, record, outputs, graph, image)
+    checked = cast("dict[str, Any]", record)
+    recipe = json.loads(outputs["recipe-members.json"])["payload"]
+    snapshot = _path(root, image["path"]).read_bytes()
+    if digest(snapshot) != image["sha256"]:
+        raise CompositionError(f"stale source binding: {image['path']}")
+    loads = elf_image.read_fixed_loads(snapshot, allow_empty_loads=True)
+    loaded = {segment.address: segment.data for segment in loads.segments}
+    entries = {member["id"]: int(member["placement"]["text_base"], 16)
+               for member in recipe["members"]}
+    comparisons: list[dict[str, object]] = []
+    for member in recipe["members"]:
+        name = member["id"]
+        artifact = checked["artifacts"][member["artifact_slot"]]
+        data = _path(root, artifact["path"]).read_bytes()
+        if digest(data) != artifact["sha256"]:
+            raise CompositionError(f"stale source binding: {artifact['path']}")
+        placement = member["placement"]
+        resolved = {"tohost": int(recipe["tohost"], 16),
+                    **{symbol: entries[target] for symbol, target in member["imports"].items()}}
+        try:
+            unit = asm.Assembler(data.decode("utf-8"), artifact["path"],
+                                 text_base=entries[name], data_base=int(placement["data_base"], 16),
+                                 externals=resolved)
+            sections, symbols, entry = unit.assemble()
+        except (UnicodeError, asm.AsmError, ValueError, ArithmeticError) as error:
+            raise CompositionError(f"installed assembly: {name}: {error}") from error
+        if symbols.get("_start") != (".text", entries[name]) or entry != entries[name]:
+            raise CompositionError(f"installed assembly: {name}: _start must name the first text byte")
+        regions: dict[str, object] = {}
+        for kind, section in zip(("text", "data"), sections, strict=True):
+            expected = bytes(section.data)
+            if expected != loaded.get(section.addr, b""):
+                raise CompositionError(f"installed assembly: {name} {kind} bytes differ from physical load")
+            regions[kind] = {"base": section.addr, "bytes": len(expected),
+                             "sha256": digest(expected)}
+        comparisons.append({"member": name, "artifact": artifact, "entry": entry,
+                            "resolved_imports": resolved, **regions})
+    # Check input identities again after all product bytes were consumed. The
+    # report does not claim that these host reads form an atomic snapshot.
+    validate_build_record(root, source, record, outputs, graph, image)
+    return {**layout, "kind": "installed-assembly-observation", "assembly": comparisons}
 
 
 def require_production(root: Path, source: str = EXAMPLE) -> None:
