@@ -16,7 +16,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast, override
 
-from vos import boot, composer, receipts, source_bindings
+from vos import boot, composer, package_artifacts, receipts, source_bindings
 from vos import image as elf_image
 from vos.jsonutil import unique_object
 from vos.schema import strict_integer_validator
@@ -655,6 +655,34 @@ def validate_build_record(root: Path, source: str, record: object,
         raise CompositionError("build record: substituted binding or derivation reference")
 
 
+def _verify_installed_symbols(snapshot: bytes, loads: elf_image.FixedElfLoads,
+                              expected: list[tuple[str, str, int, int]]) -> None:
+    """Bind the declared symbols to the exact sections and physical load bytes."""
+    try:
+        sections, names, symbols = package_artifacts._elf_symbols(snapshot)
+    except package_artifacts.PackageError as error:
+        raise CompositionError(f"installed layout: {error}") from error
+    by_base = {segment.address: segment for segment in loads.segments}
+    for symbol, section_name, address, flags in expected:
+        section_label = section_name.encode() + b"\0"
+        homes = [(index, section) for index, section in enumerate(sections)
+                 if names.startswith(section_label, section[0])]
+        if len(homes) != 1:
+            raise CompositionError(f"installed layout: missing or ambiguous section {section_name}")
+        (index, section), = homes
+        load = by_base[address]
+        if (section[1] != elf_image.SHT_PROGBITS or section[2] != flags
+                or section[3] != address or section[5] != len(load.data)
+                or not snapshot.startswith(load.data, section[4])):
+            raise CompositionError(f"installed layout: section {section_name} differs from its physical load")
+        definitions = [(info, at, value) for name, info, at, value in symbols if name == symbol.encode()]
+        if len(definitions) != 1:
+            raise CompositionError(f"installed layout: missing or ambiguous symbol {symbol}")
+        (info, at, value), = definitions
+        if info & 15 not in (0, 1, 2, 5) or at != index or value != address:
+            raise CompositionError(f"installed layout: symbol {symbol} differs from its declared entry or window")
+
+
 def inspect_installed_layout(root: Path, source: str, record: object,
                              outputs: dict[str, bytes], graph: bytes,
                              image: dict[str, str]) -> dict[str, object]:
@@ -678,14 +706,18 @@ def inspect_installed_layout(root: Path, source: str, record: object,
     # checked projections. A nonempty load has exactly one reserved home.
     reservations: dict[int, tuple[str, int, int, bool]] = {}
     members: list[dict[str, Any]] = []
+    expected_symbols: list[tuple[str, str, int, int]] = []
     for member in recipe["members"]:
         name = member["id"]
         placement = member["placement"]
         if placement is None or member["entry"] is None:
             raise CompositionError(f"installed layout: unresolved {name} placement or entry")
         entry = int(placement["text_base"], 16)
+        entry_symbol = f"{name}.{member['entry']}"
+        expected_symbols.append((entry_symbol, f".text.{name}", entry,
+                                 elf_image.SHF_ALLOC | elf_image.SHF_EXECINSTR))
         members.append({"member": name, "artifact": checked["artifacts"][member["artifact_slot"]],
-                        "declared_entry": entry})
+                        "declared_entry": entry, "entry_symbol": entry_symbol})
         for kind, flags in (("text", elf_image.PF_R | elf_image.PF_X),
                             ("data", elf_image.PF_R | elf_image.PF_W)):
             base = int(placement[f"{kind}_base"], 16)
@@ -693,6 +725,7 @@ def inspect_installed_layout(root: Path, source: str, record: object,
     if recipe["tohost"] is None:
         raise CompositionError("installed layout: unresolved tohost placement")
     tohost = int(recipe["tohost"], 16)
+    expected_symbols.append(("tohost", ".htif", tohost, elf_image.SHF_ALLOC | elf_image.SHF_WRITE))
     graph_placement = recipe["graph_placement"]
     graph_base = int(graph_placement["base"], 16)
     reservations[tohost] = ("tohost", boot.HTIF_BYTES, elf_image.PF_R | elf_image.PF_W, True)
@@ -717,12 +750,13 @@ def inspect_installed_layout(root: Path, source: str, record: object,
             raise CompositionError(f"installed layout: missing required load for {name}")
         inventory.append({"name": name, "base": base, "reserved_bytes": size,
                           "flags": flags, "loaded": observed.get(base)})
+    _verify_installed_symbols(snapshot, loads, expected_symbols)
     # Recheck that the physical snapshot and all build inputs remain bound when
     # reporting the inventory, without changing the saved build record.
     validate_build_record(root, source, record, outputs, graph, image)
     return {"schema_version": 1, "kind": "installed-layout-observation",
             "image": image, "build_record_sha256": digest(composer.canonical_bytes(record)),
-            "entry": loads.entry, "members": members, "reservations": inventory,
+            "entry": loads.entry, "tohost": tohost, "members": members, "reservations": inventory,
             "production_admission": False, "final_target_acceptance": False}
 
 
