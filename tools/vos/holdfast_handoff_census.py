@@ -127,8 +127,13 @@ def _require(condition: bool, message: str) -> None:
 def _mapping(value: object, label: str) -> Mapping[str, object]:
     _require(isinstance(value, Mapping), f"{label} must be an object")
     mapped = cast(Mapping[object, object], value)
-    _require(all(isinstance(key, str) for key in mapped), f"{label} must have string keys")
-    return cast(Mapping[str, object], mapped)
+    result: dict[str, object] = {}
+    for key, item in mapped.items():
+        if isinstance(key, str):
+            result[key] = item
+        else:
+            _require(False, f"{label} must have string keys")
+    return result
 
 
 def _module_path(stem: str) -> str:
