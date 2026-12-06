@@ -143,14 +143,14 @@
   "revision": "faab8f01a17d0b474c9eddab08dec7a315848cd9",
   "route_replays": {
     "native_ir": {
-      "path": "holdfast-native-ir-6e00873-20261206/manifest.json",
-      "sha256": "9790f27876234c6b6a442fc9fb5a3e29163c321bba368340ee9342887b07fc6c"
+      "path": "holdfast-native-ir-faab8f0-20261206/manifest.json",
+      "sha256": "946437e08347eae1dc6363230aec96193f1b97fe4840dd7cffec3e285e0cd139"
     },
     "packet_package": {
-      "path": "holdfast-packet-package-6e00873-20261206/manifest.json",
-      "sha256": "b4e4bd5103703d53aace07db50987b9754d9d3ac8857736bbad568f1be94d2a4"
+      "path": "holdfast-packet-package-faab8f0-20261206/manifest.json",
+      "sha256": "3f647ff483cba8c067395bdbeee667dbf889cf53d7c742542334f9ea5a177ae9"
     },
-    "revision": "6e00873d5fe0a85ffd954e099cc71fa6cfb75660"
+    "revision": "faab8f01a17d0b474c9eddab08dec7a315848cd9"
   },
   "schema": "verifiedos-holdfast-pin/1"
 }
