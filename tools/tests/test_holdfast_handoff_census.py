@@ -74,6 +74,8 @@ def _reviewed_and_historical() -> None:
 
 
 def _inventory_refusals() -> None:
+    _refuses(lambda h, _: h.update({"local_producers": []}), "local_producers must be an object")
+    _refuses(lambda h, _: h["local_producers"].update({1: {}}), "local_producers must have string keys")
     _refuses(lambda h, _: h["local_producers"].pop("Q25fg"), "item inventory")
     _refuses(lambda h, _: h["local_producers"].update({"Q25zz": h["local_producers"]["Q25fg"]}), "item inventory")
     _refuses(lambda h, _: h["local_producers"]["Q25bi"].update({"item": "Q25bg"}), "Q25bi item")

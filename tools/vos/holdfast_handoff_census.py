@@ -10,7 +10,7 @@ expectation; a changed revision cannot turn off these checks.
 
 import re
 from collections.abc import Mapping
-from typing import Final
+from typing import Final, cast
 
 # The historical handoff revisions already supported by the readiness reader.
 # A new revision is not historical merely because its evidence lacks a field.
@@ -125,9 +125,10 @@ def _require(condition: bool, message: str) -> None:
 
 
 def _mapping(value: object, label: str) -> Mapping[str, object]:
-    if not isinstance(value, Mapping):
-        raise ValueError(f"HoldFast handoff census: {label} must be an object")
-    return value
+    _require(isinstance(value, Mapping), f"{label} must be an object")
+    mapped = cast(Mapping[object, object], value)
+    _require(all(isinstance(key, str) for key in mapped), f"{label} must have string keys")
+    return cast(Mapping[str, object], mapped)
 
 
 def _module_path(stem: str) -> str:
