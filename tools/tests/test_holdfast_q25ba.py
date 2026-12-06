@@ -404,7 +404,7 @@ def _classifier_frame_extension() -> None:
         (candidate(statements, heading=prefix.replace(closed, b"Axioms:\n", 1)), "inventory is not exactly closed"),
     ):
         changed_receipt, changed_log = altered
-        _refuse(lambda: check(before, after, digest, previous, changed_receipt, prior_log, changed_log), expected)
+        _refuse(lambda receipt=changed_receipt, log=changed_log: check(before, after, digest, previous, receipt, prior_log, log), expected)
 
 
 def cases() -> list[Case]:

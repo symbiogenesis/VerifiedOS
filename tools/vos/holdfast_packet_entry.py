@@ -71,7 +71,7 @@ def _read_bound(path: Path, expected: object) -> bytes:
 
 
 def _producer_path(value: object, label: str) -> PurePosixPath:
-    if not isinstance(value, str):
+    if not isinstance(value, str) or not value:
         raise ValueError(f"{label}: missing producer path")
     path = PurePosixPath(value)
     if not path.is_absolute() or value.startswith("//") or ".." in path.parts or str(path) != value:

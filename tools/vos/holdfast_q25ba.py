@@ -9,6 +9,7 @@ import re
 import sys
 import zlib
 from collections.abc import Mapping
+from itertools import pairwise
 from pathlib import Path
 from typing import Any, Final, cast
 
@@ -125,7 +126,7 @@ def _classifier_statement_blocks(receipt: Mapping[str, Any], raw: bytes, revisio
              and headings[0].start() == 0, "classifier printed statement inventory differs")
     _require(_sha256(statements) == classifier["statements_sha256"], "classifier statement digest differs")
     boundaries = [match.start() for match in headings] + [len(statements)]
-    return [statements[start:end] for start, end in zip(boundaries[:-1], boundaries[1:], strict=True)], stderr
+    return [statements[start:end] for start, end in pairwise(boundaries)], stderr
 
 
 def validate_classifier_frame_extension(
