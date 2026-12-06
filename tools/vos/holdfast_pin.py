@@ -325,16 +325,23 @@ def _render_pin_region(
             f"[Packet-validator development replay at `{short}`]({EVIDENCE_REL}/{entry['path']}), "
             f"SHA256 `{entry['sha256']}`."
         )
+        parser_changes = comp.get("generated_parser_changes", {})
+        parser_match = "parser outputs, "
+        if parser_changes:
+            parser_match = "parser interface, " if "lexer.ml" in parser_changes else "lexer and parser interface, "
         p2 = (
             f"The compiler-backed Q25ba replay matches `{prev_short}` on all {elf_count} development ELFs, "
             f"{call_count} call observations, normalized Sail traces, {gallina_clause} "
-            f"{'lexer and parser interface, ' if comp.get('generated_parser_changes') else 'parser outputs, '}"
+            f"{parser_match}"
             "lowered C, Clight and assembly. Proof statements and assumption readings match. "
             f"The replay checks {exports} first-slice exports without solver-trusted obligations, "
             f"and {classifier_count} classifier theorems and {layout_count} layout and guard theorems with {axiom_clause}."
         )
-        if comp.get("generated_parser_changes"):
-            p2 += " The Menhir grammar refactor changes the generated parser implementation."
+        if parser_changes:
+            if "lexer.ml" in parser_changes:
+                p2 += " The reviewed diagnostics change the generated lexer and parser implementations."
+            else:
+                p2 += " The Menhir grammar refactor changes the generated parser implementation."
         if comp.get("codegen_changes"):
             p2 = (
                 f"The compiler-backed Q25ba replay matches `{prev_short}` on all {elf_count} development ELFs, "
@@ -467,6 +474,11 @@ def _render_pin_region(
         syntax_clause = ""
         if qual.get("source_example_changes"):
             syntax_clause = " The replay binds the canonical effect syntax and regenerated copy-service Gallina."
+        if qual.get("reviewed_adapter_changes"):
+            syntax_clause += (
+                " The reviewed extent-disjointness lowering changes the adapted C and assembly; "
+                "the frozen service and caller observations and independent footprint controls still match."
+            )
         return (
             f"At `{short}`, Q25bb reproduces the {prepared} frozen `498127d6` preparation outputs and passes strict C17 syntax. "
             f"All {elfs} ELFs, normalized Sail traces and {exits} native-to-target exits match `{prev_short}`. "
