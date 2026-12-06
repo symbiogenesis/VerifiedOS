@@ -1,0 +1,57 @@
+{
+  "artifact": "faa71764057cac06848b315c4970a256e7e379d55eae19583cbfce301c8ac7da",
+  "call_layout_sha256": "75de0e4f2531e678deca358708e4e086984c332f37082b444369d1f864c382b0",
+  "cas_objects": {
+    "47bffbe4d17d3a14680d78e2a74611b637b24837fdc1976912f33cd38e63b104": 11005,
+    "6d6c6600957a802e5c9e5a543bd91badb0c90fb9f61d0ca5dce8ed3edff19609": 3248,
+    "a84e0f42579fe7b89189f336a6be650b6c86b1901c39c444b8413c35367bdd79": 25187,
+    "e27f3499b2cec00a368905cc8d844828d9bcc5e1c689f31d676be7707c69d9ef": 22413,
+    "e670a3ec82cdbe87c54a38f5225c0063979464e3504a2fa615268428cc25fd20": 19448
+  },
+  "checked_code_bases": [
+    2147483648,
+    2148532224,
+    2151677952
+  ],
+  "configuration_sha256": "7ff6f9dec6fbe0c164d52eea4862cc2cd29fd5d73fe59f498ca6011a1b6f88c2",
+  "image": {
+    "path": "out/holdfast-route/active-composed/packet.elf",
+    "sha256": "c054464a1735453f8566afda301d3a715bceeb92e55298e24572ff60401c9bf8"
+  },
+  "installed_wiring": "pending-import-sentry-and-caller-derivation",
+  "pin_revision": "d52b107d1c88472550222fc8b609388a6b385e6a",
+  "producer_revision": "d52b107d1c88472550222fc8b609388a6b385e6a",
+  "production_admission": false,
+  "protected_entry_replay": {
+    "cases": {
+      "overlap": {
+        "outcome": "FramingShort",
+        "packet_capability_length": 40,
+        "retired": 354,
+        "trace_digest": "73f0e3b4c711e4c7"
+      },
+      "short": {
+        "outcome": "FramingShort",
+        "packet_capability_length": 40,
+        "retired": 292,
+        "trace_digest": "d7ab3a94d451c798"
+      },
+      "truncated": {
+        "outcome": "descriptor-refused",
+        "packet_capability_length": 32,
+        "retired": 164,
+        "trace_digest": "a46cd0115397c4ef"
+      }
+    },
+    "producer_revision": "d52b107d1c88472550222fc8b609388a6b385e6a",
+    "report_sha256": "09125bcbb81de4070ebfff3ab4f5c1ef1cfc7dd05b08389509b9a817dcfdc396",
+    "scope": "compiled-development-protected-packet-entry"
+  },
+  "protected_report_sha256": "09125bcbb81de4070ebfff3ab4f5c1ef1cfc7dd05b08389509b9a817dcfdc396",
+  "receipt_sha256": "060d16302fd86534e21f81a852f50f4ab12f069b378371005b3f757ff26184a3",
+  "recipe_sha256": "c0f2bbe9a8a286d9c9b40ee723f46ae492ff9abf6d3505cf790d245d83ead773",
+  "rx_bytes": 3248,
+  "rx_sha256": "6d6c6600957a802e5c9e5a543bd91badb0c90fb9f61d0ca5dce8ed3edff19609",
+  "scope": "active-holdfast-development-packet-package",
+  "status": "matched"
+}
