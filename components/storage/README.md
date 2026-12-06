@@ -459,12 +459,25 @@ reset and reopen.
 The installed storage source closure uses the same canonical typed node, key,
 extent and tree routines for both volumes. The preparation step removes the
 mutable typed-operation table and makes those calls direct, keeping the
-existing typed format and reopen entry points as the only public choices.
-Acceptance at this source boundary requires unchanged wire bytes, publication,
-reopen, compaction, lookup and crash-cut decisions in the existing native
-storage controls. The durability callback remains a separate seam: this step
-neither supplies its installed target binding nor a protected crypto entry,
-qualified purecap execution or C-to-Gallina refinement.
+existing typed format and reopen interfaces. The target-style typed PIO
+route selects `VOS_STORAGE_FIXED_TYPED_PIO` (also selected by
+`VOS_STORAGE_TARGET`) and uses a direct call to the ordered PIO persistence
+adapter instead of a mutable function pointer. The store and adapter must name
+each other. Reservation, publication and snapshot retention refuse before
+changing state when either binding is absent; the effect boundary rechecks the
+same binding. Native builds retain the optional typed and numeric callbacks
+for their reference controls, and the fixed typed source route does not
+qualify numeric dispatch.
+
+`python tools/run.py test --only storage_typed_device` in the guest lane builds
+the callback and fixed-dispatch variants, checks identical two-volume crash
+prefix outcomes, and compares the complete initial and ordered publication
+bytes. The fixed variant additionally checks both missing binding directions
+at reservation, publication and snapshot retention. The native publication
+controls (`test --only storage_publish`) retain the existing callback
+behavior. This source checkpoint supplies neither an installed target
+binding nor protected crypto entry, full purecap execution or C-to-Gallina
+refinement.
 
 [Authenticated publication](src/storage_publish.c) now writes fixed
 eight-byte labels as little-endian scalar words. Its checkpoint and frame

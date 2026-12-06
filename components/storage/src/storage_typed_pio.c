@@ -133,6 +133,33 @@ static int persist(void *context, const struct vos_storage_typed_medium *medium)
            vos_storage_pio_flush(pio->device) == VOS_STORAGE_PIO_OK;
 }
 
+static int bound_to(const struct vos_storage_typed_pio *pio,
+                    const struct vos_storage_typed_store *store)
+{
+    if (pio == NULL || store == NULL || !store->open ||
+        pio->bound_store != store || store->persistence != pio) {
+        return 0;
+    }
+#ifdef VOS_STORAGE_FIXED_TYPED_PIO
+    return 1;
+#else
+    return store->persist == persist;
+#endif
+}
+
+#ifdef VOS_STORAGE_FIXED_TYPED_PIO
+int vos_storage_typed_pio_bound(const struct vos_storage_typed_store *store)
+{
+    return store != NULL && bound_to(store->persistence, store);
+}
+
+int vos_storage_typed_pio_persist_bound(struct vos_storage_typed_store *store)
+{
+    return vos_storage_typed_pio_bound(store) && store->medium != NULL &&
+           persist(store->persistence, store->medium);
+}
+#endif
+
 int vos_storage_typed_open_pio(
     struct vos_storage_typed_pio *pio, struct vos_storage_typed_medium *medium,
     struct vos_storage_typed_store *store, struct vos_crypto_core *crypto,
@@ -176,11 +203,18 @@ int vos_storage_typed_open_pio(
     const size_t extent_offset = layouts[index].extents.first_block * block_bytes;
     copy_bytes(pio->extent_backing, pio->snapshot + extent_offset, pio->extent_length);
     const uint64_t base = part->first_block + layouts[index].extents.first_block;
-    if (!recover_extent_boundary(pio, store, base, block_bytes) ||
-        !vos_storage_typed_attach_persistence(store, persist, pio)) {
+    if (!recover_extent_boundary(pio, store, base, block_bytes)) {
         store->open = 0u;
         return 0;
     }
+#ifdef VOS_STORAGE_FIXED_TYPED_PIO
+    store->persistence = pio;
+#else
+    if (!vos_storage_typed_attach_persistence(store, persist, pio)) {
+        store->open = 0u;
+        return 0;
+    }
+#endif
     pio->bound_store = store;
     pio->staged_extent_generation = 0u;
     return 1;
@@ -191,8 +225,7 @@ int vos_storage_typed_read_pio(
     uint64_t caller_domain, const struct vos_storage_typed_key *key,
     uint8_t *plaintext_out, size_t plaintext_capacity, size_t *length_out)
 {
-    if (pio == NULL || store == NULL || !store->open || pio->bound_store != store ||
-        store->persist != persist || store->persistence != pio ||
+    if (!bound_to(pio, store) ||
         key == NULL || length_out == NULL) {
         return 0;
     }
@@ -249,9 +282,7 @@ int vos_storage_typed_reserve_pio(
     uint64_t caller_domain, const struct vos_storage_typed_tx_spec *spec,
     const struct vos_storage_typed_pio_payload *payloads, size_t payload_count)
 {
-    if (pio == NULL || store == NULL || !store->open || pio->bound_store != store ||
-        store->persist != persist ||
-        store->persistence != pio || store->attempt.reserved || spec == NULL ||
+    if (!bound_to(pio, store) || store->attempt.reserved || spec == NULL ||
         payloads == NULL || payload_count == 0u || payload_count > VOS_STORAGE_MAX_BATCH ||
         !((spec->op_kind == VOS_STORAGE_OP_INSERT && payload_count == 1u) ||
           (spec->op_kind == VOS_STORAGE_OP_INSERT_BATCH && payload_count == spec->entry_count))) {
