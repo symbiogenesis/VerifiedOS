@@ -1,0 +1,18 @@
+{
+  "files": {
+    "model-build.json.gz": {
+      "bytes": 1011971,
+      "encoding": "gzip",
+      "path": "model-build.json.gz",
+      "sha256": "49e7b3f1dbdd914ca224bfab4a2e0413b5b68402257298eec4dee11a6f15521b",
+      "stored_bytes": 159173,
+      "stored_sha256": "68d911be12bdb8ba58adbae41c7b276b704f8b2a57bd3efbd974807e39d769f2"
+    },
+    "report.json": {
+      "bytes": 136256,
+      "encoding": "identity",
+      "path": "report.json",
+      "sha256": "873a3a2b5a383947229021bbd576f148875e98879c782c2b84784fb70ff42ea1"
+    }
+  }
+}
