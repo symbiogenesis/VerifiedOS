@@ -126,11 +126,12 @@ the first-slice and copy-service evaluations during that work.
 
 ### VerifiedOS inputs for native IR review
 
-At pilot pin `8cb76e0`, both release clients reproduce the Stage 0 IR exports,
-qualification report and independent observations from `6d4c8a2`. The client
+At pilot pin `d52b107`, both release clients reproduce the Stage 0 IR exports,
+qualification report and independent observations from `8cb76e0`. The client
 IR, source and reviewed target-input digests match. The receipt binds those
 inputs to the new Q25ba manifest and HoldFast handoff identities. The
 independent reader records the calls and parameter slots in each function.
+[Prior replay at `8cb76e0`](../retained-evidence/holdfast-native-ir-8cb76e0-20261206/manifest.json), SHA256 `8256d1cbcf4ed866819941d57cf1e86ffd6d0a91cca2a75bc3a122771c630dde`.
 [Prior replay at `6d4c8a2`](../retained-evidence/holdfast-native-ir-6d4c8a2-20261206/manifest.json), SHA256 `a1f91d7431993fd700f97b048b3ec090586dc9918aeb472f598abe3f56969d33`.
 [Prior replay at `faab8f0`](../retained-evidence/holdfast-native-ir-faab8f0-20261206/manifest.json), SHA256 `946437e08347eae1dc6363230aec96193f1b97fe4840dd7cffec3e285e0cd139`.
 [Prior replay at `6e00873`](../retained-evidence/holdfast-native-ir-6e00873-20261206/manifest.json), SHA256 `9790f27876234c6b6a442fc9fb5a3e29163c321bba368340ee9342887b07fc6c`.
@@ -165,7 +166,7 @@ This is a structural check against the selected fragment, not a termination
 or semantic interpretation proof. The raw IR stays in native build storage.
 [Independent reader](../../../tools/vos/holdfast_native_ir.py) ·
 [External HoldFast containment](../../../THIRD-PARTY.md#used-by-the-build-not-conveyed) ·
-[Q25dd Stage 0 replay at `8cb76e0`](../retained-evidence/holdfast-native-ir-8cb76e0-20261206/manifest.json), SHA256 `8256d1cbcf4ed866819941d57cf1e86ffd6d0a91cca2a75bc3a122771c630dde`.
+[Q25dd Stage 0 replay at `d52b107`](../retained-evidence/holdfast-native-ir-d52b107-20261206/manifest.json), SHA256 `a3ecb857eddbaba5ef1873013c5b22ea06ffddc491073570b2d7193cab7f98d1`.
 
 Offline verification checks the observations against the active Q25ba handoff
 and reviewed target identities. Stale revisions, changed target inputs,
