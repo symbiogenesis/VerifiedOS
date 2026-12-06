@@ -478,8 +478,10 @@ def _check_q25bb_adapter_outputs(
                   **{name: compiler[name] for name in assembly_fields}}
         _require(all(replay[name] == values[name] for name in adapter_fields),
                  "Q25bb revised adapter replay does not bind the client outputs")
-        return {**values, **{name: lowered[name] for name in lowering_fields},
-                "lowered_c_bytes": qualification["measurements"]["lowered_c_bytes"]}
+        return cast("dict[str, str | int]", {
+            **values, **{name: lowered[name] for name in lowering_fields},
+            "lowered_c_bytes": qualification["measurements"]["lowered_c_bytes"],
+        })
 
     old_values, values = fields(previous), fields(current)
     for name, expected in _Q25BB_ADAPTER_CHANGES.items():

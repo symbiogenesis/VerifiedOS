@@ -643,7 +643,7 @@ def _diagnostic_parser_and_client_transition() -> None:
 
     path = holdfast_pin_replay._DIAGNOSTIC_ELABORATOR_PATH
     old_digest, new_digest = holdfast_pin_replay._DIAGNOSTIC_ELABORATOR_DIGESTS
-    old_closure = {field: "0" * 64 for field in holdfast_pin_replay._Q25BB_CLIENT_CLOSURE}
+    old_closure = dict.fromkeys(holdfast_pin_replay._Q25BB_CLIENT_CLOSURE, "0" * 64)
     old_closure[path] = old_digest
     new_closure = old_closure | {path: new_digest}
     closure_check = holdfast_pin_replay._check_q25bb_client_closure
@@ -697,7 +697,7 @@ def _reviewed_q25bb_adapter_transition() -> None:
             damaged["frozen_c_client"]["compcert"]["assembly_sha256"] = "0" * 64
         elif label == "footprint":
             damaged["revised_adapter_target_replay"]["footprint_controls"]["positive"]["passed"] = False
-        elif label == "source":
+        else:
             damaged["source_example"]["gallina_sha256"] = "0" * 64
         try:
             check(before, target, previous, damaged)
