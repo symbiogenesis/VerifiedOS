@@ -619,6 +619,94 @@ def _guarded_quantifier_transition_refuses_substitutions() -> None:
         raise AssertionError("unreviewed syntax change accepted")
 
 
+def _diagnostic_parser_and_client_transition() -> None:
+    before, after = holdfast_pin_replay._DIAGNOSTIC_REVISIONS
+    digests = holdfast_pin_replay._DIAGNOSTIC_PARSER_DIGESTS
+    old = {name: pair[0] for name, pair in digests.items()}
+    new = {name: pair[1] for name, pair in digests.items()}
+    parser_check = holdfast_pin_replay._check_generated_parser_digests
+    ensure(set(parser_check(before, after, old, new)) == {"lexer.ml", "parser.ml"},
+           "reviewed diagnostic parser transition refused")
+    ensure(parser_check(after, "0" * 40, new, new) == {}, "later unchanged parser refused")
+    for target, left, right in (
+        (after, old, new | {"lexer.ml": old["lexer.ml"]}),
+        (after, old | {"parser.mli": "0" * 64}, new | {"parser.mli": "0" * 64}),
+        (after, old, {"lexer.ml": new["lexer.ml"], "parser.ml": new["parser.ml"]}),
+        ("0" * 40, old, new),
+    ):
+        try:
+            parser_check(before, target, left, right)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("unreviewed or incomplete diagnostic parser transition accepted")
+
+    path = holdfast_pin_replay._DIAGNOSTIC_ELABORATOR_PATH
+    old_digest, new_digest = holdfast_pin_replay._DIAGNOSTIC_ELABORATOR_DIGESTS
+    old_closure = {field: "0" * 64 for field in holdfast_pin_replay._Q25BB_CLIENT_CLOSURE}
+    old_closure[path] = old_digest
+    new_closure = old_closure | {path: new_digest}
+    closure_check = holdfast_pin_replay._check_q25bb_client_closure
+    ensure(closure_check(before, after, old_closure, new_closure)
+           == {path: {"previous_sha256": old_digest, "current_sha256": new_digest}},
+           "reviewed diagnostic helper transition refused")
+    ensure(closure_check(after, "0" * 40, new_closure, new_closure) == {}, "later unchanged closure refused")
+    for target, candidate in (
+        (after, old_closure),
+        (after, new_closure | {holdfast_pin_replay._Q25BB_CLIENT_CLOSURE[0]: "1" * 64}),
+        ("0" * 40, new_closure),
+    ):
+        try:
+            closure_check(before, target, old_closure, candidate)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("unreviewed client helper transition accepted")
+
+
+def _reviewed_q25bb_adapter_transition() -> None:
+    before, after = holdfast_pin_replay._DIAGNOSTIC_REVISIONS
+    retained = _ROOT / holdfast_pin.EVIDENCE_REL / "holdfast-q25bb-pin-483efb3-20261205"
+    previous = json.loads((retained / "holdfast-qualification.json").read_text(encoding="utf-8"))
+    candidate = deepcopy(previous)
+    changes = holdfast_pin_replay._Q25BB_ADAPTER_CHANGES
+    for name, (_, new) in changes.items():
+        if name == "adapter_sha256":
+            candidate["frozen_c_client"][name] = new
+            candidate["revised_adapter_target_replay"][name] = new
+        elif "assembly_" in name:
+            candidate["frozen_c_client"]["compcert"][name] = new
+            candidate["revised_adapter_target_replay"][name] = new
+        elif name == "lowered_c_bytes":
+            candidate["measurements"][name] = new
+        else:
+            candidate["source_example"]["lowered_receipt"][name] = new
+    check = holdfast_pin_replay._check_q25bb_adapter_outputs
+    ensure(check(before, after, previous, candidate)
+           == {name: {"previous": a, "current": b} for name, (a, b) in changes.items()},
+           "reviewed adapter transition refused")
+    ensure(check(after, "0" * 40, candidate, candidate) == {}, "unchanged later adapted output refused")
+    for label in ("wrong_revision", "stale_outputs", "assembly", "footprint", "source"):
+        target = after
+        damaged = deepcopy(candidate)
+        if label == "wrong_revision":
+            target = "0" * 40
+        elif label == "stale_outputs":
+            damaged = deepcopy(previous)
+        elif label == "assembly":
+            damaged["frozen_c_client"]["compcert"]["assembly_sha256"] = "0" * 64
+        elif label == "footprint":
+            damaged["revised_adapter_target_replay"]["footprint_controls"]["positive"]["passed"] = False
+        elif label == "source":
+            damaged["source_example"]["gallina_sha256"] = "0" * 64
+        try:
+            check(before, target, previous, damaged)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError(f"unreviewed adapter transition accepted: {label}")
+
+
 def _copy_live_id_law_transition() -> None:
     before, after = holdfast_pin_replay._GUARDED_QUANTIFIER_REVISIONS
     retained = _ROOT / holdfast_pin.EVIDENCE_REL / "holdfast-q25bb-pin-3969cf3-20261204"
@@ -809,6 +897,8 @@ def cases() -> list[Case]:
         Case("holdfast-pin-cli-forwards-fresh-flag", _cli_forwards_fresh_flag),
         Case("holdfast-pin-effect-syntax-refuses-substitutions", _effect_syntax_replay_refuses_substitutions),
         Case("holdfast-pin-guarded-quantifier-transition", _guarded_quantifier_transition_refuses_substitutions),
+        Case("holdfast-pin-diagnostic-parser-and-client-transition", _diagnostic_parser_and_client_transition),
+        Case("holdfast-pin-reviewed-copy-adapter-transition", _reviewed_q25bb_adapter_transition),
         Case("holdfast-pin-copy-live-id-law-transition", _copy_live_id_law_transition),
         Case("holdfast-pin-route-selection-and-joined-readiness", _route_selection_and_joined_readiness),
         Case("holdfast-pin-packet-checksum-requires-checked-program-and-claims",

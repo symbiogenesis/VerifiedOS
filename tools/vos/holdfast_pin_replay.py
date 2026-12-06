@@ -154,6 +154,59 @@ _REVIEWED_SYNTAX_DIGESTS: Final = {
     _EFFECT_SYNTAX_REVISIONS: _EFFECT_SYNTAX_DIGESTS,
     _GUARDED_QUANTIFIER_REVISIONS: _GUARDED_QUANTIFIER_DIGESTS,
 }
+# The reviewed pure-prototype diagnostics change only strings in lexer.mll,
+# parser.mly and the pure elaborator. Bind the complete generated parser set.
+_DIAGNOSTIC_REVISIONS: Final = (
+    "483efb37d91e34b2d7c86cb037a5cdc24e1546e1",
+    "6e00873d5fe0a85ffd954e099cc71fa6cfb75660",
+)
+_DIAGNOSTIC_PARSER_DIGESTS: Final = {
+    "lexer.ml": (
+        _GUARDED_QUANTIFIER_DIGESTS["lexer.ml"][1],
+        "d593fcc99b7780291350df7c88686fd6df37308407ec6eecca3a16c6ce2bb47e",
+    ),
+    "parser.ml": (
+        _GUARDED_QUANTIFIER_DIGESTS["parser.ml"][1],
+        "af3a6ce83a3474e2c98339c0097c5379517f5a905d67b92f178ac27e9e70a705",
+    ),
+    "parser.mli": (
+        _GUARDED_QUANTIFIER_DIGESTS["parser.mli"][1],
+        _GUARDED_QUANTIFIER_DIGESTS["parser.mli"][1],
+    ),
+}
+_DIAGNOSTIC_ELABORATOR_PATH: Final = "tools/toolchain/__init__.py"
+_DIAGNOSTIC_ELABORATOR_DIGESTS: Final = (
+    "643122eaa796eba4bc0e42c9c63d423b35d3276ee7dbf503bf9922cf4151a4b7",
+    "f5e80b83daa58d40ea8de3e4e597b91d290371c29e747f5cdf0017937729f2d0",
+)
+# The subtraction-based disjoint-extent helper changes the adapted HoldFast
+# client's C and assembly, not the frozen VerifiedOS C baseline or its cases.
+# The same revision also suppresses unused backing arguments in lowering.
+_Q25BB_ADAPTER_CHANGES: Final[dict[str, tuple[str | int, str | int]]] = {
+    "adapter_sha256": (
+        "5e1ac763f69d1156a3ac4bfa1440c9f2589cc583a08e12bce4706f6e586fc930",
+        "10d4fe854460d400dfbeb12ea266973ac78bdccb477048869a61cca165576fcd",
+    ),
+    "assembly_sha256": (
+        "9c0d87e607013c3eedd88dc2b767093cb5679284910cbcfeea193f5b73b3dc6d",
+        "ef5cb0f2809f94b35366a606ea5a1f02ccf8ffda5b59d213931810ee52845e98",
+    ),
+    "assembly_line_count": (19844, 20146),
+    "footprint_assembly_sha256": (
+        "6bd227c051e5d82face4329ec66daa638a764ca3cf946f85d696aa7a09bce87b",
+        "03790de635d82b987a81861e78921bd0c3c39879abdab26104192e8ce51ff72e",
+    ),
+    "footprint_assembly_line_count": (8670, 8789),
+    "lowered_c_sha256": (
+        "afeda6f69543638c17b0c0483e19ea71d1470cf7b74dc72d2cc03bafabf018c6",
+        "a53175a42119b000394dd733e7e2a50f17bca7dbbb71d0c6a4cf973edfd68b3e",
+    ),
+    "source_map_sha256": (
+        "9edb778148bda1f658018e688b803db2c7a18fd910a308c79e8ef68cf38b8939",
+        "9e42be55ef75d8b421026b923d1c05192db926dc44b97b7946062f85a07c75f7",
+    ),
+    "lowered_c_bytes": (171141, 171588),
+}
 _LIVE_ID_LAWS: Final = [
     "represented_live_id_scan_exact",
     "represented_live_id_scan_membership",
@@ -347,6 +400,102 @@ def _check_effect_syntax_digests(
         )
         changes[field] = {"previous_sha256": old, "current_sha256": new}
     return changes
+
+
+def _check_generated_parser_digests(
+    baseline_revision: str,
+    target_revision: str,
+    previous: Mapping[str, str],
+    current: Mapping[str, str],
+) -> dict[str, dict[str, str]]:
+    """Require exact generated parser continuity or an inspected transition."""
+    _require(previous.keys() == current.keys() == {"lexer.ml", "parser.ml", "parser.mli"},
+             "unexpected generated parser files")
+    revisions = (baseline_revision, target_revision)
+    if revisions in _REVIEWED_SYNTAX_DIGESTS:
+        return _check_effect_syntax_digests(baseline_revision, target_revision, previous, current)
+    if revisions == _DIAGNOSTIC_REVISIONS:
+        expected = _DIAGNOSTIC_PARSER_DIGESTS
+        for name, pair in expected.items():
+            _require((previous[name], current[name]) == pair,
+                     f"generated parser outputs drifted: {name}")
+    elif current != previous:
+        # HoldFast's earlier Menhir grammar refactor changed only this output.
+        old_ml, new_ml = _GENERATED_PARSER_ML_DIGESTS
+        _require(dict(previous) | {"parser.ml": new_ml} == current and previous["parser.ml"] == old_ml,
+                 "generated parser outputs drifted")
+    return {name: {"previous_sha256": old, "current_sha256": current[name]}
+            for name, old in previous.items() if old != current[name]}
+
+
+def _check_q25bb_client_closure(
+    baseline_revision: str,
+    target_revision: str,
+    previous: Mapping[str, str],
+    current: Mapping[str, str],
+) -> dict[str, dict[str, str]]:
+    """Retain only the exact inspected client-helper changes."""
+    _require(previous.keys() == current.keys() == set(_Q25BB_CLIENT_CLOSURE),
+             "HoldFast Q25bb client closure changed")
+    if (baseline_revision, target_revision) == _DIAGNOSTIC_REVISIONS:
+        path = _DIAGNOSTIC_ELABORATOR_PATH
+        expected = _DIAGNOSTIC_ELABORATOR_DIGESTS
+    elif previous == current:
+        return {}
+    else:
+        path = _Q25BB_HASHING_PATH
+        expected = _Q25BB_HASHING_DIGESTS
+    before, after = expected
+    _require(previous[path] == before and dict(previous) | {path: after} == current,
+             "HoldFast Q25bb client closure changed")
+    return {path: {"previous_sha256": before, "current_sha256": after}}
+
+
+def _check_q25bb_adapter_outputs(
+    baseline_revision: str,
+    target_revision: str,
+    previous: Mapping[str, Any],
+    current: Mapping[str, Any],
+) -> dict[str, dict[str, str | int]]:
+    """Keep adapted output identity strict and distinguish its reviewed change."""
+    old_client, client = previous["frozen_c_client"], current["frozen_c_client"]
+    old_cc, cc = old_client["compcert"], client["compcert"]
+    if (baseline_revision, target_revision) != _DIAGNOSTIC_REVISIONS:
+        _require(old_cc["assembly_sha256"] == cc["assembly_sha256"]
+                 and old_client["adapter_sha256"] == client["adapter_sha256"],
+                 "Q25bb local qualification invariants failed: adapter output drift")
+        return {}
+    assembly_fields = tuple(name for name in _Q25BB_ADAPTER_CHANGES if "assembly_" in name)
+    lowering_fields = ("lowered_c_sha256", "source_map_sha256")
+    adapter_fields = ("adapter_sha256", *assembly_fields)
+
+    def fields(qualification: Mapping[str, Any]) -> dict[str, str | int]:
+        client = qualification["frozen_c_client"]
+        compiler = client["compcert"]
+        replay = qualification["revised_adapter_target_replay"]
+        lowered = qualification["source_example"]["lowered_receipt"]
+        values = {"adapter_sha256": client["adapter_sha256"],
+                  **{name: compiler[name] for name in assembly_fields}}
+        _require(all(replay[name] == values[name] for name in adapter_fields),
+                 "Q25bb revised adapter replay does not bind the client outputs")
+        return {**values, **{name: lowered[name] for name in lowering_fields},
+                "lowered_c_bytes": qualification["measurements"]["lowered_c_bytes"]}
+
+    old_values, values = fields(previous), fields(current)
+    for name, expected in _Q25BB_ADAPTER_CHANGES.items():
+        _require((old_values[name], values[name]) == expected,
+                 f"Q25bb reviewed adapter output drifted: {name}")
+    _require(_without(old_client, "adapter_sha256", "compcert") == _without(client, "adapter_sha256", "compcert")
+             and _without(old_cc, "ccomp", *assembly_fields) == _without(cc, "ccomp", *assembly_fields),
+             "Q25bb reviewed adapter changed frozen client or compiler observations")
+    _require(_without(previous["revised_adapter_target_replay"], *adapter_fields)
+             == _without(current["revised_adapter_target_replay"], *adapter_fields)
+             and previous["fault_controls"] == current["fault_controls"],
+             "Q25bb reviewed adapter changed replay or footprint controls")
+    _require(_without(previous["source_example"], "lowered_receipt")
+             == _without(current["source_example"], "lowered_receipt"),
+             "Q25bb reviewed adapter changed source or proof observations")
+    return {name: {"previous": old_values[name], "current": values[name]} for name in values}
 
 
 def _check_copy_live_id_laws(
@@ -1930,19 +2079,8 @@ print(json.dumps({
     parser_out = cast(Mapping[str, str], receipt["parser_outputs"])
     old_parser_out = cast(Mapping[str, str], previous_receipt["parser_outputs"])
     gen_parser = _without(parser_out, "holdfast-parser")
-    _require(set(gen_parser) == {"lexer.ml", "parser.ml", "parser.mli"}, "unexpected generated parser files")
     old_gen_parser = _without(old_parser_out, "holdfast-parser")
-    parser_changes = {}
-    if effect_syntax:
-        parser_changes = _check_effect_syntax_digests(baseline_rev, target_revision, old_gen_parser, gen_parser)
-    elif gen_parser != old_gen_parser:
-        # HoldFast's Menhir grammar refactor changes only the generated implementation.
-        old_ml, new_ml = _GENERATED_PARSER_ML_DIGESTS
-        _require(
-            old_gen_parser | {"parser.ml": new_ml} == gen_parser and old_gen_parser["parser.ml"] == old_ml,
-            "generated parser outputs drifted",
-        )
-        parser_changes["parser.ml"] = {"previous_sha256": old_ml, "current_sha256": new_ml}
+    parser_changes = _check_generated_parser_digests(baseline_rev, target_revision, old_gen_parser, gen_parser)
     parser_bin = Path(str(receipt["parser"]["directory"])) / "holdfast-parser"
     _require(_sha256_file(parser_bin) == parser_out["holdfast-parser"], "parser binary digest mismatch")
 
@@ -2808,15 +2946,7 @@ def replay_q25bb(
         **previous_comp["unchanged_holdfast_client_closure_sha256"],
         **{p: c["current_sha256"] for p, c in previous_comp.get("holdfast_client_closure_changes", {}).items()},
     }
-    closure_changes = {}
-    if closure != prior_closure:
-        old_helper, new_helper = _Q25BB_HASHING_DIGESTS
-        _require(
-            prior_closure | {_Q25BB_HASHING_PATH: new_helper} == closure
-            and prior_closure[_Q25BB_HASHING_PATH] == old_helper,
-            "HoldFast Q25bb client closure changed",
-        )
-        closure_changes[_Q25BB_HASHING_PATH] = {"previous_sha256": old_helper, "current_sha256": new_helper}
+    closure_changes = _check_q25bb_client_closure(baseline_rev, target_revision, prior_closure, closure)
     policy = _policy_slice(source, target_revision)
     _require(_sha256(policy) == previous_comp["unchanged_accounting_threshold_section_sha256"], "accounting thresholds drifted")
 
@@ -2879,14 +3009,17 @@ def replay_q25bb(
         )
     laws_sha = _sha256(_git(source, "show", f"{target_revision}:tools/rocq/copy_service_laws.v"))
     _check_copy_live_id_laws(baseline_rev, target_revision, prior_qual, qual, laws_sha)
+    adapter_changes = _check_q25bb_adapter_outputs(baseline_rev, target_revision, prior_qual, qual)
     _require(
         qual["item"] == "Q25bb" and qual["accepted"] is True
         and qual["rocq_laws_verified"] is True and qual["rocq_laws_axioms"] == []
-        and (effect_syntax or allow_gallina_change or source_example["gallina_sha256"] == prior_source_example["gallina_sha256"])
-        and qual["frozen_c_client"]["compcert"]["assembly_sha256"] == prior_qual["frozen_c_client"]["compcert"]["assembly_sha256"]
-        and qual["frozen_c_client"]["adapter_sha256"] == prior_qual["frozen_c_client"]["adapter_sha256"],
+        and (effect_syntax or allow_gallina_change or source_example["gallina_sha256"] == prior_source_example["gallina_sha256"]),
         "Q25bb local qualification invariants failed",
     )
+    if adapter_changes:
+        _require(footprint["lowered_c_sha256"] == source_example["lowered_receipt"]["lowered_c_sha256"]
+                 and footprint["observations"]["baseline"]["adapter_sha256"] == qual["frozen_c_client"]["adapter_sha256"],
+                 "Q25bb target footprint does not bind the reviewed adapted output")
 
     pkg_cases_raw = (work / "package-cases.json").read_bytes()
     pkg_cases = json.loads(pkg_cases_raw.decode("utf-8"))
@@ -2959,6 +3092,8 @@ def replay_q25bb(
     }
     if "live_id_binding" in source_example:
         local_qual["live_id_binding"] = source_example["live_id_binding"]
+    if adapter_changes:
+        local_qual["reviewed_adapter_changes"] = adapter_changes
     if reviewed_copy_digests:
         local_qual["source_example_changes"] = reviewed_copy_digests
     elif source_example["gallina_sha256"] == prior_source_example["gallina_sha256"]:
