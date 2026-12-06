@@ -119,10 +119,12 @@ def _fixture_replays() -> None:
                    "retired": 8, "trace_digest": case["normalized_trace_digest"]}
             for name, case in record["cases"].items()
         }, "unexpected development replay verdict")
+        result_cases = result["cases"]
+        assert isinstance(result_cases, dict)
         for name, case in record["cases"].items():
             retained = holdfast_packet_entry.observe_retained_case(
                 name, case, (path.parent / f"{name}.sail.log").read_bytes())
-            ensure(retained == result["cases"][name], "retained trace disagrees with native observations")
+            ensure(retained == result_cases[name], "retained trace disagrees with native observations")
 
 
 def _altered_trace_refuses(name: str, lines: list[str], expected: str) -> None:

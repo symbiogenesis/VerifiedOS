@@ -371,6 +371,7 @@ def _call_frames(functions: list[Any]) -> dict[str, Any]:
     """Resolve calls and named frame accesses in the two erased release clients."""
     by_name = {fn["name"]: fn for fn in functions}
     summary = {}
+    edges: dict[str, set[str]] = {}
     for name, fn in by_name.items():
         frame = fn["frame"]
         slots: dict[str, dict[str, Any]] = {}
@@ -418,7 +419,8 @@ def _call_frames(functions: list[Any]) -> dict[str, Any]:
                     arguments[_check_argument(arg, _obj(formal, "callee parameter"), slots, modes, by_name)] += 1
                 callees[target] = callees.get(target, 0) + 1
         summary[name] = {"parameters": formal_slots, "callees": callees, "argument_modes": arguments}
-    _acyclic_calls({name: set(frame["callees"]) for name, frame in summary.items()})
+        edges[name] = set(callees)
+    _acyclic_calls(edges)
     return summary
 
 
