@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 from tests.harness import Case, ensure
 from tests.test_composition import IMAGES, _write
-from tests.test_composition_build_cli import GRAPH, IMAGE, PROJECT, RECORD, _build, _invoke
+from tests.test_composition_build_cli import PROJECT, RECORD, _build, _invoke
 from tests.test_composition_layout import BASE, GAP, HTIF, STRIDE, _placed, _write_image
 from vos import composition as c
 from vos import image
