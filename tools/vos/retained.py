@@ -272,6 +272,9 @@ def _prescan_parallel(blob: bytes, names: tuple[str, ...], sensitive: tuple[byte
         if name_hit:
             any_name = True
 
+    def needs_sequential() -> bool:
+        return any_nonascii or any_name or (any_cr and max_line_len > 1024 * 1024)
+
     try:
         with gzip.GzipFile(fileobj=io.BytesIO(blob), mode="rb") as source:
             while True:
@@ -279,6 +282,11 @@ def _prescan_parallel(blob: bytes, names: tuple[str, ...], sensitive: tuple[byte
                     slot, fut = pending.pop(0)
                     collect(fut.result())
                     free.append(slot)
+                # These candidates require complete serial replay from the
+                # original blob, including every gzip member and trailer. Stop
+                # adding speculative work but drain already-submitted slots.
+                if needs_sequential():
+                    break
                 slot = free.pop(0)
                 base = slot * slot_size
                 tlen = len(tail)
@@ -313,7 +321,7 @@ def _prescan_parallel(blob: bytes, names: tuple[str, ...], sensitive: tuple[byte
         shm.close()
         shm.unlink()
 
-    if any_nonascii or any_name or (any_cr and max_line_len > 1024 * 1024):
+    if needs_sequential():
         return _prescan_sequential(
             blob, names, sensitive, folded, chunk_size=256 * 1024, glyphs=glyphs, _prepared=plan,
         )

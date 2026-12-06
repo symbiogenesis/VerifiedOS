@@ -375,6 +375,49 @@ def _archive_workers_reuse_the_prepared_matchers() -> None:
                    f"spawned worker changed the facts for {path}")
 
 
+def _parallel_fallback_stops_speculative_work() -> None:
+    names, sensitive, folded, glyph = ("core",), (b"Raw",), (b"fold",), ("é".encode(),)
+    plan = retained._prepare(names, sensitive, folded, glyph)
+    workers = 2
+    chunk = 256
+    tail = b"ordinary text\n" * 1000
+    with (patch.object(retained, "_PARALLEL_CHUNK", chunk),
+          retained.ProcessPoolExecutor(max_workers=workers,
+              mp_context=retained.multiprocessing.get_context("spawn"),
+              initializer=retained._worker_init, initargs=(plan,)) as pool):
+        for prefix in (b"", b"core 123abcd\n", "é\n".encode()):
+            raw = prefix + tail
+            blob = gzip.compress(raw)
+            expected = retained._prescan_sequential(blob, names, sensitive, folded, glyphs=glyph)
+            with (patch.object(pool, "submit", wraps=pool.submit) as submit,
+                  patch.object(retained, "_prescan_sequential", wraps=retained._prescan_sequential) as replay):
+                actual = retained._prescan_parallel(blob, names, sensitive, folded, glyph, plan, pool, workers)
+                ensure(actual == expected, "stopping speculative work changed archive facts")
+                full_chunks = (len(raw) + chunk - 1) // chunk
+                expected_submissions = workers * 2 if prefix else full_chunks
+                ensure(submit.call_count == expected_submissions and replay.call_count == bool(prefix),
+                       "a known fallback still submitted speculative chunks, or absence stopped early")
+        # The first speculative window has a name and the last member is bad.
+        # Replay must read the entire original blob, not just the known prefix.
+        broken = gzip.compress(b"core 123abcd\n" + tail) + gzip.compress(b"bad tail")[:-4]
+        try:
+            retained._prescan_sequential(broken, names, sensitive, folded, glyphs=glyph)
+        except (OSError, EOFError, ValueError) as error:
+            expected_error = (type(error), str(error))
+        else:
+            raise AssertionError("the fixture must have a malformed final member")
+        with (patch.object(pool, "submit", wraps=pool.submit) as submit,
+              patch.object(retained, "_prescan_sequential", wraps=retained._prescan_sequential) as replay):
+            try:
+                retained._prescan_parallel(broken, names, sensitive, folded, glyph, plan, pool, workers)
+            except (OSError, EOFError, ValueError) as error:
+                ensure((type(error), str(error)) == expected_error, "serial replay changed the gzip refusal")
+            else:
+                raise AssertionError("early fallback hid corruption in the last gzip member")
+            ensure(replay.call_count == 1 and submit.call_count == workers * 2,
+                   "complete serial replay must own integrity after the first known fallback")
+
+
 def _sparse_pin_candidates_preserve_all_sites() -> None:
     named = _names()
     names = tuple(needle for needle, _, _ in named)
@@ -510,6 +553,7 @@ def cases() -> list[Case]:
             Case("cache-requires-actual-bytes-and-matchers", _cache_requires_actual_bytes_and_matchers),
             Case("both-archive-routes-honor-worker-budget", _both_archive_routes_honor_worker_budget),
             Case("archive-workers-reuse-the-prepared-matchers", _archive_workers_reuse_the_prepared_matchers),
+            Case("parallel-fallback-stops-speculative-work", _parallel_fallback_stops_speculative_work),
             Case("sparse-pin-candidates-preserve-all-sites", _sparse_pin_candidates_preserve_all_sites),
             Case("glyph-candidates-cover-chunks-and-share-facts", _glyph_candidates_cover_chunks_and_share_facts),
             Case("checks-preserve-results-and-refresh-bytes", _checks_preserve_results_and_refresh_bytes)]
