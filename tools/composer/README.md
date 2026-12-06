@@ -428,6 +428,13 @@ loaded code, read-only data and initializer bytes by memory class, and records
 each package's artifact and reserved span. Loaded totals exclude reservation
 gaps. Run-time peak storage and per-case cycles require separate observations.
 
+`holdfast-pin readiness` independently binds the active Q25bb comparison to the
+[retained fixed-placement join](../../docs/implementation/retained-evidence/holdfast-q25bb-pin-74753bf-20261130/manifest.json).
+It checks the historical manifest and member digests, the candidate ELF identity,
+contiguous service extent, RX digest and public ABI offsets against the retained
+target envelope and operation entry PCs. This is a join of retained records,
+not a fresh ELF or CAS replay, an authenticated installation, or a trial verdict.
+
 ### Qualified copy-service bytes
 
 `composer export-qualified-copy PREPARED TARGET` takes the retained

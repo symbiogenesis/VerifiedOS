@@ -63,6 +63,12 @@ def _copy_pin_checkout(dest_root: Path, *, historical: bool = False) -> None:
         src_dir = ROOT / holdfast_pin.EVIDENCE_REL / manifest_rel.parent
         dst_dir = dest_root / holdfast_pin.EVIDENCE_REL / manifest_rel.parent
         shutil.copytree(src_dir, dst_dir, dirs_exist_ok=True)
+    # The independently fixed placement anchor is needed even when unrelated
+    # historical replay bundles are elided by this fixture.
+    placement = Path(holdfast_pin.EVIDENCE_REL) / holdfast_readiness._COPY_PLACEMENT_BUNDLE
+    (dest_root / placement).mkdir(parents=True, exist_ok=True)
+    for name in ("manifest.json", "fixed-development-join.json"):
+        shutil.copy2(ROOT / placement / name, dest_root / placement / name)
 
 
 def _protected_report_field_types() -> None:
@@ -192,6 +198,11 @@ def _live_pin_readiness_passes() -> None:
     ensure(all(copy_replay[key] is False for key in (
         "target_replayed", "proof_replayed", "production_admission", "trial_acceptance",
     )), "offline copy replay cannot claim native execution or installed admission")
+    placement = copy_replay["fixed_development_join"]
+    ensure(placement["service_rx_bytes"] == comparison["fixed_development_join"]["service_rx_bytes"]
+           and placement["public_abi_offsets"] == comparison["fixed_development_join"]["public_abi_offsets"]
+           and all(placement[key] is False for key in ("elf_replayed", "authenticated_handoff", "production_admission")),
+           "offline placement comparison must identify the development join without claiming execution or installation")
     ensure(
         scorecard["pending_verifiedos_hosted_ci"] == ["Q35o", "Q35q", "Q35n", "Q39", "Q43"],
         "pending hosted CI must match the open emitter, support, compiler, and reuse checks",
@@ -250,6 +261,10 @@ def _refuses_rehashed_copy_target_evidence() -> None:
         ("adapter", "purecap footprint baseline differs from the qualified adapter"),
         ("qualification", "revised adapter qualification or compilation binding differs"),
         ("reviewed_change", "reviewed adapter adapter_sha256 differs from current qualification"),
+        ("placement_extent", "fixed development join extent or RX digest differs"),
+        ("placement_digest", "fixed development join extent or RX digest differs"),
+        ("placement_offset", "fixed development join ABI offset or entry PC differs"),
+        ("placement_omission", "fixed development join public ABI inventory differs"),
     ):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "VerifiedOS"
@@ -308,6 +323,19 @@ def _refuses_rehashed_copy_target_evidence() -> None:
                     "holdfast-qualification.json", qualification,
                 )
                 rewrite("comparison.json", comparison)
+            elif mutation.startswith("placement_"):
+                comparison = read("comparison.json")
+                join = comparison["fixed_development_join"]
+                if mutation == "placement_extent":
+                    join["service_rx_bytes"] += 4
+                elif mutation == "placement_digest":
+                    join["service_rx_sha256"] = "0" * 64
+                elif mutation == "placement_offset":
+                    join["public_abi_offsets"]["vos_copy_submit"] += 4
+                else:
+                    del join["public_abi_offsets"]["vos_copy_notify"]
+                rewrite("comparison.json", comparison)
+                holdfast_pin.sync_documents(root, holdfast_pin.load_pin(root))
             else:
                 comparison = read("comparison.json")
                 # exercise the reviewed-transition field even on a subsequent,
@@ -335,6 +363,53 @@ def _refuses_rehashed_copy_target_evidence() -> None:
                 # so the mutation reaches the independent semantic reader.
                 holdfast_pin.sync_documents(root, holdfast_pin.load_pin(root))
             _expect_readiness_error(diagnostic, lambda root=root: holdfast_readiness.verify_active_pin(root), mutation)
+
+
+def _copy_fixed_development_join_refusals() -> None:
+    pin = holdfast_pin.load_pin(ROOT)
+    evidence = ROOT / holdfast_pin.EVIDENCE_REL
+    bundle = evidence / Path(pin["replays"]["q25bb"]["path"]).parent
+    comparison = json.loads((bundle / "comparison.json").read_bytes())
+    if comparison.get("replay_mode") == "reused":
+        bundle = evidence / Path(comparison["reused_from"]["path"]).parent
+        comparison = json.loads((bundle / "comparison.json").read_bytes())
+    report = json.loads((bundle / "report.json").read_bytes())
+    envelope = json.loads((bundle / "envelope.json").read_bytes())
+    verify = holdfast_readiness._verify_copy_fixed_development_join
+    ensure(verify(ROOT, report, envelope, comparison)["elf_replayed"] is False,
+           "placement reading is not ELF execution")
+    for diagnostic, mutate in (
+        ("member geometry differs", lambda doc: doc["static_footprint"]["members"]["compiled C"].update(start="0x8000009c")),
+        ("member geometry differs", lambda doc: doc["static_footprint"]["members"]["src/atomic_target.s"].update(end_exclusive="0x80001578")),
+        ("ABI offset or entry PC differs", lambda doc: doc["operations"]["vos_copy_take"].update(entry_pc="0x80001440")),
+        ("invalid target address", lambda doc: doc["operations"]["vos_copy_take"].update(entry_pc=123)),
+        ("candidate ELF digest differs", lambda doc: doc.update(elf_sha256="f" * 64)),
+    ):
+        bad = deepcopy(envelope)
+        mutate(bad)
+        _expect_readiness_error(diagnostic, lambda candidate=bad: verify(ROOT, report, candidate, comparison), diagnostic)
+
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        rel = Path(holdfast_pin.EVIDENCE_REL) / holdfast_readiness._COPY_PLACEMENT_BUNDLE
+        directory = root / rel
+        directory.mkdir(parents=True)
+        member_name = "fixed-development-join.json"
+        for name in ("manifest.json", member_name):
+            shutil.copy2(ROOT / rel / name, directory / name)
+        verify(root, report, envelope, comparison)
+        member = directory / member_name
+        prior = json.loads(member.read_bytes())
+        prior["copy_rx_sha256"] = "0" * 64
+        # Keep the size equal, then rehash the historical member and manifest.
+        original = member.read_bytes()
+        member.write_bytes(original.replace(comparison["fixed_development_join"]["service_rx_sha256"].encode(),
+                                            prior["copy_rx_sha256"].encode()))
+        _expect_readiness_error("fixed-development-join.json SHA-256 mismatch", lambda: verify(root, report, envelope, comparison),
+                                "changed historical placement member")
+        _refresh_manifest_member(directory, member_name)
+        _expect_readiness_error("manifest.json SHA-256 mismatch", lambda: verify(root, report, envelope, comparison),
+                                "rehashed historical placement manifest")
 
 
 def _refuses_live_profile_drift() -> None:
@@ -1653,6 +1728,7 @@ def cases() -> list[Case]:
         Case("holdfast-readiness-tampered-handoff-refused", _refuses_tampered_handoff_manifest_digest),
         Case("holdfast-readiness-cross-bundle-ccomp-mismatch-refused", _refuses_cross_bundle_compiler_mismatch),
         Case("holdfast-readiness-rehashed-copy-target-evidence-refused", _refuses_rehashed_copy_target_evidence),
+        Case("holdfast-readiness-copy-fixed-development-join-refusals", _copy_fixed_development_join_refusals),
         Case("holdfast-readiness-live-profile-drift-refused", _refuses_live_profile_drift),
         Case("holdfast-readiness-premature-claim-refused", _refuses_premature_deployed_claim_or_acceptance),
         Case("holdfast-readiness-reused-bundles-follow-reused-from", _reused_q25ba_q25bb_bundles_follow_reused_from),
