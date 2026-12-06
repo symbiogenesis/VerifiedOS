@@ -544,15 +544,24 @@ physical ELF loads; each nonempty load must start at its reservation, fit within
 it and carry the reservation's permissions. Every text, graph and tohost load
 must appear, the tohost load must cover the full doubleword, and the actual ELF
 entry must name the first member's text base. Data reservations may be empty.
-The report binds the checked record and image, lists each member's independent
-artifact identity and declared entry, and records reserved and actually loaded
-bytes and each load's digest, including graph and tohost. It is a read-only
+Each member's qualified entry symbol must be defined exactly once at its text
+base in the corresponding executable `.text.<member>` section. The loader's
+`tohost` symbol must likewise name the declared doubleword in `.htif`. These
+sections must match their physical load address, extent, permissions and bytes;
+matching symbol values alone do not establish that relation. The symbol naming
+follows the [boot writer's recipe contract](../../docs/implementation/contracts/boot-roster.md#4-the-image-recipe).
+The report binds the checked record and image and lists each member's independent
+artifact identity, declared entry and observed entry symbol. It records the tohost
+address, reserved and actually loaded bytes, and each load's digest, including
+graph and tohost. It is a read-only
 layout observation, not an equality between each artifact and the corresponding
-installed bytes; actual producer correspondence, member entry symbols,
+installed bytes; actual producer correspondence,
 initializer/authority wiring, authenticated boot and admission remain open.
 The ordinary `check-build-record` still supports incomplete development
 bindings. The focused `test --only test_composition_layout` exercises complete
-fixture inventory, unresolved placements and incompatible load layouts.
+fixture inventory, unresolved placements, incompatible load layouts, missing,
+duplicate, undefined or substituted entry and HTIF symbols, and section headers
+that disagree with the physical loads.
 
 `composer promote INPUT` refuses the roster's incomplete members and the absent
 production admission implementation. M7.1a placement/image construction, M7.1b
