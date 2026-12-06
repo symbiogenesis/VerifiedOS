@@ -140,7 +140,7 @@
     },
     {
       "path": "tools/vos/composition.py",
-      "sha256": "4315e9f667454b28117bcb621c7285073c6e4e14db87d62771654a8a01382965"
+      "sha256": "9cbedddddc8a981886c575e6c2a527e1e651e95c74b47a4679f8391f663c57ee"
     },
     {
       "path": "tools/vos/config.py",
