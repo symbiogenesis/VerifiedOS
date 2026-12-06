@@ -39,9 +39,10 @@ def _expect_readiness_error(pattern: str, fn: Callable[[], object], label: str) 
     raise AssertionError(f"{label}: expected ReadinessError matching {pattern!r}")
 
 
-def _copy_pin_checkout(dest_root: Path) -> None:
+def _copy_pin_checkout(dest_root: Path, *, historical: bool = False) -> None:
     pin = holdfast_pin.load_pin(ROOT)
-    pin["historical_replays"] = []
+    if not historical:
+        pin["historical_replays"] = []
     # These fixtures exercise cross-bundle readiness, not supplementary route selection.
     pin.pop("route_replays", None)
     (dest_root / "tools").mkdir(parents=True, exist_ok=True)
@@ -55,11 +56,12 @@ def _copy_pin_checkout(dest_root: Path) -> None:
         dst = dest_root / doc_rel
         dst.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(ROOT / doc_rel, dst)
-    for kind in holdfast_pin.REPLAY_KINDS:
-        manifest_rel = Path(pin["replays"][kind]["path"])
+    entries = [pin["replays"][kind] for kind in holdfast_pin.REPLAY_KINDS] + pin["historical_replays"]
+    for entry in entries:
+        manifest_rel = Path(entry["path"])
         src_dir = ROOT / holdfast_pin.EVIDENCE_REL / manifest_rel.parent
         dst_dir = dest_root / holdfast_pin.EVIDENCE_REL / manifest_rel.parent
-        shutil.copytree(src_dir, dst_dir)
+        shutil.copytree(src_dir, dst_dir, dirs_exist_ok=True)
 
 
 def _protected_report_field_types() -> None:

@@ -385,7 +385,7 @@ def _holdfast_pin_fixture(action: str, scratch: Path) -> list[str]:
 
         # Readiness now joins the full retained target/parity records; use the
         # active evidence fixture rather than an incomplete synthetic handoff.
-        _copy_pin_checkout(pin_dir / "VerifiedOS")
+        _copy_pin_checkout(pin_dir / "VerifiedOS", historical=True)
         return []
     hf_repo = scratch / "holdfast-shared-repo"
     if not (hf_repo / ".git").exists():
