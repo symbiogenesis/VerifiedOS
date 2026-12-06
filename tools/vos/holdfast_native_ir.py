@@ -234,6 +234,59 @@ def _frame_counts(functions: list[Any]) -> dict[str, object]:
     }
 
 
+def _range_operand(value: object, slots: Mapping[str, dict[str, Any]]) -> None:
+    """Recognize the integer bound expressions of the two released clients."""
+    operand = _obj(value, "finite range operand")
+    op = operand.get("op")
+    if op == "const_nat":
+        literal = operand.get("literal")
+        _require((type(literal) is int and literal >= 0)
+                 or (isinstance(literal, str) and re.fullmatch(r"[0-9]+", literal) is not None),
+                 "finite range operand is not a natural literal")
+    elif op in ("var", "read_field"):
+        target = _obj(operand.get("target"), "finite range field target") if op == "read_field" else operand
+        name = target.get("name")
+        slot = slots.get(name) if isinstance(name, str) else None
+        if target.get("op") != "var" or slot is None:
+            raise ValueError("finite range operand lacks a named frame slot")
+        if op == "var":
+            _require(slot.get("slot_kind") == "int" and slot.get("type") in ("u8", "u32", "usize"),
+                     "finite range variable is not an unsigned integer slot")
+        else:
+            _require(slot.get("slot_kind") == "cap" and slot.get("type") == "Span"
+                     and operand.get("field") == "Length", "finite range field is not a span length")
+    else:
+        raise ValueError("unsupported finite range operand")
+
+
+def _loop_shapes(functions: list[Any], ir: Mapping[str, Any]) -> None:
+    """Check finite-range loop structure, not its termination or resource proof."""
+    observed = 0
+    for fn in functions:
+        frame = fn["frame"]
+        slots = {slot["name"]: slot for slot in frame["spill_slots"] if isinstance(slot.get("name"), str)}
+        for node in _nodes(frame.get("body")):
+            if node.get("op") != "loop_bounded":
+                continue
+            observed += 1
+            _require(node.get("bounded") is True and node.get("bound_kind") == "finite_range"
+                     and node.get("loans_restored_per_iter") is True,
+                     "loop lacks the finite range or per-iteration loan declaration")
+            _require(set(node) == {"op", "rule_family", "site_id", "span", "iter", "start", "end",
+                                   "bounded", "bound_kind", "loans_restored_per_iter", "body"},
+                     "finite range loop shape mismatch")
+            iterator = node.get("iter")
+            slot = slots.get(iterator) if isinstance(iterator, str) else None
+            _require(slot is not None and slot.get("type") == "usize" and slot.get("slot_kind") == "int",
+                     "finite range iterator lacks its integer frame slot")
+            _range_operand(node["start"], slots)
+            _range_operand(node["end"], slots)
+            body = _obj(node["body"], "finite range body")
+            _require(body.get("op") == "seq" and isinstance(body.get("stmts"), list),
+                     "finite range body is not a statement sequence")
+    _equal(observed, sum(node.get("op") == "loop_bounded" for node in _nodes(ir)), "loop frame census")
+
+
 def _validate_client(name: str, doc: dict[str, Any], summary: object, source_sha: str) -> dict[str, object]:
     module, function_names = _CLIENTS[name]
     source_path = f"examples/{name}.hf"
@@ -256,6 +309,7 @@ def _validate_client(name: str, doc: dict[str, Any], summary: object, source_sha
     frame_check = _frame_counts(functions)
     _equal(_frame_counts(_array(pre.get("functions"), "pre_erasure_ir.functions")), frame_check,
            f"{name} frame check before erasure")
+    _loop_shapes(functions, post)
     erasure = {"byte_identical": True, "erased_ir_sha256": _sha(_canonical(post)),
                "ghost_nodes_removed": removed}
     measured: dict[str, object] = {"census": post_census, "pre_erasure_census": pre_census,
@@ -302,6 +356,15 @@ def _check_argument(
             "read_field", "const_nat", "construct_union", "scalar_binary", "mem_read", "scalar_intrinsic",
         ), "unexpected static call argument representation")
     return cast(str, mode)
+
+
+def _acyclic_calls(edges: Mapping[str, set[str]]) -> None:
+    """The selected Stage 0 clients have no direct or mutual recursion."""
+    pending = dict(edges)
+    while pending:
+        leaves = {name for name, targets in pending.items() if not targets}
+        _require(bool(leaves), "static call graph contains a cycle")
+        pending = {name: targets - leaves for name, targets in pending.items() if name not in leaves}
 
 
 def _call_frames(functions: list[Any]) -> dict[str, Any]:
@@ -355,6 +418,7 @@ def _call_frames(functions: list[Any]) -> dict[str, Any]:
                     arguments[_check_argument(arg, _obj(formal, "callee parameter"), slots, modes, by_name)] += 1
                 callees[target] = callees.get(target, 0) + 1
         summary[name] = {"parameters": formal_slots, "callees": callees, "argument_modes": arguments}
+    _acyclic_calls({name: set(frame["callees"]) for name, frame in summary.items()})
     return summary
 
 
@@ -465,6 +529,7 @@ def _observed_call_frames(name: str, value: object, observed: dict[str, Any]) ->
     _require(all(slots[kind] <= observed["purecap_frame_check"][f"total_{kind}_slots"] for kind in slots),
              "observed parameters exceed frame slots")
     _require(borrows <= observed["census"]["family_counts"]["capability"], "observed borrows exceed capability census")
+    _acyclic_calls({name: set(frame["callees"]) for name, frame in frames.items()})
     return {"static_calls": calls, "borrowed_arguments": borrows, "parameter_slots": sum(slots.values())}
 
 
