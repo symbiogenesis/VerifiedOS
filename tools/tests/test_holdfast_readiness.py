@@ -801,7 +801,14 @@ def _source_core_coverage_matches_retained_reports() -> None:
         def write_handoff(payload: dict[str, Any], receipt: dict[str, Any]) -> None:
             payload["manifest_sha256"] = holdfast_readiness.canonical_handoff_digest(payload)
             write_member(handoff_name, payload)
-            write_member(verify_name, {**receipt, "manifest_sha256": payload["manifest_sha256"]})
+            rebound = {**receipt, "manifest_sha256": payload["manifest_sha256"]}
+            # A source-proof control must still reach the proof-specific
+            # reader when the producer has recomputed the census counts.
+            for key, field in (("source_closure_count", "source_closure"),
+                               ("local_producer_count", "local_producers")):
+                if key in rebound:
+                    rebound[key] = len(payload[field])
+            write_member(verify_name, rebound)
 
         coverage = {
             **core,
@@ -811,8 +818,15 @@ def _source_core_coverage_matches_retained_reports() -> None:
         verify["packet_source_core"] = coverage
         write_handoff(handoff, verify)
 
-        audits = holdfast_readiness.verify_active_pin(root)["readiness_audits"]
+        verdict = holdfast_readiness.verify_active_pin(root)
+        audits = verdict["readiness_audits"]
         ensure(audits["Q25at_source_core"]["handoff_bound"] is True, "source-core handoff must be bound")
+        if "q25ar_retained_producer_census_source_closure" in verdict["ready_locally"]:
+            write_member(verify_name, {**verify, "manifest_sha256": handoff["manifest_sha256"],
+                                      "source_closure_count": len(handoff["source_closure"]) - 1})
+            _expect_readiness_error("producer census count differs", lambda: holdfast_readiness.verify_active_pin(root),
+                                    "receipt with a rehashed wrong source closure count")
+            write_handoff(handoff, verify)
         neighbor = core["pure_inline_proof_neighbor"]
         if neighbor.get("rocq_verified") is True:
             ensure(audits["Q25at_source_core"]["kernel_erasure"] == neighbor, "kernel erasure requires all three receipts")
