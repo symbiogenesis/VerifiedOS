@@ -1252,8 +1252,11 @@ def _authored_guard_input_controls() -> None:
         start, end = window["header_span"]
         source[start:end] = bytes.fromhex(window["header_hex"])
     for window in inputs.values():
-        start, end = window["statement_span"]
-        source[start:end] = bytes.fromhex(window["statement_hex"])
+        span = window["statement_span"]
+        encoded = window["statement_hex"]
+        assert isinstance(span, list) and isinstance(encoded, str)
+        start, end = span
+        source[start:end] = bytes.fromhex(encoded)
     live_core = deepcopy(core)
     live_core["source_package"]["source_sha256"] = hashlib.sha256(source).hexdigest()
     holdfast_readiness.verify_packet_guard_source(live_core, bytes(source))
