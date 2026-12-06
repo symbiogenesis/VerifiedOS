@@ -2295,6 +2295,9 @@ print(json.dumps({
                 sc_rocq["destination_write_syntax_theorems"],
             )
             readiness_audits["Q25at_source_core"]["destination_writes"] = len(source_core["destination_write_statements"])
+        if "return_statements" in source_core:
+            readiness_audits["Q25at_source_core"]["return_syntax_theorems"] = len(sc_rocq["return_syntax_theorems"])
+            readiness_audits["Q25at_source_core"]["returns"] = len(source_core["return_statements"])
         checksum_program = _packet_checksum_program(source_core, sc_rocq)
         if effect_syntax or checksum_program is not None:
             _require(checksum_sites is not None, "packet checksum source projection missing")

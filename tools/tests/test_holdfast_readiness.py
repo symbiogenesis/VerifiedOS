@@ -11,6 +11,7 @@ from collections.abc import Callable
 from copy import deepcopy
 from pathlib import Path
 from typing import Any
+from unittest.mock import patch
 
 from tests.harness import Case, ensure
 from vos import (
@@ -330,6 +331,9 @@ def _refuses_rehashed_copy_target_evidence() -> None:
                     }
                 comparison["holdfast_local_qualification"]["reviewed_adapter_changes"]["adapter_sha256"]["current"] = "0" * 64
                 rewrite("comparison.json", comparison)
+                # Regenerate the summary after introducing the transition field
+                # so the mutation reaches the independent semantic reader.
+                holdfast_pin.sync_documents(root, holdfast_pin.load_pin(root))
             _expect_readiness_error(diagnostic, lambda root=root: holdfast_readiness.verify_active_pin(root), mutation)
 
 
@@ -479,24 +483,36 @@ def _reused_q25ba_q25bb_bundles_follow_reused_from() -> None:
         holdfast_pin.write_pin(root, pin)
         holdfast_pin.sync_documents(root, pin)
 
-        scorecard = holdfast_readiness.verify_active_pin(root)
-        ensure(scorecard["pin_ok"] is True, "reused pin_ok must be True")
-        ensure(scorecard["cross_bundle_toolchain_consistent"] is True, "reused toolchain must match")
-        ensure(scorecard["primetime_ready"] is False, "reused primetime_ready must remain False")
-        ensure(scorecard["revision"] == active_rev
-               and scorecard["copy_service_target_replay"]["artifact_revision"] == orig_rev,
-               "reused target replay must retain its full historical artifact revision")
-        reuse_dir = ev_root / Path(q25bb_path).parent
-        reused_comparison = json.loads((reuse_dir / "comparison.json").read_bytes())
-        reused_comparison["matching_native_exit_comparisons"] += 1
-        (reuse_dir / "comparison.json").write_bytes(json.dumps(reused_comparison).encode("utf-8"))
-        pin["replays"]["q25bb"]["sha256"] = _refresh_manifest_member(reuse_dir, "comparison.json")
-        holdfast_pin.write_pin(root, pin)
-        holdfast_pin.sync_documents(root, pin)
-        _expect_readiness_error(
-            "active comparison differs from full replay: matching_native_exit_comparisons",
-            lambda: holdfast_readiness.verify_active_pin(root), "reused comparison drift",
-        )
+        historical_returns = holdfast_readiness._PRE_RETURN_SYNTAX_REVISIONS
+        # A synthetic later pin cannot carry a pre-return proof. Before
+        # exercising generic reuse, also check that this exact stale replay
+        # refuses. A synthetic same-coverage historical revision is needed
+        # only when the real fixture predates the return parser.
+        if orig_rev in historical_returns:
+            _expect_readiness_error(
+                "active pin requires a replay with the authored return proof",
+                lambda: holdfast_readiness.verify_active_pin(root), "reused stale return proof",
+            )
+            historical_returns = historical_returns | {active_rev}
+        with patch.object(holdfast_readiness, "_PRE_RETURN_SYNTAX_REVISIONS", historical_returns):
+            scorecard = holdfast_readiness.verify_active_pin(root)
+            ensure(scorecard["pin_ok"] is True, "reused pin_ok must be True")
+            ensure(scorecard["cross_bundle_toolchain_consistent"] is True, "reused toolchain must match")
+            ensure(scorecard["primetime_ready"] is False, "reused primetime_ready must remain False")
+            ensure(scorecard["revision"] == active_rev
+                   and scorecard["copy_service_target_replay"]["artifact_revision"] == orig_rev,
+                   "reused target replay must retain its full historical artifact revision")
+            reuse_dir = ev_root / Path(q25bb_path).parent
+            reused_comparison = json.loads((reuse_dir / "comparison.json").read_bytes())
+            reused_comparison["matching_native_exit_comparisons"] += 1
+            (reuse_dir / "comparison.json").write_bytes(json.dumps(reused_comparison).encode("utf-8"))
+            pin["replays"]["q25bb"]["sha256"] = _refresh_manifest_member(reuse_dir, "comparison.json")
+            holdfast_pin.write_pin(root, pin)
+            holdfast_pin.sync_documents(root, pin)
+            _expect_readiness_error(
+                "active comparison differs from full replay: matching_native_exit_comparisons",
+                lambda: holdfast_readiness.verify_active_pin(root), "reused comparison drift",
+            )
 
 
 def _packet_entry_target_identities() -> None:
@@ -740,6 +756,11 @@ def _source_core_coverage_matches_retained_reports() -> None:
             ensure(audits["Q25at_source_core"]["destination_write_syntax_theorems"]
                    == ["binding_parses_authored_destination_writes"],
                    "the destination write parser equation is bound")
+        if "return_statements" in core["core"]:
+            ensure(audits["Q25at_source_core"]["returns"] == 5,
+                   "all four refusal returns and the accepted result are bound")
+            ensure(audits["Q25at_source_core"]["return_syntax_theorems"]
+                   == ["binding_parses_authored_returns"], "the return parser equation is bound")
         if "copy_program" in core["core"]:
             ensure(audits["Q25at_source_core"]["copy_sites"] == 8, "header writes, call, slices and payload copy are bound")
             ensure(audits["Q25at_source_core"]["copy_program"] == core["core"]["copy_program"], "copy program is bound")
@@ -1487,6 +1508,91 @@ def _authored_destination_write_controls() -> None:
         live_core, bytes(source)), "changed source write with recomputed source digest")
 
 
+def _authored_return_controls() -> None:
+    # Review the unchanged source's return byte windows and the proof-unit
+    # identities separately from the generated receipt. This is not Rocq replay.
+    path = ROOT / holdfast_pin.EVIDENCE_REL / "holdfast-q25ba-faab8f0-20261206" / "packet-source-core.json"
+    prior = json.loads(path.read_bytes())
+    old_revision = "faab8f01a17d0b474c9eddab08dec7a315848cd9"
+    revision = "6d4c8a208438190dce280a128f95852cbd9e51b1"
+    audit = deepcopy(prior)
+    core, rocq = audit["core"], audit["rocq"]
+    core["return_statements"] = [
+        {"span": [start, start + len(statement)], "statement_hex": statement.hex()}
+        for start, statement in (
+            (11875, b"return Err(FramingShort);"),
+            (12136, b"return Err(BadMagicOrFlags);"),
+            (12271, b"return Err(LengthOutOfBounds);"),
+            (12442, b"return Err(ChecksumRejected);"),
+            (12624, b"return Ok(ValidatedPacket(payloadLen, in dst.Slice(4, payloadLen).ReadOnly()));"),
+        )
+    ]
+    theorem = "binding_parses_authored_returns"
+    rocq["return_syntax_theorems"] = [theorem]
+    rocq["unit_sha256"].update({
+        "packet_authored_core.v": "64100b6d61af387608ccd6ce7bf209067e6add60a91ef1b88b8e323a63dfcc98",
+        "PacketAuthoredBinding.v": "0332c99f89768624f391c5c5fe63e0668540c8faccfd473c55e8151dbf2e3a03",
+    })
+    rocq["binding_sha256"] = rocq["unit_sha256"]["PacketAuthoredBinding.v"]
+    verify = holdfast_readiness.verify_packet_guard_proof
+    verify(prior["core"], prior["rocq"], old_revision)
+    verify(core, rocq, revision)
+    _expect_readiness_error("reviewed byte parser", lambda: verify(prior["core"], prior["rocq"], revision),
+                            "new revision uses old generated proof")
+    _expect_readiness_error("unaudited return", lambda: verify(core, prior["rocq"], old_revision),
+                            "old revision claims the new return rows")
+    _expect_readiness_error("unaudited return", lambda: verify(prior["core"], rocq, old_revision),
+                            "old revision claims the new return theorem")
+
+    for label, pattern, mutate in (
+        ("missing statements", "five authored statements", lambda c, r: c.pop("return_statements")),
+        ("missing return", "five authored statements", lambda c, r: c["return_statements"].pop()),
+        ("reordered returns", "frozen validator", lambda c, r: c["return_statements"].reverse()),
+        ("duplicated return", "frozen validator", lambda c, r: c["return_statements"].__setitem__(
+            1, c["return_statements"][0])),
+        ("changed error", "frozen validator", lambda c, r: c["return_statements"][0].update(
+            statement_hex=b"return Err(ChecksumRejected);".hex())),
+        ("changed success count", "frozen validator", lambda c, r: c["return_statements"][-1].update(
+            statement_hex=b"return Ok(ValidatedPacket(rawLen, in dst.Slice(4, payloadLen).ReadOnly()));".hex())),
+        ("changed returned view origin", "frozen validator", lambda c, r: c["return_statements"][-1].update(
+            statement_hex=b"return Ok(ValidatedPacket(payloadLen, in pkt.Slice(4, payloadLen).ReadOnly()));".hex())),
+        ("changed return authority", "frozen validator", lambda c, r: c["return_statements"][-1].update(
+            statement_hex=b"return Ok(ValidatedPacket(payloadLen, in dst.Slice(4, payloadLen)));".hex())),
+        ("shifted statement", "frozen validator", lambda c, r: c["return_statements"][0].update(span=[11876, 11901])),
+        ("shifted successful exit", "reported ValidatedPacket exit", lambda c, r: c["return_paths"][-1].update(
+            span=[12625, 12704])),
+        ("missing theorem", "audited parser equation", lambda c, r: r.pop("return_syntax_theorems")),
+        ("duplicate theorem", "audited parser equation", lambda c, r: r["return_syntax_theorems"].append(theorem)),
+        ("substituted theorem", "audited parser equation", lambda c, r: r.update(return_syntax_theorems=["other"])),
+        ("old parser", "reviewed byte parser", lambda c, r: r["unit_sha256"].update(
+            {"packet_authored_core.v": prior["rocq"]["unit_sha256"]["packet_authored_core.v"]})),
+        ("old binding", "reviewed byte parser", lambda c, r: r["unit_sha256"].update(
+            {"PacketAuthoredBinding.v": prior["rocq"]["unit_sha256"]["PacketAuthoredBinding.v"]})),
+        ("old binding summary", "reviewed byte parser", lambda c, r: r.update(binding_sha256=prior["rocq"]["binding_sha256"])),
+    ):
+        candidate_core, candidate_rocq = deepcopy(core), deepcopy(rocq)
+        mutate(candidate_core, candidate_rocq)
+        _expect_readiness_error(pattern, lambda c=candidate_core, r=candidate_rocq: verify(c, r, revision), label)
+
+    source = bytearray(max(row["span"][1] for row in core["return_statements"]))
+    for rows, span_field, hex_field in (
+        (core["guard_headers"], "header_span", "header_hex"),
+        (core["guard_input_bindings"].values(), "statement_span", "statement_hex"),
+        (core["destination_write_statements"], "span", "statement_hex"),
+        (core["return_statements"], "span", "statement_hex"),
+    ):
+        for row in rows:
+            start, end = row[span_field]
+            source[start:end] = bytes.fromhex(row[hex_field])
+    live_core = deepcopy(core)
+    live_core["source_package"]["source_sha256"] = hashlib.sha256(source).hexdigest()
+    holdfast_readiness.verify_packet_guard_source(live_core, bytes(source))
+    source[12624] ^= 1
+    live_core["source_package"]["source_sha256"] = hashlib.sha256(source).hexdigest()
+    _expect_readiness_error("return bytes differ", lambda: holdfast_readiness.verify_packet_guard_source(
+        live_core, bytes(source)), "changed source return with recomputed source digest")
+
+
 def _copy_live_id_refusals() -> None:
     evidence = ROOT / holdfast_pin.EVIDENCE_REL
     q25ba = evidence / "holdfast-q25ba-7281618-20261205"
@@ -1559,5 +1665,6 @@ def cases() -> list[Case]:
         Case("holdfast-readiness-authored-guard-predicate-controls", _authored_guard_predicate_controls),
         Case("holdfast-readiness-authored-guard-input-controls", _authored_guard_input_controls),
         Case("holdfast-readiness-authored-destination-write-controls", _authored_destination_write_controls),
+        Case("holdfast-readiness-authored-return-controls", _authored_return_controls),
         Case("holdfast-readiness-portable-bundle-positive-and-refusals", _portable_bundle_positive_and_tamper_refusals),
     ]
