@@ -343,6 +343,38 @@ def _both_archive_routes_honor_worker_budget() -> None:
                    "the two pool routes selected different worker counts")
 
 
+def _archive_workers_reuse_the_prepared_matchers() -> None:
+    names, sensitive, folded, glyph = ("core",), (b"Raw",), (b"fold",), ("é".encode(),)
+    items = [("small-positive.gz", gzip.compress(b"CORE 123abcd\nRaw FOLD\n")),
+             ("small-negative.gz", gzip.compress(b"ordinary text\n")),
+             ("large-negative.gz", gzip.compress(b"ordinary text\n" * 20, compresslevel=0)),
+             ("large-positive.gz", gzip.compress(b"core 123abcd\n" * 20, compresslevel=0)),
+             ("large-unicode.gz", gzip.compress("é core 123abcd\n".encode() * 20, compresslevel=0))]
+    expected = {path: retained._prescan_sequential(blob, names, sensitive, folded, glyphs=glyph)
+                for path, blob in items}
+    plan = retained._prepare(names, sensitive, folded, glyph)
+    # Each worker should reuse the immutable plan rather than recomputing it for
+    # each small file. Refuse any attempt to prepare again after initialization.
+    with (patch.object(retained, "_WORKER_CONFIG", []), patch.object(retained.atexit, "register"),
+          patch.object(retained, "_prepare", side_effect=AssertionError("worker prepared a second plan"))):
+        retained._worker_init(plan)
+        for path, blob in items:
+            ensure(retained._worker_prescan_small((path, blob)) == (path, expected[path]),
+                   "per-file scan did not reuse the plan's exact matchers")
+    # Exercise actual spawn serialization and the shared-memory worker, not just
+    # the parent's in-process reuse. Tiny fixtures force both worker routes.
+    cache = retained.Cache()
+    bad = gzip.compress(b"broken member")[:-4]
+    with (patch.dict(os.environ, {"VOS_RETAINED_WORKERS": "2"}),
+          patch.object(retained, "_PARALLEL_MIN_BYTES", 128),
+          patch.object(retained, "_PARALLEL_CHUNK", 32)):
+        cache.prescan_many([*items, ("bad.gz", bad)], names, sensitive, folded, glyphs=glyph)
+        ensure(set(cache._entries) == set(expected), "spawn lost a valid result or accepted a failed member")
+        for path, blob in items:
+            ensure(cache.scan(path, blob, names, sensitive, folded, glyphs=glyph) == expected[path],
+                   f"spawned worker changed the facts for {path}")
+
+
 def _sparse_pin_candidates_preserve_all_sites() -> None:
     named = _names()
     names = tuple(needle for needle, _, _ in named)
@@ -477,6 +509,7 @@ def cases() -> list[Case]:
             Case("unicode-fallback-is-not-absence", _unicode_fallback_is_not_absence),
             Case("cache-requires-actual-bytes-and-matchers", _cache_requires_actual_bytes_and_matchers),
             Case("both-archive-routes-honor-worker-budget", _both_archive_routes_honor_worker_budget),
+            Case("archive-workers-reuse-the-prepared-matchers", _archive_workers_reuse_the_prepared_matchers),
             Case("sparse-pin-candidates-preserve-all-sites", _sparse_pin_candidates_preserve_all_sites),
             Case("glyph-candidates-cover-chunks-and-share-facts", _glyph_candidates_cover_chunks_and_share_facts),
             Case("checks-preserve-results-and-refresh-bytes", _checks_preserve_results_and_refresh_bytes)]
