@@ -10,13 +10,21 @@ from itertools import pairwise
 from pathlib import Path
 from typing import Any, Final, cast
 
-from vos import compiler_provenance, composition_packet, copy_q25bb_client, holdfast_pin
+from vos import (
+    compiler_provenance,
+    composition_packet,
+    copy_envelope,
+    copy_q25bb_client,
+    holdfast_pin,
+)
 from vos.jsonutil import unique_object
 
 SCHEMA: Final = "verifiedos-holdfast-readiness/1"
 
 _SHA256_RE: Final = re.compile(r"[0-9a-f]{64}")
 _REVISION_RE: Final = re.compile(r"[0-9a-f]{40}")
+_COPY_PLACEMENT_BUNDLE: Final = "holdfast-q25bb-pin-74753bf-20261130"
+_COPY_PLACEMENT_MANIFEST_SHA: Final = "4e92dbfde6a3c1c9ccfb752a48d59839b3927b4d0d2ccdaefb488848b9e71152"
 
 _EXPECTED_DEPLOYED_CLAIMS: Final[dict[str, tuple[str, ...]]] = {
     "Q25ba": (
@@ -1674,6 +1682,91 @@ def _load_copy_members(
     return documents, digests
 
 
+def _verify_copy_fixed_development_join(
+    root: Path,
+    report: Mapping[str, Any],
+    envelope: Mapping[str, Any],
+    comparison: Mapping[str, Any],
+) -> dict[str, Any]:
+    """Bind recorded development geometry to the independently retained placement comparison."""
+    directory = root / holdfast_pin.EVIDENCE_REL / _COPY_PLACEMENT_BUNDLE
+    manifest = _load_json_object(directory / "manifest.json", sha256=_COPY_PLACEMENT_MANIFEST_SHA)
+    files = _as_dict(manifest.get("files"), "q25bb fixed placement manifest files")
+    name = "fixed-development-join.json"
+    entry = _as_dict(files.get(name), "q25bb fixed placement manifest member")
+    path = directory / name
+    if (entry.get("path") != name or entry.get("encoding") != "identity"
+            or not path.resolve().is_relative_to(directory.resolve()) or not path.is_file()
+            or type(entry.get("bytes")) is not int or entry["bytes"] != path.stat().st_size):
+        raise ReadinessError("q25bb fixed placement manifest member has an invalid path, encoding or size")
+    digest = _require_sha256(entry.get("sha256"), "q25bb fixed placement member")
+    prior = _load_json_object(path, sha256=digest)
+    if (prior.get("schema") != "verifiedos-holdfast-q25bb-fixed-development-join/1"
+            or prior.get("frozen_source_revision") != copy_q25bb_client.FROZEN_SOURCE_REVISION
+            or comparison.get("frozen_source_revision") != prior["frozen_source_revision"]
+            or any(prior.get(flag) is not False for flag in (
+                "authenticated_handoff", "production_admission", "qualified_producer", "trial_acceptance",
+            ))):
+        raise ReadinessError("q25bb fixed placement source or development scope differs")
+
+    join = _as_dict(comparison.get("fixed_development_join"), "q25bb fixed development join")
+    size = prior.get("copy_bytes")
+    if (set(join) != {"service_rx_bytes", "service_rx_sha256", "public_abi_offsets"}
+            or type(size) is not int or size <= 0
+            or type(join.get("service_rx_bytes")) is not int or join["service_rx_bytes"] != size
+            or join.get("service_rx_sha256") != _require_sha256(prior.get("copy_rx_sha256"), "q25bb placement RX")):
+        raise ReadinessError("q25bb fixed development join extent or RX digest differs from retained placement")
+    candidate_elf = _require_sha256(prior.get("candidate_elf_sha256"), "q25bb placement candidate ELF")
+    if report.get("elf_sha256") != candidate_elf or envelope.get("elf_sha256") != candidate_elf:
+        raise ReadinessError("q25bb fixed development join candidate ELF digest differs")
+
+    def address(value: object) -> int:
+        if not isinstance(value, str) or re.fullmatch(r"0x[0-9a-f]+", value) is None:
+            raise ReadinessError("q25bb fixed development join has an invalid target address")
+        return int(value, 16)
+
+    base = prior.get("candidate_code_base")
+    if type(base) is not int or base < 0 or base + size > 1 << 36:
+        raise ReadinessError("q25bb fixed development join has an invalid retained code base")
+    static = _as_dict(envelope.get("static_footprint"), "q25bb fixed placement envelope footprint")
+    members = _as_dict(static.get("members"), "q25bb fixed placement envelope members")
+    cursor = base
+    for member_name in copy_envelope.MEMBER_GROUPS:
+        member = _as_dict(members.get(member_name), f"q25bb fixed placement envelope member {member_name}")
+        length = member.get("bytes")
+        if (type(length) is not int or length <= 0 or address(member.get("start")) != cursor
+                or address(member.get("end_exclusive")) != cursor + length):
+            raise ReadinessError("q25bb fixed development join member geometry differs from retained placement")
+        cursor += length
+    if (type(static.get("service_text_bytes")) is not int or static["service_text_bytes"] != size
+            or cursor != base + size):
+        raise ReadinessError("q25bb fixed development join envelope extent differs")
+
+    prior_offsets = _as_dict(prior.get("public_abi_offsets"), "q25bb retained placement ABI offsets")
+    offsets = _as_dict(join.get("public_abi_offsets"), "q25bb fixed development join ABI offsets")
+    operations = _as_dict(envelope.get("operations"), "q25bb fixed placement envelope operations")
+    if any(set(mapping) != set(copy_envelope.PUBLIC_ENTRIES) for mapping in (prior_offsets, offsets, operations)):
+        raise ReadinessError("q25bb fixed development join public ABI inventory differs")
+    for operation in copy_envelope.PUBLIC_ENTRIES:
+        offset = prior_offsets[operation]
+        observation = _as_dict(operations[operation], f"q25bb fixed placement operation {operation}")
+        if (type(offset) is not int or not 0 <= offset < size or type(offsets[operation]) is not int
+                or offsets[operation] != offset or address(observation.get("entry_pc")) != base + offset):
+            raise ReadinessError(f"q25bb fixed development join ABI offset or entry PC differs for {operation}")
+    return {
+        "placement_manifest_sha256": _COPY_PLACEMENT_MANIFEST_SHA,
+        "placement_member_sha256": digest,
+        "candidate_elf_sha256": candidate_elf,
+        "candidate_code_base": base,
+        "service_rx_bytes": size,
+        "service_rx_sha256": join["service_rx_sha256"],
+        "public_abi_offsets": offsets,
+        "elf_replayed": False,
+        "authenticated_handoff": False,
+        "production_admission": False,
+    }
+
+
 def _verify_copy_target_replay(
     root: Path,
     artifact_revision: str,
@@ -1710,6 +1803,7 @@ def _verify_copy_target_replay(
                   "holdfast_package_cases", "holdfast_retained_native_caller"):
         if field not in comparison or active_comparison.get(field) != comparison[field]:
             raise ReadinessError(f"q25bb active comparison differs from full replay: {field}")
+    fixed_development = _verify_copy_fixed_development_join(root, report, envelope, comparison)
     target_controls = _as_dict(controls.get("controls"), "q25bb target controls")
     parity_checks = _as_dict(parity.get("parity_checks"), "q25bb native exit comparisons")
     operations = _as_dict(envelope.get("operations"), "q25bb target operations")
@@ -1811,6 +1905,7 @@ def _verify_copy_target_replay(
         "target_controls": len(target_controls),
         "native_exit_comparisons": len(parity_checks),
         "adapter_sha256": adapter_sha,
+        "fixed_development_join": fixed_development,
         "target_replayed": False,
         "proof_replayed": False,
         "production_admission": False,
