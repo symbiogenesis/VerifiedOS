@@ -360,6 +360,53 @@ def _manifest_digest_refusals() -> None:
         )
 
 
+def _classifier_frame_extension() -> None:
+    bundle = REPO_ROOT / "docs/implementation/retained-evidence/holdfast-q25ba-8cb76e0-20261206"
+    previous = json.loads(gzip.decompress((bundle / "qualification.json.gz").read_bytes()))
+    prior_log = gzip.decompress((bundle / "PacketSourceCorrespondence.assumptions.log.gz").read_bytes())
+    before, after = q25ba.FRAME_PROOF_TRANSITION
+    closed = b"Closed under the global context\n"
+    names = q25ba.classifier_theorems(after)
+    old_statements, stderr = q25ba._classifier_statement_blocks(previous, prior_log, before)
+    # This fixture exercises the log/inventory predicate; the actual statements
+    # and their proof replay come from the selected producer, not this fixture.
+    extra = [f"PacketSourceCorrespondence.{name}\n     : True\n".encode() for name in q25ba.DESTINATION_FRAME_THEOREMS]
+    statements = b"".join([*old_statements, *extra])
+    prefix = closed * len(names) + b"holdfast_audit_statements_begin\n     : holdfast_audit_statements_marker\n"
+
+    def candidate(content: bytes, diagnostic: bytes = stderr,
+                  heading: bytes = prefix) -> tuple[dict[str, Any], bytes]:
+        receipt = copy.deepcopy(previous)
+        stdout = heading + content
+        raw = stdout + diagnostic
+        receipt["packet_source_correspondence"] = {
+            "theorems": list(names), "statements_sha256": hashlib.sha256(content).hexdigest(),
+        }
+        step, = (step for step in receipt["steps"] if step["log"].endswith("/PacketSourceCorrespondence.assumptions.log"))
+        step.update({
+            "stdout_bytes": len(stdout), "stdout_sha256": hashlib.sha256(stdout).hexdigest(),
+            "stderr_bytes": len(diagnostic), "stderr_sha256": hashlib.sha256(diagnostic).hexdigest(),
+            "log_sha256": hashlib.sha256(raw).hexdigest(),
+        })
+        return receipt, raw
+
+    receipt, raw = candidate(statements)
+    check = q25ba.validate_classifier_frame_extension
+    digest = q25ba._FRAME_PROOF_SHA256
+    check(before, after, digest, previous, receipt, prior_log, raw)
+    _refuse(lambda: check(before, "0" * 40, digest, previous, receipt, prior_log, raw), "unreviewed classifier")
+    _refuse(lambda: check(before, after, "0" * 64, previous, receipt, prior_log, raw), "unreviewed classifier")
+    for altered, expected in (
+        (candidate(statements.replace(b"pkt :", b"different :", 1)), "changed an earlier statement"),
+        (candidate(statements.removesuffix(extra[-1])), "printed statement inventory differs"),
+        (candidate(statements + b"Other.check\n     : True\n"), "printed statement inventory differs"),
+        (candidate(statements, diagnostic=stderr + b"unexpected warning\n"), "changed an earlier statement or diagnostic"),
+        (candidate(statements, heading=prefix.replace(closed, b"Axioms:\n", 1)), "inventory is not exactly closed"),
+    ):
+        changed_receipt, changed_log = altered
+        _refuse(lambda: check(before, after, digest, previous, changed_receipt, prior_log, changed_log), expected)
+
+
 def cases() -> list[Case]:
     return [
         Case("holdfast-q25ba-live-bundle-passes", _live_bundle_positive),
@@ -371,4 +418,5 @@ def cases() -> list[Case]:
         Case("holdfast-q25ba-refuses-entry-observer-and-binding-drift", _observer_and_negative_binding_refusals),
         Case("holdfast-q25ba-refuses-suite-skips-or-failures", _suite_refusals),
         Case("holdfast-q25ba-refuses-corrupted-manifest-digests", _manifest_digest_refusals),
+        Case("holdfast-q25ba-reviewed-classifier-frame-extension", _classifier_frame_extension),
     ]

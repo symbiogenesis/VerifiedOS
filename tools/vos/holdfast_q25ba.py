@@ -58,6 +58,29 @@ _MIN_SUITE_CASES: Final = 159
 _FIRST_SLICE_CALL_COUNT: Final = 9
 _SHA256_RE: Final = re.compile(r"^[0-9a-f]{64}$")
 _HEX40_RE: Final = re.compile(r"^[0-9a-f]{40}$")
+_CLASSIFIER_THEOREMS: Final = (
+    "validator_exit_matches_classifier", "framing_refusal_preserves_destination",
+    "protocol_rejection_zeroes_work_area", "destination_suffix_is_preserved",
+    "accepted_view_has_read_only_extent", "accepted_destination_bytes",
+)
+DESTINATION_FRAME_THEOREMS: Final = (
+    "destination_metadata_preserved", "original_destination_suffix_is_preserved",
+)
+FRAME_PROOF_TRANSITION: Final = (
+    "8cb76e0c6328f3eed1d7ce79494fdd262656a201", "d52b107d1c88472550222fc8b609388a6b385e6a",
+)
+_FRAME_PROOF_SHA256: Final = "2cf78275c4c713646994e3a486508319568dc6b1a7d425b214f8e559e89fdcf0"
+_PRE_FRAME_REVISIONS: Final = frozenset({
+    "94a5d8832267a9db640c1b575ca7a3315ab74b15",
+    "3969cf3d1df68c61657c6f57594b3d001b968030",
+    "72816185b77746ce789660e8e30a172abdb9dcce",
+    "3476540ad1f9ecd85de367dc329e21ab4ba3855c",
+    "483efb37d91e34b2d7c86cb037a5cdc24e1546e1",
+    "6e00873d5fe0a85ffd954e099cc71fa6cfb75660",
+    "faab8f01a17d0b474c9eddab08dec7a315848cd9",
+    "6d4c8a208438190dce280a128f95852cbd9e51b1",
+    FRAME_PROOF_TRANSITION[0],
+})
 
 
 def _sha256(raw: bytes) -> str:
@@ -67,6 +90,55 @@ def _sha256(raw: bytes) -> str:
 def _require(condition: bool, message: str) -> None:
     if not condition:
         raise ValueError(message)
+
+
+def classifier_theorems(revision: str) -> tuple[str, ...]:
+    """The exact classifier inventory for the retained full replay generation."""
+    _require(_HEX40_RE.fullmatch(revision) is not None, "malformed classifier revision")
+    if revision in _PRE_FRAME_REVISIONS:
+        return _CLASSIFIER_THEOREMS
+    return (*_CLASSIFIER_THEOREMS, *DESTINATION_FRAME_THEOREMS)
+
+
+def _classifier_statement_blocks(receipt: Mapping[str, Any], raw: bytes, revision: str) -> tuple[list[bytes], bytes]:
+    names = classifier_theorems(revision)
+    classifier = receipt["packet_source_correspondence"]
+    _require(classifier["theorems"] == list(names), "unexpected classifier theorem inventory")
+    steps = [step for step in receipt["steps"]
+             if str(step.get("log")).endswith("/PacketSourceCorrespondence.assumptions.log")]
+    _require(len(steps) == 1, "expected one classifier assumption process")
+    step = steps[0]
+    size, error_size = step.get("stdout_bytes"), step.get("stderr_bytes")
+    _require(type(step.get("returncode")) is int and step["returncode"] == 0
+             and type(size) is int and type(error_size) is int
+             and size >= 0 and error_size >= 0 and size + error_size == len(raw),
+             "malformed classifier assumption process result")
+    stdout, stderr = raw[:size], raw[size:]
+    _require(step["log_sha256"] == _sha256(raw) and step["stdout_sha256"] == _sha256(stdout)
+             and step["stderr_sha256"] == _sha256(stderr), "classifier assumption process stream digest differs")
+    prefix = (b"Closed under the global context\n" * len(names)
+              + b"holdfast_audit_statements_begin\n     : holdfast_audit_statements_marker\n")
+    _require(stdout.startswith(prefix), "classifier assumption inventory is not exactly closed")
+    statements = stdout[len(prefix):]
+    headings = list(re.finditer(rb"(?m)^@?([A-Za-z_][A-Za-z0-9_'.]*)\n\s+:\s", statements))
+    _require([match[1].decode("ascii") for match in headings] == [f"PacketSourceCorrespondence.{name}" for name in names]
+             and headings[0].start() == 0, "classifier printed statement inventory differs")
+    _require(_sha256(statements) == classifier["statements_sha256"], "classifier statement digest differs")
+    boundaries = [match.start() for match in headings] + [len(statements)]
+    return [statements[start:end] for start, end in zip(boundaries[:-1], boundaries[1:], strict=True)], stderr
+
+
+def validate_classifier_frame_extension(
+    baseline_revision: str, target_revision: str, source_sha256: str,
+    previous: Mapping[str, Any], current: Mapping[str, Any], old_log: bytes, new_log: bytes,
+) -> None:
+    """Permit the reviewed two-lemma addition without waiving the old statement readings."""
+    _require((baseline_revision, target_revision) == FRAME_PROOF_TRANSITION
+             and source_sha256 == _FRAME_PROOF_SHA256, "unreviewed classifier proof transition")
+    old, old_stderr = _classifier_statement_blocks(previous, old_log, baseline_revision)
+    new, new_stderr = _classifier_statement_blocks(current, new_log, target_revision)
+    _require(new[:len(old)] == old and new_stderr == old_stderr,
+             "classifier frame extension changed an earlier statement or diagnostic")
 
 
 def _as_mapping(value: object, label: str) -> Mapping[str, object]:
