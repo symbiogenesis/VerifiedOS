@@ -199,6 +199,37 @@ contract. [Reclamation envelope](envelope.md#the-bounds-and-the-argument-for-eac
   service guarantees hold and the complete composition fits its existing
   resource and schedule limits.
 
+#### Bounded host geometry comparison
+
+[The offline comparator](../../../tools/vos/pool_geometry.py) compares two
+immutable tables in the same admitted host pool envelope using the same finite
+class-request and held-extent snapshots. It calls the existing pool-plan
+validator for alignment, representability, arena, allowance and revocation
+granule separation. Its optional packing proposal fixes one class order; it
+does not search for or certify an optimum. The comparator refuses class-table
+or envelope changes, omitted demanded classes and changes that discard a held
+extent. A live extent retains its exact class, base and length. A retained
+fragment blocks the containing slot through its revocation granule. Neither
+case authorizes a transition between tables.
+
+The output separates the occupied table span, slot bytes, layout gaps and
+unused arena tail. Each snapshot reports per-class slots, blocked slots,
+requests, geometric fits, misses, and slack of the fitting requests in their
+given class-local order. It marks a fixture improvement only when no class
+loses a fit and the table span does not increase, with at least one improved
+fit or a shorter span. A smaller table span does not release the independently
+fixed arena reservation, and a geometric fit does not constitute a grant.
+
+Run `python tools/run.py test --only pool_geometry` for the alternating class
+demands, partly live slab, illegal-base fragmentation, retained-granule
+refusal and matched-span comparison in [the focused
+cases](../../../tools/tests/test_pool_geometry.py). They exercise the existing
+host class geometry and compare byte and granule counts against an independent
+finite oracle. The reports describe bounded synthetic snapshots, not actual
+bank placement, metadata or timing; they do not establish that any held extent
+may be released. The complete prepared-stock and actual-roster qualification
+above remains required before any product gain is credited.
+
 Q5b owns the comparison of candidate geometry. Q22a's holder and schedule
 contract and the M4.4/R2 join own the reuse evidence. Q32's workflow pilots
 supply workspace transitions, their peak overlap, hibernation costs and
