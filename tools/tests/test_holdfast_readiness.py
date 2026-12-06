@@ -589,7 +589,11 @@ def _source_core_coverage_matches_retained_reports() -> None:
             ensure(audits["Q25at_source_core"]["framing_sites"] == 3, "both framing comparisons and disjointness are bound")
         if "guard_headers" in core["core"]:
             ensure(audits["Q25at_source_core"]["guard_predicates"] == 4, "all four authored guard predicates are bound")
-            ensure(audits["Q25at_source_core"]["predicate_syntax_theorems"] == ["binding_parses_authored_predicates"],
+            theorems = ["binding_parses_authored_predicates"]
+            if "guard_input_bindings" in core["core"]:
+                ensure(audits["Q25at_source_core"]["guard_inputs"] == 5, "all five authored guard inputs are bound")
+                theorems.append("binding_parses_authored_guard_inputs")
+            ensure(audits["Q25at_source_core"]["predicate_syntax_theorems"] == theorems,
                    "the byte parser equation must appear in the audited theorem inventory")
         if "copy_program" in core["core"]:
             ensure(audits["Q25at_source_core"]["copy_sites"] == 8, "header writes, call, slices and payload copy are bound")
@@ -1182,6 +1186,83 @@ def _authored_guard_predicate_controls() -> None:
                             "source slice extends beyond end of file")
 
 
+def _authored_guard_input_controls() -> None:
+    # Extend the preceding receipt with the reviewed initializer windows and
+    # proof identities. This is an offline reader fixture, not a new proof run.
+    path = ROOT / holdfast_pin.EVIDENCE_REL / "holdfast-q25ba-483efb3-20261205" / "packet-source-core.json"
+    audit = json.loads(path.read_bytes())
+    core, rocq = audit["core"], audit["rocq"]
+    revision = "6e00873d5fe0a85ffd954e099cc71fa6cfb75660"
+    inputs = {
+        name: {"statement_span": [start, start + len(statement)], "value_span": [left, right],
+               "statement_hex": statement.hex()}
+        for name, start, left, right, statement in (
+            ("magic", 11937, 11949, 11955, b"let magic = pkt[0];"),
+            ("rawLen", 11961, 11974, 11980, b"let rawLen = pkt[1];"),
+            ("expectedChecksum", 11986, 12009, 12015, b"let expectedChecksum = pkt[2];"),
+            ("flags", 12021, 12033, 12039, b"let flags = pkt[3];"),
+            ("payloadLen", 12045, 12062, 12080, b"let payloadLen = usize.From(rawLen);"),
+        )
+    }
+    core["guard_input_bindings"] = inputs
+    rocq["predicate_syntax_theorems"].append("binding_parses_authored_guard_inputs")
+    rocq["unit_sha256"].update({
+        "packet_authored_core.v": "c7604cafb1323ff07bfde73f0d3f0102ff8ac5385c00143ee82e94ae5b06780c",
+        "PacketAuthoredBinding.v": "19dd9a045c0bceed4051f549d99489c89b08af5276f61ded6a60156c2bb1504c",
+    })
+    rocq["binding_sha256"] = rocq["unit_sha256"]["PacketAuthoredBinding.v"]
+    holdfast_readiness.verify_packet_guard_proof(core, rocq, revision)
+
+    def older_binding(report: dict[str, Any]) -> None:
+        previous = "dbab1e03b793903bf65a8ace3a1162efe45269380cbd168a6c5610daca7e009b"
+        report["binding_sha256"] = previous
+        report["unit_sha256"]["PacketAuthoredBinding.v"] = previous
+
+    for label, pattern, mutate in (
+        ("missing initializer", "five authored initializers", lambda c, r: c["guard_input_bindings"].pop("rawLen")),
+        ("missing projection", "guard input bindings", lambda c, r: c.pop("guard_input_bindings")),
+        ("changed read offset", "frozen validator", lambda c, r: c["guard_input_bindings"]["rawLen"].update(
+            statement_hex=b"let rawLen = pkt[2];".hex())),
+        ("swapped initializers", "frozen validator", lambda c, r: c["guard_input_bindings"].update(
+            magic=c["guard_input_bindings"]["flags"], flags=c["guard_input_bindings"]["magic"])),
+        ("shortened initializer span", "frozen validator", lambda c, r: c["guard_input_bindings"]["payloadLen"].update(
+            value_span=[12062, 12079])),
+        ("relocated reported read", "reported execution site", lambda c, r: c["header_sites"][0].update(span=[11949, 11954])),
+        ("missing theorem", "parser equations", lambda c, r: r["predicate_syntax_theorems"].pop()),
+        ("duplicate theorem", "parser equations", lambda c, r: r["predicate_syntax_theorems"].append(
+            "binding_parses_authored_guard_inputs")),
+        ("substituted proof parser", "reviewed byte parser", lambda c, r: r["unit_sha256"].update(
+            {"packet_authored_core.v": "fab413cfda853ca7c851cc3360f555e5cded4d1168b4be035a7f3ee1f5c534b0"})),
+        ("older generated binding", "reviewed byte parser", lambda c, r: older_binding(r)),
+    ):
+        candidate_core, candidate_rocq = deepcopy(core), deepcopy(rocq)
+        mutate(candidate_core, candidate_rocq)
+        _expect_readiness_error(pattern, lambda c=candidate_core, r=candidate_rocq:
+                                holdfast_readiness.verify_packet_guard_proof(c, r, revision), label)
+
+    # A future pin cannot silently inherit the pre-initializer inventory.
+    prior = json.loads(path.read_bytes())
+    _expect_readiness_error("parser equations", lambda: holdfast_readiness.verify_packet_guard_proof(
+        prior["core"], prior["rocq"], "a" * 40), "future pin replaying earlier guard proof")
+
+    # The live source reader checks both sets of byte windows. Construct a
+    # synthetic source with exactly those windows and substitute one byte.
+    source = bytearray(max(header["header_span"][1] for header in core["guard_headers"]))
+    for window in core["guard_headers"]:
+        start, end = window["header_span"]
+        source[start:end] = bytes.fromhex(window["header_hex"])
+    for window in inputs.values():
+        start, end = window["statement_span"]
+        source[start:end] = bytes.fromhex(window["statement_hex"])
+    live_core = deepcopy(core)
+    live_core["source_package"]["source_sha256"] = hashlib.sha256(source).hexdigest()
+    holdfast_readiness.verify_packet_guard_source(live_core, bytes(source))
+    source[11978] = ord("2")
+    live_core["source_package"]["source_sha256"] = hashlib.sha256(source).hexdigest()
+    _expect_readiness_error("guard input rawLen bytes differ", lambda: holdfast_readiness.verify_packet_guard_source(
+        live_core, bytes(source)), "changed source initializer with recomputed source digest")
+
+
 def _copy_live_id_refusals() -> None:
     evidence = ROOT / holdfast_pin.EVIDENCE_REL
     q25ba = evidence / "holdfast-q25ba-7281618-20261205"
@@ -1251,5 +1332,6 @@ def cases() -> list[Case]:
         Case("holdfast-readiness-composed-packet-metadata-refusals", _composed_packet_metadata_refusals),
         Case("holdfast-readiness-kernel-erasure-receipt-controls", _kernel_erasure_receipt_controls),
         Case("holdfast-readiness-authored-guard-predicate-controls", _authored_guard_predicate_controls),
+        Case("holdfast-readiness-authored-guard-input-controls", _authored_guard_input_controls),
         Case("holdfast-readiness-portable-bundle-positive-and-refusals", _portable_bundle_positive_and_tamper_refusals),
     ]
