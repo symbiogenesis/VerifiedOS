@@ -1,0 +1,75 @@
+(* SPDX-License-Identifier: Apache-2.0 *)
+(* Bounded probe only: exact byte interval and explicitly constructed entry
+   capability witnesses. No general memory response is invented. The prefix
+   reports the first event requiring an unbound fixture. *)
+From SailStdpp Require Import Base ConcurrencyInterface ConcurrencyInterfaceBuiltins.
+Require Import rv64d_types rv64d.
+Import ListNotations.
+Local Open Scope Z_scope.
+
+Definition entry_addr : Z := 2147489996.
+Definition text_base : Z := 2147485696.
+Definition text_end : Z := 2147522560.
+Definition stack_base : Z := 2147532800.
+Definition stack_end : Z := 2147540992.
+Definition return_addr : Z := 2147490504.
+Definition slot_left : Z := 2164260864.
+Definition slot_right : Z := 2164260928.
+Definition w64 (z : Z) : mword 64 := to_bits_truncate 64 z.
+Definition cap_at (root : Capability) (base top cursor : Z) : Capability :=
+  setCapAddrChecked
+    (snd (setCapBounds root (to_bits_truncate 36 base) (to_bits_truncate 37 top)))
+    (w64 cursor).
+Definition code := cap_at default_cap text_base text_end entry_addr.
+Definition stack :=
+ cap_at (setCapPerms root_data_cap (perms_expand perms_stack)) stack_base stack_end stack_end.
+Definition back := sail_update ((cap_at default_cap text_base text_end return_addr)
+                         with Capability_otype := otype_sentry_bwd_bits).
+Definition arg (a : Z) :=
+ cap_at (setCapPerms root_data_cap (perms_expand perms_r)) a (a+40) a.
+
+Definition cap_observation (c : Capability) :=
+ (c.(Capability_tag), isCapSealed c, getCapBounds c, uint (capAddrBits c),
+  uint (getCapPerms c)).
+Eval vm_compute in (map cap_observation [code;stack;back;arg slot_left;arg slot_right]).
+
+(* A finite optional typed register store. Unbound reads are refusals, not zero
+   or a nondeterministic replacement. Only the listed entry registers exist. *)
+Definition regfile := forall r : register, option (type_of_register r).
+Definition put (st : regfile) (r : register) (v : type_of_register r) : regfile :=
+ fun r' => match Decidable_eq_register r r' with
+   | left h => @register_transport option r r' h (Some v)
+   | right _ => st r'
+   end.
+Definition empty_regs : regfile := fun _ => None.
+Definition entry_regs : regfile :=
+ put (put (put (put (put (put (put (put (put (put (put
+   empty_regs trap_fail_stop false) hart_state (HART_ACTIVE tt))
+   mip (w64 0)) trap_path_live false) PC (w64 entry_addr)) PCC code)
+   nextPC (w64 entry_addr)) nextPCC code) x1 back) x2 stack)
+   x10 (arg slot_left).
+Definition entry_ready := put entry_regs x11 (arg slot_right).
+
+Inductive probe_stop :=
+ | Budget
+ | Returned (value : bool)
+ | MissingRegister (r : register)
+ | FirstMemoryRead (address : Z) (width : N)
+ | UnsupportedEvent.
+Fixpoint probe (fuel : nat) (p : M bool) (st : regfile) : probe_stop :=
+ match fuel with
+ | O => Budget
+ | S f => match p with
+   | Interface.Ret v => Returned v
+   | Interface.Next oc k =>
+     match oc in Interface.outcome _ T return (T -> M bool) -> probe_stop with
+     | Interface.RegRead r _ => fun k' =>
+         match st r with Some v => probe f (k' v) st | None => MissingRegister r end
+     | Interface.RegWrite r _ v => fun k' => probe f (k' tt) (put st r v)
+     | Interface.MemRead width req => fun _ =>
+         FirstMemoryRead (uint (Interface.ReadReq.pa req)) width
+     | _ => fun _ => UnsupportedEvent
+     end k
+   end
+ end.
+Eval vm_compute in (probe 100 (try_step 0 true) entry_ready).

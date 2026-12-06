@@ -1,0 +1,219 @@
+{
+  "source_sha256": "7c7d6689bd46328bdfadcf898a6cb1be8e702c70563f7bc48b325b92509ce625",
+  "assembler_sha256": "89aa4fd77963291609a6756bc872c97f26aca61a4815fa0727a54b756da7de0b",
+  "image_sha256": "1a62b21119dae4b7c06b7783e8e7ef1de2a10c6c85719586565acc30d1574bcc",
+  "function": "vos_slot_disjoint",
+  "start": 2147489996,
+  "end_exclusive": 2147490156,
+  "instruction_count": 40,
+  "bytes_sha256": "151fd8989ac1e037634600c44eb6e54c30fd60cce3fc16dbc513648cdef73f4f",
+  "hex": "5b0fa1fe5b1101ff2340e101234411005b06a5fe130780005b06e622033706005b06a5fe930700005b06f622833606005b86a5fe93078000db07f62203b60700b306d7006366d6001b0510006f008004db86a5fe130680005b87c622833207005b86a5fe930500005b07b62203360700db07a5fe930680005b87d72283370700b385c20063e6b7001b0510006f0080001b0500008f2081000f21010067800000",
+  "kernel_text_base": 2147485696,
+  "kernel_text_end": 2147522560,
+  "sites": [
+    {
+      "address": 2147489996,
+      "word": 4271968091,
+      "source_line": 1165
+    },
+    {
+      "address": 2147490000,
+      "word": 4278260059,
+      "source_line": 1166
+    },
+    {
+      "address": 2147490004,
+      "word": 31539235,
+      "source_line": 1167
+    },
+    {
+      "address": 2147490008,
+      "word": 1131555,
+      "source_line": 1168
+    },
+    {
+      "address": 2147490012,
+      "word": 4272227931,
+      "source_line": 1169
+    },
+    {
+      "address": 2147490016,
+      "word": 8390419,
+      "source_line": 1170
+    },
+    {
+      "address": 2147490020,
+      "word": 585500251,
+      "source_line": 1171
+    },
+    {
+      "address": 2147490024,
+      "word": 407299,
+      "source_line": 1172
+    },
+    {
+      "address": 2147490028,
+      "word": 4272227931,
+      "source_line": 1173
+    },
+    {
+      "address": 2147490032,
+      "word": 1939,
+      "source_line": 1174
+    },
+    {
+      "address": 2147490036,
+      "word": 586548827,
+      "source_line": 1175
+    },
+    {
+      "address": 2147490040,
+      "word": 407171,
+      "source_line": 1176
+    },
+    {
+      "address": 2147490044,
+      "word": 4272260699,
+      "source_line": 1177
+    },
+    {
+      "address": 2147490048,
+      "word": 8390547,
+      "source_line": 1178
+    },
+    {
+      "address": 2147490052,
+      "word": 586549211,
+      "source_line": 1179
+    },
+    {
+      "address": 2147490056,
+      "word": 505347,
+      "source_line": 1180
+    },
+    {
+      "address": 2147490060,
+      "word": 14091955,
+      "source_line": 1181
+    },
+    {
+      "address": 2147490064,
+      "word": 14050915,
+      "source_line": 1182
+    },
+    {
+      "address": 2147490068,
+      "word": 1049883,
+      "source_line": 1183
+    },
+    {
+      "address": 2147490072,
+      "word": 75497583,
+      "source_line": 1184
+    },
+    {
+      "address": 2147490076,
+      "word": 4272260827,
+      "source_line": 1186
+    },
+    {
+      "address": 2147490080,
+      "word": 8390163,
+      "source_line": 1187
+    },
+    {
+      "address": 2147490084,
+      "word": 583436123,
+      "source_line": 1188
+    },
+    {
+      "address": 2147490088,
+      "word": 471683,
+      "source_line": 1189
+    },
+    {
+      "address": 2147490092,
+      "word": 4272260699,
+      "source_line": 1190
+    },
+    {
+      "address": 2147490096,
+      "word": 1427,
+      "source_line": 1191
+    },
+    {
+      "address": 2147490100,
+      "word": 582354779,
+      "source_line": 1192
+    },
+    {
+      "address": 2147490104,
+      "word": 472579,
+      "source_line": 1193
+    },
+    {
+      "address": 2147490108,
+      "word": 4272228315,
+      "source_line": 1194
+    },
+    {
+      "address": 2147490112,
+      "word": 8390291,
+      "source_line": 1195
+    },
+    {
+      "address": 2147490116,
+      "word": 584550235,
+      "source_line": 1196
+    },
+    {
+      "address": 2147490120,
+      "word": 472963,
+      "source_line": 1197
+    },
+    {
+      "address": 2147490124,
+      "word": 12748211,
+      "source_line": 1198
+    },
+    {
+      "address": 2147490128,
+      "word": 12052067,
+      "source_line": 1199
+    },
+    {
+      "address": 2147490132,
+      "word": 1049883,
+      "source_line": 1200
+    },
+    {
+      "address": 2147490136,
+      "word": 8388719,
+      "source_line": 1201
+    },
+    {
+      "address": 2147490140,
+      "word": 1307,
+      "source_line": 1203
+    },
+    {
+      "address": 2147490144,
+      "word": 8462479,
+      "source_line": 1205
+    },
+    {
+      "address": 2147490148,
+      "word": 73999,
+      "source_line": 1206
+    },
+    {
+      "address": 2147490152,
+      "word": 32871,
+      "source_line": 1207
+    }
+  ],
+  "stack_base": 2147532800,
+  "stack_end": 2147540992,
+  "return_pc": 2147490504,
+  "configuration_sha256": "7ff6f9dec6fbe0c164d52eea4862cc2cd29fd5d73fe59f498ca6011a1b6f88c2"
+}
