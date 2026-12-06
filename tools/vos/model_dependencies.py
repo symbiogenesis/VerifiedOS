@@ -140,7 +140,7 @@ def _download(dependency: Dependency, archive: Path) -> None:
 
 
 def _population(bundle: tarfile.TarFile, dependency: Dependency) -> Population:
-    members = []
+    members: list[tuple[tarfile.TarInfo, str | Exception | None]] = []
     roots: set[str] = set()
     total = 0
     for member in bundle:
@@ -156,7 +156,19 @@ def _population(bundle: tarfile.TarFile, dependency: Dependency) -> Population:
         if len(members) >= _MAX_MEMBERS or total > _MAX_BYTES or member.size < 0:
             raise ValueError(f"{dependency.name}: archive exceeds materialization limits")
         roots.add(parts[0])
-        members.append(member)
+        # Hash the member before advancing the gzip stream to its next header.
+        # Deferring member-read failures preserves the original precedence of
+        # whole-archive population checks over per-member processing.
+        digest: str | Exception | None = None
+        if member.isfile():
+            try:
+                contents = bundle.extractfile(member)
+                if contents is not None:
+                    with contents:
+                        digest = _stream_digest(contents, "sha256")
+            except Exception as error:
+                digest = error
+        members.append((member, digest))
     if not members or (dependency.source_root and len(roots) != 1):
         raise ValueError(f"{dependency.name}: archive has no unique source root")
     prefix = next(iter(roots)) if dependency.source_root else ""
@@ -165,7 +177,7 @@ def _population(bundle: tarfile.TarFile, dependency: Dependency) -> Population:
     sizes: dict[str, int] = {}
     aliases: dict[str, str] = {}
     kinds: dict[str, bool] = {}
-    for member in members:
+    for member, digest in members:
         parts = PurePosixPath(member.name).parts[1:] if prefix else PurePosixPath(member.name).parts
         relative = PurePosixPath(*parts).as_posix() if parts else ""
         if not relative:
@@ -180,12 +192,12 @@ def _population(bundle: tarfile.TarFile, dependency: Dependency) -> Population:
         elif member.isdir():
             directories.add(relative)
         else:
-            contents = bundle.extractfile(member)
-            if contents is None:
+            if isinstance(digest, Exception):
+                raise digest
+            if digest is None:
                 raise ValueError(f"{dependency.name}: unreadable archive member {relative}")
-            with contents:
-                files[relative] = _stream_digest(contents, "sha256")
-                sizes[relative] = member.size
+            files[relative] = digest
+            sizes[relative] = member.size
         directories.update(parent.as_posix() for parent in PurePosixPath(relative).parents
                            if parent.as_posix() != ".")
     if not files or any(path in files for path in directories):
@@ -208,7 +220,7 @@ def _population(bundle: tarfile.TarFile, dependency: Dependency) -> Population:
                 sizes[copied] = sizes[path]
         if len(files) + len(directories) > _MAX_MEMBERS or sum(sizes.values()) > _MAX_BYTES:
             raise ValueError(f"{dependency.name}: aliases exceed materialization limits")
-    return Population([member for member in members if not member.issym()], prefix,
+    return Population([member for member, _ in members if not member.issym()], prefix,
                       frozenset(directories), files, aliases)
 
 
