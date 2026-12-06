@@ -13,7 +13,13 @@ from pathlib import Path
 from typing import Any
 
 from tests.harness import Case, ensure
-from vos import holdfast_pin, holdfast_readiness
+from vos import (
+    compiler_provenance,
+    copy_envelope,
+    copy_q25bb_client,
+    holdfast_pin,
+    holdfast_readiness,
+)
 from vos.corpus import find_root
 
 INDEPENDENT_CASES = True
@@ -40,6 +46,9 @@ def _copy_pin_checkout(dest_root: Path) -> None:
     pin.pop("route_replays", None)
     (dest_root / "tools").mkdir(parents=True, exist_ok=True)
     holdfast_pin.write_pin(dest_root, pin)
+    lock = dest_root / compiler_provenance.LOCK
+    lock.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(ROOT / compiler_provenance.LOCK, lock)
     (dest_root / "model" / "config").mkdir(parents=True, exist_ok=True)
     shutil.copy2(ROOT / "model" / "config" / "verifiedos.json", dest_root / "model" / "config" / "verifiedos.json")
     for doc_rel in pin["pinned_documents"]:
@@ -167,6 +176,19 @@ def _live_pin_readiness_passes() -> None:
     ensure(scorecard["cross_bundle_toolchain_consistent"] is True, "toolchain must match across bundles")
     ensure(scorecard["revision"] == pin["revision"], "scorecard revision mismatch")
     ensure(scorecard["primetime_ready"] is False, "primetime_ready must remain False")
+    copy_replay = scorecard["copy_service_target_replay"]
+    comparison_path = ROOT / holdfast_pin.EVIDENCE_REL / Path(pin["replays"]["q25bb"]["path"]).parent / "comparison.json"
+    comparison = json.loads(comparison_path.read_bytes())
+    expected_artifact = (comparison["reused_from"]["revision"] if comparison.get("replay_mode") == "reused"
+                         else pin["revision"])
+    ensure(copy_replay["artifact_revision"] == expected_artifact, "copy replay revision differs")
+    ensure(copy_replay["public_operation_entries"] == len(copy_envelope.PUBLIC_ENTRIES)
+           and copy_replay["target_controls"] == len(copy_q25bb_client.NEGATIVE_CONTROL_SPECS)
+           and copy_replay["native_exit_comparisons"] == len(copy_q25bb_client.PARITY_CASE_MAP),
+           "copy replay does not enumerate the checked target and parity observations")
+    ensure(all(copy_replay[key] is False for key in (
+        "target_replayed", "proof_replayed", "production_admission", "trial_acceptance",
+    )), "offline copy replay cannot claim native execution or installed admission")
     ensure(
         scorecard["pending_verifiedos_hosted_ci"] == ["Q35o", "Q35q", "Q35n", "Q39", "Q43"],
         "pending hosted CI must match the open emitter, support, compiler, and reuse checks",
@@ -214,6 +236,99 @@ def _refuses_cross_bundle_compiler_mismatch() -> None:
             lambda: holdfast_readiness.verify_active_pin(root),
             "cross-bundle compiler mismatch",
         )
+
+
+def _refuses_rehashed_copy_target_evidence() -> None:
+    for mutation, diagnostic in (
+        ("missing_member", "q25bb manifest member envelope.json"),
+        ("envelope", "disagrees with per-call evidence"),
+        ("parity", "native/target exit mismatch"),
+        ("caller", "target/qualification caller differs from handoff"),
+        ("adapter", "purecap footprint baseline differs from the qualified adapter"),
+        ("qualification", "revised adapter qualification or compilation binding differs"),
+        ("reviewed_change", "reviewed adapter adapter_sha256 differs from current qualification"),
+    ):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "VerifiedOS"
+            _copy_pin_checkout(root)
+            pin = holdfast_pin.load_pin(root)
+            bundle = root / holdfast_pin.EVIDENCE_REL / Path(pin["replays"]["q25bb"]["path"]).parent
+
+            def read(name: str) -> dict[str, Any]:
+                return json.loads((bundle / name).read_bytes())
+
+            def rewrite(name: str, doc: dict[str, Any]) -> str:
+                raw = json.dumps(doc, indent=2, sort_keys=True).encode("utf-8") + b"\n"
+                (bundle / name).write_bytes(raw)
+                manifest_sha = _refresh_manifest_member(bundle, name)
+                _recompute_pin_replay_sha(root, "q25bb", manifest_sha)
+                return hashlib.sha256(raw).hexdigest()
+
+            if mutation == "missing_member":
+                manifest = read("manifest.json")
+                del manifest["files"]["envelope.json"]
+                raw = json.dumps(manifest, sort_keys=True).encode("utf-8")
+                (bundle / "manifest.json").write_bytes(raw)
+                _recompute_pin_replay_sha(root, "q25bb", hashlib.sha256(raw).hexdigest())
+            elif mutation == "envelope":
+                envelope = read("envelope.json")
+                reading = envelope["operations"]["vos_copy_submit"]["retired_instructions"]
+                reading["max"] += 1
+                report = read("report.json")
+                report["envelope_sha256"] = rewrite("envelope.json", envelope)
+                rewrite("report.json", report)
+            elif mutation in {"parity", "caller"}:
+                parity = read("native-parity.json")
+                report = read("report.json")
+                if mutation == "parity":
+                    next(iter(parity["parity_checks"].values()))["native_exit"] = 123
+                else:
+                    # Keep the native/target report hashes mutually consistent;
+                    # only their committed HoldFast caller identity disagrees.
+                    parity["native_report"]["inputs_sha256"][Path(copy_q25bb_client.HOLDFAST_CLIENT_C).name] = "0" * 64
+                    report["holdfast_client_c_sha256"] = "0" * 64
+                report["native_parity_sha256"] = rewrite("native-parity.json", parity)
+                rewrite("report.json", report)
+            elif mutation == "adapter":
+                footprint = read("adapter-footprint.json")
+                footprint["observations"]["baseline"]["adapter_sha256"] = "0" * 64
+                comparison = read("comparison.json")
+                comparison["holdfast_local_qualification"]["purecap_footprint"]["receipt_sha256"] = rewrite(
+                    "adapter-footprint.json", footprint,
+                )
+                rewrite("comparison.json", comparison)
+            elif mutation == "qualification":
+                qualification = read("holdfast-qualification.json")
+                qualification["revised_adapter_target_replay"]["assembly_sha256"] = "0" * 64
+                comparison = read("comparison.json")
+                comparison["holdfast_local_qualification"]["receipt_sha256"] = rewrite(
+                    "holdfast-qualification.json", qualification,
+                )
+                rewrite("comparison.json", comparison)
+            else:
+                comparison = read("comparison.json")
+                # exercise the reviewed-transition field even on a subsequent,
+                # unchanged full replay that no longer carries the change record
+                if "reviewed_adapter_changes" not in comparison["holdfast_local_qualification"]:
+                    # Use the recorded adapter identity as the positive record,
+                    # then substitute its current reading.
+                    qualification = read("holdfast-qualification.json")
+                    client = qualification["frozen_c_client"]
+                    cc = client["compcert"]
+                    lowered = qualification["source_example"]["lowered_receipt"]
+                    values = {"adapter_sha256": client["adapter_sha256"],
+                              **{name: cc[name] for name in (
+                                  "assembly_sha256", "assembly_line_count",
+                                  "footprint_assembly_sha256", "footprint_assembly_line_count",
+                              )},
+                              **{name: lowered[name] for name in ("lowered_c_sha256", "source_map_sha256")},
+                              "lowered_c_bytes": qualification["measurements"]["lowered_c_bytes"]}
+                    comparison["holdfast_local_qualification"]["reviewed_adapter_changes"] = {
+                        name: {"current": value, "previous": value} for name, value in values.items()
+                    }
+                comparison["holdfast_local_qualification"]["reviewed_adapter_changes"]["adapter_sha256"]["current"] = "0" * 64
+                rewrite("comparison.json", comparison)
+            _expect_readiness_error(diagnostic, lambda: holdfast_readiness.verify_active_pin(root), mutation)
 
 
 def _refuses_live_profile_drift() -> None:
@@ -301,6 +416,7 @@ def _reused_q25ba_q25bb_bundles_follow_reused_from() -> None:
         _copy_pin_checkout(root)
         pin = holdfast_pin.load_pin(root)
         orig_rev = pin["revision"]
+        active_rev = "e" * 40
         ev_root = root / holdfast_pin.EVIDENCE_REL
 
         def _make_reused(kind: str, rev_key: str, extra: dict[str, Any]) -> tuple[str, str]:
@@ -311,7 +427,7 @@ def _reused_q25ba_q25bb_bundles_follow_reused_from() -> None:
             reused_dir.mkdir(parents=True, exist_ok=True)
             comp = {
                 **orig_comp,
-                rev_key: orig_rev,
+                rev_key: active_rev,
                 "replay_mode": "reused",
                 "reused_from": {
                     "revision": orig_rev,
@@ -339,7 +455,7 @@ def _reused_q25ba_q25bb_bundles_follow_reused_from() -> None:
                 hashlib.sha256(manifest_bytes).hexdigest(),
             )
 
-        q25ba_path, q25ba_sha = _make_reused("q25ba", "candidate_revision", {"ok": True})
+        q25ba_path, q25ba_sha = _make_reused("q25ba", "producer_revision", {"ok": True})
         q25bb_path, q25bb_sha = _make_reused(
             "q25bb",
             "holdfast_revision",
@@ -351,6 +467,13 @@ def _reused_q25ba_q25bb_bundles_follow_reused_from() -> None:
         )
         pin["replays"]["q25ba"] = {"path": q25ba_path, "sha256": q25ba_sha}
         pin["replays"]["q25bb"] = {"path": q25bb_path, "sha256": q25bb_sha}
+        q35_dir = ev_root / Path(pin["replays"]["q35"]["path"]).parent
+        q35_report = json.loads((q35_dir / "report.json").read_bytes())
+        q35_report["holdfast"]["revision"] = active_rev
+        (q35_dir / "report.json").write_bytes(json.dumps(q35_report).encode("utf-8"))
+        pin["replays"]["q35"]["sha256"] = _refresh_manifest_member(q35_dir, "report.json")
+        pin["previous_revision"] = orig_rev
+        pin["revision"] = active_rev
         holdfast_pin.write_pin(root, pin)
         holdfast_pin.sync_documents(root, pin)
 
@@ -358,6 +481,20 @@ def _reused_q25ba_q25bb_bundles_follow_reused_from() -> None:
         ensure(scorecard["pin_ok"] is True, "reused pin_ok must be True")
         ensure(scorecard["cross_bundle_toolchain_consistent"] is True, "reused toolchain must match")
         ensure(scorecard["primetime_ready"] is False, "reused primetime_ready must remain False")
+        ensure(scorecard["revision"] == active_rev
+               and scorecard["copy_service_target_replay"]["artifact_revision"] == orig_rev,
+               "reused target replay must retain its full historical artifact revision")
+        reuse_dir = ev_root / Path(q25bb_path).parent
+        reused_comparison = json.loads((reuse_dir / "comparison.json").read_bytes())
+        reused_comparison["matching_native_exit_comparisons"] += 1
+        (reuse_dir / "comparison.json").write_bytes(json.dumps(reused_comparison).encode("utf-8"))
+        pin["replays"]["q25bb"]["sha256"] = _refresh_manifest_member(reuse_dir, "comparison.json")
+        holdfast_pin.write_pin(root, pin)
+        holdfast_pin.sync_documents(root, pin)
+        _expect_readiness_error(
+            "active comparison differs from full replay: matching_native_exit_comparisons",
+            lambda: holdfast_readiness.verify_active_pin(root), "reused comparison drift",
+        )
 
 
 def _packet_entry_target_identities() -> None:
@@ -1326,6 +1463,7 @@ def cases() -> list[Case]:
         Case("holdfast-readiness-copy-live-id-refusals", _copy_live_id_refusals),
         Case("holdfast-readiness-tampered-handoff-refused", _refuses_tampered_handoff_manifest_digest),
         Case("holdfast-readiness-cross-bundle-ccomp-mismatch-refused", _refuses_cross_bundle_compiler_mismatch),
+        Case("holdfast-readiness-rehashed-copy-target-evidence-refused", _refuses_rehashed_copy_target_evidence),
         Case("holdfast-readiness-live-profile-drift-refused", _refuses_live_profile_drift),
         Case("holdfast-readiness-premature-claim-refused", _refuses_premature_deployed_claim_or_acceptance),
         Case("holdfast-readiness-reused-bundles-follow-reused-from", _reused_q25ba_q25bb_bundles_follow_reused_from),
