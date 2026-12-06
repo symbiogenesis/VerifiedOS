@@ -419,11 +419,11 @@ These figures cover the priced reference-build, assessment and named hardening b
 | Complete by estimate % | 29.4 |
 | Remaining h | 3,573.4 |
 | Committed remaining h | 2,080.9 |
-| Open class I h | 533.8 |
-| Open class X h | 3,039.6 |
+| Open class I h | 536.8 |
+| Open class X h | 3,036.6 |
 | Retained completion estimate h | 888.2 |
 | Unmeasured completed items | 90 |
-| Calibrated total h | 6,186.6 |
+| Calibrated total h | 6,184.5 |
 | Committed M8a open h | 62.5 |
 | Committed M8b open h | 102 |
 | Other committed open h | 1,916.4 |
@@ -523,12 +523,14 @@ The generated view reports M8a leaf joins from [work-order.json](docs/implementa
 | Leaf | Authoring inputs | Open acceptance joins |
 | --- | --- | --- |
 | U-26 | blocked: Q35b-ii; checked R-13-016 agreement and R-13-017 rule for the record instance | n/a |
-| Q44-ii | available for authoring | M5.3d-ii-b: real authenticated storage owner and two-instance target trace |
-| M5.3d-ii-b | available for authoring | n/a |
-| M7.1a-ii | available for authoring | Q39-ii: qualified locked compiler identity for the final shared target capture; Q43-ii: genuine unchanged compiler reuse before repeated final builds; M5.3d-ii-b: storage and separate crypto compartment; M7.1b-ii: authenticated target supervisor and full-roster lifecycle observations; M7.1c: image-bound admission record; M7.1d-ii: typed composition input, recipe membership and package graph |
-| M7.1b-ii | available for authoring | M7.1d-ii: projection-bound immutable manifest in the final image; M7.1a-ii: shared target call, completion and restart observations |
-| M7.1c | blocked: U-26; R-18-018(b) executable TAL profile and checker; Q2c artifact-admission producer and checked installed-artifact records; artifact-local CIC consumer with committed environment and bounds; M5.3d/M5.4 installed storage role split; authenticated current-state and successor publication adapters | M7.1d-ii: real package graph and projected admission request skeleton; M7.1a-ii: real image and member derivation records |
-| M7.1d-ii | available for authoring | M7.1a-ii: real member package descriptors |
+| Q44-ii | available for authoring | M5.3d-ii-b-ii: real authenticated storage owner and two-instance target trace |
+| M5.3d-ii-b-i | available for authoring | n/a |
+| M5.3d-ii-b-ii | blocked: M5.3d-ii-b-i | n/a |
+| M7.1a-ii | available for authoring | Q39-ii: qualified locked compiler identity for the final shared target capture; Q43-ii: genuine unchanged compiler reuse before repeated final builds; M5.3d-ii-b-ii: storage and separate crypto compartment; M7.1b-ii: authenticated target supervisor and full-roster lifecycle observations; M7.1c: image-bound admission record; M7.1d-ii-b: typed composition input, recipe membership and package graph |
+| M7.1b-ii | available for authoring | M7.1d-ii-b: projection-bound immutable manifest in the final image; M7.1a-ii: shared target call, completion and restart observations |
+| M7.1c | blocked: U-26; R-18-018(b) executable TAL profile and checker; Q2c artifact-admission producer and checked installed-artifact records; artifact-local CIC consumer with committed environment and bounds; M5.3d/M5.4 installed storage role split; authenticated current-state and successor publication adapters | M7.1d-ii-b: real package graph and projected admission request skeleton; M7.1a-ii: real image and member derivation records |
+| M7.1d-ii-a | available for authoring | n/a |
+| M7.1d-ii-b | blocked: M7.1d-ii-a | M7.1a-ii: real member package descriptors |
 | M7.2 | available for authoring | M7.1a-ii: accepted roster and complete allocation capture |
 | M7.3 | available for authoring | M7.1a-ii: accepted roster and complete queue capture |
 | M8a | blocked: M7.1a-ii; M7.2; M7.3 | M7.1a-ii: accepted image and corpus verdict; M7.2: allocation-churn verdict; M7.3: ring-parameter verdict |
