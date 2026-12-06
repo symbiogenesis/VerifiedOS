@@ -5318,6 +5318,51 @@ estimate is inferred from the source counts.
 
 Landed: Tier A.
 
+### Validation work and memory reduction
+
+**Archived completion**
+
+On 6 December 2026, the local batch `pure-wins-20261206` removes duplicate
+validation work without changing the checked populations:
+
+- `af4efc61` applies the existing archive worker budget to both scan routes,
+  preventing nested pools in explicitly single-worker selftest processes.
+  `3a55524c` shares the immutable matcher plan instead of projecting a second
+  configuration and preparing it again per small archive. Five fixture worker
+  requests needed no further matcher preparation. `32f5d9d4` stops speculative
+  parallel submission when complete sequential replay is required: the
+  early-hit fixtures submit four of the former 55 chunks, while an absence
+  still submits all 55. Pending tasks drain before shared-memory release; the
+  same complete replay decides the late-corruption fixture. All 14 focused
+  archive-prescan cases pass, including actual Windows spawn and shared memory.
+- `d094e596` keeps identities for ordinary retained files and keeps raw bytes
+  only for manifests or possible gzip members. At base `84f036d6` the indexed
+  evidence population (excluding its guide) comprised 2,696 files with
+  176,542,153 payload bytes; 80,785,775 bytes across 2,268 files no longer need
+  to remain resident after hashing. These are source inventory counts, not a
+  peak-memory measurement. `8023a79b` resolves each shared bundle root once
+  per invocation while still resolving every member. The base's 151 manifests
+  with 2,281 member entries need 2,432 rather than 6,843 manifest-join
+  resolutions; the four-member fixture confirms seven rather than 14 total
+  resolves including citation scanning, with six identity comparisons.
+  All 12 host sandbox fixtures pass, including malformed and empty payloads,
+  encoding-independent names and containment controls.
+- `287a7a92` hashes model dependency members during the initial forward
+  gzip traversal rather than rewinding for a second traversal, retaining
+  authenticated snapshot bytes, limits, refusal precedence and the independent
+  extracted-population checks. The fixture binds member hashes at their
+  forward data offsets; 38 small differential fixtures match the predecessor's
+  decisions and diagnostics. All nine focused model dependency cases pass.
+
+Selected-file preparation passes in all three lanes. The local handoff records
+the settled checks. Full Host CI, Guest model, RTL and proof gates, equivalent
+hosted timing and memory comparisons, and authenticated native model dependency
+preparation remain user-managed and pending. No elapsed-time speedup, whole-gate
+memory saving or native census verdict is inferred.
+[Performance contract](../../tools/performance.md)
+
+Landed: Tier A.
+
 ### Placement export coverage
 
 **Archived completion**
