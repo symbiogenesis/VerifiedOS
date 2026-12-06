@@ -560,6 +560,7 @@ def _reused_q25ba_q25bb_bundles_follow_reused_from() -> None:
 
         historical_returns = holdfast_readiness._PRE_RETURN_SYNTAX_REVISIONS
         historical_helpers = holdfast_readiness._PRE_HELPER_SYNTAX_REVISIONS
+        historical_bodies = holdfast_readiness._PRE_BODY_SYNTAX_REVISIONS
         # A synthetic later pin cannot carry a pre-return proof. Before
         # exercising generic reuse, also check that this exact stale replay
         # refuses. A synthetic same-coverage historical revision is needed
@@ -580,6 +581,17 @@ def _reused_q25ba_q25bb_bundles_follow_reused_from() -> None:
         with (
             patch.object(holdfast_readiness, "_PRE_RETURN_SYNTAX_REVISIONS", historical_returns),
             patch.object(holdfast_readiness, "_PRE_HELPER_SYNTAX_REVISIONS", historical_helpers),
+        ):
+            if orig_rev in historical_bodies:
+                _expect_readiness_error(
+                    "active pin requires a replay with the complete validator body and declaration proof",
+                    lambda: holdfast_readiness.verify_active_pin(root), "reused stale body proof",
+                )
+                historical_bodies = historical_bodies | {active_rev}
+        with (
+            patch.object(holdfast_readiness, "_PRE_RETURN_SYNTAX_REVISIONS", historical_returns),
+            patch.object(holdfast_readiness, "_PRE_HELPER_SYNTAX_REVISIONS", historical_helpers),
+            patch.object(holdfast_readiness, "_PRE_BODY_SYNTAX_REVISIONS", historical_bodies),
         ):
             scorecard = holdfast_readiness.verify_active_pin(root)
             ensure(scorecard["pin_ok"] is True, "reused pin_ok must be True")
@@ -1777,6 +1789,96 @@ def _authored_helper_controls() -> None:
         source[pos] ^= 1
 
 
+def _authored_body_and_declaration_controls() -> None:
+    path = ROOT / holdfast_pin.EVIDENCE_REL / "holdfast-q25ba-8cb76e0-20261206" / "packet-source-core.json"
+    prior = json.loads(path.read_bytes())
+    audit = deepcopy(prior)
+    core, rocq = audit["core"], audit["rocq"]
+
+    def window(start: int, raw: bytes, key: str) -> dict[str, Any]:
+        return {"span": [start, start + len(raw)], key: raw.hex()}
+
+    # Reconstruct the exact committed body using the already retained guard,
+    # initializer, write, call and return fragments, including formatting gaps.
+    start, end = 11795, 12705
+    body = bytearray(b" " * (end - start))
+    body[:2], body[-2:] = b"{\n", b"\n}"
+    for rows, span_field, hex_field in (
+        (core["guard_headers"], "header_span", "header_hex"),
+        (core["guard_input_bindings"].values(), "statement_span", "statement_hex"),
+        (core["destination_write_statements"], "span", "statement_hex"),
+        (core["return_statements"], "span", "statement_hex"),
+        (core["helper_call_statements"].values(), "span", "statement_hex"),
+    ):
+        for row in rows:
+            lo, hi = row[span_field]
+            body[lo - start:hi - start] = bytes.fromhex(row[hex_field])
+            body[hi - start] = 10
+    for header in core["guard_headers"]:
+        after = header["header_span"][1] - start
+        body[after:after + 2] = b"{\n"
+    for path_row in core["return_paths"][:-1]:
+        # Guard blocks end with a newline and a four-space closing brace.
+        after = path_row["span"][1] - start
+        body[after:after + 7] = b"\n    }\n"
+    core["validator_body"] = window(start, bytes(body), "body_hex")
+    core["declaration_headers"] = {
+        "ValidationError": window(171, b"public union ValidationError\n{\n    FramingShort;\n"
+                                  b"    BadMagicOrFlags;\n    LengthOutOfBounds;\n    ChecksumRejected;\n}", "header_hex"),
+        "ValidatedPacket": window(289, b"public record ValidatedPacket<region 'dst>(\n    usize CopiedBytes,\n"
+                                   b"    in<'dst> Span<byte> PayloadView);", "header_hex"),
+        "CopyPacketToDst": window(9250, b"private Unit CopyPacketToDst(ref Span<byte> dst, in Span<byte> pkt, "
+                                   b"usize payloadLen)\n    ", "header_hex"),
+        "ComputePacketChecksum": window(9766, b"private u8 ComputePacketChecksum(in Span<byte> pkt, u8 rawLen, "
+                                         b"usize payloadLen)\n    ", "header_hex"),
+        "PrepareAndValidatePacket": window(10125, b"public Result<ValidatedPacket<'dst>, ValidationError> "
+                                            b"PrepareAndValidatePacket<region 'dst>(\n    ref<'dst> Span<byte> dst,\n"
+                                            b"    in Span<byte> pkt)\n    ~> writes(dst), reads(pkt)\n    ", "header_hex"),
+    }
+    rocq["validator_body_syntax_theorems"] = ["binding_parses_authored_validator_body"]
+    rocq["declaration_syntax_theorems"] = ["binding_parses_packet_declarations"]
+    rocq["unit_sha256"].update({
+        "packet_authored_core.v": "6d5c566a26f0ad5426cf3aae4ed51b7efaf960e9f578d27bd2d5d0295a9d72d8",
+        "PacketAuthoredBinding.v": "d2329398cb124cde200a5620178f5f3e3e8c4da614a10b531f1ee693c3e99fa8",
+    })
+    rocq["binding_sha256"] = rocq["unit_sha256"]["PacketAuthoredBinding.v"]
+    verify = holdfast_readiness.verify_packet_guard_proof
+    old = "8cb76e0c6328f3eed1d7ce79494fdd262656a201"
+    current = "d52b107d1c88472550222fc8b609388a6b385e6a"
+    verify(prior["core"], prior["rocq"], old)
+    verify(core, rocq, current)
+    _expect_readiness_error("unaudited body or declaration", lambda: verify(core, rocq, old), "historical overclaim")
+    for label, pattern, mutate in (
+        ("missing complete body", "packet validator body", lambda c, r: c.pop("validator_body")),
+        ("changed complete body", "frozen validator", lambda c, r: c["validator_body"].update(body_hex="00")),
+        ("omitted declaration", "all five", lambda c, r: c["declaration_headers"].pop("ValidationError")),
+        ("changed declaration", "frozen validator", lambda c, r: c["declaration_headers"]["ValidatedPacket"].update(header_hex="00")),
+        ("omitted body equation", "audited parser equation", lambda c, r: r.pop("validator_body_syntax_theorems")),
+        ("omitted declaration equation", "audited parser equation", lambda c, r: r.pop("declaration_syntax_theorems")),
+        ("substituted binding", "reviewed byte parser", lambda c, r: r.update(binding_sha256=prior["rocq"]["binding_sha256"])),
+    ):
+        candidate_core, candidate_rocq = deepcopy(core), deepcopy(rocq)
+        mutate(candidate_core, candidate_rocq)
+        _expect_readiness_error(pattern, lambda c=candidate_core, r=candidate_rocq: verify(c, r, current), label)
+
+    source = bytearray(end)
+    source[start:end] = body
+    for rows, byte_field in ((core["helper_bodies"].values(), "body_hex"),
+                             (core["declaration_headers"].values(), "header_hex")):
+        for row in rows:
+            lo, hi = row["span"]
+            source[lo:hi] = bytes.fromhex(row[byte_field])
+    bound = deepcopy(core)
+    bound["source_package"]["source_sha256"] = hashlib.sha256(source).hexdigest()
+    holdfast_readiness.verify_packet_guard_source(bound, bytes(source))
+    for pos, label in ((start, "validator body"), (171, "declaration ValidationError")):
+        source[pos] ^= 1
+        bound["source_package"]["source_sha256"] = hashlib.sha256(source).hexdigest()
+        _expect_readiness_error(label, lambda: holdfast_readiness.verify_packet_guard_source(bound, bytes(source)),
+                                "changed authored source with refreshed source digest")
+        source[pos] ^= 1
+
+
 def _copy_live_id_refusals() -> None:
     evidence = ROOT / holdfast_pin.EVIDENCE_REL
     q25ba = evidence / "holdfast-q25ba-7281618-20261205"
@@ -1852,5 +1954,6 @@ def cases() -> list[Case]:
         Case("holdfast-readiness-authored-destination-write-controls", _authored_destination_write_controls),
         Case("holdfast-readiness-authored-return-controls", _authored_return_controls),
         Case("holdfast-readiness-authored-helper-controls", _authored_helper_controls),
+        Case("holdfast-readiness-authored-body-declaration-controls", _authored_body_and_declaration_controls),
         Case("holdfast-readiness-portable-bundle-positive-and-refusals", _portable_bundle_positive_and_tamper_refusals),
     ]
