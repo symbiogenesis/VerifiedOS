@@ -126,11 +126,12 @@ the first-slice and copy-service evaluations during that work.
 
 ### VerifiedOS inputs for native IR review
 
-At pilot pin `faab8f0`, both release clients reproduce the Stage 0 IR exports,
-qualification report and independent observations from `6e00873`. The receipt
-binds the client sources, lowering, Rocq module, scalar profile, model
-configuration and purecap ABI to the active Q25ba handoff. The independent
-reader records the calls and parameter slots in each function.
+At pilot pin `6d4c8a2`, both release clients reproduce the Stage 0 IR exports,
+qualification report and independent observations from `faab8f0`. The client
+IR, source and reviewed target-input digests match. The receipt binds those
+inputs to the new Q25ba manifest and HoldFast handoff identities. The
+independent reader records the calls and parameter slots in each function.
+[Prior replay at `faab8f0`](../retained-evidence/holdfast-native-ir-faab8f0-20261206/manifest.json), SHA256 `946437e08347eae1dc6363230aec96193f1b97fe4840dd7cffec3e285e0cd139`.
 [Prior replay at `6e00873`](../retained-evidence/holdfast-native-ir-6e00873-20261206/manifest.json), SHA256 `9790f27876234c6b6a442fc9fb5a3e29163c321bba368340ee9342887b07fc6c`.
 [Prior replay at `483efb3`](../retained-evidence/holdfast-native-ir-483efb3-20261205/manifest.json), SHA256 `daee4ae4758fab2ed540a53333a11ffde156d20b75bebe1b9987214d95377be7`.
 [Prior replay at `3476540`](../retained-evidence/holdfast-native-ir-3476540-20261205/manifest.json), SHA256 `60f346904fd639866a3f8bd74c086d80272b31202f21b1e3745a8cea549f3951`.
@@ -163,7 +164,7 @@ This is a structural check against the selected fragment, not a termination
 or semantic interpretation proof. The raw IR stays in native build storage.
 [Independent reader](../../../tools/vos/holdfast_native_ir.py) ·
 [External HoldFast containment](../../../THIRD-PARTY.md#used-by-the-build-not-conveyed) ·
-[Q25dd Stage 0 replay at `faab8f0`](../retained-evidence/holdfast-native-ir-faab8f0-20261206/manifest.json), SHA256 `946437e08347eae1dc6363230aec96193f1b97fe4840dd7cffec3e285e0cd139`.
+[Q25dd Stage 0 replay at `6d4c8a2`](../retained-evidence/holdfast-native-ir-6d4c8a2-20261206/manifest.json), SHA256 `a1f91d7431993fd700f97b048b3ec090586dc9918aeb472f598abe3f56969d33`.
 
 Offline verification checks the observations against the active Q25ba handoff
 and reviewed target identities. Stale revisions, changed target inputs,
