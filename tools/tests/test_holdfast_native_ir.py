@@ -300,6 +300,63 @@ def _call_frame_controls() -> None:
         else:
             raise AssertionError(f"accepted altered call/frame input: {error}")
 
+    for targets in (["Caller", "Copy"], ["Copy", "Caller"]):
+        changed = deepcopy(functions)
+        changed[0]["frame"]["body"][1]["callee"] = targets[0]
+        changed[1]["frame"]["body"] = [deepcopy(call) | {"callee": targets[1]}]
+        try:
+            holdfast_native_ir._call_frames(changed)
+        except ValueError as exc:
+            ensure("static call graph contains a cycle" in str(exc), str(exc))
+        else:
+            raise AssertionError("accepted recursive call graph")
+
+
+def _finite_range_shapes() -> None:
+    slots = [
+        {"name": "i", "slot": 0, "slot_kind": "int", "type": "usize"},
+        {"name": "count", "slot": 1, "slot_kind": "int", "type": "u32"},
+        {"name": "span", "slot": 2, "slot_kind": "cap", "type": "Span"},
+    ]
+    loop: dict[str, Any] = {"op": "loop_bounded", "rule_family": "loop", "site_id": "loop", "span": [0, 1],
+                            "iter": "i", "start": {"op": "const_nat", "literal": "0"},
+                            "end": {"op": "var", "name": "count"}, "bounded": True,
+                            "bound_kind": "finite_range", "loans_restored_per_iter": True,
+                            "body": {"op": "seq", "stmts": []}}
+    for bound in (loop["end"], {"op": "const_nat", "literal": "4"},
+                  {"op": "read_field", "target": {"op": "var", "name": "span"}, "field": "Length"}):
+        functions = [{"frame": {"spill_slots": slots, "body": loop | {"end": bound}}}]
+        holdfast_native_ir._loop_shapes(functions, {"functions": functions})
+
+    for pattern, alter in (
+        ("finite range or per-iteration", lambda d: d.update(bounded=1)),
+        ("finite range or per-iteration", lambda d: d.update(bound_kind="decreases_measure")),
+        ("finite range or per-iteration", lambda d: d.update(loans_restored_per_iter=False)),
+        ("finite range loop shape", lambda d: d.pop("end")),
+        ("finite range iterator", lambda d: d.update(iter="span")),
+        ("natural literal", lambda d: d["start"].update(literal=True)),
+        ("named frame slot", lambda d: d["end"].update(name="absent")),
+        ("unsigned integer slot", lambda d: d["end"].update(name="span")),
+        ("finite range body", lambda d: d["body"].update(stmts=None)),
+    ):
+        changed = deepcopy(loop)
+        alter(changed)
+        functions = [{"frame": {"spill_slots": slots, "body": changed}}]
+        try:
+            holdfast_native_ir._loop_shapes(functions, {"functions": functions})
+        except ValueError as exc:
+            ensure(pattern in str(exc), f"expected {pattern!r}, got {exc}")
+        else:
+            raise AssertionError(f"accepted invalid finite range shape: {pattern}")
+
+    functions = [{"frame": {"spill_slots": slots, "body": {"op": "seq", "stmts": []}}}]
+    try:
+        holdfast_native_ir._loop_shapes(functions, {"functions": functions, "unplaced_loop": loop})
+    except ValueError as exc:
+        ensure("loop frame census" in str(exc), str(exc))
+    else:
+        raise AssertionError("accepted loop outside a function body")
+
 
 def _call_frame_observations() -> None:
     with tempfile.TemporaryDirectory() as tmp:
@@ -327,6 +384,15 @@ def _call_frame_observations() -> None:
 
         checked: Any = holdfast_native_ir.verify_active(root, manifest, retarget())
         ensure(checked["clients"]["copy_service"]["static_calls"] == 48, "offline call count agrees with call census")
+        packet_frames = frames["first_slice"]
+        packet_frames["WritePacket8"]["callees"] = {"PrepareSliceHeader": 1}
+        packet_frames["WritePacket8"]["argument_modes"]["byval"] = 1
+        packet_frames["PrepareSliceHeader"]["callees"] = {"WritePacket8": 1}
+        packet_frames["PrepareSliceHeader"]["argument_modes"]["byval"] = 1
+        _refuse(root, manifest, retarget(), "static call graph contains a cycle")
+        packet_frames["PrepareSliceHeader"]["callees"] = {}
+        packet_frames["PrepareSliceHeader"]["argument_modes"]["byval"] = 0
+        packet_frames["WritePacket8"]["argument_modes"]["byval"] = 2
         frames["first_slice"]["WritePacket8"]["callees"] = {"PrepareSliceHeader": 1}
         _refuse(root, manifest, retarget(), "observed static call argument modes")
         frames["first_slice"]["WritePacket8"]["argument_modes"]["byval"] = 1
@@ -346,5 +412,6 @@ def cases() -> list[Case]:
         Case("holdfast-native-ir-refuses-consistent-but-invalid-observation-drift", _observation_refusals),
         Case("holdfast-native-ir-local-raw-reader-synthetic-controls", _raw_reader_synthetic_controls),
         Case("holdfast-native-ir-static-call-and-frame-bindings", _call_frame_controls),
+        Case("holdfast-native-ir-finite-range-shapes", _finite_range_shapes),
         Case("holdfast-native-ir-required-call-frame-observations", _call_frame_observations),
     ]
