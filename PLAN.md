@@ -2265,9 +2265,19 @@ execution loop. RVFI carry selects witnesses before constructing the sampled
 mutations, and the width and device checks share the Verilator execution path.
 HoldFast reads exact Git object maps in bounded batches. Historical kernel-clock
 evidence binds its producing driver, and both roster measurement commands share
-ordered input snapshots. Paired hosted timing, memory and native RTL acceptance
-remain pending under the [performance contract](tools/performance.md).
+ordered input snapshots.
 [Local evidence](docs/implementation/completion-log.md#repeated-validation-work)
+
+Retained-archive scans share the worker budget and immutable matcher plan,
+stop speculative submissions once complete serial replay is required, and
+retain integrity and exact-reading fallbacks. Retained-evidence joins discard
+ordinary payloads after hashing and reuse resolved bundle roots. Model
+dependency preparation hashes members during the first forward archive walk.
+[Local evidence](docs/implementation/completion-log.md#validation-work-and-memory-reduction)
+
+Paired hosted timing, memory, native RTL acceptance, native model dependency
+preparation and full hosted validation remain pending under the
+[performance contract](tools/performance.md).
 
 ### Gallina oracle failure reporting and walk completeness
 
