@@ -15,6 +15,7 @@ from vos import (
     composition_packet,
     copy_envelope,
     copy_q25bb_client,
+    holdfast_handoff_census,
     holdfast_pin,
 )
 from vos.jsonutil import unique_object
@@ -1240,6 +1241,7 @@ def _verify_packet_source_package(
 
 def verify_handoff_payload(
     payload: dict[str, Any], *, expected_revision: str | None = None, require_packet_source_core: bool = False,
+    core_report: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Verify integrity, revision binding, non-acceptance flags, and toolchain IDs of a handoff JSON."""
     if type(payload.get("schema")) is not int or payload.get("schema") != 1:
@@ -1288,7 +1290,7 @@ def verify_handoff_payload(
             tool_entry.get("sha256"), f"handoff.verifiedos_tools.{tool_name}.sha256"
         )
 
-    return {
+    result: dict[str, Any] = {
         "revision": revision,
         "manifest_sha256": claimed_digest,
         "verifiedos_tools": tools,
@@ -1301,6 +1303,12 @@ def verify_handoff_payload(
         ),
         "packet_entry_bridge": _verify_handoff_entry_bridge(payload),
     }
+    try:
+        holdfast_handoff_census.validate_handoff_census(payload, core_report=core_report)
+    except ValueError as exc:
+        raise ReadinessError(str(exc)) from exc
+    result["producer_census_bound"] = revision not in holdfast_handoff_census.LEGACY_REVISIONS
+    return result
 
 
 def verify_portable_bundle(
@@ -1367,6 +1375,7 @@ def verify_portable_bundle(
         "packet_receipt_sha256": actual_receipt_sha,
         "component_assembly_sha256": asm_sha,
         "deployed_claims": verified["deployed_claims"],
+        "producer_census_bound": verified["producer_census_bound"],
         "primetime_ready": False,
     }
     coverage = verified["packet_source_core"]
@@ -2040,8 +2049,24 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
     handoff_verify_path = q25ba_dir / "handoff-verify.json"
     handoff_verify = _load_json_object(handoff_verify_path) if handoff_verify_path.is_file() else {}
     handoff = _load_json_object(q25ba_dir / "verifiedos-handoff.json.gz", gzipped=True)
+    core_report = None
+    if q25ba_rev not in holdfast_handoff_census.LEGACY_REVISIONS:
+        full_comparison = _load_json_object(q25ba_dir / "comparison.json")
+        producers = _as_dict(full_comparison.get("live_producers"), "q25ba.comparison.live_producers")
+        q25as = _as_dict(producers.get("Q25as"), "q25ba.comparison.live_producers.Q25as")
+        report_sha = _require_sha256(q25as.get("report_sha256"), "q25ba.comparison.Q25as.report_sha256")
+        core_report = _load_json_object(q25ba_dir / "core.json", sha256=report_sha)
+        if (
+            any(q25as.get(key) != value for key, value in core_report.items())
+            or type(handoff_verify.get("source_closure_count")) is not int
+            or handoff_verify["source_closure_count"] != len(_as_dict(handoff.get("source_closure"), "handoff.source_closure"))
+            or type(handoff_verify.get("local_producer_count")) is not int
+            or handoff_verify["local_producer_count"] != len(_as_dict(handoff.get("local_producers"), "handoff.local_producers"))
+        ):
+            raise ReadinessError("q25ba: core report or producer census count differs from the handoff records")
     verified_handoff = verify_handoff_payload(
         handoff, expected_revision=q25ba_rev, require_packet_source_core="packet_source_core" in handoff_verify,
+        core_report=core_report,
     )
     if revision not in _PRE_GUARD_AND_ENTRY_REVISIONS and verified_handoff["packet_entry_tools"] is None:
         raise ReadinessError("q25ba: the active pin requires a replay with Q25ap live target tools")
@@ -2186,6 +2211,9 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
         "q25bb_retained_target_envelope_and_native_parity",
         "q25bb_copy_caller_closure_and_adapter_binding",
     ]
+    if verified_handoff["producer_census_bound"]:
+        ready_locally.extend(("q25ar_retained_producer_census_source_closure",
+                              "q25as_retained_abstract_caller_restoration_and_shared_authority"))
     if readiness_audits is not None:
         if "Q25ap_entry_audit" in readiness_audits:
             ready_locally.append("q25ap_q25aq_entry_exclusion_and_scalar_profile")

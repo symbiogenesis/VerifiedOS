@@ -2172,9 +2172,12 @@ print(json.dumps({
         "handoff verification invariants failed",
     )
     tracked_hf = set(_git(source, "ls-files", "-z").decode("utf-8").split("\0")[:-1])
+    committed_hf = set(_git(source, "ls-tree", "-r", "-z", "--name-only", target_revision).decode("utf-8").split("\0")[:-1])
+    _require(tracked_hf == committed_hf, "HoldFast indexed paths differ from the selected committed tree")
     _require(set(handoff["source_closure"]) == tracked_hf, "handoff source_closure disagrees with git ls-files")
     for rel_path, expected_sha in handoff["source_closure"].items():
         _require(_sha256_file(source / rel_path) == expected_sha, f"source_closure digest mismatch: {rel_path}")
+    holdfast_readiness.verify_handoff_payload(handoff, expected_revision=target_revision, core_report=core)
 
     protected_raw = protected_report_path.read_bytes()
     protected = json.loads(protected_raw.decode("utf-8"))
