@@ -381,11 +381,14 @@ def _holdfast_pin_fixture(action: str, scratch: Path) -> list[str]:
     pin_dir = scratch / f"holdfast-pin-{action}"
     pin_dir.mkdir(parents=True, exist_ok=True)
     if action == "readiness":
+        from tests.test_holdfast_q35 import _fixture as _q35_fixture
         from tests.test_holdfast_readiness import _copy_pin_checkout
 
         # Readiness now joins the full retained target/parity records; use the
         # active evidence fixture rather than an incomplete synthetic handoff.
-        _copy_pin_checkout(pin_dir / "VerifiedOS", historical=True)
+        root = pin_dir / "VerifiedOS"
+        _q35_fixture(root, holdfast_pin.load_pin(_ROOT))
+        _copy_pin_checkout(root, historical=True)
         return []
     hf_repo = scratch / "holdfast-shared-repo"
     if not (hf_repo / ".git").exists():
