@@ -126,11 +126,12 @@ the first-slice and copy-service evaluations during that work.
 
 ### VerifiedOS inputs for native IR review
 
-At pilot pin `483efb3`, both release clients reproduce the Stage 0 IR exports
-and qualification report from `3476540`. The new receipt binds the client
-sources, lowering, Rocq module, scalar profile, model configuration and purecap
-ABI to the active Q25ba handoff. The independent reader now records the calls
-and parameter slots in each function.
+At pilot pin `6e00873`, both release clients reproduce the Stage 0 IR exports,
+qualification report and independent observations from `483efb3`. The receipt
+binds the client sources, lowering, Rocq module, scalar profile, model
+configuration and purecap ABI to the active Q25ba handoff. The independent
+reader records the calls and parameter slots in each function.
+[Prior replay at `483efb3`](../retained-evidence/holdfast-native-ir-483efb3-20261205/manifest.json), SHA256 `daee4ae4758fab2ed540a53333a11ffde156d20b75bebe1b9987214d95377be7`.
 [Prior replay at `3476540`](../retained-evidence/holdfast-native-ir-3476540-20261205/manifest.json), SHA256 `60f346904fd639866a3f8bd74c086d80272b31202f21b1e3745a8cea549f3951`.
 
 The authored guarded quantifiers at `7281618` changed the packet IR digest
@@ -157,7 +158,7 @@ The retained per-function call counts and argument modes agree with the
 callee signatures and the operation census. The raw IR stays in native build storage.
 [Independent reader](../../../tools/vos/holdfast_native_ir.py) ·
 [External HoldFast containment](../../../THIRD-PARTY.md#used-by-the-build-not-conveyed) ·
-[Q25dd Stage 0 replay at 483efb3](../retained-evidence/holdfast-native-ir-483efb3-20261205/manifest.json), SHA256 `daee4ae4758fab2ed540a53333a11ffde156d20b75bebe1b9987214d95377be7`.
+[Q25dd Stage 0 replay at `6e00873`](../retained-evidence/holdfast-native-ir-6e00873-20261206/manifest.json), SHA256 `9790f27876234c6b6a442fc9fb5a3e29163c321bba368340ee9342887b07fc6c`.
 
 Offline verification checks the observations against the active Q25ba handoff
 and reviewed target identities. Stale revisions, changed target inputs,
