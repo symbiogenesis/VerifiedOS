@@ -2338,6 +2338,18 @@ The original midpoint was 10 h, range 5–15 h, class X. The initial harness con
 
 Landed: Tier A.
 
+<a id="q49f-i-compare-immutable-pool-layouts-over-bounded-host-demands"></a>
+
+### Q49f-i · Compare immutable pool layouts over bounded host demands
+
+**Archived estimate** · Q · 0.1 h actual · agent-parallel
+
+On 2026-12-06 at `088687b7950ad16964bbf804b98a8bd76a87adae`, the [matched offline comparator](../../tools/vos/pool_geometry.py) checked immutable fixed-slot plans in one pool envelope against the same class demands and held extents. `run.py test --only pool_geometry` passed all nine cases, including independent byte/granule accounting, alternating class demand, a partly live slab, illegal placement and retained-granule refusal. The alternating-demand fixture improves the available large-class slots without sacrificing the observed small-class fits; compaction of the slot table does not reduce the reserved arena. Selected Python preparation passed. [Comparison boundary](static-memory/literature.md#matched-comparison-and-acceptance) · [Focused controls](../../tools/tests/test_pool_geometry.py).
+
+The comparison supplies no runtime grant, bank placement, complete reuse argument, metadata or timing measurement, or product gain. Q49f-ii retains prepared-stock and compiled actual-roster qualification. The original 7–19 h range partitions into the bounded geometry comparison (1.5–4.5 h) and the remaining matched target work (5.5–14.5 h). Actual agent time is rounded to a tenth of an hour.
+
+Landed: Tier A.
+
 <a id="q49g-generate-and-check-paired-ordinary-fetch-capability-workloads"></a>
 
 ### Q49g · Generate and check paired ordinary-fetch capability workloads
@@ -4205,6 +4217,18 @@ Calibration. The prior 4–10 h range assigns 1–3 h to composing the source-ow
 
 Landed: Tier A.
 
+<a id="m71d-ii-a-check-assembly-producer-bytes-against-installed-member-loads"></a>
+
+#### M7.1d-ii-a · Check assembly producer bytes against installed member loads
+
+**Archived estimate** · M7 · 0.1 h actual · agent-parallel
+
+On 2026-12-06 at `0b379fc4e38831498965eda9ce8c1857edf208db`, the [installed assembly observer](../../tools/composer/README.md#placement-and-build-bindings) reassembled each digest-bound assembly member at its declared placement using the recipe's imported entries and `tohost` binding, and checked the entry, text and initializer bytes against the physical ELF loads. All seven `run.py test --only test_composition_assembly` cases passed with refreshed source bindings, including a six-member fixture with an independently encoded instruction and controls for changed source, loaded text/data, imports, entry, missing and extra regions, and input drift. Selected Python preparation passed. [Focused tests](../../tools/tests/test_composition_assembly.py).
+
+This is an opt-in assembly-to-load check with the in-tree assembler, not independent encoder qualification, compiler semantics, an accepted installed roster or production admission. M7.1d-ii-b retains actual product and composition binding and the final handoff. The original 3–7 h range partitions into 0.5–1.5 h for the fixture correspondence and 2.5–5.5 h for the remaining target obligations. Actual agent time is rounded to a tenth of an hour.
+
+Landed: Tier A.
+
 <a id="m71e-realize-the-copy-based-service"></a>
 
 #### M7.1e · Realize the copy-based service
@@ -4717,6 +4741,18 @@ The Q39 compiler at `916797e3` lowered the typed C controller and the bounded as
 The replay used the exact retained compiler, simulator and model build receipt. It matched the report and both device receipts after normalizing checkout and output paths. Both `test_storage_pio` cases passed in WSL for the native transport transcripts and direct register path. M5.3d-ii-b retains authenticated crash and corruption recovery across the installed two-instance composition, protected crypto, authority and refinement. [Retained ordered PIO campaign](retained-evidence/m53d-ordered-target-pio-20261204/manifest.json), SHA-256 `2567581d13e402813ae3c9823b805f961c2b00dfb580b8e2a5c4d555eea10820`.
 
 Calibration. The prior 3–5 h range assigns 0.5–1.5 h to the qualified standalone controller and reopen campaign and 2.5–3.5 h to installed storage acceptance. The earlier authoring and campaign intervals are unavailable.
+
+Landed: Tier A.
+
+<a id="m53d-ii-b-i-bind-typed-pio-durability-to-a-fixed-source-dispatch"></a>
+
+### M5.3d-ii-b-i · Bind typed PIO durability to a fixed source dispatch
+
+**Archived estimate** · M5 · 0.1 h actual · agent-parallel
+
+On 2026-12-06 at `1169c0986f486edc861445b3769071fcad35939e`, [fixed typed PIO dispatch](../../components/storage/README.md#fixed-typed-publication-dispatch) selected the direct ordered persistence adapter for target-style typed storage. Reciprocal store/adapter identity is required before durability operations, and the native typed and numeric callback seams remain available. The focused WSL `run.py test --only storage_typed_device` and `run.py test --only storage_publish` passed four cases, including both dispatch variants, two-volume crash-prefix recovery, unattached refusal in both directions, and exact initialization and publication-byte equality. Selected Python preparation and whitespace checks passed. The initial host invocation skipped the guest case and supplies no verdict.
+
+This accepts the fixed source dispatch and native behavioral comparison, not compiled target closure, protected crypto, installed authority, target execution or updater refinement. M5.3d-ii-b-ii retains those duties and the complete two-instance qualification. The original 2.5–3.5 h range partitions into 0.4–0.6 h for this dispatch and 2.1–2.9 h for the installed join. Actual agent time is rounded to a tenth of an hour.
 
 Landed: Tier A.
 
