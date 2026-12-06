@@ -7,7 +7,8 @@
       "M4.4b-i",
       "M5.3d-i",
       "M5.3d-ii-a",
-      "M5.3d-ii-b",
+      "M5.3d-ii-b-i",
+      "M5.3d-ii-b-ii",
       "Q44-i",
       "Q44-ii",
       "M6.1b-i",
@@ -18,7 +19,8 @@
       "M7.1b-ii",
       "M7.1c",
       "M7.1d-i",
-      "M7.1d-ii",
+      "M7.1d-ii-a",
+      "M7.1d-ii-b",
       "M7.1e",
       "M7.1f",
       "M7.2",
@@ -206,7 +208,8 @@
       "Q49e-i",
       "Q49e-ii",
       "Q49e-iii",
-      "Q49f",
+      "Q49f-i",
+      "Q49f-ii",
       "Q23d",
       "Q23g",
       "Q23h",
@@ -316,7 +319,7 @@
       "unmet": [],
       "join": [
         {
-          "item": "M5.3d-ii-b",
+          "item": "M5.3d-ii-b-ii",
           "output": "real authenticated storage owner and two-instance target trace"
         }
       ]
@@ -348,8 +351,16 @@
       "join": []
     },
     {
-      "item": "M5.3d-ii-b",
+      "item": "M5.3d-ii-b-i",
+      "start": ["M5.3d-i", "M5.3d-ii-a"],
+      "artifacts": ["components/storage/README.md"],
+      "unmet": [],
+      "join": []
+    },
+    {
+      "item": "M5.3d-ii-b-ii",
       "start": [
+        "M5.3d-ii-b-i",
         "M5.3d-i",
         "M5.3d-ii-a",
         "Q44-i"
@@ -434,7 +445,7 @@
           "output": "scalar kernel service and restart bindings"
         },
         {
-          "item": "M5.3d-ii-b",
+          "item": "M5.3d-ii-b-ii",
           "output": "storage and separate crypto compartment"
         },
         {
@@ -446,7 +457,7 @@
           "output": "image-bound admission record"
         },
         {
-          "item": "M7.1d-ii",
+          "item": "M7.1d-ii-b",
           "output": "typed composition input, recipe membership and package graph"
         },
         {
@@ -492,7 +503,7 @@
       "unmet": [],
       "join": [
         {
-          "item": "M7.1d-ii",
+          "item": "M7.1d-ii-b",
           "output": "projection-bound immutable manifest in the final image"
         },
         {
@@ -529,7 +540,7 @@
       ],
       "join": [
         {
-          "item": "M7.1d-ii",
+          "item": "M7.1d-ii-b",
           "output": "real package graph and projected admission request skeleton"
         },
         {
@@ -551,8 +562,16 @@
       "join": []
     },
     {
-      "item": "M7.1d-ii",
+      "item": "M7.1d-ii-a",
+      "start": ["M7.1d-i"],
+      "artifacts": ["docs/implementation/contracts/boot-roster.md"],
+      "unmet": [],
+      "join": []
+    },
+    {
+      "item": "M7.1d-ii-b",
       "start": [
+        "M7.1d-ii-a",
         "M7.1d-i"
       ],
       "artifacts": [
