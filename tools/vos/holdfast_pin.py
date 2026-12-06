@@ -364,6 +364,7 @@ def _render_pin_region(
                 src_theorems += int(src_info.get("predicate_syntax_theorems", 0))
                 src_theorems += int(src_info.get("destination_write_syntax_theorems", 0))
                 src_theorems += int(src_info.get("return_syntax_theorems", 0))
+                src_theorems += int(src_info.get("helper_syntax_theorems", 0))
                 p2 += (
                     f" Additional readiness audits check the {int(entry_info['cases'])}-case protected-entry exclusion "
                     f"matrix and cold-branch scalar-profile refusal ({int(entry_info['theorems'])} zero-axiom "
@@ -390,6 +391,10 @@ def _render_pin_region(
             if "returns" in src_info:
                 returns = int(src_info["returns"])
                 p2 += f" The kernel-checked return syntax binds the exact authored bytes and projected paths of all {returns} exits."
+            if "helper_bodies" in src_info:
+                bodies = int(src_info["helper_bodies"])
+                calls = int(src_info["helper_calls"])
+                p2 += f" The helper parser equation binds {bodies} authored bodies and {calls} call statements."
         return f"{p1}\n\n{p2}"
 
     if name == "protected-entry":

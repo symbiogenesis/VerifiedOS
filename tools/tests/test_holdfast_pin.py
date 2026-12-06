@@ -352,6 +352,14 @@ def _publish_staged_auto_checks_and_cleans_staging() -> None:
                     "source_classifier": {"theorems": ["t1"]},
                     "layout_and_guard_theorems": ["l1"],
                     "solver_trusted_axioms": [],
+                    "readiness_audits": {
+                        "Q25ap_entry_audit": {"cases": 10, "theorems": 9},
+                        "Q25at_source_core": {
+                            "core_theorems": 2, "binding_theorems": 3,
+                            "helper_bodies": 2, "helper_calls": 2, "helper_syntax_theorems": 1,
+                        },
+                        "Q25fe_smt_trial": {"discharged_in_fragment": 12},
+                    },
                 },
             ),
             "q25bb": (
@@ -419,6 +427,9 @@ def _publish_staged_auto_checks_and_cleans_staging() -> None:
         ensure(summary["target_revision"] == next_rev, "target revision mismatch")
         ensure(holdfast_pin.PIN_FILE in summary["paths_to_stage"], "missing pin file in paths_to_stage")
         ensure(holdfast_pin.check_pin(vos_root) == [], "published fixture must pass check_pin")
+        rendered = plan_path.read_text(encoding="utf-8")
+        ensure("Q25at authored packet source-core binding (6 zero-axiom theorems)" in rendered, rendered)
+        ensure("The helper parser equation binds 2 authored bodies and 2 call statements." in rendered, rendered)
 
 
 def _reuse_eligibility_fail_closed() -> None:
