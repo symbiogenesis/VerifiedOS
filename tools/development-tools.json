@@ -996,7 +996,7 @@
       "tool": "uv",
       "subject": "the reviewed release",
       "reviewed": [
-        "0.13.12"
+        "0.13.13"
       ],
       "owners": [
         {
@@ -2391,7 +2391,7 @@
       "id": "uv",
       "tool": "uv",
       "license": "`MIT OR Apache-2.0`, at the recipient's option",
-      "standing": "Resolves [tools/uv.lock](tools/uv.lock) and runs every `run.py` command's Python environment; `tool.uv.required-version` in [tools/pyproject.toml](tools/pyproject.toml) fixes the release. The reviewed `${uv_60_0}` tag's `LICENSE-MIT`, blob `014835144877ea9c926d027ece3e1a26290cf481`, and `LICENSE-APACHE`, blob `261eeb9e9f8b2b4b0d119366dda99c6fd7d35c64`, carry the two offers, copyright 2025 Astral Software Inc. No uv source or executable is redistributed here.",
+      "standing": "Resolves [tools/uv.lock](tools/uv.lock) and runs every `run.py` command's Python environment; `tool.uv.required-version` in [tools/pyproject.toml](tools/pyproject.toml) fixes the release. The reviewed `${uv_60_0}` tag's `LICENSE-MIT`, blob `7d8f45f7d4f2197af775bb33ffd89d2766b6f81d`, and `LICENSE-APACHE`, blob `261eeb9e9f8b2b4b0d119366dda99c6fd7d35c64`, carry the two offers, copyright 2025-2026 Astral Software Inc. and 2026 OpenAI. No uv source or executable is redistributed here.",
       "reviews": [
         "uv_60"
       ]
