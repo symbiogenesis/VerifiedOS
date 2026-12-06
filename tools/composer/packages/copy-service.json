@@ -140,7 +140,7 @@
     },
     {
       "path": "tools/vos/composition.py",
-      "sha256": "93b05be07eb583a1c04524e3ba75ae0d842b60e937257b1e77b5994f8da556b9"
+      "sha256": "4315e9f667454b28117bcb621c7285073c6e4e14db87d62771654a8a01382965"
     },
     {
       "path": "tools/vos/config.py",
@@ -241,6 +241,10 @@
     {
       "path": "tools/vos/openssl.py",
       "sha256": "dbe25044d107e0926ca7041b7e7fe369d0335d467c7988dd08dd2a97b68471e9"
+    },
+    {
+      "path": "tools/vos/package_artifacts.py",
+      "sha256": "964e9ddde1e55f61d117190069e8357f8f3989b6a64e087e81407ab8f90da261"
     },
     {
       "path": "tools/vos/proof_staging.py",

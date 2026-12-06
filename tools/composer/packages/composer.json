@@ -28,7 +28,7 @@
     },
     {
       "path": "tools/vos/composition.py",
-      "sha256": "93b05be07eb583a1c04524e3ba75ae0d842b60e937257b1e77b5994f8da556b9"
+      "sha256": "4315e9f667454b28117bcb621c7285073c6e4e14db87d62771654a8a01382965"
     },
     {
       "path": "tools/composer/composition.schema.json",
