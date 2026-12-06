@@ -15,6 +15,12 @@ INDEPENDENT_CASES = True
 _SOURCE = (
     find_root() / "docs/implementation/retained-evidence/holdfast-q25ba-6d4c8a2-20261206"
 )
+_PRIOR = (
+    find_root() / "docs/implementation/retained-evidence/holdfast-q25ba-8cb76e0-20261206"
+)
+_COPY = (
+    find_root() / "docs/implementation/retained-evidence/holdfast-q25bb-pin-8cb76e0-20261206"
+)
 
 
 def _historical() -> tuple[dict[str, Any], dict[str, Any]]:
@@ -24,21 +30,49 @@ def _historical() -> tuple[dict[str, Any], dict[str, Any]]:
     )
 
 
+def _prior() -> tuple[dict[str, Any], dict[str, Any]]:
+    return (
+        json.loads(gzip.decompress((_PRIOR / "verifiedos-handoff.json.gz").read_bytes())),
+        json.loads((_PRIOR / "core.json").read_bytes()),
+    )
+
+
+def _copy_qualification() -> dict[str, Any]:
+    return json.loads((_COPY / "holdfast-qualification.json").read_bytes())
+
+
+def _copy_live_coverage() -> dict[str, Any]:
+    qual = _copy_qualification()
+    source = qual["source_example"]
+    return {
+        "ran": True, "check": "copy-service-source-laws", "accepted": qual["accepted"],
+        "rocq_laws_verified": qual["rocq_laws_verified"], "rocq_laws_axioms": qual["rocq_laws_axioms"],
+        "rocq_laws_theorems": qual["rocq_laws_theorems"],
+        "source_example": {field: source[field] for field in (
+            "source_sha256", "gallina_sha256", "solver_ledger", "rocq_replayed", "rocq_axioms", "live_id_binding",
+        )},
+    }
+
+
 def _current() -> tuple[dict[str, Any], dict[str, Any]]:
-    # Keep the actual retained schema and all producer items as the positive
-    # fixture, substituting the independently reviewed updated source identities
-    # and one changed refusal claim. This does not pretend to be a new replay.
-    handoff, core = _historical()
-    handoff["git_revision"] = "8cb76e0c6328f3eed1d7ce79494fdd262656a201"
+    # Start with the real retained reviewed scope, substitute the reviewed new
+    # producer/proof identities, add the erasure unit and project the unchanged
+    # copy-law qualification from the earlier pin. This is not a new replay.
+    handoff, core = _prior()
+    handoff["git_revision"] = "d52b107d1c88472550222fc8b609388a6b385e6a"
     handoff["source_closure"].update({
-        "tools/toolchain/verifiedos_handoff.py": "2febbfa42f736104b0998366b27e44e6fbabe699bad51d9840f9a9b890e518bb",
-        "tools/toolchain/core_soundness.py": "a063500ea75d6f968b17c774f4f6bb19658d70ad8239f592acac4f071c440960",
-        "tools/rocq/sync_core.v": "f34b456b0f0144d113a982f3156b630e6574e70a3012f10d0e6b3b54adcc657c",
+        "tools/toolchain/verifiedos_handoff.py": "dc67cd48e545021c2962933b1f6811497e0a15a3c6ed9e8abaa65b5e5e58daea",
+        "tools/toolchain/core_soundness.py": "5d33302e8b451ea178331bbfe83dd3fac62d37f91352c11bcc3ab3f0530197f1",
+        "tools/rocq/sync_core.v": "24a1d90b45b61b410679812eb4ec25a20c8424057ba180f38c871e4cf0b3ae03",
+        "tools/toolchain/copy_service_trial.py": "64f02e8a0f186dc4e97c7f2dec5ef75c9ec19a316fafb4504d9d36eab9fa2646",
     })
     entry = handoff["local_producers"]["Q25as"]
     entry["module_sha256"] = handoff["source_closure"]["tools/toolchain/core_soundness.py"]
-    core["negative_controls"]["write_shared_pkt"] = "without exclusive access"
+    core["rocq_units"].append("packet_core_erasure")
     entry["live_check"] = {"ran": True, "check": "packet-core-model", **deepcopy(core)}
+    copy = handoff["local_producers"]["Q25bb"]
+    copy["module_sha256"] = handoff["source_closure"]["tools/toolchain/copy_service_trial.py"]
+    copy["live_check"] = _copy_live_coverage()
     return handoff, core
 
 
@@ -56,21 +90,28 @@ def _refuses(mutate: Callable[[dict[str, Any], dict[str, Any]], object], expecte
 def _reviewed_and_historical() -> None:
     old, old_core = _historical()
     holdfast_handoff_census.validate_handoff_census(old, core_report=old_core)
+    prior, prior_core = _prior()
+    holdfast_handoff_census.validate_handoff_census(prior, core_report=prior_core)
+    ensure(not holdfast_handoff_census.has_copy_source_law_coverage(prior["git_revision"]), "prior copy-law scope")
+    ensure(not holdfast_handoff_census.has_copy_source_law_coverage(old["git_revision"]), "historical copy-law scope")
     current, core = _current()
     ensure(len(current["local_producers"]) == 39, "positive fixture must retain the full census")
+    ensure(holdfast_handoff_census.has_copy_source_law_coverage(current["git_revision"]), "new copy-law scope")
     holdfast_handoff_census.validate_handoff_census(current, core_report=core)
     holdfast_handoff_census.validate_handoff_census(current)
     # A later revision may reuse the same reviewed producer and proof scope.
     current["git_revision"] = "1" * 40
     holdfast_handoff_census.validate_handoff_census(current, core_report=core)
-    # But later revisions cannot select the compatibility path by omitting the
-    # newly checked evidence or claiming the historical proof identities.
-    old["git_revision"] = "1" * 40
-    try:
-        holdfast_handoff_census.validate_handoff_census(old, core_report=old_core)
-    except ValueError:
-        return
-    raise AssertionError("unreviewed later revision received historical exception")
+    # But later revisions cannot select either prior compatibility path by
+    # omitting the newly checked evidence or claiming older proof identities.
+    for handoff, retained in ((old, old_core), (prior, prior_core)):
+        for revision in ("d52b107d1c88472550222fc8b609388a6b385e6a", "1" * 40):
+            handoff["git_revision"] = revision
+            try:
+                holdfast_handoff_census.validate_handoff_census(handoff, core_report=retained)
+            except ValueError:
+                continue
+            raise AssertionError("unreviewed later revision received historical exception")
 
 
 def _inventory_refusals() -> None:
@@ -154,6 +195,47 @@ def _core_claim_refusals() -> None:
     _refuses(lambda _, c: c.update({"proof_erasure_verified": 1}), "Q25as proof_erasure_verified")
 
 
+def _copy_live(h: dict[str, Any]) -> dict[str, Any]:
+    return h["local_producers"]["Q25bb"]["live_check"]
+
+
+def _copy_law_refusals() -> None:
+    ensure(holdfast_handoff_census.copy_source_law_coverage(_copy_qualification()) == _copy_live_coverage(),
+           "retained qualification must project the new live source-law report")
+    _refuses(lambda h, _: h["local_producers"]["Q25bb"].update({
+        "live_check": {"ran": True, "accepted": True, "rocq_laws_verified": True},
+    }), "Q25bb report inventory")
+    _refuses(lambda h, _: _copy_live(h).update({"rocq_laws_verified": 1}), "Q25bb rocq_laws_verified")
+    _refuses(lambda h, _: _copy_live(h).update({"accepted": False}), "Q25bb accepted")
+    _refuses(lambda h, _: _copy_live(h).update({"rocq_laws_axioms": ["not_closed"]}), "Q25bb rocq_laws_axioms")
+    _refuses(lambda h, _: _copy_live(h)["rocq_laws_theorems"].pop(), "Q25bb rocq_laws_theorems")
+    _refuses(lambda h, _: _copy_live(h)["rocq_laws_theorems"].__setitem__(3, "unrelated"), "Q25bb rocq_laws_theorems")
+    _refuses(lambda h, _: _copy_live(h)["source_example"].update({"source_sha256": "1" * 64}),
+             "Q25bb source_example source_sha256")
+    _refuses(lambda h, _: _copy_live(h)["source_example"].update({"gallina_sha256": "1" * 64}),
+             "Q25bb source_example gallina_sha256")
+    _refuses(lambda h, _: _copy_live(h)["source_example"].update({"solver_ledger": ["not_closed"]}),
+             "Q25bb source_example solver_ledger")
+    _refuses(lambda h, _: _copy_live(h)["source_example"].update({"rocq_replayed": 1}),
+             "Q25bb source_example rocq_replayed")
+    _refuses(lambda h, _: _copy_live(h)["source_example"]["live_id_binding"].update({"rocq_replayed": 1}),
+             "Q25bb source_example live_id_binding rocq_replayed")
+    _refuses(lambda h, _: _copy_live(h)["source_example"]["live_id_binding"]["theorems"].pop(),
+             "Q25bb source_example live_id_binding theorems")
+    _refuses(lambda h, _: _copy_live(h)["source_example"]["live_id_binding"].update({"binding_sha256": "1" * 64}),
+             "Q25bb source_example live_id_binding binding_sha256")
+    _refuses(lambda h, _: _copy_live(h)["source_example"]["live_id_binding"].update({"laws_sha256": "1" * 64}),
+             "Q25bb source_example live_id_binding laws_sha256")
+    _refuses(lambda h, _: h["source_closure"].pop("tools/toolchain/copy_live_id_binding.py"),
+             "source_closure lacks a valid SHA-256")
+
+    def substitute_subject(h: dict[str, Any], _: dict[str, Any]) -> None:
+        h["source_closure"]["tools/rocq/copy_service_laws.v"] = "1" * 64
+        _copy_live(h)["source_example"]["live_id_binding"]["laws_sha256"] = "1" * 64
+
+    _refuses(substitute_subject, "unreviewed source_closure input tools/rocq/copy_service_laws.v")
+
+
 def cases() -> list[Case]:
     return [
         Case("holdfast-handoff-census-reviewed-and-historical", _reviewed_and_historical),
@@ -161,4 +243,5 @@ def cases() -> list[Case]:
         Case("holdfast-handoff-census-optional-sibling-inventory", _sibling_refusals),
         Case("holdfast-handoff-census-core-source-binding", _core_source_refusals),
         Case("holdfast-handoff-census-core-claim-inventory", _core_claim_refusals),
+        Case("holdfast-handoff-census-copy-source-laws", _copy_law_refusals),
     ]

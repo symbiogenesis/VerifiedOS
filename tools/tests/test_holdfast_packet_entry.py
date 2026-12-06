@@ -5,6 +5,7 @@ import gzip
 import hashlib
 import json
 import tempfile
+from copy import deepcopy
 from pathlib import Path
 from typing import Any
 
@@ -87,6 +88,24 @@ def _record(directory: Path) -> dict[str, Any]:
                         ("compiler/packet_component.i", "preprocessed_sha256"),
                         ("compiler/packet_component.s", "component_assembly_sha256")):
         record[field] = _write(directory / path, path.encode())
+    producer, compiler = "/producer/protected-entry", "/producer/bin/ccomp"
+    record["directory"] = producer
+    record["producers"] = {"ccomp": {"path": compiler, "sha256": "b" * 64}}
+    processes = []
+    for stage, cwd, args in (
+        ("preprocess", producer, ["-E", "packet_component.c", "-o", f"{producer}/compiler/packet_component.i"]),
+        ("compile", f"{producer}/compiler", ["-S", "packet_component.i", "-o", "packet_component.s"]),
+    ):
+        name = f"packet_component.{stage}.log"
+        stdout, stderr = f"{stage} output\n".encode(), b"diagnostic\n"
+        processes.append({
+            "command": [compiler, "-fverifiedos-typed", "-dclight", *args], "cwd": cwd,
+            "log": f"{producer}/compiler/{name}", "returncode": 0,
+            "log_sha256": _write(directory / "compiler" / name, stdout + stderr),
+            "stdout_bytes": len(stdout), "stdout_sha256": hashlib.sha256(stdout).hexdigest(),
+            "stderr_bytes": len(stderr), "stderr_sha256": hashlib.sha256(stderr).hexdigest(),
+        })
+    record["compiler_processes"] = processes
     cases = {}
     for name, length in (("short", 40), ("overlap", 40), ("truncated", 32)):
         truncated = name == "truncated"
@@ -182,6 +201,51 @@ def _retained_trace_refusals() -> None:
                 raw, "incomplete or unexpected retired guard path")
 
 
+def _compiler_process_logs_refusals() -> None:
+    with tempfile.TemporaryDirectory(prefix="vos-packet-entry-compiler-") as tmp:
+        path = Path(tmp) / "report.json"
+        record = _record(path.parent)
+        logs = holdfast_packet_entry.verify_compiler_process_logs(
+            record, lambda name: (path.parent / "compiler" / name).read_bytes(),
+        )
+        ensure(set(logs) == {"packet_component.preprocess.log", "packet_component.compile.log"},
+               "compiler log retention must cover both processes")
+
+        def refuses(candidate: dict[str, Any], expected: str) -> None:
+            try:
+                holdfast_packet_entry.replay(path, _write(path, json.dumps(candidate).encode()), _REVISION)
+            except (ValueError, OSError) as exc:
+                ensure(expected in str(exc), f"unexpected compiler process refusal: {exc}")
+            else:
+                raise AssertionError(f"compiler replay accepted without {expected}")
+
+        for mutate, expected in (
+            (lambda doc: doc.pop("compiler_processes"), "process coverage is incomplete"),
+            (lambda doc: doc["compiler_processes"].reverse(), "process subject or verdict changed"),
+            (lambda doc: doc["compiler_processes"][0]["command"].__setitem__(0, "/ambient/ccomp"),
+             "process subject or verdict changed"),
+            (lambda doc: doc["compiler_processes"][0].__setitem__("cwd", "/other"), "process subject or verdict changed"),
+            (lambda doc: doc["compiler_processes"][1].__setitem__("log", "/other.log"), "process subject or verdict changed"),
+            (lambda doc: doc["compiler_processes"][1].__setitem__("returncode", False), "process subject or verdict changed"),
+            (lambda doc: doc["compiler_processes"][0].__setitem__("stdout_bytes", True), "stream lengths are malformed"),
+            (lambda doc: doc["compiler_processes"][0].__setitem__("stderr_sha256", "0" * 64),
+             "stream SHA-256 mismatch"),
+        ):
+            candidate = deepcopy(record)
+            mutate(candidate)
+            refuses(candidate, expected)
+
+        name = "packet_component.compile.log"
+        log_path = path.parent / "compiler" / name
+        candidate = deepcopy(record)
+        changed_log = bytes(len(logs[name]))
+        candidate["compiler_processes"][1]["log_sha256"] = _write(log_path, changed_log)
+        refuses(record, "compiler log SHA-256 mismatch")
+        refuses(candidate, "process stream SHA-256 mismatch")
+        log_path.unlink()
+        refuses(record, name)
+
+
 def _caller_trace_controls() -> None:
     root = Path(__file__).resolve().parents[2]
     bundle = root / "docs/implementation/retained-evidence/holdfast-q25ba-7281618-20261205"
@@ -224,4 +288,5 @@ def cases() -> list[Case]:
             Case("holdfast-packet-entry-refuses-guard-memory-effect", _guard_read_refuses),
             Case("holdfast-packet-entry-refuses-omitted-guard-instructions", _guard_path_omissions_refuse),
             Case("holdfast-packet-entry-retained-trace-refusals", _retained_trace_refusals),
+            Case("holdfast-packet-entry-compiler-process-log-refusals", _compiler_process_logs_refusals),
             Case("holdfast-packet-caller-idl-and-initialization", _caller_trace_controls)]

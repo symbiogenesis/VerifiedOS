@@ -2093,14 +2093,7 @@ print(json.dumps({
 
     classifier = receipt["packet_source_correspondence"]
     _require(
-        classifier["theorems"] == [
-            "validator_exit_matches_classifier",
-            "framing_refusal_preserves_destination",
-            "protocol_rejection_zeroes_work_area",
-            "destination_suffix_is_preserved",
-            "accepted_view_has_read_only_extent",
-            "accepted_destination_bytes",
-        ],
+        classifier["theorems"] == list(holdfast_q25ba.classifier_theorems(target_revision)),
         f"unexpected classifier theorems: {classifier['theorems']}",
     )
 
@@ -2152,6 +2145,15 @@ print(json.dumps({
                 cur_text.count("Closed under the global context") >= int(receipt["assumption_exports_count"]),
                 f"{fname} missing expected closed theorem count",
             )
+        elif stem == "PacketSourceCorrespondence" and (baseline_rev, target_revision) == holdfast_q25ba.FRAME_PROOF_TRANSITION:
+            holdfast_q25ba.validate_classifier_frame_extension(
+                baseline_rev, target_revision,
+                _sha256(_git(source, "show", f"{target_revision}:tools/rocq/packet_source_correspondence.v")),
+                previous_receipt, receipt, prev_bytes, cur_bytes,
+            )
+            assumption_changes[fname] = {
+                "previous_sha256": _sha256(prev_bytes), "current_sha256": _sha256(cur_bytes),
+            }
         else:
             _require(cur_bytes == prev_bytes, f"assumption log drifted: {fname}")
         if cur_bytes == prev_bytes:
@@ -2178,6 +2180,10 @@ print(json.dumps({
     for rel_path, expected_sha in handoff["source_closure"].items():
         _require(_sha256_file(source / rel_path) == expected_sha, f"source_closure digest mismatch: {rel_path}")
     holdfast_readiness.verify_handoff_payload(handoff, expected_revision=target_revision, core_report=core)
+    copy_live = handoff["local_producers"]["Q25bb"]["live_check"]
+    if copy_live.get("check") == "copy-service-source-laws":
+        _require(verified.get("copy_service_source_laws") == copy_live,
+                 "verified copy-service source-law coverage differs from the retained handoff")
 
     protected_raw = protected_report_path.read_bytes()
     protected = json.loads(protected_raw.decode("utf-8"))
@@ -2209,6 +2215,9 @@ print(json.dumps({
     )
     independent_protected = holdfast_packet_entry.replay(
         protected_report_path, verified["protected_entry"]["report_sha256"], target_revision,
+    )
+    compiler_logs = holdfast_packet_entry.verify_compiler_process_logs(
+        protected, lambda name: (protected_report_path.parent / "compiler" / name).read_bytes(),
     )
     _require(
         verified["protected_entry_scope"] == dict(protected["execution_scope"], validation="retained-trace-replay"),
@@ -2305,6 +2314,19 @@ print(json.dumps({
             readiness_audits["Q25at_source_core"]["helper_syntax_theorems"] = len(sc_rocq["helper_syntax_theorems"])
             readiness_audits["Q25at_source_core"]["helper_bodies"] = len(source_core["helper_bodies"])
             readiness_audits["Q25at_source_core"]["helper_calls"] = len(source_core["helper_call_statements"])
+        if "validator_body" in source_core:
+            readiness_audits["Q25at_source_core"]["validator_body_syntax_theorems"] = len(
+                sc_rocq["validator_body_syntax_theorems"],
+            )
+        if "declaration_headers" in source_core:
+            readiness_audits["Q25at_source_core"]["declaration_syntax_theorems"] = len(
+                sc_rocq["declaration_syntax_theorems"],
+            )
+            readiness_audits["Q25at_source_core"]["declarations"] = len(source_core["declaration_headers"])
+        if all(name in classifier["theorems"] for name in holdfast_q25ba.DESTINATION_FRAME_THEOREMS):
+            readiness_audits["Q25at_source_core"]["destination_frame_theorems"] = list(
+                holdfast_q25ba.DESTINATION_FRAME_THEOREMS,
+            )
         checksum_program = _packet_checksum_program(source_core, sc_rocq)
         if effect_syntax or checksum_program is not None:
             _require(checksum_sites is not None, "packet checksum source projection missing")
@@ -2421,6 +2443,7 @@ print(json.dumps({
         ("handoff-verify.json", verify_raw, "identity"),
         ("protected-entry-replay.json", _write_json(out_dir / "protected-entry-replay.json", independent_protected), "identity"),
         ("protected-entry-report.json", protected_raw, "identity"),
+        *((name, raw, "identity") for name, raw in compiler_logs.items()),
         ("release-closure-focused.txt", rel_log.encode("utf-8"), "identity"),
         *gzip_members,
         ("qualification.json.gz", gzip.compress(receipt_raw, mtime=0), "gzip"),

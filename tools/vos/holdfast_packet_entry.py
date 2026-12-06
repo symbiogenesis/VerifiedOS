@@ -5,7 +5,8 @@ import hashlib
 import json
 import re
 import struct
-from pathlib import Path
+from collections.abc import Callable, Mapping
+from pathlib import Path, PurePosixPath
 from typing import Any, cast
 
 from vos import (
@@ -33,6 +34,19 @@ _SHA256 = re.compile(r"[a-f0-9]{64}")
 _REVISION = re.compile(r"[a-f0-9]{40}")
 _CURSOR_MASK = (1 << 36) - 1
 _FRAMING_SHORT = tuple(struct.pack("<II", 0, 1))
+# These retained reports predate independent compiler log retention. Keep their
+# original replay scope; an unknown revision cannot opt out of the new check.
+_PRE_COMPILER_LOG_REVISIONS = frozenset({
+    "94a5d8832267a9db640c1b575ca7a3315ab74b15",
+    "3969cf3d1df68c61657c6f57594b3d001b968030",
+    "72816185b77746ce789660e8e30a172abdb9dcce",
+    "3476540ad1f9ecd85de367dc329e21ab4ba3855c",
+    "483efb37d91e34b2d7c86cb037a5cdc24e1546e1",
+    "6e00873d5fe0a85ffd954e099cc71fa6cfb75660",
+    "faab8f01a17d0b474c9eddab08dec7a315848cd9",
+    "6d4c8a208438190dce280a128f95852cbd9e51b1",
+    "8cb76e0c6328f3eed1d7ce79494fdd262656a201",
+})
 
 
 def _object(value: object, label: str) -> dict[str, object]:
@@ -54,6 +68,66 @@ def _read_bound(path: Path, expected: object) -> bytes:
     if hashlib.sha256(raw).hexdigest() != expected:
         raise ValueError(f"{path.name}: SHA-256 mismatch")
     return raw
+
+
+def _producer_path(value: object, label: str) -> PurePosixPath:
+    if not isinstance(value, str):
+        raise ValueError(f"{label}: missing producer path")
+    path = PurePosixPath(value)
+    if not path.is_absolute() or value.startswith("//") or ".." in path.parts or str(path) != value:
+        raise ValueError(f"{label}: expected a canonical absolute producer path")
+    return path
+
+
+def verify_compiler_process_logs(
+    record: Mapping[str, object], read_log: Callable[[str], bytes],
+) -> dict[str, bytes]:
+    """Check the ordered compiler processes and their retained streams, not an execution verdict.
+
+    The caller binds the report to the expected producer revision and digest.
+    Only fixed local member names are passed to the reader: recorded producer
+    paths describe the historical process and are never used to open files.
+    """
+    revision = record.get("producer_revision")
+    if not isinstance(revision, str) or _REVISION.fullmatch(revision) is None:
+        raise ValueError("malformed compiler process producer revision")
+    if revision in _PRE_COMPILER_LOG_REVISIONS:
+        return {}
+    directory = _producer_path(record.get("directory"), "protected report directory")
+    compiler_dir = directory / "compiler"
+    producers = _object(record.get("producers"), "protected report producers")
+    ccomp = _object(producers.get("ccomp"), "protected report compiler")
+    compiler = str(_producer_path(ccomp.get("path"), "protected report compiler"))
+    compiler_sha = ccomp.get("sha256")
+    if not isinstance(compiler_sha, str) or _SHA256.fullmatch(compiler_sha) is None:
+        raise ValueError("protected report compiler SHA-256 is malformed")
+    stages = (
+        ("preprocess", directory, ["-E", "packet_component.c", "-o", str(compiler_dir / "packet_component.i")]),
+        ("compile", compiler_dir, ["-S", "packet_component.i", "-o", "packet_component.s"]),
+    )
+    processes = record.get("compiler_processes")
+    if not isinstance(processes, list) or len(processes) != len(stages):
+        raise ValueError("protected-entry compiler process coverage is incomplete")
+    logs: dict[str, bytes] = {}
+    for raw_process, (stage, cwd, args) in zip(processes, stages, strict=True):
+        process = _object(raw_process, f"protected-entry {stage} process")
+        name = f"packet_component.{stage}.log"
+        if (process.get("command") != [compiler, "-fverifiedos-typed", "-dclight", *args]
+                or process.get("cwd") != str(cwd) or process.get("log") != str(compiler_dir / name)
+                or type(process.get("returncode")) is not int or process["returncode"] != 0):
+            raise ValueError(f"protected-entry {stage} compiler process subject or verdict changed")
+        raw = read_log(name)
+        if hashlib.sha256(raw).hexdigest() != process.get("log_sha256"):
+            raise ValueError(f"protected-entry {stage} compiler log SHA-256 mismatch")
+        stdout_bytes, stderr_bytes = process.get("stdout_bytes"), process.get("stderr_bytes")
+        if (type(stdout_bytes) is not int or type(stderr_bytes) is not int
+                or stdout_bytes < 0 or stderr_bytes < 0 or stdout_bytes + stderr_bytes != len(raw)):
+            raise ValueError(f"protected-entry {stage} compiler process stream lengths are malformed")
+        if (hashlib.sha256(raw[:stdout_bytes]).hexdigest() != process.get("stdout_sha256")
+                or hashlib.sha256(raw[stdout_bytes:]).hexdigest() != process.get("stderr_sha256")):
+            raise ValueError(f"protected-entry {stage} compiler process stream SHA-256 mismatch")
+        logs[name] = raw
+    return logs
 
 
 def _observe_result(
@@ -232,6 +306,7 @@ def replay(report: Path, expected_sha256: str, producer_revision: str, *,
                         ("compiler/packet_component.i", "preprocessed_sha256"),
                         ("compiler/packet_component.s", "component_assembly_sha256")):
         _read_bound(report.parent / name, record.get(field))
+    verify_compiler_process_logs(record, lambda name: (report.parent / "compiler" / name).read_bytes())
     cases = _object(record.get("cases"), "cases")
     if cases.keys() != _OUTCOMES.keys():
         raise ValueError("packet entry report requires short, overlap and truncated cases")
