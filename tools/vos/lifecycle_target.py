@@ -10,12 +10,10 @@ WCET and the copy service's separately owned allocation remain separate inputs.
 import hashlib
 import json
 import re
-import struct
 import subprocess
 from concurrent.futures import ThreadPoolExecutor
 from itertools import pairwise
 from pathlib import Path
-from typing import Any
 
 from vos import (
     asm,
@@ -31,8 +29,10 @@ from vos import (
     model_build_receipt,
     receipts,
     supervisor,
+    supervisor_image,
     trace,
 )
+from vos.supervisor_image import manifest_bytes as manifest_bytes
 
 TEXT_BASE = 0x80200000
 DATA_BASE = 0x80008000
@@ -48,7 +48,8 @@ INPUTS = ("components/supervisor/include", "components/supervisor/src", "compone
           "tools/vos/kernel_effects.py", "tools/vos/kernel_restore.py",
           "tools/vos/kernel_target.py", "tools/vos/kernelrun.py", "tools/vos/trace.py",
           "tools/vos/boot_handoff.py", "tools/vos/jsonc.py", *model_build_receipt.INPUTS,
-          "tools/vos/compiler_diff.py", "tools/vos/supervisor.py")
+          "tools/vos/compiler_diff.py", "tools/vos/supervisor.py", "tools/vos/supervisor_image.py",
+          "tools/vos/package_artifacts.py")
 
 
 _MANIFEST_LOAD_FORMS: dict[int, tuple[dialect.Row, ...]] = {
@@ -145,23 +146,6 @@ class ManifestTrace:
         return facts
 
 
-def manifest_bytes(payload: dict[str, Any]) -> bytes:
-    """Independent RV64 C layout account for this three-unit component join."""
-    if (payload["units"] != ["crypto-core", "storage", "copy-service"] or
-            payload["order"] != [0, 1, 2] or payload["edges"] != [0, 1, 0] or
-            payload["policy"]["restart_members"] != 7):
-        raise ValueError("generated manifest does not match the three-unit target component")
-    policy = payload["policy"]
-    words = [3, *payload["order"], *([0] * 13), *payload["edges"], *([0] * 13),
-             *policy["threshold"], *policy["clear_threshold"], *policy["respond"],
-             policy["min_dwell"], policy["max_interventions"], policy["escalation"],
-             len(policy["backoff"]), *policy["backoff"], *([0] * (16 - len(policy["backoff"]))),
-             policy["ceiling"], policy["boot_bound"], policy["restart_members"]]
-    if len(words) != 80:
-        raise ValueError("generated manifest exceeds the checked target C layout")
-    return struct.pack("<80I", *words)
-
-
 def manifest_unit(root: Path, out: Path) -> tuple[Path, dict[str, bytes], bytes]:
     """Compile a checked immutable projection, never the handwritten policy."""
     snapshot = supervisor.checked_manifest(root)
@@ -181,7 +165,7 @@ def manifest_unit(root: Path, out: Path) -> tuple[Path, dict[str, bytes], bytes]
 def manifest_unchanged(root: Path, out: Path, snapshot: dict[str, bytes]) -> None:
     if (supervisor.checked_manifest(root) != snapshot or
             any((out / name).read_bytes() != data for name, data in snapshot.items())):
-        raise ValueError("generated target manifest changed during execution")
+        raise ValueError("generated target manifest changed during preparation or execution")
 
 
 def namespace(stream: str, prefix: str) -> str:
@@ -871,15 +855,6 @@ def observations(log: Path, symbols: dict[str, int], windows: tuple[int, int],
             "retire_order": retire_order}
 
 
-def loaded_manifest(blob: bytes, expected: bytes) -> bytes:
-    """Check the complete physical reservation reached by the read-only capability."""
-    section = image.read_only_section(blob, IMAGE_MANIFEST_SECTION)
-    if (section.addr != IMAGE_MANIFEST_BASE or not 0 < len(expected) <= MANIFEST_SLOT
-            or bytes(section.data) != expected.ljust(MANIFEST_SLOT, b"\0")):
-        raise ValueError("physical supervisor manifest differs from the checked projection or placement")
-    return bytes(section.data[:len(expected)])
-
-
 def run(root: Path, ccomp: Path, config: Path, simulator: Path,
         build_receipt: Path, out: Path, timeout: int = 180, *,
         generated_manifest: bool = False, image_manifest: bool = False) -> dict[str, object]:
@@ -952,7 +927,7 @@ def run(root: Path, ccomp: Path, config: Path, simulator: Path,
         controls = (*(name for name in controls if name != "fault-backoff"), "manifest-write")
     if image_manifest:
         controls = ("none", "manifest-write")
-    prepared: list[tuple[str, Path, Path, dict[str, int]]] = []
+    prepared: list[tuple[str, Path, Path, dict[str, int], str | None, dict[str, object] | None]] = []
     for defect in controls:
         text = source(kernel.stream, supervisor_component.stream, windows, bitmap,
                       boundary_steps, defect=defect, initial_empty=generated_manifest, image_manifest=image_manifest)
@@ -965,18 +940,40 @@ def run(root: Path, ccomp: Path, config: Path, simulator: Path,
                                           bytearray(expected_manifest.ljust(MANIFEST_SLOT, b"\0"))))
             symbols["supervisor_manifest"] = IMAGE_MANIFEST_SECTION, IMAGE_MANIFEST_BASE
         elf = out / f"{defect}.elf"
-        image.write_elf(elf, sections, symbols, entry)
-        prepared.append((defect, emitted, elf, assembler.symbols | imported))
+        run_symbols = assembler.symbols | imported
+        binding = None
+        if image_manifest:
+            if expected_manifest is None:
+                raise ValueError("image-manifest mode requires a checked projection")
+            # Bind the declared reservation and encoded image, not an identity
+            # recomputed from the same file the verifier is about to consume.
+            blob = image.elf_bytes(sections, symbols, entry)
+            digest = hashlib.sha256(blob).hexdigest()
+            elf.write_bytes(blob)
+            binding = supervisor_image.verify(
+                root, elf.read_bytes(), image_sha256=digest,
+                address=run_symbols["supervisor_manifest"], size=MANIFEST_SLOT,
+                checked_snapshot=snapshot, section_name=IMAGE_MANIFEST_SECTION)
+        else:
+            image.write_elf(elf, sections, symbols, entry)
+            digest = None
+        prepared.append((defect, emitted, elf, run_symbols, digest, binding))
 
-    def _run_control(item: tuple[str, Path, Path, dict[str, int]]) -> tuple[str, dict[str, object]]:
-        defect, emitted, elf, run_symbols = item
+    if image_manifest:
+        manifest_unchanged(root, out, snapshot)
+        if source_path.read_bytes() != unit_bytes:
+            raise ValueError("generated target compilation unit changed during preparation")
+
+    def _run_control(item: tuple[str, Path, Path, dict[str, int], str | None,
+                                 dict[str, object] | None]) -> tuple[str, dict[str, object]]:
+        defect, emitted, elf, run_symbols, declared_digest, binding = item
         log_path = out / f"{defect}.trace"
-        initial = None
+        # The checked projection and physical load's layout were equal before
+        # launch. Use these verified bytes as the trace's initial state.
+        initial = expected_manifest if binding is not None else None
         image_digest = receipts.digest(elf)
-        if image_manifest and expected_manifest is not None:
-            blob = elf.read_bytes()
-            image_digest = hashlib.sha256(blob).hexdigest()
-            initial = loaded_manifest(blob, expected_manifest)
+        if declared_digest is not None and image_digest != declared_digest:
+            raise ValueError("supervisor image changed before the target run")
         with log_path.open("w", encoding="utf-8", buffering=1024 * 1024) as log:
             done = subprocess.run([str(simulator), "--config", str(profile_path), "--trace-commit",
                                    "--inst-limit", "20000000", str(elf)], cwd=out,
@@ -988,10 +985,13 @@ def run(root: Path, ccomp: Path, config: Path, simulator: Path,
         observed = observations(log_path, run_symbols, windows, bitmap, bound, defect, expected_manifest, initial)
         if receipts.digest(elf) != image_digest:
             raise ValueError("supervisor image changed during the target run")
-        return verdict, {"name": defect, "htif": verdict, "code": code, "detail": detail,
-                         "ok": verdict == "pass" and bool(observed["ok"]),
-                         "elf_sha256": image_digest, "source_sha256": receipts.digest(emitted),
-                         "trace_sha256": receipts.digest(log_path), "observations": observed}
+        entry_case: dict[str, object] = {"name": defect, "htif": verdict, "code": code, "detail": detail,
+                      "ok": verdict == "pass" and bool(observed["ok"]),
+                      "elf_sha256": image_digest, "source_sha256": receipts.digest(emitted),
+                      "trace_sha256": receipts.digest(log_path), "observations": observed}
+        if binding is not None:
+            entry_case["manifest_binding"] = binding
+        return verdict, entry_case
 
     with ThreadPoolExecutor(max_workers=max(1, len(prepared))) as pool:
         outcomes = list(pool.map(_run_control, prepared))

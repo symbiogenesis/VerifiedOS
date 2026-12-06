@@ -14,10 +14,12 @@ from unittest.mock import patch
 from tests import compiler_fixture
 from tests.harness import TOOLS, Case, ensure
 from vos import lifecycle_target as target
-from vos import supervisor, toolenv
+from vos import supervisor, supervisor_image, toolenv
 
 
-def report_retains_locked_tools(generated: bool = False, drift: str = "") -> None:
+def report_retains_locked_tools(generated: bool = False, drift: str = "", *,
+                               image_manifest: bool = False, invalid_image: str = "") -> None:
+    generated = generated or image_manifest
     with tempfile.TemporaryDirectory() as name:
         root = Path(name)
         ccomp = compiler_fixture.create(root)
@@ -40,12 +42,30 @@ def report_retains_locked_tools(generated: bool = False, drift: str = "") -> Non
                     changed.write_bytes(changed.read_bytes() + b" ")
             return compiled
         assembler = SimpleNamespace(symbols={"grant_slots": 512}, assemble=lambda: ([], {}, 0))
+        launches = []
         def execute(*args: object, **kwargs: object) -> subprocess.CompletedProcess[str]:
+            launches.append(args)
             return subprocess.CompletedProcess([], 0)
         def account(counts: dict[str, int], *, backoff_count: int = 1) -> dict[str, object]:
             ensure(backoff_count == (4 if generated else 1),
                    "target reaction account did not consume its actual manifest backoff count")
             return {}
+        encode = target.image.elf_bytes
+        read = Path.read_bytes
+        def encode_control(sections: list[target.image.Section],
+                           symbols: dict[str, tuple[str, int]], entry: int) -> bytes:
+            if invalid_image == "placement":
+                sections[-1].addr += target.MANIFEST_SLOT
+            elif invalid_image == "permissions":
+                sections[-1].writable = True
+            elif invalid_image == "padding":
+                sections[-1].data[-1] = 1
+            return encode(sections, symbols, entry)
+        def read_control(path: Path) -> bytes:
+            raw = read(path)
+            if invalid_image == "identity" and path == out / "manifest-write.elf":
+                return raw + b"\0"
+            return raw
         with ExitStack() as stack:
             replacements = [
                 (target.compiler_provenance, "find_root", lambda: root),
@@ -63,14 +83,24 @@ def report_retains_locked_tools(generated: bool = False, drift: str = "") -> Non
                 (target.kernel_target, "revocation_window", lambda *args: (512, 1)),
                 (target.jsonc, "load", lambda *args: {"platform": {}}),
                 (target.image, "write_elf", lambda path, *args: path.write_bytes(b"elf")),
+                (target.image, "elf_bytes", encode_control),
+                (Path, "read_bytes", read_control),
                 (target.subprocess, "run", execute),
                 (target.compiler_diff, "htif_verdict", lambda *args: ("pass", 0, "")),
                 (target, "observations", lambda *args: {"ok": True}),
             ]
             for module, member, replacement in replacements:
                 stack.enter_context(patch.object(module, member, replacement))
-            report = target.run(root, ccomp, config, simulator, receipt, out,
-                                generated_manifest=generated)
+            try:
+                report = target.run(root, ccomp, config, simulator, receipt, out,
+                                    generated_manifest=generated, image_manifest=image_manifest)
+            except ValueError as error:
+                if not invalid_image:
+                    raise
+                ensure("manifest" in str(error), f"unexpected prelaunch refusal: {error}")
+                ensure(not launches, "invalid prepared image reached target execution")
+                return
+            ensure(not invalid_image, "invalid prepared image was accepted")
         recorded = json.loads((out / "report.json").read_text(encoding="utf-8"))
         expected = target.compiler_provenance.read(ccomp, root / target.compiler_provenance.LOCK)[0]
         ensure(report["compiler_provenance"] == recorded["compiler_provenance"] == expected,
@@ -81,6 +111,26 @@ def report_retains_locked_tools(generated: bool = False, drift: str = "") -> Non
             ensure(report["production_manifest"] == {
                 name: target.receipts.digest(out / name) for name in snapshot},
                 "target receipt lost checked manifest identities")
+        if image_manifest:
+            ensure(len(launches) == 2 and len(recorded["cases"]) == 2,
+                   "image-manifest mode lost its ordinary run or existing control")
+            for case in recorded["cases"]:
+                bound = case["manifest_binding"]
+                ensure(bound["image_sha256"] == case["elf_sha256"] and
+                       bound["production_manifest"] == recorded["production_manifest"] and
+                       bound["expected_manifest_sha256"] == recorded["expected_manifest_sha256"] and
+                       bound["manifest_load"]["base"] == target.IMAGE_MANIFEST_BASE and
+                       bound["manifest_load"]["bytes"] == target.MANIFEST_SLOT and
+                       bound["authenticated_boot"] is False and bound["production_admission"] is False,
+                       "target report did not bind the verified installed projection to this case")
+
+
+def image_manifest_prelaunch() -> None:
+    report_retains_locked_tools(image_manifest=True)
+    for invalid in ("identity", "placement", "permissions", "padding"):
+        report_retains_locked_tools(image_manifest=True, invalid_image=invalid)
+    for name in ("manifest.c", "manifest.json"):
+        report_retains_locked_tools(image_manifest=True, drift=name, invalid_image="snapshot")
 
 
 def generated_snapshot_drift() -> None:
@@ -239,12 +289,18 @@ def image_manifest_binding() -> None:
         section = target.image.Section(target.IMAGE_MANIFEST_SECTION, address, bytearray(content), writable)
         return target.image.elf_bytes([section], {}, 0)
 
-    initial = target.loaded_manifest(elf(base, reservation), expected)
-    ensure(initial == expected, "checked ELF lost the projected manifest bytes")
+    def verify(blob: bytes) -> dict[str, object]:
+        return supervisor_image.verify(TOOLS.parent, blob, image_sha256=target.hashlib.sha256(blob).hexdigest(),
+                                       address=base, size=target.MANIFEST_SLOT, checked_snapshot=snapshot,
+                                       section_name=target.IMAGE_MANIFEST_SECTION)
+    bound = verify(elf(base, reservation))
+    ensure(bound["expected_manifest_sha256"] == target.hashlib.sha256(expected).hexdigest(),
+           "checked ELF lost the projected manifest bytes")
+    initial = expected
     for changed in (elf(base + 512, reservation), elf(base, reservation, writable=True),
                     elf(base, reservation[:-1] + b"\x01"), elf(base, bytes(target.MANIFEST_SLOT))):
         try:
-            target.loaded_manifest(changed, expected)
+            verify(changed)
         except ValueError:
             continue
         raise AssertionError("changed manifest bytes, padding, placement or permissions were accepted")
@@ -278,6 +334,7 @@ def cases() -> list[Case]:
         Case("generated C, JSON and compilation-unit drift refuse", generated_snapshot_drift),
         Case("independent generated target layout and roster refusal", generated_layout),
         Case("image manifest binds physical bytes and reads by both consumers", image_manifest_binding),
+        Case("image manifest launch binds every prepared case and refuses invalid inputs", image_manifest_prelaunch),
         Case("locked producer refusal is recorded before target compilation", locked_producer_refusal),
         Case("admitted backoff loops charge their actual count and refuse slot overflow", admitted_backoff_account),
         Case("native generated target wrapper and live policy mutation", native_generated_unit, lane="guest"),

@@ -232,16 +232,31 @@ reproduce the 512-byte read-only manifest, both target ELFs and both execution t
 [Integrated composition target replay](../../docs/implementation/retained-evidence/m71b-joined-manifest-20261204/manifest.json),
 SHA256 `a6dabad9ff50d8bee3236d0972cb006b0a6cd385714e808957584471db45cfb9`.
 
-The [installed-manifest reader](../../tools/vos/supervisor_image.py) prepares the
-same byte comparison for a composed image at a composition-declared physical
-reservation rather than the scalar harness's fixed address or section name.
-It independently checks the loaded layout and zero padding against the checked
-C and JSON projections and binds the reservation to the exact image digest.
+The [installed-manifest reader](../../tools/vos/supervisor_image.py) now checks
+both scalar image-manifest cases before either emulator launch. The target
+supplies the declared reservation and the digest of the encoded ELF, not a
+digest derived from the file being checked. The reader independently regenerates
+the checked projections, compares them with the compilation snapshots, and
+checks the exact loaded layout, zero padding and read-only permissions. The
+scalar path also binds its declared section name. The per-case `manifest_binding`
+records the image, reservation and projection identities; the existing lifecycle
+observations consume the verified initial manifest bytes. Both ELF and
+projection identities are rechecked after execution.
+
 `python tools/run.py test --only supervisor_image` checks translated placement
 within a read-only load and refusal of incorrect extents, bytes, permissions or
-image identity. This is a host-side placement check; the composition must
-supply the declared reservation and image identity, and the authenticated boot
-handoff and actual full-roster observations remain required.
+image identity. `python tools/run.py test --only lifecycle_target` also exercises
+the launch boundary, including a changed second prepared ELF, invalid placement,
+permissions or padding, and compilation-snapshot drift, all before execution.
+The Q39-qualified replay reproduced both earlier ELFs, commit traces and
+lifecycle observations on the freshly source-bound Sail model; both cases pass
+and report the same verified 512-byte manifest reservation. The build and target
+reports retain their exact inputs and verdicts.
+[Scalar manifest reader replay](../../docs/implementation/retained-evidence/m71b-manifest-reader-20261206/manifest.json), SHA256 `15ff043a2301525ece21a58acc929bbe0e794f2413ad9f904044ef080bd486cf`.
+
+The reader accepts a composition-declared reservation rather than requiring the
+scalar fixed address or section. Authenticated boot handoff and actual
+full-roster observations remain open; neither scalar report admits production.
 
 ### Joined scalar manifest consumer
 
