@@ -2,9 +2,11 @@
 """Small archive fixtures prove absence optimization preserves audit boundaries."""
 
 import gzip
+import os
 import re
 from dataclasses import replace
 from itertools import product
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from tests.harness import Case, ensure, sandbox_tree
@@ -308,6 +310,39 @@ def _cache_requires_actual_bytes_and_matchers() -> None:
     ensure("broken" not in cache._entries, "failures must not enter the facts cache")
 
 
+def _both_archive_routes_honor_worker_budget() -> None:
+    names, sensitive, folded = ("core",), (b"Raw",), (b"fold",)
+    blob = gzip.compress(b"core 123abcd\nRaw\n", mtime=0)
+    items = [("first.gz", blob), ("second.gz", blob)]
+    expected = retained._prescan_sequential(blob, names, sensitive, folded)
+    for cap, selftest, daemon, cpus, workers in (
+            ("", "", False, 24, 12), ("3", "", False, 8, 3),
+            ("1", "", False, 8, 1), ("", "1", False, 8, 1),
+            ("1", "1", False, 8, 1), ("invalid", "", False, 8, 1),
+            ("0", "", False, 8, 1), ("", "", False, None, 1),
+            ("2", "", True, 8, 1), ("2", "1", False, 8, 2)):
+        with (patch.dict(os.environ, {"VOS_RETAINED_WORKERS": cap,
+                                     "VOS_SELFTEST_WORKER": selftest}),
+              patch.object(os, "process_cpu_count", return_value=cpus),
+              patch.object(retained.multiprocessing, "current_process",
+                           return_value=SimpleNamespace(daemon=daemon)),
+              patch.object(retained, "_PARALLEL_MIN_BYTES", 1),
+              patch.object(retained, "ProcessPoolExecutor") as executor,
+              patch.object(retained, "_prescan_parallel", return_value=expected) as parallel):
+            ensure(retained.prescan(blob, names, sensitive, folded) == expected,
+                   "individual scan changed facts")
+            cache = retained.Cache()
+            cache.prescan_many(items, names, sensitive, folded)
+            for path, item in items:
+                ensure(cache.scan(path, item, names, sensitive, folded) == expected,
+                       "batched scan or its serial fallback changed facts")
+            calls = 2 if workers >= 2 else 0
+            ensure(executor.call_count == calls and parallel.call_count == (3 if calls else 0),
+                   f"worker budget {workers} must govern both routes, including cache misses")
+            ensure(all(call.kwargs["max_workers"] == workers for call in executor.call_args_list),
+                   "the two pool routes selected different worker counts")
+
+
 def _sparse_pin_candidates_preserve_all_sites() -> None:
     named = _names()
     names = tuple(needle for needle, _, _ in named)
@@ -441,6 +476,7 @@ def cases() -> list[Case]:
             Case("members-headers-and-corruption", _members_headers_and_corruption),
             Case("unicode-fallback-is-not-absence", _unicode_fallback_is_not_absence),
             Case("cache-requires-actual-bytes-and-matchers", _cache_requires_actual_bytes_and_matchers),
+            Case("both-archive-routes-honor-worker-budget", _both_archive_routes_honor_worker_budget),
             Case("sparse-pin-candidates-preserve-all-sites", _sparse_pin_candidates_preserve_all_sites),
             Case("glyph-candidates-cover-chunks-and-share-facts", _glyph_candidates_cover_chunks_and_share_facts),
             Case("checks-preserve-results-and-refresh-bytes", _checks_preserve_results_and_refresh_bytes)]

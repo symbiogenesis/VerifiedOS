@@ -164,6 +164,21 @@ _PARALLEL_CHUNK = 2 * 1024 * 1024
 _WORKER_SHMS: dict[str, shared_memory.SharedMemory] = {}
 
 
+def _parallel_workers() -> int:
+    """Apply the same worker budget to both individual and batched scans."""
+    if multiprocessing.current_process().daemon:
+        return 1
+    raw_workers = os.environ.get("VOS_RETAINED_WORKERS", "").strip()
+    if raw_workers:
+        try:
+            return max(1, int(raw_workers))
+        except ValueError:
+            return 1
+    if os.environ.get("VOS_SELFTEST_WORKER"):
+        return 1
+    return min(12, os.process_cpu_count() or 1)
+
+
 @dataclass(frozen=True)
 class _WorkerConfig:
     sensitive: tuple[tuple[bytes, tuple[bytes, ...]], ...]
@@ -349,10 +364,9 @@ def prescan(blob: bytes, names: tuple[str, ...], sensitive: tuple[bytes, ...],
     if not blob.startswith(b"\x1f\x8b"):
         raise ValueError("missing gzip header")
     plan = _prepared if _prepared is not None else _prepare(names, sensitive, folded, glyphs)
-    workers = min(12, os.process_cpu_count() or 1)
+    workers = _parallel_workers()
     if (len(blob) >= _PARALLEL_MIN_BYTES and chunk_size == 256 * 1024
-            and workers >= 2 and not plan.folded_has_empty
-            and not multiprocessing.current_process().daemon):
+            and workers >= 2 and not plan.folded_has_empty):
         ctx = multiprocessing.get_context("spawn")
         cfg = _worker_config(plan, names, sensitive, folded, glyphs)
         with ProcessPoolExecutor(max_workers=workers, mp_context=ctx,
@@ -559,17 +573,8 @@ class Cache:
                      sensitive: tuple[bytes, ...], folded: tuple[bytes, ...], *,
                      glyphs: tuple[bytes, ...] = ()) -> None:
         """Warm the cache across many archives in one worker pool, skipping failures."""
-        raw_workers = os.environ.get("VOS_RETAINED_WORKERS", "").strip()
-        if raw_workers:
-            try:
-                workers = max(1, int(raw_workers))
-            except ValueError:
-                workers = 1
-        elif bool(os.environ.get("VOS_SELFTEST_WORKER")):
-            workers = 1
-        else:
-            workers = min(12, os.process_cpu_count() or 1)
-        if len(items) <= 1 or workers < 2 or multiprocessing.current_process().daemon:
+        workers = _parallel_workers()
+        if len(items) <= 1 or workers < 2:
             return
         key = (names, sensitive, folded, glyphs)
         plan = self._plans.get(key)
