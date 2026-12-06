@@ -734,6 +734,12 @@ def _source_core_coverage_matches_retained_reports() -> None:
                 theorems.append("binding_parses_authored_guard_inputs")
             ensure(audits["Q25at_source_core"]["predicate_syntax_theorems"] == theorems,
                    "the byte parser equation must appear in the audited theorem inventory")
+        if "destination_write_statements" in core["core"]:
+            ensure(audits["Q25at_source_core"]["destination_writes"] == 5,
+                   "the scrub and all four header writes are bound")
+            ensure(audits["Q25at_source_core"]["destination_write_syntax_theorems"]
+                   == ["binding_parses_authored_destination_writes"],
+                   "the destination write parser equation is bound")
         if "copy_program" in core["core"]:
             ensure(audits["Q25at_source_core"]["copy_sites"] == 8, "header writes, call, slices and payload copy are bound")
             ensure(audits["Q25at_source_core"]["copy_program"] == core["core"]["copy_program"], "copy program is bound")
@@ -1406,6 +1412,81 @@ def _authored_guard_input_controls() -> None:
         live_core, bytes(source)), "changed source initializer with recomputed source digest")
 
 
+def _authored_destination_write_controls() -> None:
+    # The unchanged source's reviewed write windows and new proof identities
+    # extend the preceding receipt. This fixture does not replay Rocq.
+    path = ROOT / holdfast_pin.EVIDENCE_REL / "holdfast-q25ba-6e00873-20261205" / "packet-source-core.json"
+    prior = json.loads(path.read_bytes())
+    old_revision = "6e00873d5fe0a85ffd954e099cc71fa6cfb75660"
+    revision = "faab8f01a17d0b474c9eddab08dec7a315848cd9"
+    audit = deepcopy(prior)
+    core, rocq = audit["core"], audit["rocq"]
+    core["destination_write_statements"] = [
+        {"span": [start, start + len(statement)], "statement_hex": statement.hex()}
+        for start, statement in (
+            (11911, b"dst.Fill(0, 8, 0x00);"),
+            (12482, b"dst[0] = magic;"),
+            (12502, b"dst[1] = rawLen;"),
+            (12523, b"dst[2] = expectedChecksum;"),
+            (12554, b"dst[3] = flags;"),
+        )
+    ]
+    theorem = "binding_parses_authored_destination_writes"
+    rocq["destination_write_syntax_theorems"] = [theorem]
+    rocq["unit_sha256"].update({
+        "packet_authored_core.v": "e995a2c85468115a945f670f1508896da21c23c4dd1b3d6c1b5c919ae9193856",
+        "PacketAuthoredBinding.v": "6ef7da8a58e9ce6fe238619240775585c0f7f7329351c5b111406542ff663c54",
+    })
+    rocq["binding_sha256"] = rocq["unit_sha256"]["PacketAuthoredBinding.v"]
+    verify = holdfast_readiness.verify_packet_guard_proof
+    verify(prior["core"], prior["rocq"], old_revision)
+    verify(core, rocq, revision)
+    _expect_readiness_error("reviewed byte parser", lambda: verify(prior["core"], prior["rocq"], revision),
+                            "new revision uses old generated proof")
+    _expect_readiness_error("unaudited destination write", lambda: verify(core, rocq, old_revision),
+                            "old revision claims the new theorem")
+
+    for label, pattern, mutate in (
+        ("missing statements", "five authored statements", lambda c, r: c.pop("destination_write_statements")),
+        ("missing write", "five authored statements", lambda c, r: c["destination_write_statements"].pop()),
+        ("reordered writes", "frozen validator", lambda c, r: c["destination_write_statements"].reverse()),
+        ("changed statement", "frozen validator", lambda c, r: c["destination_write_statements"][1].update(
+            statement_hex=b"dst[0] = flags;".hex())),
+        ("shifted scrub site", "reported execution site", lambda c, r: c["scrub_calls"][0].update(span=[11910, 11932])),
+        ("shifted write site", "reported execution site", lambda c, r: c["copy_sites"][0].update(span=[12482, 12496])),
+        ("wrong write index", "reported execution site", lambda c, r: c["copy_sites"][0].update(index=1)),
+        ("missing theorem", "audited parser equation", lambda c, r: r.pop("destination_write_syntax_theorems")),
+        ("duplicate theorem", "audited parser equation", lambda c, r: r["destination_write_syntax_theorems"].append(theorem)),
+        ("old parser", "reviewed byte parser", lambda c, r: r["unit_sha256"].update(
+            {"packet_authored_core.v": prior["rocq"]["unit_sha256"]["packet_authored_core.v"]})),
+        ("old binding", "reviewed byte parser", lambda c, r: r["unit_sha256"].update(
+            {"PacketAuthoredBinding.v": prior["rocq"]["unit_sha256"]["PacketAuthoredBinding.v"]})),
+        ("old binding summary", "reviewed byte parser", lambda c, r: r.update(binding_sha256=prior["rocq"]["binding_sha256"])),
+    ):
+        candidate_core, candidate_rocq = deepcopy(core), deepcopy(rocq)
+        mutate(candidate_core, candidate_rocq)
+        _expect_readiness_error(pattern, lambda c=candidate_core, r=candidate_rocq: verify(c, r, revision), label)
+
+    # Verify the source reader independently on synthetic bytes with the same
+    # windows; a rebound source digest must not excuse changed write bytes.
+    source = bytearray(max(row["span"][1] for row in core["destination_write_statements"]))
+    for rows, span_field, hex_field in (
+        (core["guard_headers"], "header_span", "header_hex"),
+        (core["guard_input_bindings"].values(), "statement_span", "statement_hex"),
+        (core["destination_write_statements"], "span", "statement_hex"),
+    ):
+        for row in rows:
+            start, end = row[span_field]
+            source[start:end] = bytes.fromhex(row[hex_field])
+    live_core = deepcopy(core)
+    live_core["source_package"]["source_sha256"] = hashlib.sha256(source).hexdigest()
+    holdfast_readiness.verify_packet_guard_source(live_core, bytes(source))
+    source[11911] ^= 1
+    live_core["source_package"]["source_sha256"] = hashlib.sha256(source).hexdigest()
+    _expect_readiness_error("destination write bytes differ", lambda: holdfast_readiness.verify_packet_guard_source(
+        live_core, bytes(source)), "changed source write with recomputed source digest")
+
+
 def _copy_live_id_refusals() -> None:
     evidence = ROOT / holdfast_pin.EVIDENCE_REL
     q25ba = evidence / "holdfast-q25ba-7281618-20261205"
@@ -1477,5 +1558,6 @@ def cases() -> list[Case]:
         Case("holdfast-readiness-kernel-erasure-receipt-controls", _kernel_erasure_receipt_controls),
         Case("holdfast-readiness-authored-guard-predicate-controls", _authored_guard_predicate_controls),
         Case("holdfast-readiness-authored-guard-input-controls", _authored_guard_input_controls),
+        Case("holdfast-readiness-authored-destination-write-controls", _authored_destination_write_controls),
         Case("holdfast-readiness-portable-bundle-positive-and-refusals", _portable_bundle_positive_and_tamper_refusals),
     ]

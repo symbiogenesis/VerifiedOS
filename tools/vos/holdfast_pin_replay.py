@@ -2290,6 +2290,11 @@ print(json.dumps({
             readiness_audits["Q25at_source_core"]["predicate_syntax_theorems"] = len(sc_rocq["predicate_syntax_theorems"])
             validator = _git(source, "show", f"{target_revision}:examples/first_slice.hf")
             holdfast_readiness.verify_packet_guard_source(source_core, validator)
+        if "destination_write_statements" in source_core:
+            readiness_audits["Q25at_source_core"]["destination_write_syntax_theorems"] = len(
+                sc_rocq["destination_write_syntax_theorems"],
+            )
+            readiness_audits["Q25at_source_core"]["destination_writes"] = len(source_core["destination_write_statements"])
         checksum_program = _packet_checksum_program(source_core, sc_rocq)
         if effect_syntax or checksum_program is not None:
             _require(checksum_sites is not None, "packet checksum source projection missing")

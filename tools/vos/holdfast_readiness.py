@@ -134,6 +134,7 @@ _COPY_LIVE_ID_REVISION: Final = "72816185b77746ce789660e8e30a172abdb9dcce"
 _PACKET_KERNEL_ERASURE_REVISION: Final = "3476540ad1f9ecd85de367dc329e21ab4ba3855c"
 _PACKET_PREDICATE_REVISION: Final = "483efb37d91e34b2d7c86cb037a5cdc24e1546e1"
 _PACKET_GUARD_INPUT_REVISION: Final = "6e00873d5fe0a85ffd954e099cc71fa6cfb75660"
+_PACKET_DESTINATION_WRITE_REVISION: Final = "faab8f01a17d0b474c9eddab08dec7a315848cd9"
 _PRE_KERNEL_ERASURE_COMPOSED: Final = frozenset({
     "94a5d8832267a9db640c1b575ca7a3315ab74b15", "3969cf3d1df68c61657c6f57594b3d001b968030",
     _COPY_LIVE_ID_REVISION,
@@ -144,6 +145,7 @@ _PACKET_COMPOSED_REVISIONS: Final = frozenset({
     _PACKET_KERNEL_ERASURE_REVISION,
     _PACKET_PREDICATE_REVISION,
     _PACKET_GUARD_INPUT_REVISION,
+    _PACKET_DESTINATION_WRITE_REVISION,
 })
 # These pilot revisions predate the guard parser evidence and the entry audit tool identities.
 _PRE_GUARD_AND_ENTRY_REVISIONS: Final = _PRE_RETURNED_VIEW_REVISIONS | _PRE_KERNEL_ERASURE_COMPOSED | {
@@ -169,6 +171,15 @@ _PACKET_GUARD_INPUT_UNITS: Final = {
 }
 _PACKET_GUARD_INPUTS: Final = ("magic", "rawLen", "expectedChecksum", "flags", "payloadLen")
 _PACKET_GUARD_STEPS: Final = ("StepCheckFraming", "StepCheckHeader", "StepCheckLength", "StepCheckChecksum")
+# The next parser checks the complete scrub and four destination-write statements.
+# These byte windows and the two proof units bind the same frozen source package.
+_PRE_DESTINATION_WRITE_SYNTAX_REVISIONS: Final = _PRE_GUARD_INPUT_REVISIONS | {_PACKET_GUARD_INPUT_REVISION}
+_PACKET_DESTINATION_WRITE_PROJECTION: Final = "36db2840c244f7cc4d026be3e2f318f46dbbd90c38b42f5740590864047011de"
+_PACKET_DESTINATION_WRITE_UNITS: Final = {
+    "packet_authored_core.v": "e995a2c85468115a945f670f1508896da21c23c4dd1b3d6c1b5c919ae9193856",
+    "PacketAuthoredBinding.v": "6ef7da8a58e9ce6fe238619240775585c0f7f7329351c5b111406542ff663c54",
+}
+_PACKET_DESTINATION_WRITE_THEOREMS: Final = ("binding_parses_authored_destination_writes",)
 _COPY_LIVE_ID_PRODUCER: Final = "tools/toolchain/copy_live_id_binding.py"
 _COPY_SERVICE_LAWS: Final = (
     "occupancy_wrap_exact",
@@ -832,7 +843,7 @@ def _verify_entry_tools(
 
 
 def verify_packet_guard_source(core: Mapping[str, Any], source: bytes) -> None:
-    """Compare the reported guard and initializer byte windows to the committed validator."""
+    """Compare reported guard, initializer and write byte windows to the committed validator."""
     package = _as_dict(core.get("source_package"), "packet guard source package")
     if _sha256_bytes(source) != package.get("source_sha256"):
         raise ReadinessError("packet guard source differs from the validator's source package")
@@ -851,6 +862,15 @@ def verify_packet_guard_source(core: Mapping[str, Any], source: bytes) -> None:
             start, end = _source_byte_span(binding.get("statement_span"), f"packet guard input {name} statement")
             if end > len(source) or binding.get("statement_hex") != source[start:end].hex():
                 raise ReadinessError(f"packet guard input {name} bytes differ from the committed source window")
+    if "destination_write_statements" in core:
+        statements = core["destination_write_statements"]
+        if not isinstance(statements, list) or len(statements) != 5:
+            raise ReadinessError("packet destination write proof requires five authored statements")
+        for row in statements:
+            statement = _as_dict(row, "packet destination write statement")
+            start, end = _source_byte_span(statement.get("span"), "packet destination write statement")
+            if end > len(source) or statement.get("statement_hex") != source[start:end].hex():
+                raise ReadinessError("packet destination write bytes differ from the committed source window")
 
 
 def _verify_packet_guard_inputs(core: Mapping[str, Any], package: Mapping[str, Any]) -> None:
@@ -882,8 +902,40 @@ def _verify_packet_guard_inputs(core: Mapping[str, Any], package: Mapping[str, A
         raise ReadinessError("packet guard input statements must follow the scrub and precede the header guard")
 
 
+def _verify_packet_destination_writes(core: Mapping[str, Any], package: Mapping[str, Any]) -> None:
+    """Bind the scrub and four destination writes to the frozen byte windows and execution sites."""
+    statements = core.get("destination_write_statements")
+    if not isinstance(statements, list) or len(statements) != 5:
+        raise ReadinessError("packet destination write proof requires five authored statements")
+    projection = {"source_sha256": package.get("source_sha256"), "destination_write_statements": statements}
+    if _sha256_bytes(_canonical_json(projection)) != _PACKET_DESTINATION_WRITE_PROJECTION:
+        raise ReadinessError("packet destination write bytes or spans differ from the frozen validator")
+    calls = core.get("scrub_calls")
+    copies = core.get("copy_sites")
+    if not isinstance(calls, list) or len(calls) != 1 or not isinstance(copies, list) or len(copies) < 4:
+        raise ReadinessError("packet destination write proof requires one scrub and four header write sites")
+    sites = [*calls, *copies[:4]]
+    for index, (statement, site) in enumerate(zip(statements, sites, strict=True)):
+        row = _as_dict(statement, "packet destination write statement")
+        reported = _as_dict(site, "packet destination write site")
+        if index > 0 and (
+            reported.get("operation") != "header write"
+            or type(reported.get("index")) is not int or reported["index"] != index - 1
+        ):
+            raise ReadinessError("packet destination write statement differs from its reported execution site")
+        if _source_byte_span(row.get("span"), "packet destination write statement") != _source_byte_span(
+            reported.get("span"), "packet destination write site",
+        ):
+            raise ReadinessError("packet destination write statement differs from its reported execution site")
+
+
 def verify_packet_guard_proof(core: Mapping[str, Any], rocq: Mapping[str, Any], revision: str) -> None:
-    """Bind the parser equations to the frozen source, refusal paths and guard inputs."""
+    """Bind parser equations to the frozen source, refusal paths, guard inputs and writes."""
+    destination_writes_required = revision not in _PRE_DESTINATION_WRITE_SYNTAX_REVISIONS
+    if not destination_writes_required and (
+        "destination_write_statements" in core or "destination_write_syntax_theorems" in rocq
+    ):
+        raise ReadinessError("historical packet guard proof cannot claim unaudited destination write statements")
     if revision in _PRE_GUARD_AND_ENTRY_REVISIONS and "guard_headers" not in core and "predicate_syntax_theorems" not in rocq:
         if "guard_input_bindings" in core:
             raise ReadinessError("packet guard input bindings require the audited parser equations")
@@ -917,10 +969,16 @@ def verify_packet_guard_proof(core: Mapping[str, Any], rocq: Mapping[str, Any], 
         raise ReadinessError("packet guard proof units differ from the reviewed byte parser and generated binding")
     if inputs_required:
         _verify_packet_guard_inputs(core, package)
-        if any(units.get(k) != v for k, v in _PACKET_GUARD_INPUT_UNITS.items()):
+        expected_units = _PACKET_DESTINATION_WRITE_UNITS if destination_writes_required else _PACKET_GUARD_INPUT_UNITS
+        if (any(units.get(k) != v for k, v in expected_units.items())
+                or rocq.get("binding_sha256") != expected_units["PacketAuthoredBinding.v"]):
             raise ReadinessError("packet guard input proof units differ from the reviewed byte parser and generated binding")
     elif "guard_input_bindings" in core:
         raise ReadinessError("historical packet guard proof cannot claim unaudited guard input bindings")
+    if destination_writes_required:
+        if rocq.get("destination_write_syntax_theorems") != list(_PACKET_DESTINATION_WRITE_THEOREMS):
+            raise ReadinessError("packet destination write proof requires the audited parser equation")
+        _verify_packet_destination_writes(core, package)
 
 
 def _verify_handoff_entry_bridge(handoff: Mapping[str, Any]) -> dict[str, Any] | None:
@@ -1212,6 +1270,9 @@ def verify_portable_bundle(
             source_core["predicate_syntax_theorems"] = coverage["rocq"]["predicate_syntax_theorems"]
         if "guard_input_bindings" in core:
             source_core["guard_inputs"] = len(core["guard_input_bindings"])
+        if "destination_write_statements" in core:
+            source_core["destination_writes"] = len(core["destination_write_statements"])
+            source_core["destination_write_syntax_theorems"] = coverage["rocq"]["destination_write_syntax_theorems"]
         if "runtime_projection_sha256" in core:
             source_core["runtime_projection_sha256"] = core["runtime_projection_sha256"]
             source_core["composed_proof_units"] = coverage["rocq"]["unit_sha256"]
@@ -1407,6 +1468,13 @@ def _verify_readiness_audits(
             })
         if "guard_input_bindings" in sc_core:
             audits_out["Q25at_source_core"]["guard_inputs"] = len(sc_core["guard_input_bindings"])
+        if "destination_write_statements" in sc_core or "destination_write_syntax_theorems" in sc_rocq:
+            if coverage is None:
+                raise ReadinessError("q25ba: missing packet source-core coverage for the authored destination writes")
+            audits_out["Q25at_source_core"].update({
+                "destination_writes": len(sc_core["destination_write_statements"]),
+                "destination_write_syntax_theorems": sc_rocq["destination_write_syntax_theorems"],
+            })
         if "runtime_projection_sha256" in sc_core:
             if coverage is None:
                 raise ReadinessError("q25ba: missing packet source-core coverage for the composed execution")
@@ -1898,6 +1966,8 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
                 ready_locally.append("q25at_authored_guard_predicate_bytes")
             if "guard_inputs" in readiness_audits["Q25at_source_core"]:
                 ready_locally.append("q25at_authored_guard_input_bytes")
+            if "destination_writes" in readiness_audits["Q25at_source_core"]:
+                ready_locally.append("q25at_authored_destination_write_bytes")
         if "Q25fe_smt_trial" in readiness_audits:
             ready_locally.append("q25fe_reflective_smt_checker")
 
