@@ -2350,6 +2350,18 @@ The comparison supplies no runtime grant, bank placement, complete reuse argumen
 
 Landed: Tier A.
 
+<a id="q49f-ii-a-compare-bounded-prepared-stock-on-matched-host-pool-histories"></a>
+
+### Q49f-ii-a · Compare bounded prepared stock on matched host pool histories
+
+**Archived estimate** · Q · 0.1 h actual · agent-parallel
+
+On 2026-12-06 at `5ee0c240e9ea1b366b8e53530aadb73140be2cbe`, the [bounded prepared-stock comparator](../../tools/vos/pool_prepared_stock.py) replayed all 134 successful grant observations in 53 executed host pool histories, holding slot identity and the request order fixed. The idealized just-before-request preparation witnesses satisfy a zero request-side zero-byte-work ceiling under their declared background budgets; a no-preparation eager fallback agrees with the observed zero charges under the shared larger ceiling. The independent finite oracle checks 192 combinations of initial stock, reset cuts, request work ceilings and fallback policies. All seven focused cases (`run.py test --only pool_prepared_stock`) and both selected Python preparation checks pass, including refusal for incomplete or ineligible preparation, exhausted bounds and invalid phases. [Comparison and limits](static-memory/literature.md#bounded-host-prepared-stock-comparison) · [Focused controls](../../tools/tests/test_pool_prepared_stock.py).
+
+These are bounded host schedule and accounting witnesses over successful standing grants, not a complete demand census, machine holder proof, measured target timing or WCET, new runtime grant path or product benefit. Q49f-ii-b retains the full actual roster, compiled geometry, stock, metadata and preparation qualification. The former 5.5–14.5 h range divides into 0.8–2.2 h for this host instrument and 4.7–12.3 h for the remaining joined comparison. The lane interval including authoring design and focused checks is rounded to a tenth of an hour (the first-edit-through-commit interval is 3m09s).
+
+Landed: Tier A.
+
 <a id="q49g-generate-and-check-paired-ordinary-fetch-capability-workloads"></a>
 
 ### Q49g · Generate and check paired ordinary-fetch capability workloads
@@ -4201,6 +4213,20 @@ The previous M7.1b estimate was 7 h, range 4–10 h, class I, with two specified
 
 Landed: Tier A.
 
+<a id="m71b-ii-a-bind-the-checked-manifest-reader-to-the-scalar-image-execution-path"></a>
+
+#### M7.1b-ii-a · Bind the checked manifest reader to the scalar image execution path
+
+**Archived estimate** · M7 · 0.19 h actual · agent-parallel
+
+On 2026-12-06 at `4962c29c5d5799a5c98fd535e8a20fc510b92525`, the [scalar image-manifest execution path](../../components/supervisor/README.md#read-only-manifest-in-the-target-image) used the shared placement-aware manifest reader before executing either prepared image. Focused controls refuse a changed image identity, placement, load permissions, nonzero padding and changed C or JSON projection before launch. `run.py test --only supervisor_image` passed three Windows cases; `run.py test --only lifecycle_target` passed eight Windows (one guest-only skip) and nine WSL cases, including native layout. Selected-file Python preparation passed. An exact-source model receipt was unavailable, so `run.py model build --fast --offline --background` and `run.py model wait --fast` completed locally in the isolated lane solely for this target replay, with no corpus, census or full gate.
+
+The Q39-qualified `supervisor target --image-manifest` run passed both normal and existing manifest-write control cases. Both ELF and trace identities and all lifecycle facts reproduce the prior scalar run exactly. The report binds the checked C and JSON projection digests and the physical read-only manifest reservation to each image. [Retained report and model build identity](retained-evidence/m71b-manifest-reader-20261206/manifest.json), SHA256 `15ff043a2301525ece21a58acc929bbe0e794f2413ad9f904044ef080bd486cf`.
+
+This qualifies the shared reader at the actual scalar image launch boundary, not an independently authenticated installed roster or production admission. M7.1b-ii-b retains the actual composition reservation, authenticated boot and complete lifecycle observations. The original 2–5 h range divides into 0.3–0.7 h for this reader integration and 1.7–4.3 h for the remaining installed join. The agent-session interval was 11m11s, rounded to a hundredth of an hour.
+
+Landed: Tier A.
+
 <a id="m71d-i-emit-the-scalar-package-graph-and-qualified-standalone-copy-product"></a>
 
 #### M7.1d-i · Emit the scalar package graph and qualified standalone copy product
@@ -4753,6 +4779,18 @@ Landed: Tier A.
 On 2026-12-06 at `1169c0986f486edc861445b3769071fcad35939e`, [fixed typed PIO dispatch](../../components/storage/README.md#fixed-typed-publication-dispatch) selected the direct ordered persistence adapter for target-style typed storage. Reciprocal store/adapter identity is required before durability operations, and the native typed and numeric callback seams remain available. The focused WSL `run.py test --only storage_typed_device` and `run.py test --only storage_publish` passed four cases, including both dispatch variants, two-volume crash-prefix recovery, unattached refusal in both directions, and exact initialization and publication-byte equality. Selected Python preparation and whitespace checks passed. The initial host invocation skipped the guest case and supplies no verdict.
 
 This accepts the fixed source dispatch and native behavioral comparison, not compiled target closure, protected crypto, installed authority, target execution or updater refinement. M5.3d-ii-b-ii retains those duties and the complete two-instance qualification. The original 2.5–3.5 h range partitions into 0.4–0.6 h for this dispatch and 2.1–2.9 h for the installed join. Actual agent time is rounded to a tenth of an hour.
+
+Landed: Tier A.
+
+<a id="m53d-ii-b-ii-a-qualify-the-current-typed-index-assembly-and-static-stack-bounds"></a>
+
+### M5.3d-ii-b-ii-a · Qualify the current typed index assembly and static stack bounds
+
+**Archived estimate** · M5 · 0.05 h actual · agent-parallel
+
+On 2026-12-06 at `d3b41ecf16b5b4c1c7570dca522f2c19029fa7b7`, the [qualified current typed-index preflight](../../components/storage/README.md#target-lowering-preflight) used the receipt-validated Q39 compiler to assemble all 13 implemented public entries. The independent stack reader matched the exact audited assembly, 50 functions and 93 direct-call edges, with a maximum static displacement of 53,536 bytes from the batch insertion entry. One positive and nine refusal controls passed. Focused WSL `run.py test --only storage_typed_tree` (six cases) and `run.py test --only storage_typed_entry` (one case) passed; the host retained-evidence check passed 11 cases with one guest-only case skipped. [Retained assembly, report and replay](retained-evidence/m53d-qualified-typed-index-20261206/manifest.json), SHA256 `1b7cde8185569da9d5ff21e9f669278359a9fecad7bf7879842a173a70502891`.
+
+The different-source/tool comparison with the earlier development stack report does not establish a same-input optimization result. Installed callers, protected crypto and persistence, switcher and interrupt paths, exactly representable stack placement, full target execution and updater refinement remain in M5.3d-ii-b-ii-b. The original 2.1–2.9 h range divides into 0.3–0.5 h for this preflight and 1.8–2.4 h for the installed join. The agent-parallel authoring and check interval was measured to the nearest hundredth of an hour.
 
 Landed: Tier A.
 
