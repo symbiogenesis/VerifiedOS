@@ -10,7 +10,7 @@ from itertools import pairwise
 from pathlib import Path
 from typing import Any, Final, cast
 
-from vos import composition_packet, copy_q25bb_client, holdfast_pin
+from vos import compiler_provenance, composition_packet, copy_q25bb_client, holdfast_pin
 from vos.jsonutil import unique_object
 
 SCHEMA: Final = "verifiedos-holdfast-readiness/1"
@@ -1526,6 +1526,172 @@ def _verify_copy_live_id(
     }
 
 
+def _load_copy_members(
+    directory: Path, manifest_sha: str,
+) -> tuple[dict[str, dict[str, Any]], dict[str, str]]:
+    """Read the specific identity-encoded Q25bb artifacts named by the full manifest."""
+    manifest = _load_json_object(directory / "manifest.json", sha256=manifest_sha)
+    files = _as_dict(manifest.get("files"), "q25bb manifest files")
+    documents: dict[str, dict[str, Any]] = {}
+    digests: dict[str, str] = {}
+    for name in ("comparison.json", "report.json", "envelope.json", "controls.json", "native-parity.json",
+                 "holdfast-qualification.json", "adapter-footprint.json"):
+        entry = _as_dict(files.get(name), f"q25bb manifest member {name}")
+        path = directory / name
+        if (entry.get("path") != name or entry.get("encoding") != "identity"
+                or not path.resolve().is_relative_to(directory.resolve()) or not path.is_file()
+                or type(entry.get("bytes")) is not int or entry["bytes"] != path.stat().st_size):
+            raise ReadinessError(f"q25bb manifest member {name} has an invalid path, encoding or size")
+        sha = _require_sha256(entry.get("sha256"), f"q25bb manifest member {name}")
+        documents[name] = _load_json_object(path, sha256=sha)
+        digests[name] = sha
+    return documents, digests
+
+
+def _verify_copy_target_replay(
+    root: Path,
+    artifact_revision: str,
+    documents: Mapping[str, dict[str, Any]],
+    digests: Mapping[str, str],
+    handoff: Mapping[str, Any],
+    active_comparison: Mapping[str, Any],
+) -> dict[str, Any]:
+    """Join the frozen target/parity reader and adapted-client development receipts."""
+    report = documents["report.json"]
+    envelope = documents["envelope.json"]
+    controls = documents["controls.json"]
+    parity = documents["native-parity.json"]
+    comparison = documents["comparison.json"]
+    qual = documents["holdfast-qualification.json"]
+    footprint = documents["adapter-footprint.json"]
+    for field, member in (("envelope_sha256", "envelope.json"), ("controls_sha256", "controls.json"),
+                          ("native_parity_sha256", "native-parity.json")):
+        if report.get(field) != digests[member]:
+            raise ReadinessError(f"q25bb/report.json {field} disagrees with {member} bytes")
+    try:
+        copy_q25bb_client.validate_bundle(
+            report, envelope, controls, parity,
+            expected_revision=artifact_revision, compiler_lock=root / compiler_provenance.LOCK,
+        )
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        raise ReadinessError(f"q25bb retained target replay: {error}") from error
+
+    # The active comparison may point at a full replay on an earlier pin. Its
+    # carried observations must still be exactly those of the full replay.
+    for field in ("prepared_outputs_matched", "standalone_c17_syntax_exit",
+                  "matching_target_elfs_and_normalized_traces", "matching_native_exit_comparisons",
+                  "fixed_development_join", "holdfast_local_qualification",
+                  "holdfast_package_cases", "holdfast_retained_native_caller"):
+        if field not in comparison or active_comparison.get(field) != comparison[field]:
+            raise ReadinessError(f"q25bb active comparison differs from full replay: {field}")
+    target_controls = _as_dict(controls.get("controls"), "q25bb target controls")
+    parity_checks = _as_dict(parity.get("parity_checks"), "q25bb native exit comparisons")
+    operations = _as_dict(envelope.get("operations"), "q25bb target operations")
+    if (comparison.get("matching_target_elfs_and_normalized_traces") != 1 + len(target_controls)
+            or comparison.get("matching_native_exit_comparisons") != len(parity_checks)):
+        raise ReadinessError("q25bb comparison target and native counts differ from the replay")
+
+    closure = _as_dict(handoff.get("source_closure"), "q25bb handoff source closure")
+    frozen = _as_dict(qual.get("frozen_c_client"), "q25bb frozen caller qualification")
+    for path, suffix in ((copy_q25bb_client.HOLDFAST_CLIENT_C, "c"),
+                         (copy_q25bb_client.HOLDFAST_CLIENT_H, "h")):
+        expected = _require_sha256(closure.get(path), f"q25bb handoff caller {path}")
+        for comp in (comparison, active_comparison):
+            client_closure = _as_dict(comp.get("unchanged_holdfast_client_closure_sha256"), "q25bb caller closure")
+            if client_closure.get(path) != expected:
+                raise ReadinessError(f"q25bb comparison caller closure differs from handoff: {path}")
+        if (report.get(f"holdfast_client_{suffix}_sha256") != expected
+                or frozen.get(f"client_{suffix}_sha256") != expected):
+            raise ReadinessError(f"q25bb target/qualification caller differs from handoff: {path}")
+
+    _require_revision(footprint.get("holdfast_revision"), "q25bb footprint artifact revision", artifact_revision)
+    for flag, expected_flag in copy_q25bb_client.NON_ACCEPTANCE_FLAGS.items():
+        if flag not in footprint or footprint[flag] is not expected_flag:
+            raise ReadinessError(f"q25bb footprint {flag} must be {expected_flag!r}")
+    if (footprint.get("profile_sha256") != report.get("profile_sha256")
+            or footprint.get("compiler_config_sha256") != report.get("compcert_ini_sha256")):
+        raise ReadinessError("q25bb footprint profile or compiler configuration differs from target replay")
+    source = _as_dict(qual.get("source_example"), "q25bb source example")
+    lowered = _as_dict(source.get("lowered_receipt"), "q25bb lowered copy receipt")
+    source_sha = _require_sha256(closure.get("examples/copy_service.hf"), "q25bb copy source closure")
+    producer_sha = _require_sha256(closure.get("tools/toolchain/copy_service_trial.py"), "q25bb adapter producer closure")
+    if (source.get("source_sha256") != source_sha or footprint.get("holdfast_example_sha256") != source_sha
+            or footprint.get("holdfast_adapter_producer_sha256") != producer_sha
+            or footprint.get("lowered_c_sha256") != _require_sha256(lowered.get("lowered_c_sha256"), "q25bb lowered C")):
+        raise ReadinessError("q25bb footprint differs from the source-bound lowered adapter")
+    summary = _as_dict(comparison.get("holdfast_local_qualification"), "q25bb comparison qualification")
+    rev_replay = _as_dict(qual.get("revised_adapter_target_replay"), "q25bb revised adapter replay")
+    cc = _as_dict(frozen.get("compcert"), "q25bb frozen caller compiler replay")
+    adapter_sha = _require_sha256(frozen.get("adapter_sha256"), "q25bb qualified adapter")
+    assembly_sha = _require_sha256(cc.get("assembly_sha256"), "q25bb qualified adapter assembly")
+    footprint_sha = _require_sha256(cc.get("footprint_assembly_sha256"), "q25bb qualified footprint assembly")
+    if (summary.get("receipt_sha256") != digests["holdfast-qualification.json"]
+            or summary.get("holdfast_adapter_sha256") != adapter_sha
+            or summary.get("compcert_assembly_sha256") != assembly_sha
+            or rev_replay.get("adapter_sha256") != adapter_sha
+            or rev_replay.get("assembly_sha256") != assembly_sha
+            or rev_replay.get("footprint_assembly_sha256") != footprint_sha
+            or rev_replay.get("installed_admission_claimed") is not False
+            or rev_replay.get("compcert_replayed") is not True
+            or cc.get("available") is not True
+            or any(type(cc.get(field)) is not int or cc[field] != 0 for field in ("exit_code", "footprint_exit_code"))):
+        raise ReadinessError("q25bb revised adapter qualification or compilation binding differs")
+    for name in ("assembly_line_count", "footprint_assembly_line_count"):
+        if type(cc.get(name)) is not int or cc[name] <= 0 or rev_replay.get(name) != cc[name]:
+            raise ReadinessError(f"q25bb revised adapter {name} differs from compiler replay")
+    if "reviewed_adapter_changes" in summary:
+        reviewed = _as_dict(summary["reviewed_adapter_changes"], "q25bb reviewed adapter changes")
+        measurements = _as_dict(qual.get("measurements"), "q25bb adaptation measurements")
+        lowered_bytes = measurements.get("lowered_c_bytes")
+        if type(lowered_bytes) is not int or lowered_bytes <= 0:
+            raise ReadinessError("q25bb reviewed adapter lacks a positive lowered C size")
+        current_values = {
+            "adapter_sha256": adapter_sha,
+            "assembly_sha256": assembly_sha,
+            "footprint_assembly_sha256": footprint_sha,
+            "assembly_line_count": cc["assembly_line_count"],
+            "footprint_assembly_line_count": cc["footprint_assembly_line_count"],
+            "lowered_c_sha256": lowered["lowered_c_sha256"],
+            "source_map_sha256": _require_sha256(lowered.get("source_map_sha256"), "q25bb source map"),
+            "lowered_c_bytes": lowered_bytes,
+        }
+        if set(reviewed) != set(current_values):
+            raise ReadinessError("q25bb reviewed adapter field inventory differs")
+        for name, current_value in current_values.items():
+            field = _as_dict(reviewed[name], f"q25bb reviewed adapter {name}")
+            if (set(field) != {"current", "previous"} or field["current"] != current_value
+                    or type(field["current"]) is not type(current_value)):
+                raise ReadinessError(f"q25bb reviewed adapter {name} differs from current qualification")
+
+    observations = _as_dict(footprint.get("observations"), "q25bb purecap footprint observations")
+    baseline = _as_dict(observations.get("baseline"), "q25bb footprint baseline")
+    previous = _as_dict(observations.get("previous-adapter"), "q25bb footprint previous adapter")
+    if baseline.get("adapter_sha256") != adapter_sha or baseline.get("caller_footprint_differences") != []:
+        raise ReadinessError("q25bb purecap footprint baseline differs from the qualified adapter")
+    purecap = _as_dict(summary.get("purecap_footprint"), "q25bb footprint comparison summary")
+    if purecap.get("receipt_sha256") != digests["adapter-footprint.json"]:
+        raise ReadinessError("q25bb purecap footprint comparison does not bind the footprint receipt")
+    for label, observation in (("current", baseline), ("previous", previous)):
+        if type(observation.get("htif_code")) is not int or observation["htif_code"] != 0:
+            raise ReadinessError(f"q25bb {label} purecap footprint has no passing exit")
+        for field in ("retired", "text_bytes"):
+            value = observation.get(field)
+            if type(value) is not int or value <= 0 or purecap.get(f"{label}_{field}") != value:
+                raise ReadinessError(f"q25bb {label} purecap footprint {field} differs from comparison")
+
+    return {
+        "artifact_revision": artifact_revision,
+        "public_operation_entries": len(operations),
+        "target_controls": len(target_controls),
+        "native_exit_comparisons": len(parity_checks),
+        "adapter_sha256": adapter_sha,
+        "target_replayed": False,
+        "proof_replayed": False,
+        "production_admission": False,
+        "trial_acceptance": False,
+    }
+
+
 def verify_active_pin(root: Path) -> dict[str, Any]:
     """Verify the active pin, cross-bundle toolchain consistency, and remaining primetime gates."""
     pin_errors = holdfast_pin.check_pin(root)
@@ -1635,13 +1801,17 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
                     f"q25bb/reused_from/comparison.json {flag}: expected {expected_val!r}, got {orig_q25bb_comparison.get(flag)!r}"
                 )
 
-    footprint = _load_json_object(q25bb_dir / "adapter-footprint.json")
+    full_manifest_sha = bundle_manifests["q25bb"]["sha256"]
+    if q25bb_dir != bundle_dirs["q25bb"]:
+        full_manifest_sha = _require_sha256(q25bb_comparison["reused_from"]["sha256"], "q25bb reused full manifest")
+    copy_documents, copy_digests = _load_copy_members(q25bb_dir, full_manifest_sha)
+    footprint = copy_documents["adapter-footprint.json"]
     for field, expected_sha in (("compiler_sha256", ccomp_sha), ("simulator_sha256", simulator_sha)):
         actual = _require_sha256(footprint.get(field), f"q25bb.adapter-footprint.{field}")
         if actual != expected_sha:
             raise ReadinessError(f"q25bb/adapter-footprint.json {field} {actual} != {expected_sha}")
 
-    q25bb_report = _load_json_object(q25bb_dir / "report.json")
+    q25bb_report = copy_documents["report.json"]
     for field, expected_sha in (
         ("compiler_sha256", ccomp_sha),
         ("simulator_sha256", simulator_sha),
@@ -1651,7 +1821,7 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
         if actual != expected_sha:
             raise ReadinessError(f"q25bb/report.json {field} {actual} != {expected_sha}")
 
-    qual = _load_json_object(q25bb_dir / "holdfast-qualification.json")
+    qual = copy_documents["holdfast-qualification.json"]
     rev_replay = _as_dict(qual.get("revised_adapter_target_replay"), "q25bb.qual.revised_adapter_target_replay")
     actual_rev_cc = _require_sha256(
         rev_replay.get("ccomp_sha256"), "q25bb.qual.revised_adapter_target_replay.ccomp_sha256"
@@ -1670,8 +1840,11 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
             f"q25bb/holdfast-qualification.json frozen_c_client.compcert.ccomp_sha256 {actual_frozen_cc} != {ccomp_sha}"
         )
 
+    copy_target_replay = _verify_copy_target_replay(
+        root, q25bb_rev, copy_documents, copy_digests, handoff, q25bb_comparison,
+    )
     copy_live_id = _verify_copy_live_id(
-        handoff, qual, orig_q25bb_comparison, _sha256_file(q25bb_dir / "holdfast-qualification.json"),
+        handoff, qual, copy_documents["comparison.json"], copy_digests["holdfast-qualification.json"],
         required=revision in {_COPY_LIVE_ID_REVISION, _PACKET_KERNEL_ERASURE_REVISION},
     )
 
@@ -1703,6 +1876,8 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
         "cross_bundle_toolchain_and_profile_binding",
         "protected_packet_guard_zero_memory_events",
         "non_acceptance_flags_preserved_false",
+        "q25bb_retained_target_envelope_and_native_parity",
+        "q25bb_copy_caller_closure_and_adapter_binding",
     ]
     if readiness_audits is not None:
         if "Q25ap_entry_audit" in readiness_audits:
@@ -1738,6 +1913,7 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
             "profile_sha256": profile_sha,
         },
         "active_bundles": bundle_manifests,
+        "copy_service_target_replay": copy_target_replay,
         "ready_locally": ready_locally,
         "pending_verifiedos_hosted_ci": ["Q35o", "Q35q", "Q35n", "Q39", "Q43"],
         "pending_verifiedos_producers": ["Q35p", "Q35b", "M7.1"],
