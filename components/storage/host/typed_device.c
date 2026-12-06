@@ -402,6 +402,29 @@ static int exercise(uint32_t index, uint32_t crypto_slot, uint32_t mode)
     struct vos_storage_typed_medium *medium = &media[index];
     const struct vos_storage_typed_device_store_profile *part = &profile.stores[index];
     const uint64_t domain = part->domain_id;
+#ifdef VOS_STORAGE_FIXED_TYPED_PIO
+    const struct vos_storage_typed_tx_spec compact = {
+        .op_kind = VOS_STORAGE_OP_COMPACT,
+        .commit_mode = VOS_STORAGE_COMMIT_ROLLBACKABLE
+    };
+    const uint32_t writes_before_binding_check = capture->changed_blocks;
+    const uint32_t flushes_before_binding_check = capture->flushes;
+    const uint64_t generation_before_binding_check = medium->nonce_record.reserved_generation;
+    const uint32_t snapshots_before_binding_check = medium->checkpoint.snapshot_count;
+    store->persistence = NULL;
+    REQUIRE(!vos_storage_typed_reserve(store, domain, &compact));
+    REQUIRE(!vos_storage_typed_retain_snapshot(store, domain, store->committed_generation));
+    store->persistence = &capture->pio;
+    capture->pio.bound_store = NULL;
+    REQUIRE(!vos_storage_typed_reserve(store, domain, &compact));
+    REQUIRE(!vos_storage_typed_retain_snapshot(store, domain, store->committed_generation));
+    capture->pio.bound_store = store;
+    REQUIRE(store->open && !store->attempt.reserved &&
+            capture->changed_blocks == writes_before_binding_check &&
+            capture->flushes == flushes_before_binding_check &&
+            medium->nonce_record.reserved_generation == generation_before_binding_check &&
+            medium->checkpoint.snapshot_count == snapshots_before_binding_check);
+#endif
     static struct vos_storage_typed_tx_spec tx;
     memset(&tx, 0, sizeof(tx));
     tx.op_kind = VOS_STORAGE_OP_INSERT_BATCH;
@@ -437,6 +460,21 @@ static int exercise(uint32_t index, uint32_t crypto_slot, uint32_t mode)
                 extent->node_id == VOS_NODE_NONCE_MAX_ID - i);
     }
     REQUIRE(vos_storage_typed_stage(store, domain));
+#ifdef VOS_STORAGE_FIXED_TYPED_PIO
+    const uint32_t journal_count = medium->journal_count;
+    const uint32_t writes_after_stage = capture->changed_blocks;
+    const uint32_t flushes_after_stage = capture->flushes;
+    store->persistence = NULL;
+    REQUIRE(!vos_storage_typed_publish(store, domain, VOS_STORAGE_CUT_NONE, &ack));
+    store->persistence = &capture->pio;
+    capture->pio.bound_store = NULL;
+    REQUIRE(!vos_storage_typed_publish(store, domain, VOS_STORAGE_CUT_NONE, &ack));
+    capture->pio.bound_store = store;
+    REQUIRE(ack == 0u && store->open && store->attempt.reserved &&
+            medium->journal_count == journal_count &&
+            capture->changed_blocks == writes_after_stage &&
+            capture->flushes == flushes_after_stage);
+#endif
     if (mode == VOS_STORAGE_COMMIT_FRESH) {
         REQUIRE(vos_storage_typed_publish(store, domain, VOS_STORAGE_CUT_NONE, &ack) && ack == 2u);
         capture->acknowledged = ack;

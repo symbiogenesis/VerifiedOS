@@ -12,6 +12,12 @@
 #include "vos_tree_update.h"
 #include "vos_typed_tree.h"
 
+/* The target takes the fixed typed PIO source route. Native controls may
+ * select that route independently of the target pointer and MMIO ABI. */
+#if defined(VOS_STORAGE_TARGET) && !defined(VOS_STORAGE_FIXED_TYPED_PIO)
+#define VOS_STORAGE_FIXED_TYPED_PIO
+#endif
+
 enum {
     VOS_STORAGE_MAX_ARENA_NODES = 64u,
     VOS_STORAGE_MAX_BLOCK_BYTES = 128u,
@@ -415,8 +421,12 @@ int vos_storage_typed_plan_device(
     size_t attested_block_bytes, uint64_t attested_block_count,
     struct vos_storage_typed_device_layout layouts[VOS_STORAGE_TYPED_DEVICE_STORES]);
 
+#ifdef VOS_STORAGE_FIXED_TYPED_PIO
+struct vos_storage_typed_pio;
+#else
 typedef int (*vos_storage_typed_persistor)(
     void *opaque, const struct vos_storage_typed_medium *medium);
+#endif
 
 struct vos_storage_typed_tx_spec {
     uint32_t op_kind;
@@ -457,8 +467,12 @@ struct vos_storage_typed_store {
     uint64_t committed_used;
     struct vos_storage_typed_medium *medium;
     struct vos_crypto_core *crypto;
+#ifdef VOS_STORAGE_FIXED_TYPED_PIO
+    struct vos_storage_typed_pio *persistence;
+#else
     vos_storage_typed_persistor persist;
     void *persistence;
+#endif
     uint8_t plain_arena[VOS_STORAGE_TYPED_MAX_ARENA_NODES * VOS_STORAGE_TYPED_MAX_BLOCK_BYTES];
     uint64_t plain_generations[VOS_STORAGE_TYPED_MAX_ARENA_NODES];
     uint8_t compact_scratch[2u * VOS_STORAGE_TYPED_MAX_ARENA_NODES * VOS_STORAGE_TYPED_MAX_BLOCK_BYTES];
@@ -485,9 +499,11 @@ int vos_storage_typed_format(struct vos_storage_typed_medium *medium,
                                  uint64_t initial_generation,
                                  uint64_t max_generation);
 
+#ifndef VOS_STORAGE_FIXED_TYPED_PIO
 int vos_storage_typed_attach_persistence(struct vos_storage_typed_store *store,
                                            vos_storage_typed_persistor persist,
                                            void *opaque);
+#endif
 
 int vos_storage_typed_reserve(struct vos_storage_typed_store *store,
                                 uint64_t caller_domain,

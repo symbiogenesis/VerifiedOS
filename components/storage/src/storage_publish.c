@@ -1,6 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "vos_storage_wire.h"
 
+#ifdef VOS_STORAGE_FIXED_TYPED_PIO
+#include "vos_storage_typed_pio.h"
+#define TYPED_PERSIST_READY vos_storage_typed_pio_bound(store)
+#define TYPED_PERSIST_OK vos_storage_typed_pio_persist_bound(store)
+#else
+#define TYPED_PERSIST_READY 1
+#define TYPED_PERSIST_OK NATIVE_PERSIST_OK
+#endif
+#define NATIVE_PERSIST_OK (store->persist == NULL || store->persist(store->persistence, store->medium))
+
 #define NONCE_RECORD_TAG UINT64_C(0x31434e4f4e534f56) /* VOSNONC1 */
 #define JOURNAL_FRAME_TAG UINT64_C(0x314d52464a534f56) /* VOSJFRM1 */
 #define PAYLOAD_MANIFEST_TAG UINT64_C(0x314e414d50534f56) /* VOSPMAN1 */
@@ -416,7 +426,7 @@ static int VERIFY_FN(OPS_DECL const struct vos_crypto_core *crypto, uint32_t slo
     return vos_crypto_core_verify_commit_mac(crypto, slot, buf, len, cp->checkpoint_mac); \
 }
 
-#define DEFINE_STORAGE_ACTIVE_OPS(STORE_TYPE, CP_TYPE, RETAIN_FN, MATCHES_FN, PERSIST_FN, OPS_GUARD, VERIFY_CP_EXPR) \
+#define DEFINE_STORAGE_ACTIVE_OPS(STORE_TYPE, CP_TYPE, RETAIN_FN, MATCHES_FN, PERSIST_FN, OPS_GUARD, VERIFY_CP_EXPR, PERSIST_OK) \
 static void RETAIN_FN(struct STORE_TYPE *store) \
 { \
     store->active_checkpoint_valid = 0u; \
@@ -467,7 +477,7 @@ static int MATCHES_FN(const struct STORE_TYPE *store) \
 } \
 static int PERSIST_FN(struct STORE_TYPE *store) \
 { \
-    if (store->persist != NULL && !store->persist(store->persistence, store->medium)) { \
+    if (!(PERSIST_OK)) { \
         store->open = 0u; \
         return 0; \
     } \
@@ -555,13 +565,13 @@ int FN_NAME(struct MEDIUM_TYPE *medium, struct STORE_TYPE *store, \
     return 1; \
 }
 
-#define DEFINE_STORAGE_RESERVE_FN(FN_NAME, STORE_TYPE, MEDIUM_TYPE, SPEC_TYPE, VALID_SPEC, MATCHES_ACTIVE, FRESH_ALLOWED, ALLOW_REUSE, PERSIST_FN) \
+#define DEFINE_STORAGE_RESERVE_FN(FN_NAME, STORE_TYPE, MEDIUM_TYPE, SPEC_TYPE, VALID_SPEC, MATCHES_ACTIVE, FRESH_ALLOWED, ALLOW_REUSE, PERSIST_FN, PERSIST_READY) \
 int FN_NAME(struct STORE_TYPE *store, uint64_t caller_domain, \
             const struct SPEC_TYPE *spec) \
 { \
     if (store == NULL || !store->open || store->medium == NULL || \
         store->crypto == NULL || caller_domain != store->domain_id || \
-        store->attempt.reserved || !VALID_SPEC) { \
+        store->attempt.reserved || !(PERSIST_READY) || !VALID_SPEC) { \
         return 0; \
     } \
     struct MEDIUM_TYPE *medium = store->medium; \
@@ -737,13 +747,13 @@ static int verify_##TAG##_staged_frames(const struct STORE_TYPE *store, \
     return 1; \
 }
 
-#define DEFINE_STORAGE_PUBLISH_FN(FN_NAME, STORE_TYPE, MEDIUM_TYPE, ATT_TYPE, CP_TYPE, VERIFY_CANDIDATE, INHERIT_FRESH, MANIFEST_FN, SIGN_CP, PERSIST_FN, RETAIN_ACTIVE) \
+#define DEFINE_STORAGE_PUBLISH_FN(FN_NAME, STORE_TYPE, MEDIUM_TYPE, ATT_TYPE, CP_TYPE, VERIFY_CANDIDATE, INHERIT_FRESH, MANIFEST_FN, SIGN_CP, PERSIST_FN, RETAIN_ACTIVE, PERSIST_READY) \
 int FN_NAME(struct STORE_TYPE *store, uint64_t caller_domain, \
             uint32_t cut_point, uint64_t *acknowledged_generation) \
 { \
     if (store == NULL || !store->open || store->medium == NULL || \
         store->crypto == NULL || acknowledged_generation == NULL || \
-        caller_domain != store->domain_id || !store->attempt.reserved || \
+        caller_domain != store->domain_id || !(PERSIST_READY) || !store->attempt.reserved || \
         store->attempt.caller_domain != caller_domain || \
         store->attempt.generation != store->medium->nonce_record.reserved_generation) { \
         return 0; \
@@ -1159,13 +1169,13 @@ int FN_NAME(const struct STORE_TYPE *store, uint64_t caller_domain, \
     return VOS_TREE_REFUSED; \
 }
 
-#define DEFINE_STORAGE_RETAIN_SNAPSHOT_FN(FN_NAME, STORE_TYPE, MEDIUM_TYPE, CP_TYPE, MATCHES_ACTIVE, VERIFY_CP_FN, OPS_PFX, SIGN_CP, PERSIST_FN, RETAIN_ACTIVE) \
+#define DEFINE_STORAGE_RETAIN_SNAPSHOT_FN(FN_NAME, STORE_TYPE, MEDIUM_TYPE, CP_TYPE, MATCHES_ACTIVE, VERIFY_CP_FN, OPS_PFX, SIGN_CP, PERSIST_FN, RETAIN_ACTIVE, PERSIST_READY) \
 int FN_NAME(struct STORE_TYPE *store, uint64_t caller_domain, uint64_t generation) \
 { \
     if (store == NULL || !store->open || store->medium == NULL || \
         store->crypto == NULL || caller_domain != store->domain_id || \
         generation == 0u || generation > store->committed_generation || \
-        !MATCHES_ACTIVE(store)) { \
+        !(PERSIST_READY) || !MATCHES_ACTIVE(store)) { \
         return 0; \
     } \
     struct MEDIUM_TYPE *medium = store->medium; \
@@ -1398,7 +1408,8 @@ DEFINE_STORAGE_ACTIVE_OPS(
     vos_storage_store, vos_storage_checkpoint,
     retain_active_checkpoint, matches_active_checkpoint, persist_store, 1,
     verify_checkpoint_mac(store->crypto, store->crypto_slot, store->domain_id,
-                          store->key_epoch, store->medium->geometry.arena_nodes, cp))
+                          store->key_epoch, store->medium->geometry.arena_nodes, cp),
+    NATIVE_PERSIST_OK)
 
 DEFINE_STORAGE_FORMAT_FN(
     vos_storage_format, vos_storage_medium, vos_storage_store,
@@ -1454,7 +1465,7 @@ int vos_storage_attach_persistence(struct vos_storage_store *store,
 DEFINE_STORAGE_RESERVE_FN(
     vos_storage_reserve, vos_storage_store, vos_storage_medium,
     vos_storage_tx_spec, valid_tx_spec(store, spec),
-    matches_active_checkpoint, fresh_transaction_allowed, 1, persist_store)
+    matches_active_checkpoint, fresh_transaction_allowed, 1, persist_store, 1)
 
 DEFINE_STORAGE_STAGE_HELPERS(
     untyped, vos_storage_store, vos_storage_medium, vos_storage_attempt,
@@ -1585,7 +1596,7 @@ DEFINE_STORAGE_PUBLISH_FN(
     vos_storage_attempt, vos_storage_checkpoint, verify_staged_candidate,
     inherit_fresh_keys, compute_payload_manifest,
     sign_checkpoint(store->crypto, store->crypto_slot, &next_cp),
-    persist_store, retain_active_checkpoint)
+    persist_store, retain_active_checkpoint, 1)
 
 DEFINE_STORAGE_REOPEN_FN(
     vos_storage_reopen, vos_storage_medium, vos_storage_store,
@@ -1614,7 +1625,7 @@ DEFINE_STORAGE_RETAIN_SNAPSHOT_FN(
     vos_storage_retain_snapshot, vos_storage_store, vos_storage_medium,
     vos_storage_checkpoint, matches_active_checkpoint, verify_checkpoint_mac, ,
     sign_checkpoint(store->crypto, store->crypto_slot, &next),
-    persist_store, retain_active_checkpoint)
+    persist_store, retain_active_checkpoint, 1)
 
 int vos_storage_object_digest(const struct vos_storage_store *store,
                               const uint8_t *bytes,
@@ -2485,7 +2496,8 @@ DEFINE_STORAGE_ACTIVE_OPS(
     1,
     verify_typed_checkpoint_mac(store->crypto, store->crypto_slot,
                                 store->domain_id, store->key_epoch,
-                                store->medium->geometry.arena_nodes, cp))
+                                store->medium->geometry.arena_nodes, cp),
+    TYPED_PERSIST_OK)
 
 static int valid_typed_tx_spec(const struct vos_storage_typed_tx_spec *spec)
 {
@@ -2573,6 +2585,7 @@ DEFINE_STORAGE_FORMAT_FN(
     sign_typed_checkpoint(crypto, crypto_slot, cp),
     retain_active_typed_checkpoint)
 
+#ifndef VOS_STORAGE_FIXED_TYPED_PIO
 int vos_storage_typed_attach_persistence(struct vos_storage_typed_store *store,
                                            vos_storage_typed_persistor persist,
                                            void *opaque)
@@ -2584,12 +2597,13 @@ int vos_storage_typed_attach_persistence(struct vos_storage_typed_store *store,
     store->persistence = opaque;
     return 1;
 }
+#endif
 
 DEFINE_STORAGE_RESERVE_FN(
     vos_storage_typed_reserve, vos_storage_typed_store, vos_storage_typed_medium,
     vos_storage_typed_tx_spec, valid_typed_tx_spec(spec),
     matches_active_typed_checkpoint, fresh_typed_transaction_allowed, 0,
-    persist_typed_store)
+    persist_typed_store, TYPED_PERSIST_READY)
 
 static int relocate_compacted_typed_nodes(
     struct vos_storage_typed_store *store,
@@ -2806,7 +2820,7 @@ DEFINE_STORAGE_PUBLISH_FN(
     verify_staged_typed_candidate, inherit_typed_fresh_keys,
     compute_typed_payload_manifest,
     sign_typed_checkpoint(store->crypto, store->crypto_slot, &next_cp),
-    persist_typed_store, retain_active_typed_checkpoint)
+    persist_typed_store, retain_active_typed_checkpoint, TYPED_PERSIST_READY)
 
 DEFINE_STORAGE_REOPEN_FN(
     vos_storage_typed_reopen, vos_storage_typed_medium, vos_storage_typed_store,
@@ -2836,7 +2850,7 @@ DEFINE_STORAGE_RETAIN_SNAPSHOT_FN(
     matches_active_typed_checkpoint, verify_typed_checkpoint_mac,
     ,
     sign_typed_checkpoint(store->crypto, store->crypto_slot, &next),
-    persist_typed_store, retain_active_typed_checkpoint)
+    persist_typed_store, retain_active_typed_checkpoint, TYPED_PERSIST_READY)
 
 int vos_storage_typed_object_digest(const struct vos_storage_typed_store *store,
                                       const uint8_t *bytes,

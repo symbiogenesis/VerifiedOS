@@ -30,14 +30,21 @@ struct vos_storage_typed_pio_payload {
     size_t length;
 };
 
-/* Recover only the selected volume through PIO reads and attach its ordered
- * persistence callback. Failure leaves the store closed and buffers may change.
+/* Recover only the selected volume through PIO reads and bind its ordered
+ * persistence adapter. Failure leaves the store closed and buffers may change.
  * After any persistence failure discard the store and reopen from the device.
  * The PIO owner's reset and rebind obligations continue to apply. */
 int vos_storage_typed_open_pio(
     struct vos_storage_typed_pio *pio, struct vos_storage_typed_medium *medium,
     struct vos_storage_typed_store *store, struct vos_crypto_core *crypto,
     uint32_t crypto_slot);
+
+#ifdef VOS_STORAGE_FIXED_TYPED_PIO
+/* Fixed durability boundary for the typed publisher. Both sides of the
+ * binding must name the same live store. */
+int vos_storage_typed_pio_bound(const struct vos_storage_typed_store *store);
+int vos_storage_typed_pio_persist_bound(struct vos_storage_typed_store *store);
+#endif
 
 /* Read only the authenticated extent's blocks through the open binding.
  * Keep the outputs disjoint from each other, the store and the adapter's
