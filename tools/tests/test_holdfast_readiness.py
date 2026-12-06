@@ -1255,7 +1255,7 @@ def _authored_guard_input_controls() -> None:
         span = window["statement_span"]
         encoded = window["statement_hex"]
         if not isinstance(span, list) or not isinstance(encoded, str):
-            raise AssertionError("guard input fixture has invalid window types")
+            raise TypeError("guard input fixture has invalid window types")
         start, end = span
         source[start:end] = bytes.fromhex(encoded)
     live_core = deepcopy(core)
