@@ -133,6 +133,7 @@ _PACKET_EXITS: Final = ("FramingShort", "BadMagicOrFlags", "LengthOutOfBounds", 
 _COPY_LIVE_ID_REVISION: Final = "72816185b77746ce789660e8e30a172abdb9dcce"
 _PACKET_KERNEL_ERASURE_REVISION: Final = "3476540ad1f9ecd85de367dc329e21ab4ba3855c"
 _PACKET_PREDICATE_REVISION: Final = "483efb37d91e34b2d7c86cb037a5cdc24e1546e1"
+_PACKET_GUARD_INPUT_REVISION: Final = "6e00873d5fe0a85ffd954e099cc71fa6cfb75660"
 _PRE_KERNEL_ERASURE_COMPOSED: Final = frozenset({
     "94a5d8832267a9db640c1b575ca7a3315ab74b15", "3969cf3d1df68c61657c6f57594b3d001b968030",
     _COPY_LIVE_ID_REVISION,
@@ -142,6 +143,7 @@ _PACKET_COMPOSED_REVISIONS: Final = frozenset({
     _COPY_LIVE_ID_REVISION,
     _PACKET_KERNEL_ERASURE_REVISION,
     _PACKET_PREDICATE_REVISION,
+    _PACKET_GUARD_INPUT_REVISION,
 })
 # These pilot revisions predate the guard parser evidence and the entry audit tool identities.
 _PRE_GUARD_AND_ENTRY_REVISIONS: Final = _PRE_RETURNED_VIEW_REVISIONS | _PRE_KERNEL_ERASURE_COMPOSED | {
@@ -157,6 +159,15 @@ _PACKET_GUARD_UNITS: Final = {
     "packet_authored_core.v": "fab413cfda853ca7c851cc3360f555e5cded4d1168b4be035a7f3ee1f5c534b0",
     "PacketAuthoredBinding.v": "dbab1e03b793903bf65a8ace3a1162efe45269380cbd168a6c5610daca7e009b",
 }
+# The next audited parser also checks the four local packet reads and the
+# length widening, including their variable names and complete statements.
+_PRE_GUARD_INPUT_REVISIONS: Final = _PRE_GUARD_AND_ENTRY_REVISIONS | {_PACKET_PREDICATE_REVISION}
+_PACKET_GUARD_INPUT_PROJECTION: Final = "dc335d984a6375dd003215c3ff18ad075fcd02a889a87ad8907b45235551478f"
+_PACKET_GUARD_INPUT_UNITS: Final = {
+    "packet_authored_core.v": "c7604cafb1323ff07bfde73f0d3f0102ff8ac5385c00143ee82e94ae5b06780c",
+    "PacketAuthoredBinding.v": "19dd9a045c0bceed4051f549d99489c89b08af5276f61ded6a60156c2bb1504c",
+}
+_PACKET_GUARD_INPUTS: Final = ("magic", "rawLen", "expectedChecksum", "flags", "payloadLen")
 _PACKET_GUARD_STEPS: Final = ("StepCheckFraming", "StepCheckHeader", "StepCheckLength", "StepCheckChecksum")
 _COPY_LIVE_ID_PRODUCER: Final = "tools/toolchain/copy_live_id_binding.py"
 _COPY_SERVICE_LAWS: Final = (
@@ -821,7 +832,7 @@ def _verify_entry_tools(
 
 
 def verify_packet_guard_source(core: Mapping[str, Any], source: bytes) -> None:
-    """Compare the reported guard byte windows directly to the committed validator."""
+    """Compare the reported guard and initializer byte windows to the committed validator."""
     package = _as_dict(core.get("source_package"), "packet guard source package")
     if _sha256_bytes(source) != package.get("source_sha256"):
         raise ReadinessError("packet guard source differs from the validator's source package")
@@ -833,14 +844,56 @@ def verify_packet_guard_source(core: Mapping[str, Any], source: bytes) -> None:
         start, end = _source_byte_span(header.get("header_span"), "packet guard header")
         if end > len(source) or header.get("header_hex") != source[start:end].hex():
             raise ReadinessError("packet guard header bytes differ from the committed source window")
+    if "guard_input_bindings" in core:
+        inputs = _as_dict(core["guard_input_bindings"], "packet guard input bindings")
+        for name, value in inputs.items():
+            binding = _as_dict(value, f"packet guard input {name}")
+            start, end = _source_byte_span(binding.get("statement_span"), f"packet guard input {name} statement")
+            if end > len(source) or binding.get("statement_hex") != source[start:end].hex():
+                raise ReadinessError(f"packet guard input {name} bytes differ from the committed source window")
+
+
+def _verify_packet_guard_inputs(core: Mapping[str, Any], package: Mapping[str, Any]) -> None:
+    """Bind the reviewed initializer statements to the reported header and length reads."""
+    inputs = _as_dict(core.get("guard_input_bindings"), "packet guard input bindings")
+    if set(inputs) != set(_PACKET_GUARD_INPUTS):
+        raise ReadinessError("packet guard input bindings require all five authored initializers")
+    projection = {"source_sha256": package.get("source_sha256"), "guard_input_bindings": inputs}
+    if _sha256_bytes(_canonical_json(projection)) != _PACKET_GUARD_INPUT_PROJECTION:
+        raise ReadinessError("packet guard input bytes, names or spans differ from the frozen validator")
+    sites = (
+        ("magic", "header_sites", "magic byte read"),
+        ("rawLen", "length_sites", "length byte read"),
+        ("flags", "header_sites", "flags byte read"),
+        ("payloadLen", "length_sites", "length widening"),
+    )
+    for name, key, operation in sites:
+        span = _packet_event_span(core.get(key), "operation", operation, program="guard input")
+        value_span = _source_byte_span(inputs[name]["value_span"], f"packet guard input {name} value")
+        if span != value_span:
+            raise ReadinessError(f"packet guard input {name} value differs from its reported execution site")
+    # All five statements execute after the framing guard and scrub, before
+    # evaluating any predicate that reads their values.
+    _, scrub_end = _packet_event_span(core.get("steps"), "step", "StepScrubWorkArea", program="guard input")
+    header_start, _ = _packet_event_span(core.get("steps"), "step", "StepCheckHeader", program="guard input")
+    spans = [_source_byte_span(inputs[name]["statement_span"], f"packet guard input {name} statement")
+             for name in _PACKET_GUARD_INPUTS]
+    if not (scrub_end <= spans[0][0] and spans[-1][1] <= header_start):
+        raise ReadinessError("packet guard input statements must follow the scrub and precede the header guard")
 
 
 def verify_packet_guard_proof(core: Mapping[str, Any], rocq: Mapping[str, Any], revision: str) -> None:
-    """Bind the predicate parser equation to the frozen source projection and the four refusal paths."""
+    """Bind the parser equations to the frozen source, refusal paths and guard inputs."""
     if revision in _PRE_GUARD_AND_ENTRY_REVISIONS and "guard_headers" not in core and "predicate_syntax_theorems" not in rocq:
+        if "guard_input_bindings" in core:
+            raise ReadinessError("packet guard input bindings require the audited parser equations")
         return
-    if rocq.get("predicate_syntax_theorems") != ["binding_parses_authored_predicates"]:
-        raise ReadinessError("packet guard proof requires the audited predicate parser equation")
+    expected_theorems = ["binding_parses_authored_predicates"]
+    inputs_required = revision not in _PRE_GUARD_INPUT_REVISIONS
+    if inputs_required:
+        expected_theorems.append("binding_parses_authored_guard_inputs")
+    if rocq.get("predicate_syntax_theorems") != expected_theorems:
+        raise ReadinessError("packet guard proof requires the audited predicate parser equations")
     headers = core.get("guard_headers")
     if not isinstance(headers, list) or len(headers) != len(_PACKET_GUARD_STEPS):
         raise ReadinessError("packet guard proof requires four authored headers")
@@ -862,6 +915,12 @@ def verify_packet_guard_proof(core: Mapping[str, Any], rocq: Mapping[str, Any], 
     units = _as_dict(rocq.get("unit_sha256"), "packet guard proof units")
     if revision == _PACKET_PREDICATE_REVISION and any(units.get(k) != v for k, v in _PACKET_GUARD_UNITS.items()):
         raise ReadinessError("packet guard proof units differ from the reviewed byte parser and generated binding")
+    if inputs_required:
+        _verify_packet_guard_inputs(core, package)
+        if any(units.get(k) != v for k, v in _PACKET_GUARD_INPUT_UNITS.items()):
+            raise ReadinessError("packet guard input proof units differ from the reviewed byte parser and generated binding")
+    elif "guard_input_bindings" in core:
+        raise ReadinessError("historical packet guard proof cannot claim unaudited guard input bindings")
 
 
 def _verify_handoff_entry_bridge(handoff: Mapping[str, Any]) -> dict[str, Any] | None:
@@ -1151,6 +1210,8 @@ def verify_portable_bundle(
         if "guard_headers" in core:
             source_core["guard_predicates"] = len(core["guard_headers"])
             source_core["predicate_syntax_theorems"] = coverage["rocq"]["predicate_syntax_theorems"]
+        if "guard_input_bindings" in core:
+            source_core["guard_inputs"] = len(core["guard_input_bindings"])
         if "runtime_projection_sha256" in core:
             source_core["runtime_projection_sha256"] = core["runtime_projection_sha256"]
             source_core["composed_proof_units"] = coverage["rocq"]["unit_sha256"]
@@ -1344,6 +1405,8 @@ def _verify_readiness_audits(
                 "guard_predicates": len(sc_core["guard_headers"]),
                 "predicate_syntax_theorems": sc_rocq["predicate_syntax_theorems"],
             })
+        if "guard_input_bindings" in sc_core:
+            audits_out["Q25at_source_core"]["guard_inputs"] = len(sc_core["guard_input_bindings"])
         if "runtime_projection_sha256" in sc_core:
             if coverage is None:
                 raise ReadinessError("q25ba: missing packet source-core coverage for the composed execution")
@@ -1499,6 +1562,8 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
         raise ReadinessError("q25ba: the active pin requires a replay with checked packet returned-view coverage")
     if revision not in _PRE_GUARD_AND_ENTRY_REVISIONS and q25ba_rev in _PRE_GUARD_AND_ENTRY_REVISIONS:
         raise ReadinessError("q25ba: the active pin requires a replay with the authored guard proof")
+    if revision not in _PRE_GUARD_INPUT_REVISIONS and q25ba_rev in _PRE_GUARD_INPUT_REVISIONS:
+        raise ReadinessError("q25ba: the active pin requires a replay with the authored guard input proof")
     handoff_verify_path = q25ba_dir / "handoff-verify.json"
     handoff_verify = _load_json_object(handoff_verify_path) if handoff_verify_path.is_file() else {}
     handoff = _load_json_object(q25ba_dir / "verifiedos-handoff.json.gz", gzipped=True)
@@ -1656,6 +1721,8 @@ def verify_active_pin(root: Path) -> dict[str, Any]:
                 ready_locally.append("q25at_packet_result_and_post_state_erasure")
             if "guard_predicates" in readiness_audits["Q25at_source_core"]:
                 ready_locally.append("q25at_authored_guard_predicate_bytes")
+            if "guard_inputs" in readiness_audits["Q25at_source_core"]:
+                ready_locally.append("q25at_authored_guard_input_bytes")
         if "Q25fe_smt_trial" in readiness_audits:
             ready_locally.append("q25fe_reflective_smt_checker")
 
