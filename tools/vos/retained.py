@@ -174,7 +174,7 @@ def _parallel_workers() -> int:
             return max(1, int(raw_workers))
         except ValueError:
             return 1
-    if os.environ.get("VOS_SELFTEST_WORKER"):
+    if os.environ.get("VOS_SELFTEST_WORKER", ""):
         return 1
     return min(12, os.process_cpu_count() or 1)
 
