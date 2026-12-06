@@ -254,7 +254,7 @@ def verify_active(root: Path, receipt_path: Path, protected_directory: Path) -> 
 
 
 def verify_retained(root: Path, manifest_path: Path, expected_manifest_sha256: str) -> dict[str, object]:
-    """Verify package metadata and retained caller traces. ELF/CAS replay requires native payloads."""
+    """Verify package metadata and retained traces. ELF/CAS replay requires native payloads."""
     pin_revision, revision, active_report, recorded_replay, q25ba_dir, q25ba_manifest = _active_inputs(root)
     manifest_path = manifest_path.absolute()
     if (not manifest_path.is_relative_to(root.resolve() / holdfast_pin.EVIDENCE_REL)
@@ -291,16 +291,30 @@ def verify_retained(root: Path, manifest_path: Path, expected_manifest_sha256: s
     result = _compare_retained_metadata(
         receipt, receipt_raw, verification, recipe, layout, configuration_path, configuration,
         pin_revision, revision, active_report, recorded_replay, expected_manifest_sha256)
-    cases = json.loads(active_report, object_pairs_hook=unique_object)["cases"]
-    _equal(sorted(cases), ["overlap", "short", "truncated"], "retained caller cases")
+    return {**result, **_retained_trace_observations(q25ba_dir, q25ba_manifest, active_report,
+                                                    recorded_replay, layout)}
+
+
+def _retained_trace_observations(q25ba_dir: Path, q25ba_manifest: Mapping[str, Any], active_report: bytes,
+                                 recorded_replay: Mapping[str, Any], layout: bytes) -> dict[str, object]:
+    """Read both guard and caller observations; trace words alone do not establish ELF identity."""
+    report = _object(json.loads(active_report, object_pairs_hook=unique_object), "active report")
+    cases = _object(report.get("cases"), "active cases")
+    _equal(sorted(cases), ["overlap", "short", "truncated"], "retained entry cases")
     idl = json.loads(layout, object_pairs_hook=unique_object)
     callers = {}
-    for name, case in cases.items():
-        raw = read(q25ba_dir, q25ba_manifest, f"{name}.sail.log.gz")
-        _equal(package_artifacts.digest(raw), case["log_sha256"], f"{name} caller trace")
+    guards = {}
+    for name, raw_case in cases.items():
+        case = _object(raw_case, f"{name} case")
+        raw = holdfast_pin_replay._bundle_member_bytes(q25ba_dir, q25ba_manifest, f"{name}.sail.log.gz")
+        guards[name] = holdfast_packet_entry.observe_retained_case(name, case, raw)
         callers[name] = holdfast_packet_caller.observe(
             raw.decode("utf-8").splitlines(), name, case["guard_pc"], case["resume_pc"], case["result_address"], idl)
-    return {**result, "development_caller_traces": callers}
+    _equal(recorded_replay, {
+        "scope": holdfast_packet_entry._SCOPE, "producer_revision": report["producer_revision"],
+        "report_sha256": package_artifacts.digest(active_report), "cases": guards,
+    }, "retained protected entry trace observations")
+    return {"development_caller_traces": callers, "development_guard_traces": guards}
 
 
 def _compare_retained_metadata(

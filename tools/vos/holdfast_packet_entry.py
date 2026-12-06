@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Replay the finite HoldFast packet entry evidence against its development ELF files."""
+"""Read finite HoldFast packet entry observations, with optional exact development ELF binding."""
 
 import hashlib
 import json
@@ -57,7 +57,7 @@ def _read_bound(path: Path, expected: object) -> bytes:
 
 
 def _observe_result(
-    lines: list[str], addresses: dict[str, int], executable: image.ExecutableImage,
+    lines: list[str], addresses: dict[str, int],
     symbols: dict[str, object], result: int, outcome: str, packet_length: int,
 ) -> None:
     """Check the retired guard path and read the caller-visible status from fresh effects."""
@@ -68,6 +68,7 @@ def _observe_result(
     status: dict[int, int] = {}
     packet_length_insn = dialect.encode("cgetlen", [5, 13], 0)
     guard_path: list[int] = []
+    guard_words: dict[int, int] = {}
     length_reads: list[tuple[int, int]] = []
     pc = 0
     word = 0
@@ -83,6 +84,7 @@ def _observe_result(
                 state = label
             if state in ("guard", "refusal"):
                 guard_path.append(pc)
+                guard_words[pc] = word
         elif kind == "X" and parts[1] == "11":
             result_cap = int(parts[3], 16) & _CURSOR_MASK if parts[2] == "1" else None
         elif (kind == "X" and parts[1] == "5" and parts[2] == "0"
@@ -107,8 +109,6 @@ def _observe_result(
     compare = length_reads[0][0] + 4
     branch = compare + 4
     if (not guard <= compare < branch < refusal or refusal - branch >= 4096
-            or executable.word(compare) != dialect.encode("addiw", [7, 0, _PACKET_DESCRIPTOR_BYTES], compare)
-            or executable.word(branch) != dialect.encode("bne", [5, 7, refusal], branch)
             or (_PACKET_BOUND_CHECK in symbols and symbols[_PACKET_BOUND_CHECK] != branch)):
         raise ValueError("guard does not compare the packet length at the bound-refusal branch")
     if outcome == "descriptor-refused":
@@ -116,29 +116,39 @@ def _observe_result(
             raise ValueError("incomplete or unexpected retired guard path")
         del guard_path[-2:]
         expected = range(guard, branch + 4, 4)
-        if (executable.word(refusal) != dialect.encode("addiw", [10, 0, 1], refusal)
-                or executable.word(refusal + 4) != dialect.encode("cjalr", [0, 1, 0], refusal + 4)
-                or refusal_result != 1):
-            raise ValueError("guard refusal did not return the descriptor-refused status")
     else:
         expected = range(guard, refusal, 4)
-        if executable.word(refusal - 4) != dialect.encode("cjal", [0, body], refusal - 4):
-            raise ValueError("guard does not transfer to the raw validator")
     if len(guard_path) != len(expected) or any(pc != wanted for pc, wanted in zip(guard_path, expected, strict=True)):
         raise ValueError("incomplete or unexpected retired guard path")
+    if (guard_words.get(compare) != dialect.encode("addiw", [7, 0, _PACKET_DESCRIPTOR_BYTES], compare)
+            or guard_words.get(branch) != dialect.encode("bne", [5, 7, refusal], branch)):
+        raise ValueError("guard does not compare the packet length at the bound-refusal branch")
+    if outcome == "descriptor-refused":
+        if (guard_words.get(refusal) != dialect.encode("addiw", [10, 0, 1], refusal)
+                or guard_words.get(refusal + 4) != dialect.encode("cjalr", [0, 1, 0], refusal + 4)
+                or refusal_result != 1):
+            raise ValueError("guard refusal did not return the descriptor-refused status")
+    elif guard_words.get(refusal - 4) != dialect.encode("cjal", [0, body], refusal - 4):
+        raise ValueError("guard does not transfer to the raw validator")
     if outcome == "FramingShort" and tuple(status.get(index) for index in range(8)) != _FRAMING_SHORT:
         raise ValueError("raw validator did not store a fresh FramingShort result")
 
 
-def _replay_case(directory: Path, name: str, case: dict[str, object],
-                 layout: dict[str, Any] | None) -> dict[str, object]:
+def _coordinates(name: str, case: dict[str, object]) -> tuple[dict[str, object], dict[str, int], int, int]:
     symbols = _object(case.get("symbols"), f"{name}.symbols")
     addresses = {role: _address(symbols.get(symbol), symbol) for symbol, role in _ENTRIES.items()}
-    entries = {pc: role for role, pc in addresses.items()}
-    if len(entries) != len(addresses):
+    if len(set(addresses.values())) != len(addresses):
         raise ValueError(f"{name}: entry labels must have distinct addresses")
     tohost = _address(symbols.get("tohost"), "tohost")
     result = _address(case.get("result_address"), f"{name}.result_address")
+    if tohost % 8:
+        raise ValueError(f"{name}: unaligned tohost word")
+    return symbols, addresses, tohost, result
+
+
+def _replay_case(directory: Path, name: str, case: dict[str, object],
+                 layout: dict[str, Any] | None) -> dict[str, object]:
+    symbols, addresses, tohost, result = _coordinates(name, case)
     _read_bound(directory / f"{name}.s", case.get("assembly_sha256"))
     elf_bytes = _read_bound(directory / f"{name}.elf", case.get("elf_sha256"))
     elf = image.read_fixed_loads(elf_bytes)
@@ -151,21 +161,30 @@ def _replay_case(directory: Path, name: str, case: dict[str, object],
                    if label == symbol.encode() and 0 < section < len(sections)]
         if matches != [symbols[symbol]]:
             raise ValueError(f"{name}: {symbol} differs from its unique defined ELF symbol")
-    if tohost % 8 or not any(load.flags & image.PF_W and load.address <= tohost
+    if not any(load.flags & image.PF_W and load.address <= tohost
                              and tohost + 8 <= load.address + len(load.data) for load in elf.segments):
         raise ValueError(f"{name}: tohost is outside a writable ELF word")
     executable = image.ExecutableImage(tuple(
         (load.address, load.data) for load in elf.segments if load.flags & image.PF_X
     ))
-    if any(executable.word(pc) is None for pc in entries):
+    if any(executable.word(pc) is None for pc in addresses.values()):
         raise ValueError(f"{name}: entry label is outside executable ELF text")
     lines = _read_bound(directory / f"{name}.sail.log", case.get("log_sha256")).decode("utf-8").splitlines()
-    projection = boot.project(lines, entries, tohost, image_word=executable.word, strict_trace=True)
+    projection = boot.project(lines, {pc: role for role, pc in addresses.items()}, tohost,
+                              image_word=executable.word, strict_trace=True)
     first = next(trace.iter_commit(lines), "").split()
     trace_finding = projection.trace_finding
     if trace_finding is not None or projection.instruction_findings or first[:2] != ["I", f"{elf.entry:016X}"]:
         detail = trace_finding if trace_finding is not None else projection.instruction_findings or "wrong first retired PC"
         raise ValueError(f"{name}: invalid image-bound trace: {detail}")
+    observations = _observe_case(name, case, lines, symbols, addresses, result, projection)
+    if layout is not None:
+        holdfast_packet_caller.observe(lines, name, addresses["guard"], addresses["resume"], result, layout)
+    return observations
+
+
+def _observe_case(name: str, case: dict[str, object], lines: list[str], symbols: dict[str, object],
+                  addresses: dict[str, int], result: int, projection: boot.Projection) -> dict[str, object]:
     if projection.htif_exit != 0 or boot.verdict_code(projection.verdict) != 0 or "TRAP" in projection.events:
         raise ValueError(f"{name}: trace must complete with matching HTIF and simulator success")
     if projection.trace_digest != case.get("normalized_trace_digest"):
@@ -183,11 +202,21 @@ def _replay_case(directory: Path, name: str, case: dict[str, object],
     packet_length = 32 if name == "truncated" else _PACKET_DESCRIPTOR_BYTES
     if case.get("packet_capability_length") != packet_length:
         raise ValueError(f"{name}: report disagrees with the expected packet capability length")
-    _observe_result(lines, addresses, executable, symbols, result, outcome, packet_length)
-    if layout is not None:
-        holdfast_packet_caller.observe(lines, name, addresses["guard"], addresses["resume"], result, layout)
+    _observe_result(lines, addresses, symbols, result, outcome, packet_length)
     return {"outcome": outcome, "packet_capability_length": packet_length, "retired": projection.retired,
             "trace_digest": projection.trace_digest}
+
+
+def observe_retained_case(name: str, case: dict[str, object], raw: bytes) -> dict[str, object]:
+    """Check report-bound trace observations without establishing ELF or symbol identity."""
+    symbols, addresses, tohost, result = _coordinates(name, case)
+    if hashlib.sha256(raw).hexdigest() != case.get("log_sha256"):
+        raise ValueError(f"{name}: retained trace SHA-256 mismatch")
+    lines = raw.decode("utf-8").splitlines()
+    projection = boot.project(lines, {pc: role for role, pc in addresses.items()}, tohost, strict_trace=True)
+    if projection.trace_finding is not None:
+        raise ValueError(f"{name}: invalid retained trace: {projection.trace_finding}")
+    return _observe_case(name, case, lines, symbols, addresses, result, projection)
 
 
 def replay(report: Path, expected_sha256: str, producer_revision: str, *,
