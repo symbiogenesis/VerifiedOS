@@ -232,7 +232,7 @@
     },
     {
       "path": "tools/vos/lifecycle_target.py",
-      "sha256": "c510e5be2717453fa0b5df13a0ce564bb9ae3b7042fa5792f451a159e031abd8"
+      "sha256": "bee6aeee53d8ced62891c1979ff795406581dda80bc0c9091d4c757ac017f178"
     },
     {
       "path": "tools/vos/model_build_receipt.py",
@@ -309,6 +309,10 @@
     {
       "path": "tools/vos/supervisor_context.py",
       "sha256": "d57a03def2ed8fcb8a6ee83c4959b59e90b98e53f1f937dfd6668aa72d9a7167"
+    },
+    {
+      "path": "tools/vos/supervisor_image.py",
+      "sha256": "63677352aad3b8f92046a3bfdbefaeeb05536b885bc97e59f06cfe4f9162ae71"
     },
     {
       "path": "tools/vos/trace.py",

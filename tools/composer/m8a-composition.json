@@ -359,7 +359,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/crypto-core.json",
-        "sha256": "1e8941103515bd81b3ed1494c7b93c7d73ad5596bb2ef159034ca95987eebfbb"
+        "sha256": "e1a1309c9ec2cd07bb2e38982baea0999831ab26f289d37f88b35001b655d1fe"
       },
       "artifact_slot": "crypto-core-artifact",
       "entry": null,
@@ -391,7 +391,7 @@
       ],
       "descriptor": {
         "path": "tools/composer/packages/storage.json",
-        "sha256": "0467498039811648218c9d44c61a046c49c8db7b0280cb5e252d96ffc3676bfa"
+        "sha256": "25541b07297486f06970439a41eb928f9ee26adf4a13595d857fc40c7ca89f0d"
       },
       "artifact_slot": "storage-artifact",
       "entry": null,
@@ -638,7 +638,7 @@
         },
         {
           "path": "tools/vos/lifecycle_target.py",
-          "sha256": "c510e5be2717453fa0b5df13a0ce564bb9ae3b7042fa5792f451a159e031abd8"
+          "sha256": "bee6aeee53d8ced62891c1979ff795406581dda80bc0c9091d4c757ac017f178"
         },
         {
           "path": "tools/vos/model_build_receipt.py",
@@ -717,13 +717,17 @@
           "sha256": "d57a03def2ed8fcb8a6ee83c4959b59e90b98e53f1f937dfd6668aa72d9a7167"
         },
         {
+          "path": "tools/vos/supervisor_image.py",
+          "sha256": "63677352aad3b8f92046a3bfdbefaeeb05536b885bc97e59f06cfe4f9162ae71"
+        },
+        {
           "path": "tools/vos/trace.py",
           "sha256": "bd8c4e7fa21a4ab6f53cecf3e7e1f2b01fd5df009450c55465990cec407b9483"
         }
       ],
       "descriptor": {
         "path": "tools/composer/packages/copy-service.json",
-        "sha256": "aea00bbed7e15286233841420d0801d010b943c8990ab53554ea8e17957f851c"
+        "sha256": "59df7a59be46df1da124162f4ed63c9ac87be620ee36cd2fc9f5607934123e08"
       },
       "artifact_slot": "copy-service-artifact",
       "entry": null,
