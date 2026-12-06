@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Authenticated archive contents govern offline model dependency reuse."""
 
+import gzip
 import hashlib
 import io
 import os
@@ -9,6 +10,7 @@ import subprocess
 import tarfile
 import tempfile
 from pathlib import Path
+from typing import IO
 from unittest.mock import patch
 
 from tests.harness import TOOLS, Case, ensure
@@ -194,6 +196,80 @@ def _directory_aliases() -> None:
                 _refuses(model, build, "alias expansion escaped the materialization byte budget")
 
 
+def _population_archive(files: list[tuple[str, bytes]]) -> bytes:
+    contents = io.BytesIO()
+    with tarfile.open(fileobj=contents, mode="w:gz") as bundle:
+        for name, data in files:
+            entry = tarfile.TarInfo(name)
+            entry.size = len(data)
+            bundle.addfile(entry, io.BytesIO(data))
+    return contents.getvalue()
+
+
+def _forward_population() -> None:
+    files = [("root/include/a.h", b"a" * 513),
+             ("root/include/" + "b" * 110 + ".h", b"b" * 1024),
+             ("root/empty", b"")]
+    archive = _population_archive(files)
+    dependency = dependencies.Dependency("fixture", "https://example.invalid/fixture",
+                                         "sha256", hashlib.sha256(archive).hexdigest(), True)
+    positions: list[int] = []
+    original = dependencies._stream_digest
+    with tarfile.open(fileobj=io.BytesIO(archive), mode="r:gz") as bundle:
+        def observe(stream: IO[bytes], algorithm: str) -> str:
+            positions.append(bundle.fileobj.tell())
+            return original(stream, algorithm)
+
+        with patch.object(dependencies, "_stream_digest", observe):
+            population = dependencies._population(bundle, dependency)
+        ensure(positions == [member.offset_data for member in population.members],
+               "population hashing must consume each member at its forward data offset, "
+               "without restarting gzip decompression after the header walk")
+        ensure(population.prefix == "root" and population.directories == {"include"}
+               and population.files == {name.removeprefix("root/"): hashlib.sha256(data).hexdigest()
+                                        for name, data in files},
+               "the forward read must bind all member bytes, including long names and empty files")
+        ensure(population.aliases == {}, "ordinary files must not become aliases")
+
+
+def _population_failure_order() -> None:
+    first = ("root/a", b"a")
+    for entries, message in (([first, ("other/b", b"b")], "archive has no unique source root"),
+                             ([first, first], "fixture unreadable data"),
+                             ([("root", b"x")], "source root is not a directory")):
+        archive = _population_archive(entries)
+        dependency = dependencies.Dependency("fixture", "https://example.invalid/fixture",
+                                             "sha256", hashlib.sha256(archive).hexdigest(), True)
+        with (tarfile.open(fileobj=io.BytesIO(archive), mode="r:gz") as bundle,
+              patch.object(dependencies, "_stream_digest", side_effect=OSError("fixture unreadable data"))):
+            try:
+                dependencies._population(bundle, dependency)
+            except (OSError, ValueError) as err:
+                ensure(message in str(err), f"population reported the wrong failure: {err}")
+            else:
+                raise AssertionError("the population accepted an unreadable or inconsistent archive")
+
+
+def _population_truncation() -> None:
+    archive = _population_archive([("root/a", b"a" * 1024)])
+    tar = gzip.decompress(archive)
+    for malformed, kind, message in (
+            (gzip.compress(tar[:1]), tarfile.ReadError, "truncated header"),
+            (gzip.compress(tar[:600]), tarfile.ReadError, "unexpected end of data"),
+            (archive[:len(archive) // 2], EOFError,
+             "Compressed file ended before the end-of-stream marker was reached")):
+        dependency = dependencies.Dependency("fixture", "https://example.invalid/fixture",
+                                             "sha256", hashlib.sha256(malformed).hexdigest(), True)
+        try:
+            with tarfile.open(fileobj=io.BytesIO(malformed), mode="r:gz") as bundle:
+                dependencies._population(bundle, dependency)
+        except (tarfile.ReadError, EOFError) as err:
+            ensure(type(err) is kind and str(err) == message,
+                   f"truncation reported the wrong failure: {err}")
+        else:
+            raise AssertionError("the population accepted a truncated archive")
+
+
 def _declaration_ownership() -> None:
     with tempfile.TemporaryDirectory(prefix="vos-dependency-owners-") as name:
         model, _, _ = _fixture(Path(name))
@@ -239,5 +315,8 @@ def cases() -> list[Case]:
             Case("offline archive and population substitutions refuse without repair", _offline_refusals),
             Case("dependency extraction rejects unsafe archive members", _unsafe_archives),
             Case("internal directory aliases become bounded ordinary copies", _directory_aliases),
+            Case("archive member hashes consume one forward gzip traversal", _forward_population),
+            Case("population read failures retain the original refusal order", _population_failure_order),
+            Case("truncated headers, payloads and compressed streams refuse", _population_truncation),
             Case("CMake declarations remain the sole dependency pin owners", _declaration_ownership),
             Case("offline CMake refuses missing and invalid suites without deleting", _cmake_offline_refusal)]
