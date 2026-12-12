@@ -18,6 +18,7 @@ This validates metadata and finite host/reference behavior. It supplies no theor
 | [Exact finite Fourier transforms](#finite-fourier) | source inspection | await workload | 2026-11-25 |
 | [Forced three-dimensional Navier–Stokes breakdown](#forced-navier-stokes) | supplied replay | await workload | 2026-11-25 |
 | [Integer multiplication on tapes and earlier constructions](#integer109) | source inspection | await workload | 2026-11-25 |
+| [Undirected multiple-unicast counterexample](#li-li) | independent replay | await workload | 2026-12-12 |
 | [Deterministic linear-time minimum spanning tree](#linear-mst) | source inspection | await workload | 2026-11-27 |
 | [Family 103 logspace derandomization formalization](#logspace103) | source inspection | await workload | 2026-10-20 |
 | [Exact matrix exponents and element-distinctness circuit bounds](#matrix-exponent) | source inspection | await workload | 2026-12-04 |
@@ -316,6 +317,27 @@ Consumer: [docs/performance/toolchain-residency.md#research-leads-for-bounded-re
 Local evidence: [docs/background/open-math-conjectures.md#optimal-bit-complexity-of-integer-multiplication](open-math-conjectures.md#optimal-bit-complexity-of-integer-multiplication); [docs/performance/performance-estimates.md#how-to-read-this](../performance/performance-estimates.md#how-to-read-this); [docs/assurance/proof-assistance.md#research-handoff-for-future-proof-producers](../assurance/proof-assistance.md#research-handoff-for-future-proof-producers).
 
 Next action: Identify a large exact-arithmetic workload and compare complete finite time and storage with simpler algorithms. Before proof reuse, replay the selected machine statement and its assumptions and justify the mapping to target limbs.
+
+## Undirected multiple-unicast counterexample <a id="li-li"></a>
+
+The Braverman–He graph admits a causal linear code over F9 with supremal common rate at least one. Every fractional routing has common rate at most 147/157.
+
+Evidence stage: **independent replay**. Disposition: **await workload**. Inspected: 2026-12-12.
+
+Selected sources:
+
+- [arxiv](https://arxiv.org/html/2610.10108v1); identity `2610.10108v1`.
+
+Assumptions and exclusions:
+
+- The finite check reproduced all 157 basis outputs, distance five for each demand and one transmission per physical edge. Zeroing edge 0 broke decoding.
+- The common-rate comparison assumes independent sessions, pipelining and unit undirected capacities shared by both directions. It gives no forwarding authority, schedule or bound on finite startup costs for the ensemble.
+
+Consumer: [docs/assurance/proof-reuse/protocols.md#research-handoff-for-future-communication-proofs](../assurance/proof-reuse/protocols.md#research-handoff-for-future-communication-proofs). Owner: Q23d ensemble schedule admission and Q23h rate qualification.
+
+Local evidence: [docs/background/open-math-conjectures.md#li-li-undirected-multiple-unicast-conjecture](open-math-conjectures.md#li-li-undirected-multiple-unicast-conjecture).
+
+Next action: For a proposed multi-hop workload, check that the topology and capacities match, then compare legal routing and coding schedules including buffering, authentication and startup.
 
 ## Deterministic linear-time minimum spanning tree <a id="linear-mst"></a>
 
@@ -648,7 +670,7 @@ Sorted reference payload SHA-256: `23b690105f12b96f3ef7a997cf508a5b775e70bcaf077
 | [tools/uv.lock](../../tools/uv.lock) | `8ad59cd4d00edb194f341f0ce93ee63e9e35ce7a2b7b088541a9797dafd0cc3d` |
 | [tools/vos/composer.py](../../tools/vos/composer.py) | `149a1e4ed115698ad731322b07023df9520f5c8fa0aad3d377e69a6316a89f17` |
 | [proofs/HandlerGraph.v](../../proofs/HandlerGraph.v) | `55c6d8415eebf9b84c36cc51e084d12d3daa016ed893ba3446f56c5c711274d3` |
-| [tools/vos/math_evidence.py](../../tools/vos/math_evidence.py) | `ee5ccf6e4608806f507cbc013841a82bb338042dd67eede8257bfc39fb6af797` |
+| [tools/vos/math_evidence.py](../../tools/vos/math_evidence.py) | `19f0b7fe330a71d19d9fb794118681fef167c5b82627d3adde8716c09f2f2dfc` |
 | [tools/vos/__init__.py](../../tools/vos/__init__.py) | `f4bf65b676335680ed2e74c496374a83a2d37380cb6bc32a0af94d192c788e36` |
 | [tools/vos/atomic.py](../../tools/vos/atomic.py) | `384e706e945f8cead1e1b3791f916f6e7f8783a7497c17dd3a551a765e670471` |
 | [tools/vos/copy_package_sources.py](../../tools/vos/copy_package_sources.py) | `56c485b22965d08be561ec09906059da62bfea2f242c7a50326ec5246b6aa092` |

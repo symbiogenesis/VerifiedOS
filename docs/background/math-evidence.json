@@ -779,6 +779,33 @@
       ]
     },
     {
+      "id": "li-li",
+      "title": "Undirected multiple-unicast counterexample",
+      "claim": "The Braverman–He graph admits a causal linear code over F9 with supremal common rate at least one. Every fractional routing has common rate at most 147/157.",
+      "sources": [
+        {
+          "url": "https://arxiv.org/html/2610.10108v1",
+          "kind": "arxiv",
+          "identity": "2610.10108v1"
+        }
+      ],
+      "inspected": "2026-12-12",
+      "stage": "independent replay",
+      "assumptions": [
+        "The finite check reproduced all 157 basis outputs, distance five for each demand and one transmission per physical edge. Zeroing edge 0 broke decoding.",
+        "The common-rate comparison assumes independent sessions, pipelining and unit undirected capacities shared by both directions. It gives no forwarding authority, schedule or bound on finite startup costs for the ensemble."
+      ],
+      "consumer": {
+        "artifact": "docs/assurance/proof-reuse/protocols.md#research-handoff-for-future-communication-proofs",
+        "owner": "Q23d ensemble schedule admission and Q23h rate qualification"
+      },
+      "disposition": "await workload",
+      "next_action": "For a proposed multi-hop workload, check that the topology and capacities match, then compare legal routing and coding schedules including buffering, authentication and startup.",
+      "evidence": [
+        "docs/background/open-math-conjectures.md#li-li-undirected-multiple-unicast-conjecture"
+      ]
+    },
+    {
       "id": "cogentic-logrank",
       "title": "Deterministic communication upper bound below square-root rank",
       "claim": "Cogentic reports an upper bound of 750*2^38*r^(1/2-0.000005) bits for Boolean matrices of real rank r >= 2. The polylogarithmic log-rank conjecture remains open.",
