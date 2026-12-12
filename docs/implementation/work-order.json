@@ -2,7 +2,8 @@
   "version": 1,
   "buckets": {
     "m8a": [
-      "U-26",
+      "U-26-i",
+      "U-26-ii",
       "M3.5b",
       "M4.4b-i",
       "M5.3d-i",
@@ -69,7 +70,8 @@
       "Q7",
       "Q9-i",
       "Q9-ii",
-      "Q10",
+      "Q10-i",
+      "Q10-ii",
       "Q28b-i",
       "Q28b-ii",
       "Q32b-i",
@@ -88,8 +90,17 @@
       "Q34e-ii",
       "Q34f-i",
       "Q34f-ii",
-      "Q34g",
-      "Q34h",
+      "Q34g-i",
+      "Q34g-ii",
+      "Q34g-iii",
+      "Q34g-iv",
+      "Q34g-v",
+      "Q34g-vi",
+      "Q34g-vii",
+      "Q34h-i",
+      "Q34h-ii",
+      "Q34h-iii",
+      "Q34h-iv",
       "Q34i-i",
       "Q34i-ii",
       "M1.3",
@@ -186,7 +197,10 @@
       "Q30e",
       "Q30f",
       "M0.8c",
-      "M6.2b-0b",
+      "M6.2b-0b-i",
+      "M6.2b-0b-ii",
+      "M6.2b-0b-iii",
+      "M6.2b-0b-iv",
       "M6.2b-ii",
       "Q35d",
       "Q35g",
@@ -232,12 +246,19 @@
   },
   "dispatch": [
     {
-      "item": "U-26",
-      "start": [
-        "M1.4′",
-        "Q35b-ii",
-        "Q35c"
+      "item": "U-26-i",
+      "start": ["M1.4′", "Q35c"],
+      "artifacts": [
+        "docs/requirements-register.md",
+        "docs/assurance/machine-logic-breakdown.md",
+        "THIRD-PARTY.md"
       ],
+      "unmet": [],
+      "join": []
+    },
+    {
+      "item": "U-26-ii",
+      "start": ["U-26-i", "Q35b-ii"],
       "artifacts": [
         "docs/requirements-register.md",
         "docs/assurance/canonical-machine-term.md",
@@ -317,6 +338,7 @@
         "Q44-i"
       ],
       "artifacts": [
+        "proofs/ResidentReads.v",
         "docs/implementation/contracts/resident-object-reads.md"
       ],
       "unmet": [],
@@ -389,6 +411,10 @@
         {
           "item": "M3.5b",
           "output": "authenticated boot root and counter path"
+        },
+        {
+          "item": "Q44-ii",
+          "output": "resident-read lifetime, writer observations and sweep before reuse on both instances"
         }
       ]
     },
@@ -543,7 +569,7 @@
       "item": "M7.1c",
       "start": [
         "M6.2a",
-        "U-26"
+        "U-26-ii"
       ],
       "artifacts": [
         "proofs/AdmissionPath.v",
@@ -601,7 +627,11 @@
       "join": [
         {
           "item": "M7.1a-ii",
-          "output": "real member package descriptors"
+          "output": "real member package descriptors and installed layout"
+        },
+        {
+          "item": "M7.1c",
+          "output": "checked member derivations and production admission for the final image"
         }
       ]
     },
