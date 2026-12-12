@@ -107,7 +107,7 @@ def _fence_boundaries() -> None:
     for body in ("", "~~~", "~~~\ncode", "> ```\n> # quoted", "- text\n\n      indented", "~~~\n  "):
         for ending in ("", "\n", "\n\n", "\r\n"):
             text = body + ending
-            lines = text.split("\n")
+            lines = list[str](text.split("\n"))
             expected = ["" if fenced else line
                         for line, fenced in zip(lines, corpus.fence_lines(lines), strict=True)]
             ensure(findings._unfenced(text) == expected, f"changed physical lines for {text!r}")

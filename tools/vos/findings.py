@@ -121,7 +121,8 @@ def _unfenced(text: str) -> list[str]:
     # Match the corpus parser's input for LF text ending in a nonblank line.
     # Its last newline terminates that line. Keep the split sentinel for callers.
     if len(lines) > 1 and not lines[-1] and lines[-2].strip() and "\r" not in text:
-        mask = fence_lines(lines[:-1]) + [False]
+        mask = fence_lines(lines[:-1])
+        mask.append(False)
     else:
         mask = fence_lines(lines)
     return ["" if fenced else line for line, fenced in zip(lines, mask, strict=True)]
