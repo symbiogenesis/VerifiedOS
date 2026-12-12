@@ -859,6 +859,44 @@ def _holder_seeds_refuse_absent_structural_targets() -> None:
                    "a missing target must remain an unchanged, explicitly unseeded mutant")
 
 
+def _idle_fix_compares_exact_bytes_with_one_snapshot() -> None:
+    with tempfile.TemporaryDirectory(prefix="vos-idle-fix-") as td:
+        root = Path(td)
+        box = selftest.Sandbox(root, root, fix_ok=True)
+        for name in ("model", ".git", "nested/__pycache__"):
+            (root / name).mkdir(parents=True)
+        edited = root / "nested" / "edited"
+        edited.write_bytes(b"\xff\0")
+        times = edited.stat()
+        (root / "deleted").write_bytes(b"")
+        (root / "equal").write_bytes(b"unchanged")
+
+        def mutate(*, fix: bool) -> tuple[int, list[str], list[str]]:
+            ensure(fix, "the idle check must exercise repair")
+            (root / "deleted").unlink()
+            (root / "added").write_bytes(b"")
+            edited.write_bytes(b"\xfe\0")
+            os.utime(edited, ns=(times.st_atime_ns, times.st_mtime_ns))
+            for name in ("model", ".git", "nested/__pycache__"):
+                (root / name / "ignored").write_bytes(b"ignored")
+            return 1, ["fixed: first", "ok", "fixed: last"], []
+
+        with (patch.object(box, "check", side_effect=mutate),
+              patch.object(selftest, "_copied_bytes", wraps=selftest._copied_bytes) as snapshot):
+            problems = selftest._idle_fix(box, second=True)
+            ensure(snapshot.call_count == 1, "each idle pass needs only one full byte snapshot")
+        ensure(problems == [
+            "the second --fix did not exit clean",
+            "the second --fix rewrote again: fixed: first",
+            "the second --fix rewrote again: fixed: last",
+            "the second --fix moved bytes in added",
+            "the second --fix moved bytes in deleted",
+            f"the second --fix moved bytes in {edited.relative_to(root)}",
+        ], f"repair diagnostics lost byte changes or their order: {problems}")
+        with patch.object(box, "check", return_value=(0, [], [])):
+            ensure(not selftest._idle_fix(box), "fresh unchanged bytes must pass")
+
+
 def _repair_snapshots_share_only_unchanged_inputs() -> None:
     with sandbox_tree({selftest.REGISTER: _REGISTER_MIN, "fixture.md": "old"}) as root:
         original = selftest._header_context(root)
@@ -1019,6 +1057,8 @@ def cases() -> list[Case]:
              _worker_sandboxes_cap_retained_worker_pools),
         Case("sharded-gate-balances-worker-jobs", _sharded_gate_balances_worker_jobs),
         Case("case-verdict-reruns-only-survivors", _case_verdict_reruns_only_survivors),
+        Case("idle-fix-compares-exact-bytes-with-one-snapshot",
+             _idle_fix_compares_exact_bytes_with_one_snapshot),
         Case("repair-snapshots-share-only-unchanged-inputs", _repair_snapshots_share_only_unchanged_inputs),
         Case("proof-citation-seed-survives-prose-edits", _proof_citation_seed_survives_prose_edits),
         Case("proof-citation-seed-refuses-absent-targets", _proof_citation_seed_refuses_absent_targets),

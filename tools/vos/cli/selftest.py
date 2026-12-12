@@ -1948,23 +1948,36 @@ def _run(selected: list[Case], baseline: Sandbox, boxes: Queue[Sandbox | BaseExc
     return 0
 
 
-def _copied_bytes(box: Sandbox) -> dict[str, bytes]:
-    """Return `{rel: bytes}` for every non-`model/`, non-`.git/` file in `box`."""
-    held: dict[str, bytes] = {}
+def _copied_paths(box: Sandbox) -> Iterable[tuple[str, Path]]:
+    """Enumerate the repair sandbox's private files, excluding bytecode caches."""
     for dirpath, dirnames, filenames in box.path.walk():
         if dirpath == box.path:
             dirnames[:] = [d for d in dirnames if d not in (".git", "model")]
         if "__pycache__" in dirnames:
             dirnames.remove("__pycache__")
         for name in filenames:
-            held[str((dirpath / name).relative_to(box.path))] = (dirpath / name).read_bytes()
-    return held
+            path = dirpath / name
+            yield str(path.relative_to(box.path)), path
 
 
-def _bytes_moved(before: dict[str, bytes], after: dict[str, bytes]) -> list[str]:
-    """Return sorted relative paths whose bytes differ between `before` and `after`."""
-    differing = {rel for rel in before.keys() & after.keys() if before[rel] != after[rel]}
-    return sorted((before.keys() ^ after.keys()) | differing)
+def _copied_bytes(box: Sandbox) -> dict[str, bytes]:
+    return {rel: path.read_bytes() for rel, path in _copied_paths(box)}
+
+
+def _idle_fix(box: Sandbox, *, second: bool = False) -> list[str]:
+    """Require a clean, byte-preserving repair pass."""
+    label = "the second --fix" if second else "--fix on the pristine tree"
+    again = " again" if second else ""
+    before = _copied_bytes(box)
+    code, out, _ = box.check(fix=True)
+    problems = [f"{label} did not exit clean"] if code else []
+    problems += [f"{label} rewrote{again}: {line}" for line in out if line.startswith("fixed:")]
+
+    # Consume the snapshot one file at a time. Missing keys here are additions
+    # (even empty files), and keys still present after the walk are deletions.
+    changed = [rel for rel, path in _copied_paths(box) if before.pop(rel, None) != path.read_bytes()]
+    problems += [f"{label} moved bytes in {rel}" for rel in sorted([*changed, *before])]
+    return problems
 
 
 def _header_require(condition: bool, message: str) -> None:
@@ -2096,16 +2109,7 @@ def _repair_path(ready: Future[Sandbox]) -> tuple[list[str], list[str]]:
     and post-repair idempotence."""
     box = ready.result()
     box.reset()
-    problems: list[str] = []
-
-    pristine = _copied_bytes(box)
-    idle_code, idle_out, _ = box.check(fix=True)
-    if idle_code != 0:
-        problems.append("--fix on the pristine tree did not exit clean")
-    problems += [f"--fix on the pristine tree rewrote: {line}"
-                 for line in idle_out if line.startswith("fixed:")]
-    problems += [f"--fix on the pristine tree moved bytes in {rel}"
-                 for rel in _bytes_moved(pristine, _copied_bytes(box))]
+    problems = _idle_fix(box)
 
     for rule, (_, seed) in REPAIRABLE.items():
         if not seed(box):
@@ -2133,14 +2137,7 @@ def _repair_path(ready: Future[Sandbox]) -> tuple[list[str], list[str]]:
         problems += [f"    {line}" for line in after_out
                      if line.lstrip().startswith("FAIL")]
 
-    repaired = _copied_bytes(box)
-    again_code, again_out, _ = box.check(fix=True)
-    if again_code != 0:
-        problems.append("the second --fix did not exit clean")
-    problems += [f"the second --fix rewrote again: {line}"
-                 for line in again_out if line.startswith("fixed:")]
-    problems += [f"the second --fix moved bytes in {rel}"
-                 for rel in _bytes_moved(repaired, _copied_bytes(box))]
+    problems += _idle_fix(box, second=True)
     box.reset()
 
     out = ["--- the repair path ---"]
