@@ -8,7 +8,7 @@ It uses only the numerical lists `C` and `J` in §4 and `R` and the order
 
 ## Replay contract
 
-Run from the checkout root with the [project Python](../../../tools/pyproject.toml)
+Run [the checker](check.py) from the checkout root with the [project Python](../../../tools/pyproject.toml)
 and the path to the saved article.
 
 ```console
@@ -23,6 +23,11 @@ input, duplicate transmission, bad interpolation, missing demand or incorrect
 output must fail. A control that zeros the symbol on physical edge 0 must
 produce a decoding mismatch. The command must exit nonzero on a discrepancy
 or unreadable input.
+
+The replay reproduced all 157 demanded basis vectors, used each of the
+735 physical edges once and found distance five for every demand. With edge
+0 zeroed, a sink recovered the wrong vector. Changing an entry of the
+deletion set also failed the input digest check.
 
 ## Why the check suffices
 
