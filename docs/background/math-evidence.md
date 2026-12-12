@@ -29,7 +29,7 @@ This validates metadata and finite host/reference behavior. It supplies no theor
 | [Real-input 3SUM and all-pairs shortest paths](#real-sum-paths) | source inspection | await workload | 2026-11-25 |
 | [Shortest-path implementation evidence scope](#shortest-path) | source inspection | await workload | 2026-10-20 |
 | [DeepMind Signal binary proof and exceptional inputs](#signal-binary) | source inspection | await workload | 2026-11-25 |
-| [Local exact two-stack lifetime placement](#two-stack) | independent replay | evaluate now | 2026-10-20 |
+| [Local exact two-stack lifetime placement](#two-stack) | independent replay | evaluate now | 2026-12-12 |
 | [Few-type packing and scheduling](#type-fpt) | source inspection | await workload | 2026-10-20 |
 | [Unforced three-dimensional Navier–Stokes claim](#unforced-navier-stokes) | source inspection | await workload | 2026-11-25 |
 
@@ -327,6 +327,7 @@ Evidence stage: **independent replay**. Disposition: **await workload**. Inspect
 Selected sources:
 
 - [arxiv](https://arxiv.org/html/2610.10108v1); identity `2610.10108v1`.
+- [docs/background/unicast-evidence/check.py](unicast-evidence/check.py); identity `164326770973f1341187a271a7cef69092a31b20c71e04e3b3469fce136ce1d9`.
 
 Assumptions and exclusions:
 
@@ -335,7 +336,7 @@ Assumptions and exclusions:
 
 Consumer: [docs/assurance/proof-reuse/protocols.md#research-handoff-for-future-communication-proofs](../assurance/proof-reuse/protocols.md#research-handoff-for-future-communication-proofs). Owner: Q23d ensemble schedule admission and Q23h rate qualification.
 
-Local evidence: [docs/background/open-math-conjectures.md#li-li-undirected-multiple-unicast-conjecture](open-math-conjectures.md#li-li-undirected-multiple-unicast-conjecture).
+Local evidence: [docs/background/open-math-conjectures.md#li-li-undirected-multiple-unicast-conjecture](open-math-conjectures.md#li-li-undirected-multiple-unicast-conjecture); [docs/background/unicast-evidence/README.md](unicast-evidence/README.md).
 
 Next action: For a proposed multi-hop workload, check that the topology and capacities match, then compare legal routing and coding schedules including buffering, authentication and startup.
 
@@ -563,22 +564,22 @@ Next action: Compare the implementation-to-protocol relation with the local bina
 
 The bounded portable two-stack adapter reuses the local structural construction on its recognized bipartite-crossing interval subset. Candidates are independently checked and the validated baseline is retained on unsupported structure, failure or regression; ordinary evidence remains checked feasible unless separate finite certification is requested.
 
-Evidence stage: **independent replay**. Disposition: **evaluate now**. Inspected: 2026-10-20.
+Evidence stage: **independent replay**. Disposition: **evaluate now**. Inspected: 2026-12-12.
 
 Selected sources:
 
-- [tools/vos/static_memory_structure.py](../../tools/vos/static_memory_structure.py); identity `22ccaa7771aaa473a5e36383213d7c8def87d2a0721e6123fc9605d42c9ec679`.
+- [tools/vos/static_memory_structure.py](../../tools/vos/static_memory_structure.py); identity `17e040362aaaa084393d8853999b87171337ce7d1945e5f9395bff7dbb32c46d`.
 - [tools/vos/memory_planner_structure.py](../../tools/vos/memory_planner_structure.py); identity `84156a4782f93764a8badc3b2e0b23f21d896c0563a541b00880f094c1d8bb0e`.
 
 Assumptions and exclusions:
 
 - The recognized adapter subset has one pool, unit alignment and single lifetime intervals; unsupported pinning, aliases, reservations and extra conflicts require refusal or retained fallback.
 - Endpoint reuse semantics and the existing placement checker own legality. This algorithm supplies no target admission or theorem for unrestricted static allocation.
-- Independent replay covers the focused host structural regressions, including small exhaustive comparisons and refusal controls; it supplies no admitted structural theorem, actual-roster capacity improvement or target timing.
+- Independent replay covers the focused host structural regressions, including small exhaustive comparisons and refusal controls. The PARTITION reductions for binary extents at deletion number two and at the triangle-free threshold of three are human-readable proofs. The tests check finite instances only.
 
 Consumer: [tools/vos/cli/memory_planner.py](../../tools/vos/cli/memory_planner.py). Owner: Q5b portable placement planner.
 
-Local evidence: [docs/implementation/static-memory/structure.md](../implementation/static-memory/structure.md); [tools/vos/static_memory_structure.py](../../tools/vos/static_memory_structure.py); [tools/tests/test_memory_planner_structure.py](../../tools/tests/test_memory_planner_structure.py).
+Local evidence: [docs/implementation/static-memory/structure.md](../implementation/static-memory/structure.md); [tools/vos/static_memory_structure.py](../../tools/vos/static_memory_structure.py); [tools/tests/test_static_memory_structure.py](../../tools/tests/test_static_memory_structure.py); [tools/tests/test_memory_planner_structure.py](../../tools/tests/test_memory_planner_structure.py).
 
 Next action: Run the bounded candidate and eligibility report on the actual composed roster under Q5b, retaining its standing baseline and all target constraints. Diagnose unsupported instances and report improvement or no improvement without extrapolating the synthetic byte spans.
 
