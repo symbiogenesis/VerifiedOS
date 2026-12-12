@@ -1005,19 +1005,29 @@ def _worker_sandboxes_cap_retained_worker_pools() -> None:
             envs.append(cast("dict[str, str] | None", kwargs.get("env")))
             return subprocess.CompletedProcess([], 0, "ok K-41: clean\n", "")
 
-        with patch.object(selftest.subprocess, "run", side_effect=fake_run):
+        with (patch.object(selftest.subprocess, "run", side_effect=fake_run),
+              patch.dict(os.environ, {"VOS_RETAINED_WORKERS": "3"})):
             selftest.Sandbox(pristine, pristine).check()
             selftest.Sandbox(worker, pristine).check(only_rule="K-41")
+            repair = selftest.Sandbox(worker, pristine, fix_ok=True)
+            repair.check(fix=True)
+            repair.check()
+            del os.environ["VOS_RETAINED_WORKERS"]
+            repair.check()
         ensure(envs[0] is None, "template baseline check should inherit the default environment")
         ensure(envs[1] is not None
                and envs[1].get("VOS_SELFTEST_WORKER") == "1"
                and envs[1].get("VOS_RETAINED_WORKERS") == "1",
                f"worker sandbox must cap retained worker pools: {envs[1]!r}")
+        for env, expected in zip(envs[2:], (3, 3, 1), strict=True):
+            with patch.dict(os.environ, env or {}, clear=True):
+                ensure(retained._parallel_workers() == expected,
+                       "private repair must honor the explicit budget and default to one worker")
 
     cache = retained.Cache()
     items = [("a.gz", b"\x1f\x8b0"), ("b.gz", b"\x1f\x8b1")]
     for var in ("VOS_RETAINED_WORKERS", "VOS_SELFTEST_WORKER"):
-        with (patch.dict(os.environ, {var: "1"}),
+        with (patch.dict(os.environ, {var: "1"}, clear=True),
               patch.object(retained, "ProcessPoolExecutor",
                            side_effect=AssertionError("nested worker pool spawned"))):
             cache.prescan_many(items, (), (b"needle",), ())

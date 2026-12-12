@@ -143,8 +143,13 @@ class Sandbox:
             str((self.path / CHECKER).parent)] + (["--fix"] if fix else []) + (
             ["--through", through] if bool(through) else []) + (
             ["--only-rule", only_rule] if bool(only_rule) else [])
-        env = ({**os.environ, "VOS_SELFTEST_WORKER": "1", "VOS_RETAINED_WORKERS": "1"}
-               if self.path != self.pristine else None)
+        env = None
+        if self.path != self.pristine:
+            # Mutants already run concurrently. Only the single private repair
+            # sandbox can use an explicit archive budget for its serial passes.
+            env = {**os.environ, "VOS_SELFTEST_WORKER": "1"}
+            if not self.fix_ok:
+                env["VOS_RETAINED_WORKERS"] = "1"
         try:
             proc = subprocess.run(argv, cwd=self.path, capture_output=True,
                                   text=True, encoding="utf-8", errors="replace",
