@@ -783,7 +783,15 @@ The static result is especially compatible with composition-time construction of
 
 ### Dynamic entropy-encoded arrays
 
-**August 2026 preprint, accepted at FOCS 2026.** [Blelloch et al.](https://arxiv.org/html/2608.06066v1) present mutable arrays with constant-time indexed reads and updates and space approaching empirical zero-order entropy, plus alphabet-support and lower-order terms; the [conference acceptance list](https://focs.computer.org/2026/accepted-papers/) records the paper. This addresses the longstanding tension between compression and constant-time modification. Crucially, the theorem uses a virtual-memory model and gives its time and space bounds with high probability. It does not claim the same bounds for every random choice on this platform. Its additive `n/polylog n` term makes the space `(1+o(1))` times the entropy only when the entropy is at least `n/polylog n`.
+**August 2026 preprint, accepted at FOCS 2026.** [Blelloch et al., Theorem 1.1](https://arxiv.org/html/2608.06066v1) give worst-case constant-time indexed reads and updates in a virtual-memory model. For an array of length `n` using `m` distinct symbols from alphabet `Sigma`, let `H` be **total** empirical zero-order entropy in bits. For any fixed `c > 1`, their space bound in bits is
+
+```text
+log2 binom(|Sigma|,m) + (1 + O(log log n / log n)) H + O(n / log^c n).
+```
+
+Both bounds hold with high probability in `n`. Words have `w = Omega(log n)` bits and `log |Sigma| = O(w)`. The [conference acceptance list](https://focs.computer.org/2026/accepted-papers/) records the paper.
+
+**When does the bound approach entropy?** If `H = Omega(n / log^d n)` for fixed `d`, choosing `c > max(1,d)` makes the final term `o(H)`. The support term must also be `o(H)` to infer a `(1+o(1)) H` total bound from this formula. For example, with `n` distinct symbols from an alphabet of size `n^2`, `H = n log2 n` and even the support alone costs at least `n log2 n` bits in the worst case, since `binom(n^2,n) >= n^n`.
 
 Possible consumers include compressible application metadata and symbol arrays. The introduction also claims a succinct dynamic unordered dictionary with resizing, using `(1+o(1))(log_2 binom(U,n) + n log_2 |V|)` bits for values in `V`, with constant-time operations with high probability in the current `n`; that application's proof was not reviewed here. The paper's virtual memory is an abstract resizable-buffer model with a software simulation, so hardware address translation is not a prerequisite. A VerifiedOS implementation still needs to qualify that simulation and charge its physical backing, pointers, capability bounds and allocation overhead. Content-dependent compressed size must stay within the authorized observation model. This is a representation lead; it does not change the fixed-memory contract or make incompressible data smaller.
 
