@@ -7,6 +7,7 @@ import json
 import shutil
 import tempfile
 from pathlib import Path
+from unittest.mock import patch
 
 from tests.harness import Case, ensure
 from vos import composer
@@ -112,6 +113,23 @@ def _generated_missing_and_drift() -> None:
         ensure(evidence.render(root).encode("utf-8") != first, "manifest updates must change the view")
         (root / evidence.MANIFEST).unlink()
         ensure(bool(evidence.check(root)), "missing manifest must fail")
+
+        page = root / "fragments.md"
+        text = '# Heading\n<a id="anchor"></a>\n~~~\n# Hidden\n~~~\n'
+        row = original["entries"][0]
+        row["consumer"]["artifact"] = "fragments.md#heading"
+        row["evidence"] = ["fragments.md#anchor", "fragments.md#hidden"]
+        for contents, missing in ((text, "hidden"), (text.replace("anchor", "edited"), "anchor")):
+            page.write_text(contents, encoding="utf-8")
+            with patch.object(evidence, "_targets", wraps=evidence._targets) as scan:
+                try:
+                    evidence.validate(root, original)
+                except evidence.EvidenceError as error:
+                    ensure(str(error) == f"entries[0].evidence: missing fragment fragments.md#{missing}",
+                           f"wrong missing fragment: {error}")
+                else:
+                    raise AssertionError("accepted a fenced or edited fragment")
+                scan.assert_called_once_with(contents)
 
 
 def _dictionary_semantics() -> None:
