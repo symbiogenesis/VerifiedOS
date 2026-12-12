@@ -240,26 +240,18 @@ def kernel_context(summary: str) -> list[str]:
     return axioms
 
 
-type _Source = str | tuple[str, ...]
-
-
-def _statements(text: _Source) -> tuple[str, ...]:
-    """Accept raw source or the gate's immutable sentence snapshot."""
-    return tuple(sentences(text)) if isinstance(text, str) else text
-
-
-def pinned_overrides(text: _Source) -> list[str]:
+def pinned_overrides(text: str) -> list[str]:
     """Return sentences in `text` that override `PINNED_SETTINGS` or invoke timeout/alloc limits."""
-    return [sentence for sentence in _statements(text)
+    tactical = "timeout" in text or "alloc_limit" in text
+    return [sentence for sentence in sentences(text)
             if _PINNED.match(sentence) or _PINNED_ATTRIBUTE.search(sentence)
             or _TIMEOUT.match(sentence)
-            or (("timeout" in sentence or "alloc_limit" in sentence)
-                and _TACTICAL.search(_STRING.sub('""', sentence)))]
+            or (tactical and _TACTICAL.search(_STRING.sub('""', sentence)))]
 
 
-def dynamic_sources(text: _Source) -> list[str]:
+def dynamic_sources(text: str) -> list[str]:
     """Return sentences in `text` that load external files, plugins, or Ltac2 externals."""
-    return [sentence for sentence in _statements(text) if DYNAMIC_SOURCE.match(sentence)]
+    return [sentence for sentence in sentences(text) if DYNAMIC_SOURCE.match(sentence)]
 
 
 _COINDUCTIVE = re.compile(_APART + r"(?:CoInductive|CoFixpoint|CoFix|cofix_|cofix)"
@@ -269,15 +261,7 @@ _HIDING_TAIL = re.compile(rf"[A-Za-z][{_WORD}]*\Z")
 _WHOLE_TERMINALS = re.compile(r"(?<![\w'])(?:Tactic|Ltac2)\s+Notation(?![\w'])")
 
 
-def _coinductive_word(text: str) -> bool:
-    return "cofix" in text or "CoFix" in text or "CoInductive" in text
-
-
-def _notation(text: str) -> bool:
-    return "Notation" in text or "Infix" in text
-
-
-def coinductive_forms(text: _Source) -> list[str]:
+def coinductive_forms(text: str) -> list[str]:
     """Return sentences that use coinductive/cofixpoint forms or declare hiding tokens.
 
     Rocq 9.3.0's cofixpoint guard checker has soundness bugs (rocq#22386, rocq#22389; see
@@ -285,11 +269,13 @@ def coinductive_forms(text: _Source) -> list[str]:
     `cofix_`, and `cofix` (and custom notation tokens whose trailing word characters could
     hide them from lexical scanning) are rejected.
     """
-    if isinstance(text, str) and not (_coinductive_word(text) or _notation(text)):
+    words = "cofix" in text or "CoFix" in text or "CoInductive" in text
+    declares = "Notation" in text or "Infix" in text
+    if not words and not declares:
         return []
-    return [sentence for sentence in _statements(text)
-            if (_coinductive_word(sentence) and _COINDUCTIVE.search(_STRING.sub('""', sentence)))
-            or (_notation(sentence) and any(map(_hides, _declared_terminals(sentence))))]
+    return [sentence for sentence in sentences(text)
+            if (words and _COINDUCTIVE.search(_STRING.sub('""', sentence)))
+            or (declares and any(map(_hides, _declared_terminals(sentence))))]
 
 
 def _declared_terminals(sentence: str) -> list[str]:
@@ -321,11 +307,11 @@ def _hides(terminal: str) -> bool:
     return not _IDENTIFIER.fullmatch(terminal) and bool(_HIDING_TAIL.search(terminal))
 
 
-def unreadable_tokens(text: _Source) -> list[str]:
+def unreadable_tokens(text: str) -> list[str]:
     """Return notation sentences declaring tokens that contain `"`, `(*`, or sentence-ending `.`."""
     found: list[str] = []
-    for sentence in _statements(text):
-        if not _notation(sentence) or not _DECLARES_TOKENS.search(_STRING.sub('""', sentence)):
+    for sentence in sentences(text):
+        if not _DECLARES_TOKENS.search(_STRING.sub('""', sentence)):
             continue
         for part in _TOKEN_SOURCE.finditer(sentence):
             if part.group() == ":=":
@@ -341,10 +327,10 @@ def _unreadable(literal: str) -> bool:
             or any(SENTENCE_END.search(part.strip("'")) for part in literal.split()))
 
 
-def unsupported_abstractions(text: _Source) -> list[str]:
+def unsupported_abstractions(text: str) -> list[str]:
     """Return module sentences that declare functors, module types, or sealed signatures."""
     found: list[str] = []
-    for sentence in _statements(text):
+    for sentence in sentences(text):
         module = _MODULE.match(sentence)
         if module is None:
             continue
@@ -367,9 +353,8 @@ _PRECOMPILE_RULES = (
 )
 
 
-def precompile_refusals(text: _Source) -> Iterator[tuple[str, list[str]]]:
+def precompile_refusals(text: str) -> Iterator[tuple[str, list[str]]]:
     """Yield each violated rule's diagnostic prefix and findings in gate order."""
-    parsed = _statements(text)
     for scan, reason in _PRECOMPILE_RULES:
-        if findings := scan(parsed):
+        if findings := scan(text):
             yield reason, findings

@@ -701,13 +701,9 @@ class Checked:
 def _check_source(root: Path, source: Path, sources: list[Path] | ProofAnalysis, *,
                   compiled: bool = False) -> Checked:
     try:
-        if isinstance(sources, ProofAnalysis):
-            text = sources.index.texts[source]
-            statements = sources.index.statements[source]
-        else:
-            text = source.read_text(encoding="utf-8")
-            statements = tuple(_sentences(text))
-        for reason, findings in proofaudit.precompile_refusals(statements):
+        text = (sources.index.texts[source] if isinstance(sources, ProofAnalysis)
+                else source.read_text(encoding="utf-8"))
+        for reason, findings in proofaudit.precompile_refusals(text):
             raise proofaudit.AuditError(reason + "; ".join(findings))
         if not compiled:
             done = _compile(root, source)

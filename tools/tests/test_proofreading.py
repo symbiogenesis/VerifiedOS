@@ -646,9 +646,7 @@ def _sources_compile_as_the_gate_compiles() -> None:
                     "CoInductive s := C : s -> s", 'Load "Other"', "Module Type T",
                     'Set Warnings "' + "x" * 2000 + '"')
         combined = ".\n".join(reversed(findings)) + ".\n"
-        with patch.object(proofaudit, "sentences", wraps=proofaudit.sentences) as parse:
-            compiled, _, result = attempt({"A.v": combined})
-            parse.assert_called_once_with(combined)
+        compiled, _, result = attempt({"A.v": combined})
         ensure(not compiled and result == (
             "A.v holds what the proof gate refuses before compiling: "
             + "; ".join(findings)[:2000]), "baseline reading's refusal order or limit changed")
@@ -657,11 +655,6 @@ def _sources_compile_as_the_gate_compiles() -> None:
             checked = proofs_cli._check_source(folder, source, [source])
         ensure(checked.error == "sources may not declare tokens the gate's lexer cannot follow: "
                + findings[0], "ordinary gate must report only its first violated rule")
-        analysis = proofs_cli.ProofAnalysis.read([source])
-        with (patch.object(proofaudit, "sentences", side_effect=AssertionError("reparsed")),
-              patch.object(proofs_cli, "_compile", side_effect=AssertionError("compiled"))):
-            indexed = proofs_cli._check_source(folder, source, analysis)
-        ensure(indexed.error == checked.error, "indexed audit changed the first refusal")
         _, _, result = attempt({})
         ensure(isinstance(result, str), "a directory with no source was compiled")
 
