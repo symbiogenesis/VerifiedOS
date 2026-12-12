@@ -21,15 +21,24 @@ python docs/background/hadamard-evidence/verify.py --input-dir out/hadamard-inpu
 python docs/background/hadamard-evidence/verify.py --input-dir out/hadamard-inputs
 ```
 
-The first command fetches each pinned URL, checks its compressed digest before
-saving it, checks the decoded digest, and verifies the matrix. The second command
+The verifier checks the mirror, full commit hash and exact file URLs and
+requires twelve distinct orders. The first command fetches each pinned URL,
+checks its compressed digest before saving it, checks the decoded digest, and
+verifies the matrix. The second command
 rechecks the retained files without network access. Both compare their computed
 results with `verification.json` and fail on any mismatch. `--write-report` is
 available when intentionally regenerating the tracked report after a reviewed
 change to the manifest or verifier.
 
-The verifier requires square dimensions, literal `1` or `-1` entries, and Hamming
-distance `n/2` for every distinct row pair. Those exact-integer checks establish
-`H H^T = n I` for each supplied matrix. An order-4 positive control and a
-one-bit-corrupt negative control exercise the checker. The verification report covers the supplied
-matrices only. General existence and fast transforms require separate evidence.
+The [row check](verify.py#check_rows) requires square dimensions and literal
+`1` or `-1` entries. Each row has squared norm `n`. Two rows at Hamming
+distance `d` have `n - d` matching signs and `d` opposite signs, so their dot
+product is `n - 2d`. Testing `2d = n` for every distinct pair proves
+`H H^T = n I` without rounding.
+
+The controls include a valid matrix, a flipped sign, a non-sign entry and
+a missing row. A fifth case uses a matrix of order five with positive
+diagonal and negative off-diagonal. All its distinct row pairs have distance
+two but dot product one, so comparing against a rounded-down half-order would
+incorrectly accept it. The report covers the supplied matrices only.
+General existence and fast transforms require separate evidence.

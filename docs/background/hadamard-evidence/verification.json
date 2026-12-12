@@ -1,7 +1,7 @@
 {
   "source_revision": "d825201089123126ce792d4921cba4ae1b8977a3",
   "method": "Exact square dimensions, +/-1 alphabet, and Hamming distance n/2 for every distinct row pair; diagonal norms follow from the sign alphabet.",
-  "controls": "Order-4 positive and one-bit-corrupt negative controls passed.",
+  "controls": "Order-4 positive, flipped sign, odd-order half-distance, invalid entry and missing row controls passed.",
   "results": [
     {
       "order": 668,

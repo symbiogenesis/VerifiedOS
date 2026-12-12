@@ -20,14 +20,26 @@ halvings), with both corruption controls refused. Its upstream identity is
 inputs; only `replay` performs the finite mathematical check.
 
 Acceptance requires strict parsing of sparse rational matrices and a bounded
-linear straight-line language; duplicate entries, undefined variables,
-overwritten variables, unknown syntax, extra outputs, wrong dimensions and
-nonlinear operations are refused. Exact rational symbolic interpretation must
-match each program to its matrix. Every coefficient of every output bilinear
-form must equal ordinary row-major 4 by 4 matrix multiplication. The report
-counts additions/subtractions, non-unit scalings and bilinear products
-separately; copies are free in this algebraic count. A corrupted coefficient
-and a corrupted program must each fail independent checks.
+linear straight-line language. Duplicate entries, undefined or overwritten
+variables, unknown syntax, extra outputs, wrong dimensions and nonlinear
+operations are refused. The replay checks that every nonunit scaling halves
+its input. It charges additions, subtractions, negations and nonunit scalings
+separately from bilinear products. Copies are free in this algebraic count.
+
+Exact symbolic interpretation must match each program to its matrix. Let
+`i = 4a + b`, `j = 4c + d` and `k = 4e + f` be the row-major indices of two
+inputs and an output. The coefficient of `A[i] B[j]` in `C[k]` is
+`sum_r P[k,r] L[r,i] R[r,j]`. Ordinary multiplication requires this to be
+one when `a = e`, `b = c` and `d = f`, and zero otherwise. Bilinearity makes
+these [coefficient checks](../../tools/vos/matrix_identity.py#tensor)
+sufficient for all rational inputs. They establish a 48-product upper bound.
+Optimality would require a separate lower bound.
+
+The first negative control changes one coefficient of `L` and requires the
+symbolic program comparison to fail. The second changes its program to agree
+with the wrong coefficient. All three maps must now match their programs,
+and the bilinear coefficient check must reject their composition. A parser
+failure or rejection at the wrong step invalidates the replay.
 
 The retained report binds all six input hashes, the immutable upstream revision
 and the local checker source hashes. Replay from a supplied directory works
