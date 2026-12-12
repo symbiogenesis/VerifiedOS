@@ -22,8 +22,8 @@ This validates metadata and finite host/reference behavior. It supplies no theor
 | [Family 103 logspace derandomization formalization](#logspace103) | source inspection | await workload | 2026-10-20 |
 | [Exact matrix exponents and element-distinctness circuit bounds](#matrix-exponent) | source inspection | await workload | 2026-12-04 |
 | [Quasi-polynomial quantum algorithms for module lattices](#module-lattice-quantum) | source inspection | monitor security | 2026-11-30 |
-| [Finite rank of three-by-three multiplication](#rank-three) | source inspection | await workload | 2026-11-25 |
-| [Finite 48-product matrix multiplication](#rank48) | independent replay | await workload | 2026-10-20 |
+| [Finite rank of three-by-three multiplication](#rank-three) | source inspection | await workload | 2026-12-12 |
+| [Finite 48-product matrix multiplication](#rank48) | independent replay | await workload | 2026-12-12 |
 | [Strongly polynomial rational LP and polytope diameter](#rational-lp) | source inspection | await workload | 2026-11-25 |
 | [Real-input 3SUM and all-pairs shortest paths](#real-sum-paths) | source inspection | await workload | 2026-11-25 |
 | [Shortest-path implementation evidence scope](#shortest-path) | source inspection | await workload | 2026-10-20 |
@@ -409,17 +409,19 @@ Next action: At release or parameter amendment, check revisions and related atta
 
 ## Finite rank of three-by-three multiplication <a id="rank-three"></a>
 
-Tomar reports exact tensor rank 23 for 3-by-3 multiplication over F2. Reduction mod two and Laderman’s integral construction give the same optimum for integer-coefficient bilinear schemes.
+Tomar reports exact tensor rank 23 for 3-by-3 multiplication over F2. Reduction modulo two and Laderman's construction give the same optimum for integers and for rational coefficients with odd denominators. Ivanov reports a lower bound of 21 over every field, leaving rational rank between 21 and 23.
 
-Evidence stage: **source inspection**. Disposition: **await workload**. Inspected: 2026-11-25.
+Evidence stage: **source inspection**. Disposition: **await workload**. Inspected: 2026-12-12.
 
 Selected sources:
 
 - [arxiv](https://arxiv.org/abs/2610.11823v3); identity `2610.11823v3`.
+- [git](https://github.com/AIV5/mmrank21/blob/cb1557b7ea80ea66fae4714628663d8c1df7a48d/Solution.lean); identity `cb1557b7ea80ea66fae4714628663d8c1df7a48d`.
 
 Assumptions and exclusions:
 
-- The conclusion for integral coefficients does not extend to rational formulas containing denominators divisible by two. The reported kernel-only proof was not replayed here.
+- Reduction modulo two fails for coefficients with even denominators in lowest terms. The field-independent lower bound concerns exact bilinear schemes. Border rank and general circuit complexity require separate arguments.
+- The external Lean proofs and their transitive assumptions have not been independently replayed here.
 
 Consumer: [docs/implementation/contracts/compute-semantic.md#arithmetic-research-handoff](../implementation/contracts/compute-semantic.md#arithmetic-research-handoff). Owner: Q30g finite exact kernel comparisons.
 
@@ -431,7 +433,7 @@ Next action: Use a concrete domain and shape when comparing a rank-23 block agai
 
 The selected v2 ordinary-basis 4-by-4 construction has 48 products and 204 other operations, with plain recursive leading coefficient 59/8. The retained independent exact replay checks the finite bilinear identity and ordinary-basis straight-line program, including rejection of corrupted inputs.
 
-Evidence stage: **independent replay**. Disposition: **await workload**. Inspected: 2026-10-20.
+Evidence stage: **independent replay**. Disposition: **await workload**. Inspected: 2026-12-12.
 
 Selected sources:
 
