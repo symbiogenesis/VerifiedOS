@@ -165,7 +165,7 @@ valid research result.
 
 | Action | Replay and result | Scope boundary |
 | --- | --- | --- |
-| `structure` | [Laminar placement](baseline.md#executable-construction-and-structural-witnesses), [deletion-parameter algorithms and refuted decompositions](structure.md) | The laminar theorem is mechanized separately; source extraction, general implementation correspondence and the remaining complexity question stay open |
+| `structure` | [Laminar placement](baseline.md#executable-construction-and-structural-witnesses), [deletion-parameter algorithms, hardness and refuted decompositions](structure.md) | The laminar theorem is mechanized separately. Source extraction, general implementation correspondence and mechanization of the hardness reductions stay open |
 | `transform` | [Frame-service variants and their list-functional equivalence](transformations.md) | The theorem concerns functional models; interpreter and target refinement, physical costs and deadlines remain open |
 | `reclaim` | [Holder-signature calendar terms and fixed reclamation schedules](reclamation.md) | Synthetic service premises; target holder coverage and qualified rates remain open |
 | `scale` | [Larger families, span bounds, checked candidates and Q5 comparison](scaling.md) | Reports work completeness and remaining gaps; actual-roster and target comparisons remain open |
@@ -203,7 +203,7 @@ a representative service, further mechanized refinement or a real composed roste
 | Regions, phases and bounded chunks | Target compilation, refinement to the proved list-functional models, complete authority/DMA obligations and qualified physical costs | Q5b with the service owner |
 | Rematerialization, tiling and fusion | Emitted-code worst-case work, traffic, image size and unchanged service deadlines | Q4, Q5b and Q8 |
 | Reclamation scheduling | Target holder and device coverage, admitted restart and acknowledgement budgets, and qualified sweep and initialization service | Q22a, M4.4 and R2 |
-| Restricted-lifetime complexity | A general algorithm and complexity proof, or a hardness reduction, for the remaining non-bipartite crossing case under the baseline's binary input encoding | Research agenda |
+| Restricted-lifetime complexity | Check the [binary-extent reduction](structure.md#load-attainment-is-np-complete-at-deletion-number-two) in the prover and determine the complexity under additional restrictions such as unary extents | Research agenda |
 | Choosing the model across modes | An artifact stating which model it supplies, with the compiler or composition exporter's evidence that a declared mode set is the admitted one and that a switch barrier exists | Q5 and the memory-plan proof owner |
 | Relocation, phases or lending | A measured baseline limitation, an explicit changed-assumption record and authority, timing and information-flow proofs | Q22 and Q10 |
 | Capacity corpus | A roster carrying the per-pool manifest entries R-08-018b and R-08-018c presuppose; the declared families are synthetic witnesses and cover no measured instance | Q5b and M7.1 |

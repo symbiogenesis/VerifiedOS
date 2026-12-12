@@ -362,6 +362,10 @@ def _five_cycle_gap() -> None:
            "independent optimality replay must certify the gap")
     ensure(_byte_oracle(case, result["placement"], 6) == (True, 5, 6),
            "the positive witness must pass independent cell replay")
+    _check_proper_subfamilies(case)
+
+
+def _check_proper_subfamilies(case: memory.Case) -> None:
     # Attainment is not hereditary: a large, disjoint object can mask a gap.
     # Check every proper subfamily, rather than only the immediate deletions.
     for count in range(len(case.objects)):
@@ -371,6 +375,47 @@ def _five_cycle_gap() -> None:
             legal, peak, span = _byte_oracle(subfamily, subresult["placement"], 6)
             ensure(subresult["status"] == "optimal" and legal and peak == span,
                    "the obstruction is inclusion-minimal among its own subfamilies")
+
+
+def _triangle_gap() -> None:
+    case = memory.parse_case(structure.partition_contract((2,)))
+    ensure(structure.crossing_pairs(case) == [("a", "b"), ("a", "r"), ("b", "r")],
+           "the crossing graph must be a triangle plus isolated vertices")
+    bases = {"a": 0, "r": 1, "b": 4, "p": 1, "x0": 2, "q": 2, "s": 0}
+    placement = [{"id": name, "base": base} for name, base in bases.items()]
+    ensure(_byte_oracle(case, placement, 5) == (True, 4, 5),
+           "the displayed placement must witness span five at load four")
+    _check_proper_subfamilies(case)
+
+
+def _partition_reductions() -> None:
+    for count in range(1, 4):
+        for weights in itertools.combinations_with_replacement(range(1, 5), count):
+            total = sum(weights)
+            if total % 2:
+                continue
+            balanced = any(2 * sum(subset) == total for size in range(count + 1)
+                           for subset in itertools.combinations(weights, size))
+            for triangle_free in (False, True):
+                raw = structure.partition_contract(weights, triangle_free=triangle_free)
+                case = memory.parse_case(raw)
+                expected_load = 3 * max(2, total // 2) if triangle_free else total + 2
+                result = memory.solve_exact(case, work_budget=200_000)
+                ensure(result["status"] == "optimal", "the finite reduction replay must finish")
+                arena = result["arenas"][0]
+                ensure(structure.deletion_witness(case)["minimum"] == (3 if triangle_free else 2)
+                       and arena["charged_load_lower_bound"] == expected_load
+                       and (arena["best_span"] == expected_load) == balanced,
+                       f"partition equivalence failed for {weights}, triangle_free={triangle_free}")
+                if not triangle_free:
+                    ensure(arena["best_span"] <= expected_load + 1,
+                           "the triangle construction needs at most one extra cell")
+    for invalid in ((), (1,), (2, 0), (-2,), (True, 1)):
+        try:
+            structure.partition_contract(invalid)
+        except memory.CaseError:
+            continue
+        raise AssertionError("invalid partition weights were accepted")
 
 
 def _extent_gcd_lattice() -> None:
@@ -459,6 +504,8 @@ def cases() -> list[Case]:
         Case("structure seeded load-attainment sample", _load_attainment_sample),
         Case("structure exhaustive four-object sweep", _four_object_sweep, slow=True),
         Case("structure triangle-free gap threshold", _five_cycle_gap),
+        Case("structure unrestricted gap threshold", _triangle_gap),
+        Case("structure partition reductions", _partition_reductions),
         Case("structure extent gcd lattice and scaled cutoff", _extent_gcd_lattice),
         Case("structure premises and binary magnitude", _premises_and_binary_scale),
         Case("structure replayable scoped report", _report),

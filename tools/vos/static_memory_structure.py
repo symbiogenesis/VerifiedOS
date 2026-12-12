@@ -8,7 +8,7 @@ two-stack construction attains the charged load whenever the crossing graph is
 bipartite. The justified search is exact and magnitude-independent but exponential in
 the object count; it establishes no parameterized theorem. Decomposition contracts are
 refuted by finite witnesses that the exact oracle replays, a sweep over small
-families bounds the object count at which each contract first fails, and a seeded
+families tests the [lower bounds](../../docs/implementation/static-memory/structure.md#decompositions-refuted-by-small-witnesses), and a seeded
 random sample of larger families is decided by the justified search, whose returned
 placement at the load certifies attainment independently of the search's completeness.
 """
@@ -57,8 +57,8 @@ CONTRACTS: tuple[Contract, ...] = (
              statement="the optimal span is a function of the remainder's charged load and "
                        "the multiset of deleted weights, for every minimum deletion set",
              minimum_objects=3,
-             below_minimum="with two objects the span is the sum of both weights, which the "
-                           "signature determines",
+             below_minimum="with no deletion the load determines the optimum, and with a "
+                           "crossing pair the remainder load plus the deleted weight does",
              witness="signature-pair-large"),
     Contract(name="band",
              statement="for some minimum deletion set D, the optimal span is the larger of "
@@ -74,10 +74,10 @@ CONTRACTS: tuple[Contract, ...] = (
                        "of the remainder at the origin extends to an optimal placement by "
                        "choosing bases for D alone",
              minimum_objects=5,
-             below_minimum="a laminar deletion set is handled by the two-stack theorem, and "
-                           "the only three-object crossing graph without one is a triangle, "
-                           "whose intervals share an instant; four-object families with "
-                           "weights at most two are exhausted by the slow test's sweep",
+             below_minimum="up to four objects, use a laminar minimum cover or stack a "
+                           "common clique. For a triangle and a fourth interval disjoint "
+                           "from a triangle member, keep that pair at zero and stack "
+                           "the others downward, meeting the fourth interval first",
              witness="canonical-remainder-witness"),
 )
 
@@ -591,6 +591,29 @@ def load_gap_contract(scale: int = 1) -> dict[str, Any]:
                             for identifier, size, start, end in rows])
 
 
+def partition_contract(weights: tuple[int, ...], *, triangle_free: bool = False) -> dict[str, Any]:
+    """Encode an even-total PARTITION instance as a load-attainment question.
+
+    See the [triangle reduction](../../docs/implementation/static-memory/structure.md#load-attainment-is-np-complete-at-deletion-number-two)
+    and [five-cycle reduction](../../docs/implementation/static-memory/structure.md#hardness-at-the-triangle-free-threshold).
+    """
+    if not weights or any(type(w) is not int or w <= 0 for w in weights) or sum(weights) % 2:
+        raise memory.CaseError("expected positive integer weights with nonzero even total")
+    h = sum(weights) // 2
+    if triangle_free:
+        if h == 1:
+            weights = tuple(2 * w for w in weights)
+            h *= 2
+        rows = [("g0", 1, 2, 4), ("g1", h, 3, 5), ("g2", h, 4, 6), ("g3", h, 2, 5),
+                ("g5", 2 * h - 1, 0, 3), ("g6", h + 1, 1, 2)]
+        rows.extend((f"x{i}", w, 5, 6) for i, w in enumerate(weights))
+        return _contract("five-cycle-partition", rows)
+    rows = [("a", 1, 0, 3), ("r", 1, 1, 4), ("b", h, 2, 5), ("p", 2 * h + 1, 0, 1)]
+    rows.extend((f"x{i}", w, 1, 2) for i, w in enumerate(weights))
+    rows.extend([("q", h + 1, 3, 4), ("s", h + 2, 4, 5)])
+    return _contract("triangle-partition", rows)
+
+
 def _refutations(case: memory.Case, optimum: int,
                  work_budget: int = ORACLE_WORK_BUDGET) -> dict[str, Any]:
     """Which contracts this family refutes, over every minimum deletion set."""
@@ -729,6 +752,8 @@ def report(source_revision: str = "unspecified",
            sweep_max_objects: int = SWEEP_MAX_OBJECTS) -> dict[str, Any]:
     """Replay scoped positive and assumption-breaking construction witnesses."""
     huge = 1 << 256
+    partition_cases = {"triangle-load-gap": ((2,), 5),
+                       "triangle-load-attained": ((1, 1), 4)}
     contracts = [
         _contract("equal-nested-disjoint", [("outer", 2, 0, 10),
                   ("equal", 3, 0, 10), ("left", 4, 1, 4), ("right", 6, 4, 9)]),
@@ -751,10 +776,13 @@ def report(source_revision: str = "unspecified",
                   ("d1", 1, 1, 4), ("d2", 1, 2, 5), ("r2", 2, 4, 6)]),
         load_gap_contract(),
         load_gap_contract(huge),
+        *(partition_contract(weights) | {"name": name}
+          for name, (weights, _) in partition_cases.items()),
     ]
     exact_cases = {"alignment-breaks-equality", "three-mutually-crossing", "crossing",
                    "bottom-block-witness", "signature-pair-small", "signature-pair-large",
-                   "band-witness", "canonical-remainder-witness", "five-cycle-load-gap"}
+                   "band-witness", "canonical-remainder-witness", "five-cycle-load-gap",
+                   *partition_cases}
     results: list[dict[str, Any]] = []
     errors: list[str] = []
     optima: dict[str, int] = {}
@@ -804,6 +832,11 @@ def report(source_revision: str = "unspecified",
                 justified = item.get("exact_justified")
                 if justified is not None and justified["span"] != optimum:
                     errors.append(f"{case.name}: justified search differs from the oracle")
+                if case.name in partition_cases:
+                    expected = partition_cases[case.name][1]
+                    if (item["deletion_dp"]["minimum"] != 2
+                            or item["charged_load_lower_bound"] != 4 or optimum != expected):
+                        errors.append(f"{case.name}: unexpected deletion, load or span")
                 if not any(o.alignment != 1 for o in case.objects):
                     item["refutations"] = _refutations(case, optimum)
                     refuted[case.name] = item["refutations"]
@@ -855,10 +888,8 @@ def report(source_revision: str = "unspecified",
             "source and admitted execution refinement to reservation intervals",
             "machine-checked agreement of this stack replay with the closed-form "
             "construction in proofs/StaticMemoryLaminar.v",
-            "exact placement for a non-bipartite crossing graph in time f(k) times a "
-            "polynomial of the binary input length, or hardness for a fixed k",
-            "whether deletion number two always attains the load; the least gap "
-            "parameter lies in {2, 3} and is exactly 3 for triangle-free crossing graphs",
+            "machine checking of the binary PARTITION reductions at both gap thresholds",
+            "complexity at those thresholds with unary extents",
             "full CHERI, bank, owner and multiple-execution constraints",
         ],
     }

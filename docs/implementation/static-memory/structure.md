@@ -7,17 +7,14 @@
 > machine-checked theorems. Each claim is labelled as a peer-reviewed citation, an
 > elementary argument proved here, a finite executable outcome, or an open question.
 
-The [baseline](baseline.md#structural-questions-left-open) leaves one
-parameterized question open: with `k` the least number of reservation intervals whose
-deletion makes the family laminar, is exact placement solvable in time `f(k)` times a
-polynomial of the binary input length, or hard for some small fixed `k`? This
-document settles the parameter itself, extends the exact solution from `k = 0` to
-every family whose crossing graph is bipartite, proves that the least deletion
-number allowing a gap is exactly three when the crossing graph is triangle-free,
-refutes four candidate decompositions
-by small witnesses at the least object counts its arguments and bounded sweeps admit,
-states what an exact algorithm structured around the deleted objects can and cannot
-rely on, and records the precise question that stays open.
+The [baseline](baseline.md#structural-questions-left-open) measures distance from
+laminar lifetimes by the fewest intervals `k` whose deletion makes the family
+laminar. Computing `k` takes polynomial time. Two stacks attain the peak load
+whenever the crossing graph is bipartite, including every case with `k <= 1`.
+Already at `k = 2`, deciding whether the load is attainable is
+[NP-complete for binary extents](#load-attainment-is-np-complete-at-deletion-number-two).
+For triangle-free crossing graphs the first possible gap is at three deletions,
+where [the same hardness holds](#hardness-at-the-triangle-free-threshold).
 
 ## Problem statement and input encoding
 
@@ -58,8 +55,7 @@ witnesses, a sweep over every small interval shape, and a seeded random sample o
 larger families. The enclosing experiment receipt binds the source bytes of the module
 and of this document. The measured figures, that is the optima, deletion numbers,
 bounds, node counts and the tallies of the sweep and the sample, live in that receipt.
-The constants in the arguments below are part of their mathematical statements;
-the receipt independently recomputes them.
+The receipt replays the finite cases. The general proofs stand separately.
 
 ## The deletion number is polynomial
 
@@ -129,7 +125,7 @@ no addresses.
 
 **Corollaries.** Deletion number at most one leaves a laminar family plus one
 object, which is a split into two laminar subfamilies, so every family with `k <= 1`
-has `OPT = L_charge`; the open question begins at `k = 2`. More generally the theorem
+has `OPT = L_charge`. More generally the theorem
 applies whenever some minimum deletion set is itself laminar, and to families with
 arbitrarily large `k` whose crossing graph happens to be bipartite. Bipartiteness is
 decided by a breadth-first two-colouring of the crossing graph; when it fails, the
@@ -147,11 +143,78 @@ compare its span with the address-enumerating oracle's optimum on seeded random
 bipartite families, and check that every non-bipartite family's certificate is a
 simple odd cycle of crossing pairs whose deletion number is at least two.
 
+## Load attainment is NP-complete at deletion number two
+
+**Theorem, proved here.** Deciding `OPT = L_charge` is NP-complete even when the
+crossing graph consists of one triangle and isolated vertices, the only endpoints
+are integers from zero through five, and no base is prescribed. In this family
+`k = 2`, since two vertices cover the triangle and one cannot. Membership in NP
+follows by guessing bases bounded by the load, checking all interfering pairs
+and computing the peak at starts. The load is at most the sum of the extents,
+so the certificate has polynomial bit length. The graph restriction is also
+checkable in polynomial time.
+
+**Reduction.** Take a nonempty list of positive binary integers `w_i` with
+sum `2h`. [Karp's PARTITION problem](https://doi.org/10.1007/978-1-4684-2001-2_9)
+asks whether a subset sums to `h`. Requiring an even total preserves hardness
+because doubling every input integer preserves the answer. Put `L = 2h + 2`
+and construct the following objects.
+
+| Object | Extent | Reservation |
+| --- | --- | --- |
+| A | 1 | `[0, 3)` |
+| R | 1 | `[1, 4)` |
+| B | `h` | `[2, 5)` |
+| P | `L - 1` | `[0, 1)` |
+| X_i for each item | `w_i` | `[1, 2)` |
+| Q | `h + 1` | `[3, 4)` |
+| S | `L - h` | `[4, 5)` |
+
+The only crossings are among A, R and B. Every other interval is a single
+tick, so it is disjoint from or contained in each interval it meets. The
+loads at ticks zero through four are `L, L, h + 2, L, L`. The construction
+uses only sums and differences of polynomial bit length and adds six objects.
+
+In span `L`, A and P tile the arena at tick zero. Reflect addresses if
+necessary so A occupies cell zero. At tick four B and S also tile the arena,
+so B must touch an edge. B overlaps A in time at tick two, forcing B to
+occupy `[h + 2, L)`. At tick three R and Q tile the remaining `[0, h + 2)`.
+R cannot occupy cell zero because it coexists with A at tick one. Hence R
+occupies cell `h + 1`. At tick one the X objects must now fill `[1, h + 1)`
+and `[h + 2, L)`, two bands of length `h`. Contiguity prevents an object
+from straddling R, so the objects in the first band give a partition.
+
+Conversely, pack each half of a partition consecutively into its band. Use
+the forced positions for A, R and B, put P at one and put Q and S at zero.
+This attains `L`. Even without a partition, span `L + 1` suffices. Keep A, P
+and S in place, put R at one and B at `h + 3`, and start both the consecutive
+list of all X objects and Q at two during their disjoint reservations.
+Thus the two possible optima of the reduction are exactly `L` and `L + 1`.
+
+An exact algorithm running in `f(k) * poly(input length)` time would therefore
+solve PARTITION in polynomial time by setting `k = 2`, even if given a minimum
+deletion set such as A and B. This excludes such an algorithm unless `P = NP`.
+The reduction uses binary extents. It proves neither strong NP-hardness nor
+a constant-factor approximation barrier.
+
+**Sharp gap witness.** Take the single item of size two. No subset sums to one,
+so the peak is four and the optimum five. In table order the bases
+`[0, 1, 4, 1, 2, 2, 0]` attain five. The two-stack theorem excludes a gap for
+smaller deletion numbers. For a positive control, two unit items have the same
+total and admit a placement at four.
+
+**Replay contract.** The structural report must replay the gap and positive
+control with both exact solvers, agree on the load and deletion number, and
+pass independent optimality checking. The focused structural tests must also
+compare the reduction with subset enumeration on small inputs, check the
+displayed bases cell by cell and check every proper subfamily of the gap
+witness for load attainment. These finite tests exercise the construction.
+The general equivalence rests on the argument above.
+
 ## A sharp gap threshold for triangle-free crossing graphs
 
 **Theorem, proved here.** Among families with a triangle-free crossing graph, the
-least deletion number permitting `OPT > L_charge` is three. For unrestricted
-crossing graphs the least such number is either two or three.
+least deletion number permitting `OPT > L_charge` is three.
 
 *Lower bound.* An odd cycle of length at least five needs at least three vertices
 to hit all its edges: each chosen vertex hits only two cycle edges. A triangle-free
@@ -201,32 +264,73 @@ number. Thus this is an infinite family at the sharp triangle-free threshold.
 both exact solvers and the independent optimality checker, and emits a binary-scale
 version. The focused tests additionally certify that every proper subfamily of the
 unit-scale witness attains its own load, with a placement checked cell by cell.
-That establishes inclusion-minimality for these specified objects and extents;
-the least object count over other families and extents is not established. The
-remaining unrestricted threshold question is exactly whether deletion number two
-always attains the load, necessarily with a triangle in its crossing graph if it
-does not. A gap at fixed deletion number is not a hardness result for that parameter.
+That establishes inclusion-minimality for these specified objects and extents.
+The least object count over other families and extents is not established.
+
+## Hardness at the triangle-free threshold
+
+**Corollary, proved here.** Deciding load attainment is NP-complete even for
+a five-cycle plus isolated vertices. Use the same PARTITION input and double
+the weights if needed to ensure `h >= 2`. Keep the intervals of the five-cycle
+witness above. Give `g0` extent one, `g1, g2, g3` extent `h` each, `g5` extent
+`2h - 1` and `g6` extent `h + 1`. Replace `g4` by the item objects of extents
+`w_i`, all with its interval `[5, 6)`. This preserves the crossing cycle and
+adds only isolated vertices. The loads from tick zero are
+`2h - 1, 3h, 3h, 2h + 1, 3h, 3h`.
+
+In span `3h`, the tiling at tick one lets us reflect to put `g5` at zero.
+At tick two the base of `g3` is either `2h - 1` or `2h`. At tick four
+three equal extents tile the arena, so this base is a multiple of `h`.
+Since `h >= 2`, it is `2h`, with `g0` at `2h - 1`. At tick four `g1`
+must start at zero or `h`. The latter would overlap `g0` at tick three,
+so `g1` starts at zero and `g2` at `h`. At tick five `g2` therefore
+separates two length-`h` bands for the items. As before, a partition is
+necessary and sufficient. In the reverse direction use these bases, put
+`g6` at `2h - 1` and pack the two halves consecutively in the outer bands.
+Membership in NP and polynomial bit cost follow as in the triangle case.
+Focused tests must compare these instances with subset enumeration too.
+
+Both reductions extend to any larger fixed deletion number by adding
+disjoint time blocks, each containing one pair of crossing unit objects.
+Each block increases the minimum vertex cover by one and fits within the
+existing load independently. This preserves the answer and creates no
+triangle in the five-cycle construction.
 
 ## Decompositions refuted by small witnesses
 
 Each contract below is a natural way to reduce placement to the deleted objects and
-the laminar remainder. Each is stated so that a single family can refute it, is
-evaluated by [`decomposition_values`](../../../tools/vos/static_memory_structure.py)
-for every minimum deletion set of that family, and is refuted by a named contract in
-the report whose optimum the existing exact oracle establishes and independently
-replays. The stated object count is the least at which the contract is known to fail:
-for each smaller count the table gives either an argument that no family of that size
-can refute the contract or the bounded sweep that found none, the module's `CONTRACTS`
-table repeats that reasoning, and the report's sweep fails if it ever finds a
-refutation below the stated count. Where the reasoning is a bounded sweep, a family
-outside its extent bound could still fail the contract at the smaller count.
+the laminar remainder. [`decomposition_values`](../../../tools/vos/static_memory_structure.py)
+evaluates each proposal for every minimum deletion set of each witness.
+An independent checker replays the exact oracle's optima. The table gives the
+least object count at which each contract fails,
+using the larger family for a pair. The report's sweep independently checks for
+smaller refutations in its bounded domain.
 
 | Contract | Statement | Fails at | Why not earlier |
 | --- | --- | --- | --- |
 | `bottom-block` | For some minimum deletion set, placing the deleted objects optimally on their own at the origin and stacking the laminar remainder above that block is optimal | three objects | Two objects with `k = 1` cross, so they coexist and every placement spans both extents |
-| `signature` | The optimal span is a function of the remainder's charged load and the multiset of deleted extents | a pair of families with three and two objects | With two objects the span is the sum of both extents, which the signature determines |
+| `signature` | The optimal span is a function of the remainder's charged load and the multiset of deleted extents | a pair of families with three and two objects | With no deletion the load determines the span. A crossing pair must coexist, so its span is the remainder load plus the deleted extent |
 | `band` | For some minimum deletion set, the optimum is the larger of the load and the deleted objects' own optimal span plus the remainder's largest load during their lifetimes | four objects | `k <= 1` is settled by the two-stack theorem; the only three-object family with `k = 2` is three mutually crossing intervals, which share an instant, so every stack of them is optimal |
-| `canonical-remainder` | For some minimum deletion set, the constructor's placement of the remainder at the origin extends to an optimal placement by choosing bases for the deleted objects alone | five objects | A laminar deletion set is handled by the two-stack theorem, the only three-object crossing graph without one is a triangle whose intervals share an instant, and the slow test's sweep exhausts every four-object shape with extents at most two |
+| `canonical-remainder` | For some minimum deletion set, the constructor's placement of the remainder at the origin extends to an optimal placement by choosing bases for the deleted objects alone | five objects | The argument below covers all extents on at most four objects |
+
+**Canonical remainder with at most four objects.** A laminar
+minimum deletion set works by the two-stack theorem. A bipartite graph on at
+most four vertices has such a set. If its minimum cover has size two, the two
+colour classes must each have size two, since either class is itself a cover.
+A smaller minimum cover is already laminar.
+
+A non-bipartite graph on at most four vertices contains a
+triangle of crossing intervals, which share an instant. If every pair of
+objects overlaps, they all share an instant by taking the latest start, and
+any minimum deletion set can be stacked above its canonical remainder.
+
+In the remaining case the fourth object X is disjoint from a triangle member
+T. Keep X and T at the origin and delete the other two triangle members.
+This cover is minimum because of the triangle. Stack the two deleted objects
+down from the load, putting the ones that overlap X first. Both fit above T
+by the common instant of the triangle. Those overlapping X fit above X because
+together with X they too intersect pairwise and share an instant. Thus the
+canonical placement extends at the load, for arbitrary positive extents.
 
 The witnesses, with intervals written `[start, reuse)` and unit extents unless stated:
 
@@ -275,9 +379,7 @@ would be a candidate counterexample that the receipt records with the oracle's r
 The sample reaches non-bipartite families with deletion number at least two and
 contains no family above its load; that is finite evidence about the sampled families
 and nothing more. The named five-cycle witness above is outside those sampled
-families and establishes a gap at deletion number three. Thus the sample cannot
-support a universal load-attainment conjecture. Whether `k = 2` forces
-`OPT = L_charge` remains open.
+families, as is the triangle witness at deletion number two.
 
 ## An exact search without address enumeration
 
@@ -338,18 +440,23 @@ behaviour, and solve the canonical-remainder witness by search at its load. They
 also compare common-scaled gap families through binary magnitudes, capacities
 between lattice points and budget cutoffs against the unit-scale result.
 
-## Why this is not yet a parameterized algorithm
+## Limits of fixing deleted objects first
 
-An algorithm parameterized by the deleted objects would fix their bases from a small
-candidate set and then place the laminar remainder around them. Two facts proved
-here show what such a scheme cannot assume.
+One approach would fix the deleted objects' bases from a small candidate set
+and then place the laminar remainder around them. Two facts clarify the limits
+of this approach.
 
 **Candidate bases are subset sums.** In a left-justified optimal placement each
 deleted object rests on a chain of supporting objects, so its base is a sum of extents
-along that chain. The chain may run through remainder objects, and the number of
-distinct sums is bounded by the number of subsets of the family, not by any function
-of `k`. Left-justification alone therefore does not yield a candidate set of size
-`f(k)` times a polynomial.
+along that chain. Even at `k = 1` there can be exponentially many such bases.
+Give `m >= 2` objects the same lifetime `[0, 2)` and extents
+`1, 2, ..., 2^(m-1)` in powers of two. One unit object with lifetime `[1, 3)`
+crosses all of them and is the unique minimum deletion set. All objects
+coexist, so every consecutive stack in any order is left-justified and
+optimal. Choosing the subset below the unit object realizes all `2^m` bases
+from zero through `2^m - 1` in an instance of polynomial bit length in `m`.
+This rules out enumerating all such bases efficiently. The two-stack
+construction still finds one optimum directly.
 
 **The remainder around fixed obstacles is hard, proved here by reduction.** Given
 positive integers `w_1, ..., w_n` with even sum `S`, PARTITION asks whether some subset
@@ -373,31 +480,24 @@ subproblem cannot serve as a polynomial oracle for arbitrary candidate bases; a
 parameterized algorithm of this shape must restrict the candidates and prove the
 remainder tractable for those candidates together.
 
-**The blocking sub-question, stated precisely.** Does every instance admit an
-optimal placement in which each deleted object's base lies in a set of size at most
-`f(k)` times a polynomial of `n`, computable in polynomial time, such that placing
-the laminar remainder around deleted objects fixed at any of those bases is
-polynomial? The two facts above refute the naive answers to each half separately.
-The smallest open case is `k = 2` with the two deleted objects crossing each other
-and the crossing graph containing a triangle; the canonical-remainder witness is
-such a family, its optimum is its load, and the finite sweeps found no such family
-whose optimum exceeds its load. No fixed-parameter tractability and no hardness for
-any fixed `k` is claimed here.
+**Consequence for candidate sets.** Suppose one could compute in polynomial
+time a polynomial-size list of bases per deleted object covering some optimum
+and solve the remainder in polynomial time at each candidate combination.
+At `k = 2`, enumerating all pairs would decide load attainment in polynomial
+time. The [unrestricted-base reduction](#load-attainment-is-np-complete-at-deletion-number-two)
+therefore excludes these joint guarantees unless `P = NP`.
 
 ## Research handoff for the open structural proofs
 
-The survey's [near-laminar and deletion-number-two questions](../../background/open-math-conjectures.md#project-specific-questions-not-established-named-conjectures)
+The survey's [near-laminar results](../../background/open-math-conjectures.md#project-specific-questions-not-established-named-conjectures)
 refer to the exact binary-encoded model above. The next mechanization can state
 the deletion recurrence, two-stack placement and left-justification lemmas against
 that model, with the executable recurrence and candidate checker as separate
 refinement targets. The existing laminar theorem and load-gap witness are proof
 inputs; they do not establish these additional arguments by analogy.
 
-For `k = 2`, focus the unresolved equality question on crossing graphs containing
-a triangle and distinguish a checked gap witness from a proof of hardness. For
-the broader parameterized question, any algorithmic claim must bound work in
-binary input length, not in the numerical address span; the extent-gcd search
-does not already provide that bound. Useful proof tests retain equal endpoints,
+For `k = 2`, a mechanization should prove both directions of the PARTITION
+reduction and bound the construction's bit cost. Useful proof tests retain equal endpoints,
 adjacency, binary-scaled extents, the noncanonical-remainder witness and the
 triangle-free `k = 3` gap. An extension to alignment or pinned bases starts a
 separate statement and retains the existing constrained-base counterexamples.
@@ -405,11 +505,7 @@ This handoff changes none of the research item's open status.
 
 ## What remains open
 
-- The parameterized question for `k >= 2` with a non-bipartite crossing graph, in
-  either direction, as stated above.
-- Whether `k = 2` forces equality. The least deletion number of a family with
-  `OPT > L_charge` lies in `{2, 3}` and is exactly three for triangle-free crossing
-  graphs, as proved above.
+- The complexity for unary extents at the two thresholds.
 - A machine-checked statement of the deletion-number recurrence, the two-stack
   theorem and the left-justification lemma; the arguments here are human-readable.
 - Every extension the baseline names: non-unit alignment, restricted positions,
@@ -421,6 +517,5 @@ This handoff changes none of the research item's open status.
 
 The [research agenda's structural item](../../background/static-memory-research.md#research-todo-list)
 remains open under its full acceptance conditions; this document supplies the
-polynomial parameter, the bipartite extension, the sharp triangle-free gap threshold,
-the refutations and the exact search over the extent-gcd lattice, and names the
-question it does not answer.
+polynomial parameter, the bipartite extension, both sharp gap thresholds,
+the binary hardness reduction, refutations and exact search over the extent-gcd lattice.
