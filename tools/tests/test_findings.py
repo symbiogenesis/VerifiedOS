@@ -2,9 +2,10 @@
 """Unit tests for [`vos/findings.py`](../vos/findings.py) register parsing, note blocks, and cross-checks."""
 
 from typing import Final
+from unittest.mock import patch
 
 from tests.harness import Case, ensure
-from vos import findings
+from vos import corpus, findings
 
 # The register side: a fenced template above two entries, one counted and one in
 # prose, the second restating the first. Every property line the parse reads is
@@ -85,6 +86,31 @@ def _parse_entries() -> None:
            f"the prose entry read wrongly: {second}")
     ensure(first.line == 9 and second.line == 13,
            f"an entry must know its own line, got {first.line} and {second.line}")
+
+
+def _shared_markdown_structure() -> None:
+    for text, name in ((_REGISTER, findings.REGISTER), (_PLAN, findings.PLAN), (_LOG, findings.LOG)):
+        corpus.from_text(text, name)
+    parser = corpus._markdown()
+    with patch.object(parser, "parse", wraps=parser.parse) as parse:
+        findings.parse(_REGISTER)
+        read = findings.plan(_PLAN, _LOG)
+        findings.shapes(_PLAN, read)
+        ensure(parse.call_count == 0, "unchanged LF documents already have structural readings")
+    changed = _LOG + "\n~~~\n### Hidden\n"
+    ensure("Hidden" not in findings.plan(_PLAN, changed).log_items, "unclosed fences extend to EOF")
+    ensure("Hidden" in findings.plan(_PLAN, changed.replace("~~~", "abc")).log_items,
+           "a same-size edit must change the visible heading set")
+
+
+def _fence_boundaries() -> None:
+    for body in ("", "~~~", "~~~\ncode", "> ```\n> # quoted", "- text\n\n      indented", "~~~\n  "):
+        for ending in ("", "\n", "\n\n", "\r\n"):
+            text = body + ending
+            lines = text.split("\n")
+            expected = ["" if fenced else line
+                        for line, fenced in zip(lines, corpus.fence_lines(lines), strict=True)]
+            ensure(findings._unfenced(text) == expected, f"changed physical lines for {text!r}")
 
 
 def _fenced_template_is_not_an_entry() -> None:
@@ -372,6 +398,8 @@ def cases() -> list[Case]:
     return [
         Case("unpriced-archives", _unpriced_archives),
         Case("parse-entries", _parse_entries),
+        Case("shared-markdown-structure", _shared_markdown_structure),
+        Case("fence-boundaries", _fence_boundaries),
         Case("fenced-template-is-not-an-entry", _fenced_template_is_not_an_entry),
         Case("absent-register", _absent_register),
         Case("malformed-entries", _malformed_entries),
