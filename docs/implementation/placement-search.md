@@ -154,8 +154,10 @@ constraints, and both leave the existing candidate checker and Q27a
 disposition in force. These are optional research comparisons, not added
 acceptance deliverables or a credited capacity improvement.
 
-The existing two-stack construction for bipartite crossing graphs is a direct
-producer lead before the unresolved general parameterized problem. The
+The two-stack construction for bipartite crossing graphs gives an exact
+producer on that subset. [Hardness at two deletions](static-memory/structure.md#load-attainment-is-np-complete-at-deletion-number-two)
+rules out relying on small deletion number alone for efficient exact placement
+with binary extents unless `P = NP`. The
 [portable adapter contract](portable-memory-planner.md) recognizes one pool,
 unit alignment, one interval per object, and no reservations, aliases, pinning
 or extra conflicts. Preserve its half-open endpoint convention; check every

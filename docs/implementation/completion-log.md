@@ -5232,8 +5232,8 @@ all-executions proofs remain open. [Reclamation disposition](static-memory/recla
 **Original landing tier** · unrecorded
 
 The structural argument excludes a packing gap below deletion number three in
-triangle-free crossing graphs. The five-cycle witness attains the threshold. The
-unrestricted threshold remains either two or three. [Threshold proof](static-memory/structure.md#a-sharp-gap-threshold-for-triangle-free-crossing-graphs)
+triangle-free crossing graphs. The five-cycle witness attains the threshold.
+[Threshold proof](static-memory/structure.md#a-sharp-gap-threshold-for-triangle-free-crossing-graphs)
 
 ### Replay the explicit gap witness with independent feasibility and optimality checks
 
@@ -5252,7 +5252,7 @@ over other families remains open. [Witness replay](static-memory/structure.md#a-
 
 The lattice argument justifies exact search on extent-gcd coordinates. Focused
 checks cover common scaling, capacities between lattice points and incomplete
-searches. Parameterized complexity remains open. [Lattice lemma and exact search](static-memory/structure.md#an-exact-search-without-address-enumeration)
+searches. [Lattice lemma and exact search](static-memory/structure.md#an-exact-search-without-address-enumeration)
 
 ### Validate the local research inventory and registered-action replay
 
