@@ -418,6 +418,34 @@ def _parallel_fallback_stops_speculative_work() -> None:
                    "complete serial replay must own integrity after the first known fallback")
 
 
+def _byte_only_workers_need_no_text_replay() -> None:
+    # Split every kind of byte match across chunk or gzip member boundaries.
+    glyphs = ("é".encode(),)
+    sensitive, folded = (b"Raw",), (b"fold",)
+    raw = b"xxxRaw\r\nxxxfOLD" + glyphs[0] + b"\xff"
+    blob = gzip.compress(raw[:4]) + gzip.compress(raw[4:])
+    expected = retained._prescan_sequential(blob, (), sensitive, folded, glyphs=glyphs)
+    broken = blob + gzip.compress(b"bad tail")[:-4]
+    try:
+        retained._prescan_sequential(broken, (), sensitive, folded, glyphs=glyphs)
+    except (OSError, EOFError, ValueError) as error:
+        refusal = type(error), str(error)
+    else:
+        raise AssertionError("the fixture must end with a corrupt gzip member")
+    with (patch.dict(os.environ, {"VOS_RETAINED_WORKERS": "2"}),
+          patch.object(retained, "_PARALLEL_MIN_BYTES", 1),
+          patch.object(retained, "_PARALLEL_CHUNK", 4),
+          patch.object(retained, "_prescan_sequential", side_effect=AssertionError("unexpected replay"))):
+        ensure(retained.prescan(blob, (), sensitive, folded, glyphs=glyphs) == expected,
+               "byte-only workers lost a match or tried to decode text")
+        try:
+            retained.prescan(broken, (), sensitive, folded, glyphs=glyphs)
+        except (OSError, EOFError, ValueError) as error:
+            ensure((type(error), str(error)) == refusal, "cleanup masked the gzip refusal")
+        else:
+            raise AssertionError("byte-only workers accepted a corrupt later member")
+
+
 def _sparse_pin_candidates_preserve_all_sites() -> None:
     named = _names()
     names = tuple(needle for needle, _, _ in named)
@@ -507,6 +535,11 @@ def _glyph_candidates_cover_chunks_and_share_facts() -> None:
             ensure([(rel, lines) for rel, lines in actual_damage if lines]
                    == [(rel, lines) for rel, lines in expected_damage if lines],
                    "shared glyph candidate facts must preserve all exact damage locations")
+            focused = replace(ctx, target_rule="K-41")
+            with patch.object(retained.Cache, "prescan_many", side_effect=AssertionError("eager batch")):
+                ensure(list(glyphs._texts(focused)) == actual, "focused glyphs changed candidate text")
+            ensure(not focused.archives._entries and list(focused.archives._plans) == [((), (), (), markers)],
+                   "focused glyph scans must neither keep blobs nor search pins or lineage")
 
 
 def _checks_preserve_results_and_refresh_bytes() -> None:
@@ -517,6 +550,8 @@ def _checks_preserve_results_and_refresh_bytes() -> None:
         found = corpus.load(root)
         ctx = Context(root=root, corpus=found, reg=read_register(found),
                       art=read_artifacts(found), rep=Reporter())
+        pin_ctx = replace(ctx, target_rule="K-81")
+        interim_ctx = replace(ctx, target_rule="K-114")
         values = [gzip.compress(b"ordinary text\n"),
                   gzip.compress(b"core 123abcd\r\nresting on HACL*\r\n"),
                   gzip.compress("İ core 123abcd\nF⋆\n".encode()),
@@ -540,6 +575,14 @@ def _checks_preserve_results_and_refresh_bytes() -> None:
             ensure(sites(actual_pins) == sites(expected_pins), "archive pin decisions changed")
             ensure(actual_interims == expected_interims,
                    "archive lineage decisions or complete diagnostics changed")
+            ensure(sites(list(pin_checks._sources(pin_ctx, named))) == sites(expected_pins),
+                   "focused pin decisions changed")
+            ensure(interims.scan(interim_ctx, {}) == expected_interims,
+                   "focused lineage decisions or complete diagnostics changed")
+        ensure(not pin_ctx.archives._entries and not interim_ctx.archives._entries,
+               "focused archive scans retained blobs after use")
+        ensure(list(pin_ctx.archives._plans) == [(tuple(n for n, _, _ in named), (), (), ())],
+               "a focused pin scan searched for unrelated lineage or glyph candidates")
 
 
 def cases() -> list[Case]:
@@ -554,6 +597,7 @@ def cases() -> list[Case]:
             Case("both-archive-routes-honor-worker-budget", _both_archive_routes_honor_worker_budget),
             Case("archive-workers-reuse-the-prepared-matchers", _archive_workers_reuse_the_prepared_matchers),
             Case("parallel-fallback-stops-speculative-work", _parallel_fallback_stops_speculative_work),
+            Case("byte-only-workers-need-no-text-replay", _byte_only_workers_need_no_text_replay),
             Case("sparse-pin-candidates-preserve-all-sites", _sparse_pin_candidates_preserve_all_sites),
             Case("glyph-candidates-cover-chunks-and-share-facts", _glyph_candidates_cover_chunks_and_share_facts),
             Case("checks-preserve-results-and-refresh-bytes", _checks_preserve_results_and_refresh_bytes)]

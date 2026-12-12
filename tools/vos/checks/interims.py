@@ -24,7 +24,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, cast
 
 from vos import findings as plan_mod
-from vos import literalsearch, retained, sailbundle
+from vos import literalsearch, sailbundle
 from vos import pins as pins_mod
 from vos.corpus import COMPRESSED_EVIDENCE, HEADING_RE, UNREAD_PREFIX, Document, from_text
 from vos.corpus import gzip_contents as _gzip_contents
@@ -529,9 +529,8 @@ def scan(ctx: Context, excluded: dict[str, str], snapshots: bool = False) -> Sca
                 continue
         if rel.startswith(COMPRESSED_EVIDENCE) and rel.endswith(".gz"):
             try:
-                cache = cast(retained.Cache, ctx.shared.setdefault("retained_scan", retained.Cache()))
                 try:
-                    facts = cache.scan(rel, blob, (), sensitive, folded)
+                    facts = ctx.archives.scan(rel, blob, (), sensitive, folded)
                 except OSError, EOFError, ValueError, zlib.error:
                     # Preserve the original decoder's exact refusal message and
                     # complete positive-candidate diagnostics on every fallback.

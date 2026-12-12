@@ -24,7 +24,7 @@ from collections.abc import Callable, Iterator
 from typing import TYPE_CHECKING, cast
 
 from vos import corpus as corpus_mod
-from vos import devtools, literalsearch, retained, rtl_width
+from vos import devtools, literalsearch, rtl_width
 from vos import pins as pins_mod
 from vos.checks import generated
 from vos.checks.interims import archive_needles
@@ -380,7 +380,8 @@ def _sources(ctx: Context, named: list[tuple[str, str, pins_mod.Pin]]) -> Iterat
         yield rel, text, []
 
     names_tuple = tuple(needle for needle, _, _ in named)
-    sensitive, folded = archive_needles()
+    cache = ctx.archives
+    sensitive, folded = archive_needles() if cache.shared else ((), ())
     minimal = literalsearch.minimal_substrings(names_tuple)
     minimal_ascii = all(needle.isascii() for needle in minimal)
     minimal_bytes = tuple(needle.encode("ascii") for needle in minimal) if minimal_ascii else ()
@@ -396,7 +397,6 @@ def _sources(ctx: Context, named: list[tuple[str, str, pins_mod.Pin]]) -> Iterat
                 # Static parser inputs, not a decision from the later rule group.
                 # Sharing them keeps the archive's candidate facts in one pass.
                 blob = (ctx.root / rel).read_bytes()
-                cache = cast(retained.Cache, ctx.shared.setdefault("retained_scan", retained.Cache()))
                 try:
                     facts = cache.scan(rel, blob, names_tuple, sensitive, folded)
                 except OSError, EOFError, ValueError, zlib.error:

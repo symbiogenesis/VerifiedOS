@@ -10,9 +10,9 @@ before scanning. `K-41` is never auto-repaired.
 import re
 import zlib
 from collections.abc import Iterable, Iterator
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
 
-from vos import corpus, pins, retained
+from vos import corpus, pins
 from vos.report import sites
 
 from .interims import archive_needles
@@ -77,16 +77,17 @@ def _texts(ctx: Context) -> Iterator[tuple[str, str]]:
     here, and a file that will not decode as UTF-8 is skipped: it is not text, so
     the fault below is not a thing that could be said about it.
     """
-    names: tuple[str, ...] | None = None
-    sensitive, folded = archive_needles()
+    cache = ctx.archives
     glyph_needles = tuple(mark.encode("utf-8") for mark in MOJIBAKE_MARKS)
-    gz_files = [rel for rel in ctx.corpus.tracked
-                if rel.startswith(corpus.COMPRESSED_EVIDENCE) and rel.endswith(".gz")]
     gz_blobs: dict[str, bytes] = {}
-    if gz_files:
-        names = tuple(needle for needle, _, _ in
-                      pins.spellings(pins.read_record(ctx.text(pins.RECORD)).rows))
-        cache = cast(retained.Cache, ctx.shared.setdefault("retained_scan", retained.Cache()))
+    names: tuple[str, ...] = ()
+    sensitive, folded = archive_needles() if cache.shared else ((), ())
+    if cache.shared:
+        gz_files = [rel for rel in ctx.corpus.tracked
+                    if rel.startswith(corpus.COMPRESSED_EVIDENCE) and rel.endswith(".gz")]
+        if gz_files:
+            names = tuple(needle for needle, _, _ in
+                          pins.spellings(pins.read_record(ctx.text(pins.RECORD)).rows))
         if len(gz_files) > 1:
             for rel in gz_files:
                 try:
@@ -105,10 +106,6 @@ def _texts(ctx: Context) -> Iterator[tuple[str, str]]:
                 blob = gz_blobs.pop(rel, None)
                 if blob is None:
                     blob = (ctx.root / rel).read_bytes()
-                if names is None:
-                    names = tuple(needle for needle, _, _ in
-                                  pins.spellings(pins.read_record(ctx.text(pins.RECORD)).rows))
-                cache = cast(retained.Cache, ctx.shared.setdefault("retained_scan", retained.Cache()))
                 try:
                     facts = cache.scan(rel, blob, names, sensitive, folded, glyphs=glyph_needles)
                 except OSError, EOFError, ValueError, zlib.error:
