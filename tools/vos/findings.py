@@ -118,8 +118,13 @@ class Plan:
 def _unfenced(text: str) -> list[str]:
     """Return lines of `text` with fenced code blocks blanked out to preserve line numbers."""
     lines = text.split("\n")
-    return ["" if fenced else line
-            for line, fenced in zip(lines, fence_lines(lines), strict=True)]
+    # Match the corpus parser's input for LF text ending in a nonblank line.
+    # Its last newline terminates that line. Keep the split sentinel for callers.
+    if len(lines) > 1 and not lines[-1] and lines[-2].strip() and "\r" not in text:
+        mask = fence_lines(lines[:-1]) + [False]
+    else:
+        mask = fence_lines(lines)
+    return ["" if fenced else line for line, fenced in zip(lines, mask, strict=True)]
 
 
 def _head(label: str) -> str:
@@ -128,7 +133,10 @@ def _head(label: str) -> str:
 
 def archived_items(text: str) -> tuple[list[ArchivedItem], list[str]]:
     """Read the status and any estimate under each archived log heading."""
-    lines = _unfenced(text)
+    return _archived_items(_unfenced(text))
+
+
+def _archived_items(lines: list[str]) -> tuple[list[ArchivedItem], list[str]]:
     headings = [i for i, line in enumerate(lines) if line.startswith("#")]
     labels = Counter(_head(match.group("label")) for i in headings
                      if (match := _LOG_ITEM_RE.fullmatch(lines[i])) is not None)
@@ -232,7 +240,8 @@ def _block_size(lines: list[str], start: int, indent: int) -> int:
     """Count direct child bullets under the findings block header at `lines[start]`."""
     size = 0
     depth = -1
-    for line in lines[start + 1:]:
+    for i in range(start + 1, len(lines)):
+        line = lines[i]
         if not line.strip():
             continue
         bullet = _BULLET_RE.match(line)
@@ -298,7 +307,7 @@ def plan(text: str, log: str = "") -> Plan:
                 read.log_items.add(label)
                 read.log_anchors.setdefault(label, slug(head.group("label")))
         read.blocks.extend(_blocks(LOG, log_lines, log_at))
-        archived, read.archive_findings = archived_items(log)
+        archived, read.archive_findings = _archived_items(log_lines)
         for item in archived:
             label = _head(item.label)
             if label in read.items:
