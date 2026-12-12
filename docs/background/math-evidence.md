@@ -18,12 +18,13 @@ This validates metadata and finite host/reference behavior. It supplies no theor
 | [Exact finite Fourier transforms](#finite-fourier) | source inspection | await workload | 2026-11-25 |
 | [Forced three-dimensional Navier–Stokes breakdown](#forced-navier-stokes) | supplied replay | await workload | 2026-11-25 |
 | [Integer multiplication on tapes and earlier constructions](#integer109) | source inspection | await workload | 2026-11-25 |
+| [Undirected multiple-unicast counterexample](#li-li) | independent replay | await workload | 2026-12-12 |
 | [Deterministic linear-time minimum spanning tree](#linear-mst) | source inspection | await workload | 2026-11-27 |
 | [Family 103 logspace derandomization formalization](#logspace103) | source inspection | await workload | 2026-10-20 |
 | [Exact matrix exponents and element-distinctness circuit bounds](#matrix-exponent) | source inspection | await workload | 2026-12-04 |
 | [Quasi-polynomial quantum algorithms for module lattices](#module-lattice-quantum) | source inspection | monitor security | 2026-11-30 |
-| [Finite rank of three-by-three multiplication](#rank-three) | source inspection | await workload | 2026-11-25 |
-| [Finite 48-product matrix multiplication](#rank48) | independent replay | await workload | 2026-10-20 |
+| [Finite rank of three-by-three multiplication](#rank-three) | source inspection | await workload | 2026-12-12 |
+| [Finite 48-product matrix multiplication](#rank48) | independent replay | await workload | 2026-12-12 |
 | [Strongly polynomial rational LP and polytope diameter](#rational-lp) | source inspection | await workload | 2026-11-25 |
 | [Real-input 3SUM and all-pairs shortest paths](#real-sum-paths) | source inspection | await workload | 2026-11-25 |
 | [Shortest-path implementation evidence scope](#shortest-path) | source inspection | await workload | 2026-10-20 |
@@ -317,6 +318,27 @@ Local evidence: [docs/background/open-math-conjectures.md#optimal-bit-complexity
 
 Next action: Identify a large exact-arithmetic workload and compare complete finite time and storage with simpler algorithms. Before proof reuse, replay the selected machine statement and its assumptions and justify the mapping to target limbs.
 
+## Undirected multiple-unicast counterexample <a id="li-li"></a>
+
+The Braverman–He graph admits a causal linear code over F9 with supremal common rate at least one. Every fractional routing has common rate at most 147/157.
+
+Evidence stage: **independent replay**. Disposition: **await workload**. Inspected: 2026-12-12.
+
+Selected sources:
+
+- [arxiv](https://arxiv.org/html/2610.10108v1); identity `2610.10108v1`.
+
+Assumptions and exclusions:
+
+- The finite check reproduced all 157 basis outputs, distance five for each demand and one transmission per physical edge. Zeroing edge 0 broke decoding.
+- The common-rate comparison assumes independent sessions, pipelining and unit undirected capacities shared by both directions. It gives no forwarding authority, schedule or bound on finite startup costs for the ensemble.
+
+Consumer: [docs/assurance/proof-reuse/protocols.md#research-handoff-for-future-communication-proofs](../assurance/proof-reuse/protocols.md#research-handoff-for-future-communication-proofs). Owner: Q23d ensemble schedule admission and Q23h rate qualification.
+
+Local evidence: [docs/background/open-math-conjectures.md#li-li-undirected-multiple-unicast-conjecture](open-math-conjectures.md#li-li-undirected-multiple-unicast-conjecture).
+
+Next action: For a proposed multi-hop workload, check that the topology and capacities match, then compare legal routing and coding schedules including buffering, authentication and startup.
+
 ## Deterministic linear-time minimum spanning tree <a id="linear-mst"></a>
 
 Khanna, Putterman and Song claim deterministic comparison complexity T*(m,n) = O(m) for minimum spanning forests, yielding a uniform deterministic O(m) time MST algorithm on connected undirected multigraphs (O(m+n) for MSF) in the RAM and pointer-machine models via Pettie and Ramachandran's 2002 reduction.
@@ -409,17 +431,19 @@ Next action: At release or parameter amendment, check revisions and related atta
 
 ## Finite rank of three-by-three multiplication <a id="rank-three"></a>
 
-Tomar reports exact tensor rank 23 for 3-by-3 multiplication over F2. Reduction mod two and Laderman’s integral construction give the same optimum for integer-coefficient bilinear schemes.
+Tomar reports exact tensor rank 23 for 3-by-3 multiplication over F2. Reduction modulo two and Laderman's construction give the same optimum for integers and for rational coefficients with odd denominators. Ivanov reports a lower bound of 21 over every field, leaving rational rank between 21 and 23.
 
-Evidence stage: **source inspection**. Disposition: **await workload**. Inspected: 2026-11-25.
+Evidence stage: **source inspection**. Disposition: **await workload**. Inspected: 2026-12-12.
 
 Selected sources:
 
 - [arxiv](https://arxiv.org/abs/2610.11823v3); identity `2610.11823v3`.
+- [git](https://github.com/AIV5/mmrank21/blob/cb1557b7ea80ea66fae4714628663d8c1df7a48d/Solution.lean); identity `cb1557b7ea80ea66fae4714628663d8c1df7a48d`.
 
 Assumptions and exclusions:
 
-- The conclusion for integral coefficients does not extend to rational formulas containing denominators divisible by two. The reported kernel-only proof was not replayed here.
+- Reduction modulo two fails for coefficients with even denominators in lowest terms. The field-independent lower bound concerns exact bilinear schemes. Border rank and general circuit complexity require separate arguments.
+- The external Lean proofs and their transitive assumptions have not been independently replayed here.
 
 Consumer: [docs/implementation/contracts/compute-semantic.md#arithmetic-research-handoff](../implementation/contracts/compute-semantic.md#arithmetic-research-handoff). Owner: Q30g finite exact kernel comparisons.
 
@@ -431,7 +455,7 @@ Next action: Use a concrete domain and shape when comparing a rank-23 block agai
 
 The selected v2 ordinary-basis 4-by-4 construction has 48 products and 204 other operations, with plain recursive leading coefficient 59/8. The retained independent exact replay checks the finite bilinear identity and ordinary-basis straight-line program, including rejection of corrupted inputs.
 
-Evidence stage: **independent replay**. Disposition: **await workload**. Inspected: 2026-10-20.
+Evidence stage: **independent replay**. Disposition: **await workload**. Inspected: 2026-12-12.
 
 Selected sources:
 
@@ -646,7 +670,7 @@ Sorted reference payload SHA-256: `23b690105f12b96f3ef7a997cf508a5b775e70bcaf077
 | [tools/uv.lock](../../tools/uv.lock) | `8ad59cd4d00edb194f341f0ce93ee63e9e35ce7a2b7b088541a9797dafd0cc3d` |
 | [tools/vos/composer.py](../../tools/vos/composer.py) | `149a1e4ed115698ad731322b07023df9520f5c8fa0aad3d377e69a6316a89f17` |
 | [proofs/HandlerGraph.v](../../proofs/HandlerGraph.v) | `55c6d8415eebf9b84c36cc51e084d12d3daa016ed893ba3446f56c5c711274d3` |
-| [tools/vos/math_evidence.py](../../tools/vos/math_evidence.py) | `3f8239091e124265ef71aa1c984d146374fa58b361aabd29553ea00a0041c64c` |
+| [tools/vos/math_evidence.py](../../tools/vos/math_evidence.py) | `19f0b7fe330a71d19d9fb794118681fef167c5b82627d3adde8716c09f2f2dfc` |
 | [tools/vos/__init__.py](../../tools/vos/__init__.py) | `f4bf65b676335680ed2e74c496374a83a2d37380cb6bc32a0af94d192c788e36` |
 | [tools/vos/atomic.py](../../tools/vos/atomic.py) | `384e706e945f8cead1e1b3791f916f6e7f8783a7497c17dd3a551a765e670471` |
 | [tools/vos/copy_package_sources.py](../../tools/vos/copy_package_sources.py) | `56c485b22965d08be561ec09906059da62bfea2f242c7a50326ec5246b6aa092` |

@@ -86,7 +86,7 @@
           "identity": "c379f291329b834bbcd10607daed735048a817a9"
         }
       ],
-      "inspected": "2026-10-20",
+      "inspected": "2026-12-12",
       "stage": "independent replay",
       "assumptions": [
         "The independent replay is restricted to the exact finite ordinary-basis identity and its 204-operation program; it is not a replay of alternative-basis recurrences or a universal theorem in a prover.",
@@ -644,18 +644,24 @@
     {
       "id": "rank-three",
       "title": "Finite rank of three-by-three multiplication",
-      "claim": "Tomar reports exact tensor rank 23 for 3-by-3 multiplication over F2. Reduction mod two and Laderman\u2019s integral construction give the same optimum for integer-coefficient bilinear schemes.",
+      "claim": "Tomar reports exact tensor rank 23 for 3-by-3 multiplication over F2. Reduction modulo two and Laderman's construction give the same optimum for integers and for rational coefficients with odd denominators. Ivanov reports a lower bound of 21 over every field, leaving rational rank between 21 and 23.",
       "sources": [
         {
           "url": "https://arxiv.org/abs/2610.11823v3",
           "kind": "arxiv",
           "identity": "2610.11823v3"
+        },
+        {
+          "url": "https://github.com/AIV5/mmrank21/blob/cb1557b7ea80ea66fae4714628663d8c1df7a48d/Solution.lean",
+          "kind": "git",
+          "identity": "cb1557b7ea80ea66fae4714628663d8c1df7a48d"
         }
       ],
-      "inspected": "2026-11-25",
+      "inspected": "2026-12-12",
       "stage": "source inspection",
       "assumptions": [
-        "The conclusion for integral coefficients does not extend to rational formulas containing denominators divisible by two. The reported kernel-only proof was not replayed here."
+        "Reduction modulo two fails for coefficients with even denominators in lowest terms. The field-independent lower bound concerns exact bilinear schemes. Border rank and general circuit complexity require separate arguments.",
+        "The external Lean proofs and their transitive assumptions have not been independently replayed here."
       ],
       "consumer": {
         "artifact": "docs/implementation/contracts/compute-semantic.md#arithmetic-research-handoff",
@@ -770,6 +776,33 @@
       "evidence": [
         "docs/background/open-math-conjectures.md#classical-integer-factoring",
         "docs/background/open-math-conjectures.md#classical-elliptic-curve-discrete-logarithm-and-diffie-hellman-hardness"
+      ]
+    },
+    {
+      "id": "li-li",
+      "title": "Undirected multiple-unicast counterexample",
+      "claim": "The Braverman–He graph admits a causal linear code over F9 with supremal common rate at least one. Every fractional routing has common rate at most 147/157.",
+      "sources": [
+        {
+          "url": "https://arxiv.org/html/2610.10108v1",
+          "kind": "arxiv",
+          "identity": "2610.10108v1"
+        }
+      ],
+      "inspected": "2026-12-12",
+      "stage": "independent replay",
+      "assumptions": [
+        "The finite check reproduced all 157 basis outputs, distance five for each demand and one transmission per physical edge. Zeroing edge 0 broke decoding.",
+        "The common-rate comparison assumes independent sessions, pipelining and unit undirected capacities shared by both directions. It gives no forwarding authority, schedule or bound on finite startup costs for the ensemble."
+      ],
+      "consumer": {
+        "artifact": "docs/assurance/proof-reuse/protocols.md#research-handoff-for-future-communication-proofs",
+        "owner": "Q23d ensemble schedule admission and Q23h rate qualification"
+      },
+      "disposition": "await workload",
+      "next_action": "For a proposed multi-hop workload, check that the topology and capacities match, then compare legal routing and coding schedules including buffering, authentication and startup.",
+      "evidence": [
+        "docs/background/open-math-conjectures.md#li-li-undirected-multiple-unicast-conjecture"
       ]
     },
     {

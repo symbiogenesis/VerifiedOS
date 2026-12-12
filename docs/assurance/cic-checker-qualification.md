@@ -232,9 +232,14 @@ entries inform the unfinished M6.2b-0/M6.2b-ii certificate comparison. They supp
 no normalization, guard law, serialization theorem or local polynomial bound.
 The restricted 2026 propositional lower bounds do not establish a lower bound
 for this checker or its real exported corpus. The [arithmetic hierarchy result](../background/open-math-conjectures.md#vp-versus-vnp-and-the-arithmetic-hierarchy)
-concerns the size of circuits computing polynomial families. Applying it to
-certificate cost would require a reduction from those circuits to this exact
-certificate representation that preserves size in the required direction.
+concerns the size of circuits computing polynomial families. To transfer a
+superpolynomial circuit lower bound to certificate length, exhibit a family
+of true statements of size polynomial in the same parameter, each with an
+accepted certificate. Show that **any** such certificate yields a circuit
+for the hard polynomial over the same field, of size polynomial in the
+parameter and certificate length. Then polynomially short certificates
+would contradict the circuit bound. Encoding circuits as certificates alone
+leaves open the possibility of shorter proofs by other means.
 Finding a proof, its encoded length, translating it, and checking it remain separate costs.
 
 The survey's September proof-complexity-generator conversion starts from an

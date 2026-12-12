@@ -12,7 +12,7 @@ import re
 from datetime import date, datetime
 from pathlib import Path, PurePosixPath
 from typing import Any
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 from vos import composer, corpus, source_bindings
 from vos.jsonutil import unique_object
@@ -25,7 +25,7 @@ REQUIRED_IDS = frozenset({
     "rank48", "rank-three", "matrix-exponent", "arithmetic-hierarchy", "finite-fourier", "integer109",
     "eth378", "real-sum-paths", "type-fpt", "rational-lp", "two-stack", "composer-dictionaries",
     "dirichlet-grh", "forced-navier-stokes", "unforced-navier-stokes",
-    "logspace103", "comparator", "shortest-path", "linear-mst", "deterministic-dlp",
+    "logspace103", "comparator", "shortest-path", "linear-mst", "deterministic-dlp", "li-li",
 })
 STAGES = ("source inspection", "supplied replay", "independent replay", "production acceptance")
 DISPOSITIONS = ("evaluate now", "await workload", "monitor security")
@@ -100,10 +100,18 @@ def _source(root: Path, raw: object, where: str) -> dict[str, str]:
         if digest(root / url) != identity:
             raise EvidenceError(f"{where}: stale local source identity {url}")
     elif kind == "git":
-        if (parsed.scheme != "https" or parsed.hostname != "github.com"
+        # A digest in a filename does not pin a moving branch. Match GitHub's
+        # revision slot and reject paths a browser could normalize out of it.
+        parts = parsed.path.split("/")
+        if (parsed.scheme != "https" or parsed.netloc != "github.com"
                 or re.fullmatch(r"[0-9a-f]{40}", identity) is None
-                or identity not in PurePosixPath(parsed.path).parts):
-            raise EvidenceError(f"{where}: Git source URL must contain its full immutable revision")
+                or len(parts) < 5 or parts[4] != identity
+                or parts[3] not in ("blob", "tree", "commit")
+                or (parts[3] == "blob" and len(parts) < 6)
+                or (parts[3] == "commit" and len(parts) != 5)
+                or any(piece in ("", ".", "..") or "/" in piece or "\\" in piece
+                       for piece in map(unquote, parts[1:]))):
+            raise EvidenceError(f"{where}: Git source URL must select its full immutable revision")
     elif kind == "arxiv":
         if (parsed.scheme != "https" or parsed.hostname != "arxiv.org"
                 or re.fullmatch(r"\d{4}\.\d{4,5}v[1-9]\d*", identity) is None
