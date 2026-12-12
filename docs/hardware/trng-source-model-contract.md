@@ -197,7 +197,7 @@ an exact finite theorem and its constants, not the phrase "polylogarithmic".
 
 ### Research handoff for alternative extractors
 
-For the unfinished Q28b qualification and S5 source-model join, the [low-error extraction survey](../background/open-math-conjectures.md#explicit-low-error-two-source-extraction) identifies alternative mathematical constructions to compare with the inner-product candidate below. This is research guidance within the existing qualification record, with no source selected or acceptance status changed. Li's logarithmic-entropy constant-error theorem is available as a proof source; simultaneously negligible error at the stated low entropy remains a different target. The surveyed May revision of TR26-011 withdraws its efficient negligible-error DAG-source construction, and TR26-089 is retracted. Their former claims cannot supply the missing efficient two-independent-source theorem.
+For Q28b-ii's qualification and S5 source-model join, the [low-error extraction survey](../background/open-math-conjectures.md#explicit-low-error-two-source-extraction) identifies alternative mathematical constructions to compare with the inner-product candidate below. This is research guidance within the existing qualification record, with no source selected or acceptance status changed. Li's logarithmic-entropy theorem gives constant error. His November preprint targets exponentially small error at constant entropy rate, with constants that must be checked for the selected block width. The surveyed May revision of TR26-011 withdraws its efficient negligible-error DAG-source construction, and TR26-089 is retracted. Their former claims cannot supply the missing efficient two-independent-source theorem.
 
 A candidate comparison should instantiate `n`, both entropy bounds, output length, finite constants and statistical error before comparing sample, buffer and latency costs. Derive the joint law conditioned on the actual observer and history, relate it to the theorem's independence premises, and connect the exact TM-8 conditioner through the existing input-plus-image error budget. A positive witness is a realizing finite distribution pair and a complete seed budget; useful negative witnesses are correlated sources with individually high entropy, repeated blocks without a fresh-history theorem, an impossible `k > n` record and a constant conditioner. The existing local witnesses can exercise those seams, but the physical source evidence, refinement and WCET remain owed. An existence theorem, asymptotic error label or unconditional source model does not discharge these joins, and quantum side information still requires its own applicable theorem.
 
@@ -219,7 +219,7 @@ Here `Delta` is total variation distance and `U_1` a uniform bit. The target
 bound follows from the Walsh-Hadamard matrix's norm and the two distributions'
 collision-probability bounds; this paragraph is the mathematical proof route,
 and the checked Gallina theorem it describes is the one this section's closing
-paragraph records. At entropy exactly `n/2` in each source,
+paragraph records. For even `n`, at entropy exactly `n/2` in each source,
 independent distributions on suitable orthogonal subspaces can make the output
 constant. Independence without a sufficient **sum** of finite min-entropies
 therefore does not entail extraction. [Chor and Goldreich, *Unbiased Bits from
@@ -344,4 +344,32 @@ positive `n`-bit sources have min-entropy at most `n`, so a realizing source pai
 meeting this construction's target must satisfy `2s <= n`. The arithmetic
 admissibility predicate alone is weaker: `n=8, kX=kY=9, s=5` passes it, but no
 positive source pair realizes those bounds. This is a limit of the stated
-inner-product guarantee, not an impossibility theorem for all extractors.
+inner-product guarantee.
+
+The [Q28b-i results](../implementation/completion-log.md#q28b-i-derive-conditioned-extractor-families-and-prove-adaptive-multi-block-seed-accumulation)
+also cover adaptive accumulation. `derived_joint_observer_distance_bound` starts
+from integer joint weights and assumes conditional independence and min-entropy
+on supported observer values. `AdaptiveChain` supplies a source pair for **every**
+observer value in the enumeration and every output prefix at each step. The
+product of the two weight totals at a step may vary with the observer but must
+be constant across prefixes. The resulting observer mass is proportional to
+`ac_w e` times the product of those step totals. A physical instantiation has
+to match that marginal and the conditional laws, including any rescaling
+needed to represent them.
+
+In `seed_chain_256_conditioner_bound`, 256 counts the one-bit invocations.
+The output type and target weights are parameters. For nonnegative weights of common positive
+total mass `T`, the proof's `statdist` is the sum of absolute weight differences,
+so total variation is `statdist / (2T)`. With `s = 128` the accumulation term
+is at most `256 / (2 * 2^128) = 2^(-121)`. The image term adds
+`sc_image_bound / (2T * 2^128)`. A joint seed claim must retain the observer
+in the output and compare with an independent uniform seed beside that same
+observer. A uniform seed marginal alone would allow the observer to know the
+seed exactly.
+
+`witness_SeedChain256` uses a single observer value, uniform 512-bit inputs
+with 384-bit entropy lower bounds, and returns the extracted bits unchanged,
+giving zero image error. The refusal witness uses independent orthogonal
+half-width subspaces. Its bit is constant, at distance `1/2` from uniform.
+Q28b-ii still needs the characterized source laws, actual conditioner and
+implementation and resource evidence.
