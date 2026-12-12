@@ -273,7 +273,8 @@ def _prescan_parallel(blob: bytes, names: tuple[str, ...], sensitive: tuple[byte
             any_name = True
 
     def needs_sequential() -> bool:
-        return any_nonascii or any_name or (any_cr and max_line_len > 1024 * 1024)
+        # Only pin attribution needs decoded text and line boundaries.
+        return bool(names) and (any_nonascii or any_name or (any_cr and max_line_len > 1024 * 1024))
 
     try:
         with gzip.GzipFile(fileobj=io.BytesIO(blob), mode="rb") as source:
@@ -287,33 +288,29 @@ def _prescan_parallel(blob: bytes, names: tuple[str, ...], sensitive: tuple[byte
                 # adding speculative work but drain already-submitted slots.
                 if needs_sequential():
                     break
+                # Inspect the same bytes we send. A failing gzip reader must
+                # never retain an exported slot in its exception traceback.
+                chunk = source.read(_PARALLEL_CHUNK)
+                if not chunk:
+                    break
                 slot = free.pop(0)
                 base = slot * slot_size
                 tlen = len(tail)
-                if tlen:
-                    shm_buf[base:base + tlen] = tail
-                nread = source.readinto(shm_buf[base + tlen:base + tlen + _PARALLEL_CHUNK])
-                if not nread:
-                    free.append(slot)
-                    break
-                chunk_view = bytes(shm_buf[base + tlen:base + tlen + nread])
-                if b"\r" in chunk_view:
-                    any_cr = True
-                nl = chunk_view.find(b"\n")
-                if nl < 0:
-                    current_line_len += nread
-                    if current_line_len > max_line_len:
-                        max_line_len = current_line_len
-                else:
-                    if current_line_len + nl > max_line_len:
-                        max_line_len = current_line_len + nl
-                    last_nl = chunk_view.rfind(b"\n")
-                    current_line_len = nread - last_nl - 1
-                    if current_line_len > max_line_len:
-                        max_line_len = current_line_len
-                total_len = tlen + nread
+                total_len = tlen + len(chunk)
+                shm_buf[base:base + tlen] = tail
+                shm_buf[base + tlen:base + total_len] = chunk
+                if names:
+                    any_cr = any_cr or b"\r" in chunk
+                    nl = chunk.find(b"\n")
+                    if nl < 0:
+                        current_line_len += len(chunk)
+                    else:
+                        max_line_len = max(max_line_len, current_line_len + nl)
+                        current_line_len = len(chunk) - chunk.rfind(b"\n") - 1
+                    max_line_len = max(max_line_len, current_line_len)
                 if overlap:
-                    tail = bytes(shm_buf[base + max(0, total_len - overlap):base + total_len])
+                    tail = (tail + chunk[-overlap:])[-overlap:]
+                del chunk
                 pending.append((slot, pool.submit(_worker_scan_shm, (shm.name, base, total_len))))
         for _, fut in pending:
             collect(fut.result())
@@ -382,7 +379,7 @@ def _prescan_sequential(blob: bytes, names: tuple[str, ...], sensitive: tuple[by
             chunk = source.read(chunk_size)
             final = not chunk
             need_names = unsupported is None and bool(names) and (not pin_name or sparse_supported)
-            if not lineage or (glyphs and not glyph) or need_names:
+            if ((sensitive or folded) and not lineage) or (glyphs and not glyph) or need_names:
                 window = byte_tail + chunk
                 window_isascii = window.isascii()
                 if not lineage and plan.ascii_sensitive_groups:
@@ -526,7 +523,9 @@ def _prescan_sequential(blob: bytes, names: tuple[str, ...], sensitive: tuple[by
 class Cache:
     """One run's compact facts, never a persistent or path-authorized verdict."""
 
-    def __init__(self) -> None:
+    def __init__(self, *, shared: bool = True) -> None:
+        # A single reader reuses its matcher plan but can drop each blob immediately.
+        self.shared = shared
         self._entries: dict[str, _Entry] = {}
         self._plans: dict[tuple[tuple[str, ...], tuple[bytes, ...], tuple[bytes, ...], tuple[bytes, ...]],
                           _Prepared] = {}
@@ -545,7 +544,8 @@ class Cache:
             plan = _prepare(names, sensitive, folded, glyphs)
             self._plans[key] = plan
         facts = prescan(blob, names, sensitive, folded, glyphs=glyphs, _prepared=plan)
-        self._entries[path] = _Entry(blob, names, sensitive, folded, glyphs, facts)
+        if self.shared:
+            self._entries[path] = _Entry(blob, names, sensitive, folded, glyphs, facts)
         return facts
 
     def prescan_many(self, items: Sequence[tuple[str, bytes]], names: tuple[str, ...],
@@ -553,7 +553,7 @@ class Cache:
                      glyphs: tuple[bytes, ...] = ()) -> None:
         """Warm the cache across many archives in one worker pool, skipping failures."""
         workers = _parallel_workers()
-        if len(items) <= 1 or workers < 2:
+        if not self.shared or len(items) <= 1 or workers < 2:
             return
         key = (names, sensitive, folded, glyphs)
         plan = self._plans.get(key)

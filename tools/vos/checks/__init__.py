@@ -19,10 +19,11 @@ To add a rule, implement its check, declare its metadata in
 """
 
 from dataclasses import dataclass, field
+from functools import cached_property
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from vos import proofcites, timings
+from vos import proofcites, retained, timings
 from vos.corpus import Corpus
 from vos.register import Artifacts, Register
 from vos.report import Reporter
@@ -60,6 +61,11 @@ class Context:
     views: list[View] = field(default_factory=list)
     shared: dict[str, Any] = field(default_factory=dict)
     proof_reading: proofcites.ParseCache = field(default_factory=proofcites.ParseCache)
+
+    @cached_property
+    def archives(self) -> retained.Cache:
+        """Only a full run shares archive facts across glyph, pin and lineage checks."""
+        return retained.Cache(shared=self.target_rule is None)
 
     def text(self, name: str) -> str:
         """Return a document's current text, preferring any in-memory repair in `fixed`."""
