@@ -9,7 +9,9 @@ import hashlib
 import json
 import posixpath
 import re
+from collections.abc import Callable
 from datetime import date, datetime
+from functools import cache
 from pathlib import Path, PurePosixPath
 from typing import Any
 from urllib.parse import unquote, urlsplit
@@ -59,7 +61,20 @@ def _unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     return unique_object(pairs, duplicate_error=lambda key: EvidenceError(f"duplicate JSON key: {key}"))
 
 
-def _local(root: Path, target: object, where: str) -> str:
+def _targets(text: str) -> set[str]:
+    lines = text.splitlines()
+    targets: set[str] = set()
+    for line, hidden in zip(lines, corpus.fence_lines(lines), strict=True):
+        if hidden:
+            continue
+        targets.update(corpus.ANCHOR_RE.findall(line))
+        if heading := corpus.HEADING_RE.fullmatch(line):
+            targets.add(corpus.slug(heading[1]))
+    return targets
+
+
+def _local(root: Path, target: object, where: str,
+           targets: Callable[[str], set[str]] = _targets) -> str:
     value = _text(target, where)
     parts = urlsplit(value)
     path = PurePosixPath(parts.path)
@@ -70,20 +85,8 @@ def _local(root: Path, target: object, where: str) -> str:
     resolved = (root / parts.path).resolve()
     if not resolved.is_relative_to(root.resolve()) or not resolved.is_file():
         raise EvidenceError(f"{where}: missing or escaped local file {value}")
-    if parts.fragment:
-        text = resolved.read_text(encoding="utf-8")
-        lines = text.splitlines()
-        fenced = corpus.fence_lines(lines)
-        targets: set[str] = set()
-        for line, hidden in zip(lines, fenced, strict=True):
-            if hidden:
-                continue
-            targets.update(corpus.ANCHOR_RE.findall(line))
-            heading = corpus.HEADING_RE.fullmatch(line)
-            if heading:
-                targets.add(corpus.slug(heading[1]))
-        if parts.fragment not in targets:
-            raise EvidenceError(f"{where}: missing fragment {value}")
+    if parts.fragment and parts.fragment not in targets(resolved.read_text(encoding="utf-8")):
+        raise EvidenceError(f"{where}: missing fragment {value}")
     return value
 
 
@@ -140,6 +143,7 @@ def validate(root: Path, raw: object) -> dict[str, Any]:
     if type(document["schema_version"]) is not int or document["schema_version"] != 1:
         raise EvidenceError("manifest: unsupported schema_version")
     seen: set[str] = set()
+    targets = cache(_targets)
     for index, item in enumerate(_array(document["entries"], "entries")):
         where = f"entries[{index}]"
         row = _object(item, {"id", "title", "claim", "sources", "inspected", "stage",
@@ -166,10 +170,10 @@ def validate(root: Path, raw: object) -> dict[str, Any]:
         for assumption in _array(row["assumptions"], where + ".assumptions"):
             _text(assumption, where + ".assumptions")
         consumer = _object(row["consumer"], {"artifact", "owner"}, where + ".consumer")
-        _local(root, consumer["artifact"], where + ".consumer.artifact")
+        _local(root, consumer["artifact"], where + ".consumer.artifact", targets)
         _text(consumer["owner"], where + ".consumer.owner")
         for evidence in _array(row["evidence"], where + ".evidence"):
-            _local(root, evidence, where + ".evidence")
+            _local(root, evidence, where + ".evidence", targets)
     if seen != REQUIRED_IDS:
         raise EvidenceError(f"manifest: selected entry set differs; missing={sorted(REQUIRED_IDS - seen)}, "
                             f"unknown={sorted(seen - REQUIRED_IDS)}")
