@@ -513,7 +513,9 @@ Better constructions could reduce raw samples, buffers and latency for a specifi
 
 Revision checks matter here: [the May revision of TR26-011](https://eccc.weizmann.ac.il/report/2026/011/) withdraws its efficient negligible-error DAG-source construction while retaining an existence result, and [TR26-089](https://eccc.weizmann.ac.il/report/2026/089/) was retracted in June because of an error in Lemma 5.9. Neither supplies the required efficient two-independent-source theorem.
 
-The local [finite composition and parameter proof contract](../hardware/trng-source-model-contract.md#finite-composition-and-parameter-proof-contract) retains the existing inner-product construction. Its extension adds the conditioner-image error to the final seed budget and proves that some parameter records passing the arithmetic admissibility test have no realizing source pair. These strengthen the existing proof's use at its stated parameters; they do not claim an improved extractor or supply missing physical premises.
+[Li's November preprint](https://arxiv.org/abs/2611.32086v1) reports `2k - O(log(1/epsilon) + 1)` output bits for each fixed entropy rate `k/n = delta > 0` and error `epsilon >= 2^(-b_delta*n)`, for some `b_delta > 0`. That includes exponentially small error at constant entropy rate. It leaves the polylogarithmic-entropy question above open.
+
+The [local finite proof](../hardware/trng-source-model-contract.md#current-qualification-boundary) bounds the joint error over an observer and successive inner-product bits, allowing each source pair to depend on the preceding outputs. For its 256-bit example, the per-bit bound `2^(-129)` yields total variation at most `2^(-121)` before any conditioner-image error. The example uses uniform sources and an identity map on the extracted bits. Physical source qualification and the actual conditioner remain open.
 
 ### Tight multi-target bounds for SLH-DSA hashing
 
