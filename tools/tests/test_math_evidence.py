@@ -65,9 +65,16 @@ def _metadata_refusals() -> None:
 
 def _source_refusals() -> None:
     original = evidence.load(ROOT)
+    revision = "a" * 40
     malformed = [
         {"url": "https://arxiv.org/abs/2609.12027", "kind": "arxiv", "identity": "2609.12027"},
         {"url": "https://github.com/openai/math/tree/main", "kind": "git", "identity": "main"},
+        {"url": f"https://github.com/org/repo/blob/main/{revision}/Proof.lean",
+         "kind": "git", "identity": revision},
+        {"url": f"https://github.com/org/repo/tree/{revision}/../main",
+         "kind": "git", "identity": revision},
+        {"url": f"https://github.com/org/repo/tree/{revision}/%2E./main",
+         "kind": "git", "identity": revision},
         {"url": "https://example.com", "kind": "latest", "identity": "latest"},
         {"url": "README.md", "kind": "local-sha256", "identity": "0" * 64},
         {"url": "https://eprint.iacr.org/2026/1591", "kind": "eprint", "identity": "2026/1591@2026-02-30T00:30:09Z"},
