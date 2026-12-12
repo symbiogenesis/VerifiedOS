@@ -15,6 +15,20 @@ PIN = "tools/matrix-identity/plinopt.json"
 REPORT = "docs/background/rank48-replay.json"
 SOURCES = ("tools/vos/matrix_identity.py", "tools/vos/cli/matrix_identity.py", "tools/vos/jsonutil.py")
 LIMIT = 1024 * 1024
+EXPECTED_RESULT = {
+    "bilinear_products": 48, "coefficients_checked": 4096, "linear_operations": 204,
+    "operations": {part: {"additions_subtractions": additions,
+                          "nonunit_scalings": halvings, "unary_negations": 0}
+                   for part, additions, halvings in (("L", 55, 2), ("R", 55, 2), ("P", 90, 0))},
+}
+
+
+class ProgramMismatchError(ValueError):
+    """The symbolic program and the supplied matrix encode different maps."""
+
+
+class TensorMismatchError(ValueError):
+    """The supplied maps do not compose to matrix multiplication."""
 
 
 def sha(data: bytes) -> str:
@@ -58,11 +72,11 @@ def matrix(text: str) -> list[list[Fraction]]:
     return result
 
 
-def program(text: str, inputs: int, outputs: int) -> tuple[list[list[Fraction]], dict[str, int]]:
+def program(text: str, inputs: int, outputs: int, *,
+            halvings_only: bool = False) -> tuple[list[list[Fraction]], dict[str, int]]:
     """Symbolically interpret a bounded linear AST, with every arithmetic node charged."""
     if not 1 <= inputs <= 64 or not 1 <= outputs <= 64 or len(text) > LIMIT:
         raise ValueError("program exceeds finite replay bound")
-    zero = [Fraction(0)] * inputs
     values = {f"i{i}": [Fraction(int(i == j)) for j in range(inputs)] for i in range(inputs)}
     counts = {"additions_subtractions": 0, "nonunit_scalings": 0, "unary_negations": 0}
 
@@ -83,6 +97,8 @@ def program(text: str, inputs: int, outputs: int) -> tuple[list[list[Fraction]],
             if not 1 <= scale <= 1024:
                 raise ValueError("invalid bounded scalar")
             factor = Fraction(1, scale) if isinstance(node.op, ast.Div) else Fraction(scale)
+            if halvings_only and factor != 1 and factor != Fraction(1, 2):
+                raise ValueError("the pinned scheme permits only halvings as nonunit scalings")
             counts["nonunit_scalings"] += int(factor != 1)
             return [x * factor for x in form(node.left)]
         raise ValueError("undefined variable, nonlinear operation or unsupported program syntax")
@@ -97,6 +113,9 @@ def program(text: str, inputs: int, outputs: int) -> tuple[list[list[Fraction]],
         name, expression = match.groups()
         if name in values or name.startswith("i"):
             raise ValueError("overwritten variable")
+        # The AST alone accepts Python comments and nondecimal scalar literals.
+        if not re.fullmatch(r"(?:[a-z][0-9]++|[1-9][0-9]*+|[-+*/() \t])+", expression):
+            raise ValueError("unsupported program token")
         try:
             expression_tree = ast.parse(expression, mode="eval")
         except (SyntaxError, RecursionError) as error:
@@ -105,7 +124,7 @@ def program(text: str, inputs: int, outputs: int) -> tuple[list[list[Fraction]],
     expected = {f"o{i}" for i in range(outputs)}
     if {key for key in values if key.startswith("o")} != expected:
         raise ValueError("missing or extra program outputs")
-    return [values.get(f"o{i}", zero) for i in range(outputs)], counts
+    return [values[f"o{i}"] for i in range(outputs)], counts
 
 
 def tensor(left: list[list[Fraction]], right: list[list[Fraction]],
@@ -126,7 +145,7 @@ def tensor(left: list[list[Fraction]], right: list[list[Fraction]],
                 expected = int(i // order == k // order and j % order == k % order
                                and i % order == j // order)
                 if coefficient != expected:
-                    raise ValueError(f"bilinear coefficient mismatch at C[{k}], A[{i}], B[{j}]")
+                    raise TensorMismatchError(f"bilinear coefficient mismatch at C[{k}], A[{i}], B[{j}]")
                 checked += 1
     return checked
 
@@ -140,9 +159,9 @@ def verify(inputs: dict[str, bytes], *, order: int = 4) -> dict[str, Any]:
         if len(sms) > LIMIT or len(slp) > LIMIT:
             raise ValueError("input exceeds finite replay bound")
         parsed = matrix(sms.decode("ascii"))
-        actual, counts = program(slp.decode("ascii"), len(parsed[0]), len(parsed))
+        actual, counts = program(slp.decode("ascii"), len(parsed[0]), len(parsed), halvings_only=True)
         if actual != parsed:
-            raise ValueError(f"{part} program disagrees with coefficient matrix")
+            raise ProgramMismatchError(f"{part} program disagrees with coefficient matrix")
         matrices.append(parsed)
         operations[part] = counts
     checked = tensor(matrices[0], matrices[1], matrices[2], order)
@@ -154,10 +173,12 @@ def verify(inputs: dict[str, bytes], *, order: int = 4) -> dict[str, Any]:
 def pin(root: Path) -> dict[str, Any]:
     value = json.loads((root / PIN).read_text(encoding="utf-8"), object_pairs_hook=unique_object)
     if (not isinstance(value, dict) or set(value) != {"revision", "files", "license_url"}
-            or not re.fullmatch(r"[0-9a-f]{40}", str(value["revision"]))
+            or not isinstance(value["revision"], str)
+            or not re.fullmatch(r"[0-9a-f]{40}", value["revision"])
             or not isinstance(value["files"], dict)
             or set(value["files"]) != {f"{p}.{e}" for p in ("L", "R", "P") for e in ("sms", "slp")}
-            or any(not re.fullmatch(r"[0-9a-f]{64}", str(v)) for v in value["files"].values())
+            or any(not isinstance(v, str) or not re.fullmatch(r"[0-9a-f]{64}", v)
+                   for v in value["files"].values())
             or value["license_url"] != f"https://github.com/jgdumas/plinopt/blob/{value['revision']}/Licence_CeCILL-B_V1-en.txt"):
         raise ValueError("invalid finite identity input pin")
     return value
@@ -174,18 +195,28 @@ def replay(root: Path, directory: Path) -> dict[str, Any]:
     if any(sha(data) != record["files"][name] for name, data in inputs.items()):
         raise ValueError("input differs from pinned artifact")
     result = verify(inputs)
+    if result != EXPECTED_RESULT:
+        raise ValueError("the pinned program differs from the claimed rank or operation counts")
     corrupt_matrix = dict(inputs)
-    corrupt_matrix["L.sms"] = inputs["L.sms"].replace(b"1 1 1\n", b"1 1 2\n", 1)
-    corrupt_program = dict(inputs)
-    corrupt_program["L.slp"] = inputs["L.slp"].replace(b"i0+i3", b"i0-i3", 1)
+    corrupt_matrix["L.sms"] = inputs["L.sms"].replace(b"1 2 1\n", b"1 2 -1\n", 1)
+    # Make the program agree with the wrong coefficient. Only the tensor check
+    # can now distinguish these maps from a multiplication algorithm.
+    corrupt_pair = dict(corrupt_matrix)
+    corrupt_pair["L.slp"] = inputs["L.slp"].replace(b"o0:=i1+t10;", b"o0:=t10-i1;", 1)
     controls = []
-    for corrupted in (corrupt_matrix, corrupt_program):
+    for corrupted, expected in ((corrupt_matrix, ProgramMismatchError),
+                                (corrupt_pair, TensorMismatchError)):
         try:
             verify(corrupted)
-        except ValueError:
+        except expected:
             controls.append(True)
         else:
             raise ValueError("negative identity control survived")
+    return _receipt(root, record, result, controls)
+
+
+def _receipt(root: Path, record: dict[str, Any], result: dict[str, Any],
+             controls: list[bool]) -> dict[str, Any]:
     return {"schema": "vos-rank48-replay-v1", "status": "passed", "upstream_revision": record["revision"],
             "inputs_sha256": record["files"], "pin_sha256": sha((root / PIN).read_bytes()),
             "checker_sha256": {name: sha((root / name).read_bytes()) for name in SOURCES},
@@ -196,19 +227,7 @@ def replay(root: Path, directory: Path) -> dict[str, Any]:
 def check_report(root: Path) -> None:
     record = pin(root)
     report = json.loads((root / REPORT).read_text(encoding="utf-8"), object_pairs_hook=unique_object)
-    if (not isinstance(report, dict)
-            or set(report) != {"schema", "status", "upstream_revision", "inputs_sha256", "pin_sha256",
-                               "checker_sha256", "negative_controls_rejected", "result", "scope"}
-            or report.get("schema") != "vos-rank48-replay-v1" or report.get("status") != "passed"
-            or report.get("upstream_revision") != record["revision"]
-            or report.get("inputs_sha256") != record["files"]
-            or report.get("pin_sha256") != sha((root / PIN).read_bytes())
-            or report.get("checker_sha256") != {name: sha((root / name).read_bytes()) for name in SOURCES}
-            or report.get("negative_controls_rejected") != [True, True]
-            or report.get("result") != {
-                "bilinear_products": 48, "coefficients_checked": 4096, "linear_operations": 204,
-                "operations": {part: {"additions_subtractions": additions,
-                                      "nonunit_scalings": halvings, "unary_negations": 0}
-                               for part, additions, halvings in (("L", 55, 2), ("R", 55, 2), ("P", 90, 0))}}
-            or report.get("scope") != "Exact rational ordinary-basis identity and linear operation count; no target or Rocq acceptance."):
+    expected = _receipt(root, record, EXPECTED_RESULT, [True, True])
+    # Python equality alone identifies JSON true with 1 and false with 0.
+    if json.dumps(report, sort_keys=True) != json.dumps(expected, sort_keys=True):
         raise ValueError("rank48 receipt is missing, malformed or stale; independently replay its pinned inputs")

@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Independent authored identities and strict-parser refusal controls."""
 
+import json
 from collections.abc import Callable
 from fractions import Fraction
 from pathlib import Path
@@ -10,10 +11,10 @@ from tests.harness import Case, ensure
 from vos import matrix_identity as identity
 
 
-def _refuses(action: Callable[[], object]) -> None:
+def _refuses(action: Callable[[], object], expected: type[ValueError] = ValueError) -> None:
     try:
         action()
-    except ValueError:
+    except expected:
         return
     raise AssertionError("invalid finite identity accepted")
 
@@ -25,8 +26,11 @@ def _linear_programs() -> None:
     ensure(counts == {"additions_subtractions": 2, "nonunit_scalings": 1, "unary_negations": 0},
            "count every arithmetic operation")
     for source in ("o0:=i0*i1;", "o0:=i2;", "o0:=i0; o0:=i1;", "i0:=i1; o0:=i0;",
-                   "o0:=i0; o1:=i1;", "o0:=i0", "o0:=__import__('os');", "o0:=i0/0;"):
+                   "o0:=i0; o1:=i1;", "o0:=i0", "o0:=__import__('os');", "o0:=i0/0;",
+                   "o0:=i0 # ignored +i1;", "o0:=i0*0x2;", "o0:=i0*1_0;"):
         _refuses(lambda source=source: identity.program(source, 2, 1))
+    _refuses(lambda: identity.program("o0:=i0*2;", 1, 1, halvings_only=True))
+    _refuses(lambda: identity.program("o0:=i0/3;", 1, 1, halvings_only=True))
 
 
 def _matrix_parsing() -> None:
@@ -55,6 +59,16 @@ def _independent_tensor() -> None:
     _refuses(lambda: identity.tensor([], [], [], 0))
 
 
+def _independent_refusals() -> None:
+    inputs = {f"{part}.{ext}": data for part in "LRP"
+              for ext, data in (("slp", b"o0:=i0;"), ("sms", b"1 1 R\n1 1 1\n0 0 0\n"))}
+    ensure(identity.verify(inputs, order=1)["coefficients_checked"] == 1, "scalar multiplication")
+    inputs["L.sms"] = b"1 1 R\n1 1 -1\n0 0 0\n"
+    _refuses(lambda: identity.verify(inputs, order=1), identity.ProgramMismatchError)
+    inputs["L.slp"] = b"o0:=-i0;"
+    _refuses(lambda: identity.verify(inputs, order=1), identity.TensorMismatchError)
+
+
 def _receipt_identity() -> None:
     root = Path(__file__).resolve().parents[2]
     with TemporaryDirectory(prefix="vos-matrix-receipt-") as temporary:
@@ -64,6 +78,18 @@ def _receipt_identity() -> None:
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes((root / name).read_bytes())
         identity.check_report(copy)
+        receipt = copy / identity.REPORT
+        original = receipt.read_bytes()
+        for controls in ([1, 1], [True, 1.0], [True, False]):
+            report = json.loads(original)
+            report["negative_controls_rejected"] = controls
+            receipt.write_text(json.dumps(report), encoding="utf-8")
+            _refuses(lambda: identity.check_report(copy))
+        malformed = json.loads(original)
+        malformed["result"]["operations"]["P"]["unary_negations"] = False
+        receipt.write_text(json.dumps(malformed), encoding="utf-8")
+        _refuses(lambda: identity.check_report(copy))
+        receipt.write_bytes(original)
         source = copy / identity.SOURCES[0]
         source.write_bytes(source.read_bytes() + b"\n")
         _refuses(lambda: identity.check_report(copy))
@@ -73,4 +99,5 @@ def cases() -> list[Case]:
     return [Case("exact-linear-program-and-refusals", _linear_programs),
             Case("sparse-matrix-strict-parse", _matrix_parsing),
             Case("independent-tensor-corruption", _independent_tensor),
+            Case("separate-map-and-tensor-refusals", _independent_refusals),
             Case("stale-replay-receipt-refused", _receipt_identity)]
