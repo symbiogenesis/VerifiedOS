@@ -2,9 +2,10 @@
 
 This directory retains the independent check behind the counterexample recorded in
 the [open mathematics survey](../open-math-conjectures.md#pinwheel-scheduling-certificates-and-complexity).
-Gąsieniec, Smith and Wild's Conjecture 2.3 asserts that every schedulable
-`k`-task instance is dominated by a schedulable one whose largest period is at
-most `2^(k-1)`. The [counterexample repository](https://github.com/MathIsEvenEasier/pinwheel-kernel-counterexample/tree/08f48090c39bf665a0bce7a044e7fcab001f8e17)
+Gąsieniec, Smith and Wild's [Conjecture 2.3](https://arxiv.org/abs/2111.01784v1)
+asserts that every schedulable sorted `k`-task instance `A` has a schedulable
+instance `A' <= A` componentwise whose largest period is at most `2^(k-1)`.
+The [counterexample repository](https://github.com/MathIsEvenEasier/pinwheel-kernel-counterexample/tree/08f48090c39bf665a0bce7a044e7fcab001f8e17)
 proposes `(3,4,5,20,22,36)`; this check recomputes the finite facts it needs
 without using that repository's code or certificates.
 
@@ -15,17 +16,32 @@ Run the check from the repository root with the Python minor declared in
 python docs/background/pinwheel-evidence/check.py
 ```
 
-[check.py](check.py) explores the age-state graph from the all-zero state, in
-which every window of `a_i` consecutive slots, the initial windows included, must
-contain task `i`. An instance is schedulable exactly when an infinite legal path
-leaves that state. The script requires `(3,4,5,20,22,32)` and `(3,4,5,20,22,35)`
-to have no such path, with 50,881 and 56,284 reachable states, `(3,4,5,20,22,36)`
-to have one, and a 36-slot periodic word to serve `(3,4,5,20,22,36)` but not
-`(3,4,5,20,22,35)`. Four small instances with known answers serve as positive and
-negative controls. The script exits nonzero on any mismatch.
+After any prefix, task `i`'s age counts the trailing slots without `i`, including
+the entire prefix if `i` has never run. All ages therefore start at zero. Each
+step resets the chosen task's age and increments the others. Reaching age `a_i`
+is exactly a missed window of length `a_i`, including the initial window.
+Filling any idle slot with a task preserves all satisfied windows, so considering
+only steps that run a task loses no feasible instance.
+
+[The graph check](check.py#feasible) enumerates all reachable legal states.
+There are at most `product_i a_i`. It repeatedly deletes states with no
+remaining successor. By induction on deletion order, no deleted state can
+start an infinite legal path. Conversely, every surviving state has a
+surviving successor, so a schedule can continue forever from any survivor.
+This decides feasibility by testing whether the all-zero state survives.
+
+For the prefix `(3,4,5,20,22)`, the script requires infeasibility at last
+periods 32 and 35 and feasibility at 36. It checks reachable state counts
+and independently [checks the 36-slot word](check.py#word_serves) at 36 and
+35. The gap from each task's last occurrence to its first in the next copy
+is essential. The controls include a word that misses a window only across
+that join and one with an invalid task label. Any mismatch fails the run.
 
 Lowering a period only adds constraints, so infeasibility at `b = 35` covers every
-`b <= 35`, and every instance dominating `(3,4,5,20,22,36)` with largest period
-at most `32` is infeasible. The check establishes these finite facts only. It
-neither replays the repository's Lean proofs nor bears on the complexity of
-pinwheel feasibility.
+`b <= 35`. Any proposed `A'` for the six-task witness would be componentwise
+at most `(3,4,5,20,22,32)`, hence infeasible. Equivalently, dropping task six
+from the word gives a periodic five-task schedule with an idle slot every 36
+slots. If any such schedule had an idle slot in every 35-slot window,
+assigning those slots to task six would contradict infeasibility at 35.
+The finite check does not replay external Lean proofs or decide the general
+complexity of pinwheel feasibility.
