@@ -55,8 +55,7 @@ witnesses, a sweep over every small interval shape, and a seeded random sample o
 larger families. The enclosing experiment receipt binds the source bytes of the module
 and of this document. The measured figures, that is the optima, deletion numbers,
 bounds, node counts and the tallies of the sweep and the sample, live in that receipt.
-The constants in the arguments below are part of their mathematical statements;
-the receipt independently recomputes them.
+The receipt replays the finite cases. The general proofs stand separately.
 
 ## The deletion number is polynomial
 
@@ -300,23 +299,38 @@ triangle in the five-cycle construction.
 ## Decompositions refuted by small witnesses
 
 Each contract below is a natural way to reduce placement to the deleted objects and
-the laminar remainder. Each is stated so that a single family can refute it, is
-evaluated by [`decomposition_values`](../../../tools/vos/static_memory_structure.py)
-for every minimum deletion set of that family, and is refuted by a named contract in
-the report whose optimum the existing exact oracle establishes and independently
-replays. The stated object count is the least at which the contract is known to fail:
-for each smaller count the table gives either an argument that no family of that size
-can refute the contract or the bounded sweep that found none, the module's `CONTRACTS`
-table repeats that reasoning, and the report's sweep fails if it ever finds a
-refutation below the stated count. Where the reasoning is a bounded sweep, a family
-outside its extent bound could still fail the contract at the smaller count.
+the laminar remainder. [`decomposition_values`](../../../tools/vos/static_memory_structure.py)
+evaluates each proposal for every minimum deletion set of each witness.
+An independent checker replays the exact oracle's optima. The table gives the
+least object count at which each contract fails,
+using the larger family for a pair. The report's sweep independently checks for
+smaller refutations in its bounded domain.
 
 | Contract | Statement | Fails at | Why not earlier |
 | --- | --- | --- | --- |
 | `bottom-block` | For some minimum deletion set, placing the deleted objects optimally on their own at the origin and stacking the laminar remainder above that block is optimal | three objects | Two objects with `k = 1` cross, so they coexist and every placement spans both extents |
-| `signature` | The optimal span is a function of the remainder's charged load and the multiset of deleted extents | a pair of families with three and two objects | With two objects the span is the sum of both extents, which the signature determines |
+| `signature` | The optimal span is a function of the remainder's charged load and the multiset of deleted extents | a pair of families with three and two objects | With no deletion the load determines the span. A crossing pair must coexist, so its span is the remainder load plus the deleted extent |
 | `band` | For some minimum deletion set, the optimum is the larger of the load and the deleted objects' own optimal span plus the remainder's largest load during their lifetimes | four objects | `k <= 1` is settled by the two-stack theorem; the only three-object family with `k = 2` is three mutually crossing intervals, which share an instant, so every stack of them is optimal |
-| `canonical-remainder` | For some minimum deletion set, the constructor's placement of the remainder at the origin extends to an optimal placement by choosing bases for the deleted objects alone | five objects | A laminar deletion set is handled by the two-stack theorem, the only three-object crossing graph without one is a triangle whose intervals share an instant, and the slow test's sweep exhausts every four-object shape with extents at most two |
+| `canonical-remainder` | For some minimum deletion set, the constructor's placement of the remainder at the origin extends to an optimal placement by choosing bases for the deleted objects alone | five objects | The argument below covers all extents on at most four objects |
+
+**Canonical remainder with at most four objects.** A laminar
+minimum deletion set works by the two-stack theorem. A bipartite graph on at
+most four vertices has such a set. If its minimum cover has size two, the two
+colour classes must each have size two, since either class is itself a cover.
+A smaller minimum cover is already laminar.
+
+A non-bipartite graph on at most four vertices contains a
+triangle of crossing intervals, which share an instant. If every pair of
+objects overlaps, they all share an instant by taking the latest start, and
+any minimum deletion set can be stacked above its canonical remainder.
+
+In the remaining case the fourth object X is disjoint from a triangle member
+T. Keep X and T at the origin and delete the other two triangle members.
+This cover is minimum because of the triangle. Stack the two deleted objects
+down from the load, putting the ones that overlap X first. Both fit above T
+by the common instant of the triangle. Those overlapping X fit above X because
+together with X they too intersect pairwise and share an instant. Thus the
+canonical placement extends at the load, for arbitrary positive extents.
 
 The witnesses, with intervals written `[start, reuse)` and unit extents unless stated:
 
@@ -434,10 +448,15 @@ of this approach.
 
 **Candidate bases are subset sums.** In a left-justified optimal placement each
 deleted object rests on a chain of supporting objects, so its base is a sum of extents
-along that chain. The chain may run through remainder objects, and the number of
-distinct sums is bounded by the number of subsets of the family, not by any function
-of `k`. Left-justification alone therefore does not yield a candidate set of size
-`f(k)` times a polynomial.
+along that chain. Even at `k = 1` there can be exponentially many such bases.
+Give `m >= 2` objects the same lifetime `[0, 2)` and extents
+`1, 2, ..., 2^(m-1)` in powers of two. One unit object with lifetime `[1, 3)`
+crosses all of them and is the unique minimum deletion set. All objects
+coexist, so every consecutive stack in any order is left-justified and
+optimal. Choosing the subset below the unit object realizes all `2^m` bases
+from zero through `2^m - 1` in an instance of polynomial bit length in `m`.
+This rules out enumerating all such bases efficiently. The two-stack
+construction still finds one optimum directly.
 
 **The remainder around fixed obstacles is hard, proved here by reduction.** Given
 positive integers `w_1, ..., w_n` with even sum `S`, PARTITION asks whether some subset

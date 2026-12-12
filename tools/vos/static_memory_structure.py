@@ -8,7 +8,7 @@ two-stack construction attains the charged load whenever the crossing graph is
 bipartite. The justified search is exact and magnitude-independent but exponential in
 the object count; it establishes no parameterized theorem. Decomposition contracts are
 refuted by finite witnesses that the exact oracle replays, a sweep over small
-families bounds the object count at which each contract first fails, and a seeded
+families tests the [lower bounds](../../docs/implementation/static-memory/structure.md#decompositions-refuted-by-small-witnesses), and a seeded
 random sample of larger families is decided by the justified search, whose returned
 placement at the load certifies attainment independently of the search's completeness.
 """
@@ -57,8 +57,8 @@ CONTRACTS: tuple[Contract, ...] = (
              statement="the optimal span is a function of the remainder's charged load and "
                        "the multiset of deleted weights, for every minimum deletion set",
              minimum_objects=3,
-             below_minimum="with two objects the span is the sum of both weights, which the "
-                           "signature determines",
+             below_minimum="with no deletion the load determines the optimum, and with a "
+                           "crossing pair the remainder load plus the deleted weight does",
              witness="signature-pair-large"),
     Contract(name="band",
              statement="for some minimum deletion set D, the optimal span is the larger of "
@@ -74,10 +74,10 @@ CONTRACTS: tuple[Contract, ...] = (
                        "of the remainder at the origin extends to an optimal placement by "
                        "choosing bases for D alone",
              minimum_objects=5,
-             below_minimum="a laminar deletion set is handled by the two-stack theorem, and "
-                           "the only three-object crossing graph without one is a triangle, "
-                           "whose intervals share an instant; four-object families with "
-                           "weights at most two are exhausted by the slow test's sweep",
+             below_minimum="up to four objects, use a laminar minimum cover or stack a "
+                           "common clique. For a triangle and a fourth interval disjoint "
+                           "from a triangle member, keep that pair at zero and stack "
+                           "the others downward, meeting the fourth interval first",
              witness="canonical-remainder-witness"),
 )
 
